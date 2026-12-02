@@ -1,0 +1,57 @@
+Input V1 {'A': 'n1', 'K': '0'} {'V0dBFS': '1 V'}
+Resistor R1 {'A': 'n1', 'K': 'n2'} {'Resistance': '1 kΩ'}
+Capacitor C1 {'A': 'n2', 'K': 'n3'} {'Capacitance': '100 nF'}
+Capacitor C2 {'A': 'n3', 'K': '0'} {'Capacitance': '100 pF'}
+IdealOpAmp X1 {'+': 'n3', '-': 'n4', 'O': 'n5'} {}
+Capacitor C4 {'A': 'n4', 'K': 'n5'} {'Capacitance': '100 pF'}
+Resistor R3 {'A': 'n4', 'K': 'n6'} {'Resistance': '33 kΩ'}
+Capacitor C5 {'A': 'n6', 'K': 'n5'} {'Capacitance': '6.8 nF'}
+Resistor R4 {'A': 'n5', 'K': 'n6'} {'Resistance': '10 kΩ'}
+Resistor R5 {'A': 'n5', 'K': 'n7'} {'Resistance': '2.7 kΩ'}
+Resistor R6 {'A': 'n8', 'K': 'n6'} {'Resistance': '6.8 kΩ'}
+Resistor R7 {'A': 'n6', 'K': 'n8'} {'Resistance': '1 kΩ'}
+Resistor R8 {'A': 'n9', 'K': 'n10'} {'Resistance': '47 Ω'}
+Resistor R9 {'A': 'n10', 'K': 'VCC_23V'} {'Resistance': '4.7 kΩ'}
+Capacitor C6 {'A': 'n10', 'K': '0'} {'Capacitance': '470 μF'}
+Resistor R10 {'A': 'n10', 'K': 'n11'} {'Resistance': '1 kΩ'}
+Resistor R11 {'A': 'n12', 'K': 'n5'} {'Resistance': '47 kΩ'}
+Capacitor C7 {'A': 'n12', 'K': 'n8'} {'Capacitance': '22 μF'}
+Capacitor C8 {'A': 'n4', 'K': 'n13'} {'Capacitance': '22 nF'}
+Resistor R12 {'A': 'n13', 'K': '0'} {'Resistance': '4.7 kΩ'}
+Capacitor C9 {'A': 'n4', 'K': 'n14'} {'Capacitance': '2.2 μF'}
+Resistor R13 {'A': 'n14', 'K': 'n15'} {'Resistance': '680 Ω'}
+Resistor R14 {'A': 'n5', 'K': 'n16'} {'Resistance': '1 kΩ'}
+Capacitor C10 {'A': 'n16', 'K': 'n17'} {'Capacitance': '2.2 μF'}
+Resistor R15 {'A': 'n17', 'K': 'n18'} {'Resistance': '2.7 kΩ'}
+Resistor R16 {'A': 'n18', 'K': 'n19'} {'Resistance': '47 kΩ'}
+Capacitor C11 {'A': 'n18', 'K': 'n20'} {'Capacitance': '270 pF'}
+Capacitor C12 {'A': 'n19', 'K': 'n21'} {'Capacitance': '33 nF'}
+Resistor R17 {'A': 'n21', 'K': 'n22'} {'Resistance': '10 kΩ'}
+Capacitor C13 {'A': 'n19', 'K': 'n23'} {'Capacitance': '100 nF'}
+Capacitor C14 {'A': 'n23', 'K': '0'} {'Capacitance': '15 nF'}
+OpAmp X2 {'+': 'n24', '-': 'n25', 'O': 'n26', 'Vee': '0', 'Vcc': 'VCC_23V'} {'Rin': '5 MΩ', 'Rout': '100 Ω', 'Aol': '300 k', 'GBP': '3 MHz', 'PartNumber': '4558'}
+Capacitor C16 {'A': 'n25', 'K': 'n26'} {'Capacitance': '100 pF'}
+Resistor R19 {'A': 'n25', 'K': 'n26'} {'Resistance': '33 kΩ'}
+Capacitor C17 {'A': 'n25', 'K': 'n27'} {'Capacitance': '2.2 μF'}
+Resistor R20 {'A': 'n27', 'K': '0'} {'Resistance': '10 kΩ'}
+Resistor R21 {'A': 'n26', 'K': 'n28'} {'Resistance': '1 kΩ'}
+Capacitor C18 {'A': 'n28', 'K': 'n29'} {'Capacitance': '2.2 μF'}
+Resistor R22 {'A': 'n29', 'K': 'n30'} {'Resistance': '22 kΩ'}
+Speaker S1 {'A': 'n31', 'K': '0'} {'V0dBFS': '300 mV', 'Impedance': '∞ Ω'}
+SPDT NOR/SAT {'COM': 'n1', 'T0': 'n9', 'T1': 'n32'} {'Position': '0', 'Group': ''}
+Potentiometer PRE {'A': 'n15', 'K': 'n18', 'W': '0'} {'Resistance': '10 kΩ', 'Wipe': '0.5', 'Sweep': 'Linear', 'Group': ''}
+Potentiometer L {'A': '0', 'K': 'n22', 'W': '0'} {'Resistance': '250 kΩ', 'Wipe': '0.5', 'Sweep': 'Logarithmic', 'Group': ''}
+Potentiometer M {'A': '0', 'K': 'n23', 'W': '0'} {'Resistance': '50 kΩ', 'Wipe': '0.5', 'Sweep': 'Linear', 'Group': ''}
+Potentiometer H {'A': 'n20', 'K': 'n21', 'W': 'n33'} {'Resistance': '250 kΩ', 'Wipe': '0.5', 'Sweep': 'Linear', 'Group': ''}
+Potentiometer POST {'A': 'n30', 'K': '0', 'W': 'n31'} {'Resistance': '10 kΩ', 'Wipe': '0.5', 'Sweep': 'Linear', 'Group': ''}
+Capacitor C15 {'A': 'n33', 'K': 'n34'} {'Capacitance': '100 nF'}
+Resistor R18 {'A': 'n34', 'K': 'VCC_11V'} {'Resistance': '470 kΩ'}
+BipolarJunctionTransistor Q1 {'B': 'n11', 'C': 'n12', 'E': '0'} {'Type': 'NPN', 'IS': '12.03 fA', 'BF': '427.8', 'BR': '4.379', 'PartNumber': '2N3391A'}
+Diode D5 {'A': 'n8', 'K': 'n16'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+Diode D6 {'A': 'n16', 'K': 'n8'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+Diode D4 {'A': 'n7', 'K': 'n6'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+Diode D3 {'A': 'n6', 'K': 'n7'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+Resistor R2 {'A': 'n3', 'K': 'VCC_11V'} {'Resistance': '220 kΩ'}
+Diode D7 {'A': 'n29', 'K': '0'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+Diode D8 {'A': '0', 'K': 'n29'} {'IS': '2.52 nA', 'n': '1.752', 'Type': 'Diode', 'PartNumber': '1N4148'}
+DelayBuffer X3 {'A': 'n34', 'K': 'n24'} {}

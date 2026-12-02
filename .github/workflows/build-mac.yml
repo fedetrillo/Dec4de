@@ -1,0 +1,36 @@
+# Compila Decade Oct (AU + VST3) en un Mac de GitHub en cada push.
+name: build-mac
+on: [push, workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+      - name: Build
+        run: cmake --build build --config Release -j4
+      - name: Sign (ad-hoc) and package
+        run: |
+          mkdir out
+          cp -R "build/DecadeOct_artefacts/Release/AU/Decade Oct.component" out/
+          cp -R "build/DecadeOct_artefacts/Release/VST3/Decade Oct.vst3" out/
+          codesign --force --deep -s - "out/Decade Oct.component"
+          codesign --force --deep -s - "out/Decade Oct.vst3"
+          lipo -info "out/Decade Oct.component/Contents/MacOS/Decade Oct"
+          cd out
+          ditto -c -k --keepParent "Decade Oct.component" ../DecadeOct-AU.zip
+          ditto -c -k --keepParent "Decade Oct.vst3" ../DecadeOct-VST3.zip
+      - name: Validate AU
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "out/Decade Oct.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -v aufx Dc10 Csro | tail -25
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DecadeOct-mac
+          path: |
+            DecadeOct-AU.zip
+            DecadeOct-VST3.zip

@@ -1,0 +1,74 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(DecadeOct VERSION 0.1.0)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Build for the machine you're on (Intel Mac -> x86_64). Override with
+# -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" for a universal binary.
+if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "x86_64" CACHE STRING "" FORCE)
+endif()
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
+
+# JUCE: either a sibling checkout (./JUCE) or fetched automatically.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
+    add_subdirectory(JUCE)
+else()
+    include(FetchContent)
+    FetchContent_Declare(JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 8.0.10
+        GIT_SHALLOW ON)
+    FetchContent_MakeAvailable(JUCE)
+endif()
+
+set(FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND FORMATS AU)
+endif()
+
+juce_add_plugin(DecadeOct
+    COMPANY_NAME "Casero"
+    BUNDLE_ID "com.casero.decadeoct"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Dc10
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "Decade Oct"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(DecadeOct PRIVATE
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp)
+
+target_compile_definitions(DecadeOct PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+target_link_libraries(DecadeOct
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags)
+
+# Offline render test (not needed for the plugin): renders demo WAVs through the processor.
+option(DECADE_BUILD_TESTS "Build offline render test" OFF)
+if(DECADE_BUILD_TESTS)
+    juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
+    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
+    target_link_libraries(RenderTest PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+endif()
