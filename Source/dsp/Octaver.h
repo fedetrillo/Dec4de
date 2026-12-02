@@ -26,10 +26,11 @@ class Octaver
 public:
     struct Voices { double up = 0, down1 = 0, down2 = 0, env = 0; };
 
-    void prepare (double sampleRate)
+    // lowestHz: lowest fundamental to track (50 for guitar, ~28 for 5-string bass)
+    void prepare (double sampleRate, double lowestHz = 50.0)
     {
         fs = sampleRate;
-        hpIn.setLowPass (fs, 50.0);
+        hpIn.setLowPass (fs, lowestHz < 50.0 ? 0.7 * lowestHz : 50.0);
         env.prepare (fs, 1.0, 120.0);
         gateEnv.prepare (fs, 2.0, 60.0);
         dcUp.setLowPass (fs, 25.0);
@@ -37,9 +38,9 @@ public:
         trackHz = toneHz = adaptHz = -1.0;
         dec = std::max (1, (int) std::lround (fs / 12000.0));
         decFs = fs / dec;
-        tauMax = (int) (decFs / 50.0);
+        tauMax = (int) (decFs / lowestHz);
         tauMin = (int) (decFs / 1300.0);
-        W = (int) (decFs * 0.030);
+        W = (int) (decFs * std::max (0.030, 1.1 / lowestHz));
         ring.assign ((size_t) (W + tauMax + 8), 0.0);
         frame.assign (ring.size(), 0.0);
         dfn.assign ((size_t) tauMax + 2, 0.0);

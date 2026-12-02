@@ -1,0 +1,422 @@
+#include "CenturyProcessor.h"
+#include "CenturyEditor.h"
+
+namespace
+{
+    constexpr double kVoltsPerFS_in = 1.0;   // 0 dBFS in = 1 V at the jack
+
+    // Circuit output (volts at the EQ input) -> digital level. The saturation stage
+    // ends in diode clippers, so its level falls as SATURATION goes up; this keeps the
+    // knob roughly level-matched (it still gets a little louder, like the real one).
+    inline double ampScale (double s) { return 0.2 / (0.35 + 4.85 * (1.0 - s)); }
+
+    // POST: 0 = off, 5 = -4 dB, 10 = +6 dB
+    inline double postGain (double p)
+    {
+        if (p <= 0.0) return 0.0;
+        const double g = std::pow (10.0, (6.0 - 30.0 * std::pow (1.0 - p, 1.6)) / 20.0);
+        return p < 0.03 ? g * p / 0.03 : g;
+    }
+
+    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
+    const std::vector<Preset>& presets()
+    {
+        static const std::vector<Preset> p {
+            { "Growl & Sustain", { {"pre",6},{"sat",4},{"low",6},{"paramid",7},{"freq",5},{"high",5.5f},{"post",5},
+                                   {"compon",1},{"squeeze",0.45f},{"attack",12},{"blendon",1},{"blend",0.35f},{"xover",120},
+                                   {"octon",0},{"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-66} } },
+            { "Clean Century",   { {"pre",4},{"sat",0},{"low",5.5f},{"paramid",5},{"freq",4},{"high",5.5f},{"post",6},
+                                   {"compon",1},{"squeeze",0.3f},{"attack",20},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
+            { "Vintage Thump",   { {"pre",5},{"sat",1.5f},{"low",7},{"paramid",4},{"freq",6},{"high",3},{"post",6},
+                                   {"compon",1},{"squeeze",0.5f},{"attack",25},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
+            { "Grind",           { {"pre",8},{"sat",8},{"low",6},{"paramid",7.5f},{"freq",6.5f},{"high",6.5f},{"post",5},
+                                   {"compon",1},{"squeeze",0.55f},{"attack",8},{"blendon",1},{"blend",0.5f},{"xover",150},
+                                   {"octon",0},{"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-62} } },
+            { "Sub Machine",     { {"pre",6},{"sat",5},{"low",6},{"paramid",6},{"freq",5},{"high",5},{"post",5},
+                                   {"compon",1},{"squeeze",0.5f},{"attack",10},{"blendon",1},{"blend",0.4f},{"xover",100},
+                                   {"octon",1},{"octpos",0},{"dry",1},{"down1",0.6f},{"down2",0.0f},{"up",0.0f},
+                                   {"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-64} } },
+        };
+        return p;
+    }
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayout()
+{
+    using namespace juce;
+    std::vector<std::unique_ptr<RangedAudioParameter>> p;
+    auto knob = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
+    };
+    auto pct = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100)) + " %"; })));
+    };
+    auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
+            AudioParameterFloatAttributes().withLabel ("dB")
+                .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
+    };
+    auto skewed = [&] (const char* id, const char* name, float lo, float hi, float def, const char* unit)
+    {
+        NormalisableRange<float> r (lo, hi, 0.1f);
+        r.setSkewForCentre (std::sqrt (lo * hi));
+        const String u (unit);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def,
+            AudioParameterFloatAttributes().withLabel (u)
+                .withStringFromValueFunction ([u] (float v, int) { return String (roundToInt (v)) + " " + u; })));
+    };
+    auto onoff = [&] (const char* id, const char* name, bool def)
+    {
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
+    };
+
+    db ("input", "Input", -24.0f, 24.0f, 0.0f);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "injack", 1 }, "Input Jack", StringArray { "High Gain", "Low Gain" }, 0));
+    onoff ("gateon", "Gate", true);
+    db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
+
+    knob ("pre", "Pre Gain", 6.0f);
+    knob ("sat", "Saturation", 4.0f);
+    knob ("low", "Low", 6.0f);
+    knob ("paramid", "Paramid", 7.0f);
+    knob ("freq", "Frequency", 5.0f);
+    knob ("high", "High", 5.5f);
+    knob ("post", "Post Gain", 5.0f);
+    db ("output", "Output", -24.0f, 24.0f, 0.0f);
+    onoff ("limiton", "Limiter", true);
+
+    onoff ("compon", "Comp", true);
+    pct ("squeeze", "Squeeze", 0.45f);
+    skewed ("attack", "Attack", 1.0f, 80.0f, 12.0f, "ms");
+
+    onoff ("octon", "Octave", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
+    pct ("dry", "Octave Dry", 1.0f);
+    pct ("down2", "-2 Oct", 0.0f);
+    pct ("down1", "-1 Oct", 0.6f);
+    pct ("up", "+1 Oct", 0.0f);
+
+    onoff ("blendon", "DI Blend", true);
+    pct ("blend", "Blend", 0.35f);
+    skewed ("xover", "Xover", 60.0f, 400.0f, 120.0f, "Hz");
+
+    onoff ("cabon", "Cab", true);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
+        StringArray { "1x15", "2x10", "4x10", "8x10", "IR" }, 2));
+
+    return { p.begin(), p.end() };
+}
+
+CenturyProcessor::CenturyProcessor()
+    : AudioProcessor (BusesProperties()
+                        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMS", createLayout())
+{
+    pIn = P ("input"); pInJack = P ("injack"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
+    pPre = P ("pre"); pSat = P ("sat"); pPost = P ("post"); pLow = P ("low"); pMid = P ("paramid"); pFreq = P ("freq"); pHigh = P ("high");
+    pCompOn = P ("compon"); pSqueeze = P ("squeeze"); pAttack = P ("attack");
+    pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1"); pD2 = P ("down2");
+    pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("xover");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
+}
+
+int CenturyProcessor::getNumPrograms() { return (int) presets().size(); }
+const juce::String CenturyProcessor::getProgramName (int i)
+{
+    return juce::isPositiveAndBelow (i, (int) presets().size()) ? juce::String (presets()[(size_t) i].name) : juce::String();
+}
+
+void CenturyProcessor::setCurrentProgram (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
+    currentProgram = index;
+    for (auto& [id, value] : presets()[(size_t) index].values)
+        if (auto* prm = apvts.getParameter (id))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+}
+
+bool CenturyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto in = layouts.getMainInputChannelSet();
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    if (in != juce::AudioChannelSet::mono() && in != juce::AudioChannelSet::stereo()) return false;
+    return true;
+}
+
+void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    sr = sampleRate;
+    const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
+
+    oversampler.reset();
+    oversampler.initProcessing ((size_t) kChunk);
+    const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
+
+    preamp.prepare (osRate);
+    comp.prepare (sampleRate);
+    eq.prepare (sampleRate);
+    xover.prepare (sampleRate);
+    octaver.prepare (sampleRate, 28.0);
+    octaver.setTracking (260.0);
+    octaver.setTone (900.0);
+    gate.prepare (sampleRate);
+    cab.prepare (sampleRate);
+    limiter.prepare (sampleRate, -0.3);
+    dcBlock.setLowPass (sampleRate, 12.0); dcBlock.reset();
+    envClean.prepare (sampleRate, 5.0, 150.0);
+    envAmp.prepare (sampleRate, 5.0, 150.0);
+    matchGain = 0.0;
+
+    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
+    convolution.prepare (spec);
+    if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
+    diDelay.prepare (spec);
+    diDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
+
+    mono.setSize (1, maxBlock);
+    postOct.allocate ((size_t) maxBlock, true);
+    diBuf.allocate ((size_t) maxBlock, true);
+    irBuf.allocate ((size_t) maxBlock, true);
+    cleanBuf.allocate ((size_t) kChunk, true);
+
+    for (auto* s : { &sPre, &sSat, &sLow, &sMid, &sFreq, &sHigh, &sPost }) s->reset (sampleRate, 0.05);
+    for (auto* s : { &sInGain, &sOutGain, &sDry, &sUp, &sD1, &sD2, &sOctGain, &sCabGain, &sBlend }) s->reset (sampleRate, 0.03);
+    sPre.setCurrentAndTargetValue (pPre->load() / 10.0f);
+    sSat.setCurrentAndTargetValue (pSat->load() / 10.0f);
+    sLow.setCurrentAndTargetValue (pLow->load() / 10.0f);
+    sMid.setCurrentAndTargetValue (pMid->load() / 10.0f);
+    sFreq.setCurrentAndTargetValue (pFreq->load() / 10.0f);
+    sHigh.setCurrentAndTargetValue (pHigh->load() / 10.0f);
+    sPost.setCurrentAndTargetValue (pPost->load() / 10.0f);
+    sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sDry.setCurrentAndTargetValue (pDry->load());
+    sUp.setCurrentAndTargetValue (pUp->load());
+    sD1.setCurrentAndTargetValue (pD1->load());
+    sD2.setCurrentAndTargetValue (pD2->load());
+    sOctGain.setCurrentAndTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sBlend.setCurrentAndTargetValue (pBlendOn->load() > 0.5f ? pBlend->load() : 0.0f);
+
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+}
+
+void CenturyProcessor::loadImpulseResponse (const juce::File& file)
+{
+    if (! file.existsAsFile()) return;
+    irFile = file;
+    convolution.loadImpulseResponse (file, juce::dsp::Convolution::Stereo::no,
+                                     juce::dsp::Convolution::Trim::yes, 0,
+                                     juce::dsp::Convolution::Normalise::yes);
+    irLoaded = true;
+}
+
+void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels();
+    const int numOut = getTotalNumOutputChannels();
+    if (numSamples > mono.getNumSamples())
+    {
+        mono.setSize (1, numSamples);
+        postOct.allocate ((size_t) numSamples, true);
+        diBuf.allocate ((size_t) numSamples, true);
+        irBuf.allocate ((size_t) numSamples, true);
+    }
+
+    // ---- targets ----
+    sPre.setTargetValue (pPre->load() / 10.0f);
+    sSat.setTargetValue (pSat->load() / 10.0f);
+    sLow.setTargetValue (pLow->load() / 10.0f);
+    sMid.setTargetValue (pMid->load() / 10.0f);
+    sFreq.setTargetValue (pFreq->load() / 10.0f);
+    sHigh.setTargetValue (pHigh->load() / 10.0f);
+    sPost.setTargetValue (pPost->load() / 10.0f);
+    const float jackGain = pInJack->load() > 0.5f ? 0.5f : 1.0f;     // LOW GAIN jack: -6 dB pad
+    sInGain.setTargetValue (jackGain * juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sDry.setTargetValue (pDry->load());
+    sUp.setTargetValue (pUp->load());
+    sD1.setTargetValue (pD1->load());
+    sD2.setTargetValue (pD2->load());
+    sOctGain.setTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sBlend.setTargetValue (pBlendOn->load() > 0.5f ? pBlend->load() : 0.0f);
+
+    gate.setThresholdDb (pGateThr->load());
+    const bool gateOn = pGateOn->load() > 0.5f;
+    const bool compOn = pCompOn->load() > 0.5f;
+    comp.setSqueeze (pSqueeze->load());
+    comp.setAttackMs (pAttack->load());
+    xover.setXover (pXover->load());
+    const bool octPost = pOctPos->load() > 0.5f;
+    const int cabType = (int) pCabType->load();
+    cab.setSize (juce::jlimit (0, 3, cabType));
+
+    // ---- mono input ----
+    float* m = mono.getWritePointer (0);
+    float inPeak = 0.0f, grMax = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float s = 0.0f;
+        for (int c = 0; c < numIn; ++c) s += buffer.getReadPointer (c)[i];
+        m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
+    }
+    if (autoSamplesLeft.load() > 0)
+    {
+        float pk = autoPeak.load();
+        for (int i = 0; i < numSamples; ++i) pk = juce::jmax (pk, std::abs (m[i]));
+        autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f)
+            {
+                autoResultDb.store (juce::jlimit (-24.0f, 24.0f, -6.0f - juce::Decibels::gainToDecibels (pk * jackGain)));
+                autoReady.store (true);
+            }
+        }
+    }
+
+    // ---- chunks: gate -> comp -> octaver -> 4x preamp -> EQ -> POST -> post octaves ----
+    for (int start = 0; start < numSamples; start += kChunk)
+    {
+        const int n = juce::jmin (kChunk, numSamples - start);
+
+        sPre.skip (n - 1); sSat.skip (n - 1); sLow.skip (n - 1); sMid.skip (n - 1); sFreq.skip (n - 1); sHigh.skip (n - 1);
+        const double sat = sSat.getNextValue();
+        preamp.setParams ({ sPre.getNextValue(), sat });
+        eq.setParams ({ sLow.getNextValue(), sMid.getNextValue(), sFreq.getNextValue(), sHigh.getNextValue() });
+        const double scale = ampScale (sat);
+
+        float* x = m + start;
+        for (int i = 0; i < n; ++i)
+        {
+            double clean = x[i] * sInGain.getNextValue();
+            inPeak = juce::jmax (inPeak, (float) std::abs (clean));
+            if (gateOn) clean = gate.process (clean);
+            if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
+            auto v = octaver.process (clean);
+            const double og = sOctGain.getNextValue();
+            const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1 + sD2.getNextValue() * v.down2);
+            const double dry = 1.0 - og * (1.0 - sDry.getNextValue());
+            cleanBuf[i] = (float) clean;
+            if (octPost) { x[i] = (float) clean; postOct[start + i] = (float) oct; }
+            else         { x[i] = (float) (dry * clean + oct); postOct[start + i] = 0.0f; }
+            diBuf[start + i] = x[i];   // DI tap: after comp and pre octaves
+        }
+
+        float* chans[] = { x };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        auto up = oversampler.processSamplesUp (block);
+        float* u = up.getChannelPointer (0);
+        for (size_t i = 0; i < up.getNumSamples(); ++i)
+            u[i] = (float) preamp.process (u[i] * kVoltsPerFS_in);
+        oversampler.processSamplesDown (block);
+
+        const double dryOct = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
+        for (int i = 0; i < n; ++i)
+        {
+            double y = eq.process (scale * x[i]) * postGain (sPost.getNextValue());
+            if (octPost)
+            {
+                // octaves added after the amp, level-matched to its envelope
+                const double ec = envClean.process (cleanBuf[i]);
+                const double ea = envAmp.process (y);
+                const double target = ec > 2e-3 ? juce::jlimit (0.0, 12.0, ea / ec) : matchGain;
+                matchGain += 0.0002 * (target - matchGain);
+                const double o = matchGain * postOct[start + i];
+                y = dryOct * y + 0.6 * std::tanh (o / 0.6);
+            }
+            x[i] = (float) dcBlock.highPass (y);
+        }
+    }
+    inLevel.store (inPeak);
+    compGR.store (compOn ? grMax : 0.0f);
+
+    // ---- cabinet (crossfaded on/off) ----
+    const bool useIR = (cabType == cabIR) && irLoaded;
+    if (useIR)
+    {
+        float* tmp = irBuf.get();
+        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
+        float* chans[] = { tmp };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
+        convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = sCabGain.getNextValue();
+            m[i] = g * tmp[i] + (1.0f - g) * m[i];
+        }
+    }
+    else
+    {
+        const bool noCab = (cabType == cabIR);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = noCab ? 0.0f : sCabGain.getNextValue();
+            const float c = (float) cab.process (m[i]);
+            m[i] = g * c + (1.0f - g) * m[i];
+        }
+    }
+
+    // ---- DI blend + output + limiter ----
+    const bool limitOn = pLimit->load() > 0.5f;
+    float peak = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        diDelay.pushSample (0, diBuf[i]);
+        const double di = xover.process (diDelay.popSample (0));
+        const double b = sBlend.getNextValue();
+        const double y = (1.0 - b) * m[i] + b * 3.0 * di;
+        float l = (float) (sOutGain.getNextValue() * y), r = l;
+        limiter.process (l, r, limitOn);
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = l;
+        peak = juce::jmax (peak, std::abs (l));
+    }
+    for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    outLevel.store (peak);
+    limitGR.store (limiter.gainReduction());
+}
+
+void CenturyProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    state.setProperty ("program", currentProgram, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void CenturyProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            apvts.replaceState (state);
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                {
+                    auto child = state.getChildWithProperty ("id", rp->paramID);
+                    if (! child.isValid()) continue;
+                    const float target = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                    if (std::abs (rp->getValue() - target) > 1.0e-4f)
+                        rp->setValueNotifyingHost (target);
+                }
+            currentProgram = (int) state.getProperty ("program", 0);
+            const juce::String path = state.getProperty ("irPath").toString();
+            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+        }
+}
+
+juce::AudioProcessorEditor* CenturyProcessor::createEditor() { return new CenturyEditor (*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new CenturyProcessor(); }

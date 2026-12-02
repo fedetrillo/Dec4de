@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(DecadeOct VERSION 0.2.0)
+project(DecadeOct VERSION 0.4.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,7 +53,30 @@ juce_add_plugin(DecadeOct
 
 target_sources(DecadeOct PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/ui/Common.cpp)
+
+# ---- C3NTURY: bass preamp (same fonts and UI kit)
+juce_add_plugin(Century
+    COMPANY_NAME "Casero"
+    BUNDLE_ID "com.casero.c3ntury"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Cn01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "C3NTURY"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Century PRIVATE
+    Source/century/CenturyProcessor.cpp
+    Source/century/CenturyEditor.cpp
+    Source/ui/Common.cpp)
 
 juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Anton-Regular.ttf
@@ -62,13 +85,13 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Inter-Medium.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-target_compile_definitions(DecadeOct PUBLIC
+foreach(t DecadeOct Century)
+target_compile_definitions(${t} PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
-
-target_link_libraries(DecadeOct
+target_link_libraries(${t}
     PRIVATE
         DecadeOctData
         juce::juce_audio_utils
@@ -76,13 +99,19 @@ target_link_libraries(DecadeOct
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
+endforeach()
 
 # Offline render test (not needed for the plugin): renders demo WAVs through the processor.
 option(DECADE_BUILD_TESTS "Build offline render test" OFF)
 if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
     target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
+    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp)
+    target_compile_definitions(RenderCentury PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C3NTURY")
+    target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()

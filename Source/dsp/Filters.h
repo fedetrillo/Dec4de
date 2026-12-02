@@ -40,6 +40,31 @@ struct Biquad
         set (1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
     }
 
+    // shelves with slope S = 1 (RBJ)
+    void setLowShelf (double fs, double f, double dB, double S = 1.0)
+    {
+        double A = std::pow (10.0, dB / 40), w = 2 * kPi * std::clamp (f, 10.0, 0.45 * fs) / fs, c = std::cos (w);
+        double al = std::sin (w) / 2 * std::sqrt ((A + 1 / A) * (1 / S - 1) + 2), sq = 2 * std::sqrt (A) * al;
+        set (A * ((A + 1) - (A - 1) * c + sq), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sq),
+             (A + 1) + (A - 1) * c + sq, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sq);
+    }
+    void setHighShelf (double fs, double f, double dB, double S = 1.0)
+    {
+        double A = std::pow (10.0, dB / 40), w = 2 * kPi * std::clamp (f, 10.0, 0.45 * fs) / fs, c = std::cos (w);
+        double al = std::sin (w) / 2 * std::sqrt ((A + 1 / A) * (1 / S - 1) + 2), sq = 2 * std::sqrt (A) * al;
+        set (A * ((A + 1) + (A - 1) * c + sq), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sq),
+             (A + 1) - (A - 1) * c + sq, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq);
+    }
+
+    // |H(e^jw)| in dB at frequency f (for drawing response curves)
+    double magnitudeDb (double f, double fs) const
+    {
+        const double w = 2 * kPi * f / fs, c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
+        const double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
+        const double dr = 1 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+        return 10 * std::log10 ((nr * nr + ni * ni) / (dr * dr + di * di) + 1e-30);
+    }
+
 private:
     void set (double nb0, double nb1, double nb2, double na0, double na1, double na2)
     {

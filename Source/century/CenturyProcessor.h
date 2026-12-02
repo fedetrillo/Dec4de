@@ -1,0 +1,99 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+#include "../dsp/CenturyPreamp.h"
+#include "../dsp/BassTools.h"
+#include "../dsp/Octaver.h"
+#include "../dsp/Dynamics.h"
+#include "../dsp/Limiter.h"
+
+// C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
+// in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x (PRE + SATURATION circuit) -> EQ -> POST
+//    -> [octaves post] -> CAB -> + DI BLEND (clean lows below XOVER) -> OUTPUT -> limiter
+class CenturyProcessor : public juce::AudioProcessor
+{
+public:
+    CenturyProcessor();
+    ~CenturyProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "C3NTURY"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.5; }
+
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int) override;
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    void loadImpulseResponse (const juce::File& file);
+    juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
+
+    juce::AudioProcessorValueTreeState apvts;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    enum Cab { cab1x15 = 0, cab2x10, cab4x10, cab8x10, cabIR };
+
+    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f };
+
+    void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
+    bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
+    bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
+
+private:
+    static constexpr int kOversampleOrder = 2; // 4x
+    static constexpr int kChunk = 32;
+
+    decade::CenturyPreamp preamp;
+    decade::BassCompressor comp;
+    decade::CenturyEq eq;
+    decade::DiCrossover xover;
+    decade::Octaver octaver;
+    decade::NoiseGate gate;
+    decade::BassCabVoicing cab;
+    decade::Limiter limiter;
+    decade::OnePole dcBlock;
+    decade::EnvelopeFollower envClean, envAmp;
+    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
+        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    juce::dsp::Convolution convolution;
+    juce::File irFile;
+    bool irLoaded = false;
+
+    // the DI path skips the oversampled preamp, so it is delayed to stay in phase
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> diDelay { 4096 };
+
+    std::atomic<float> autoPeak { 0.0f };
+    std::atomic<int> autoSamplesLeft { 0 };
+    std::atomic<float> autoResultDb { 0.0f };
+    std::atomic<bool> autoReady { false };
+
+    juce::AudioBuffer<float> mono;
+    juce::HeapBlock<float> postOct, cleanBuf, diBuf, irBuf;
+    double sr = 48000.0, matchGain = 0.0;
+    int currentProgram = 0;
+
+    juce::SmoothedValue<float> sPre, sSat, sLow, sMid, sFreq, sHigh, sPost, sInGain, sOutGain,
+                               sDry, sUp, sD1, sD2, sOctGain, sCabGain, sBlend;
+
+    std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
+    std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pPre, *pSat, *pPost, *pLow, *pMid, *pFreq, *pHigh,
+                       *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2,
+                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)
+};

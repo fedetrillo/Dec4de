@@ -1,0 +1,313 @@
+#include "Common.h"
+#include "BinaryData.h"
+
+using namespace juce;
+
+// ============================================================ fonts
+ui::Fonts& ui::Fonts::get() { static Fonts f; return f; }
+ui::Fonts::Fonts()
+{
+    tAnton     = Typeface::createSystemTypefaceFor (BinaryData::AntonRegular_ttf, BinaryData::AntonRegular_ttfSize);
+    tNarrow    = Typeface::createSystemTypefaceFor (BinaryData::ArchivoNarrowSemiBold_ttf, BinaryData::ArchivoNarrowSemiBold_ttfSize);
+    tInterBold = Typeface::createSystemTypefaceFor (BinaryData::InterBold_ttf, BinaryData::InterBold_ttfSize);
+    tInterMed  = Typeface::createSystemTypefaceFor (BinaryData::InterMedium_ttf, BinaryData::InterMedium_ttfSize);
+}
+Font ui::Fonts::anton (float h) const     { return Font (FontOptions (tAnton).withHeight (h)); }
+Font ui::Fonts::narrow (float h) const    { return Font (FontOptions (tNarrow).withHeight (h)); }
+Font ui::Fonts::interBold (float h) const { return Font (FontOptions (tInterBold).withHeight (h)); }
+Font ui::Fonts::interMed (float h) const  { return Font (FontOptions (tInterMed).withHeight (h)); }
+
+void drawTracked (Graphics& g, const String& s, Rectangle<float> r, Font f, float tracking, Justification j)
+{
+    g.setFont (f.withExtraKerningFactor (tracking));
+    g.drawText (s, r, j, false);
+}
+
+// ============================================================ look and feel
+DecadeLookAndFeel::DecadeLookAndFeel()
+{
+    setColour (PopupMenu::backgroundColourId, Colour (0xff1d1e21));
+    setColour (PopupMenu::textColourId, ui::text);
+    setColour (PopupMenu::highlightedBackgroundColourId, ui::accent.withAlpha (0.25f));
+    setColour (PopupMenu::highlightedTextColourId, Colours::white);
+    setColour (ComboBox::textColourId, ui::text);
+}
+
+Font DecadeLookAndFeel::getComboBoxFont (ComboBox&) { return ui::Fonts::get().interBold (13.0f); }
+Font DecadeLookAndFeel::getPopupMenuFont() { return ui::Fonts::get().interMed (14.0f); }
+Font DecadeLookAndFeel::getTextButtonFont (TextButton&, int) { return ui::Fonts::get().interBold (10.5f); }
+
+void DecadeLookAndFeel::positionComboBoxText (ComboBox& box, Label& label)
+{
+    label.setBounds (12, 1, box.getWidth() - 34, box.getHeight() - 2);
+    label.setFont (getComboBoxFont (box));
+    label.setJustificationType (Justification::centredLeft);
+}
+
+void DecadeLookAndFeel::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox&)
+{
+    auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
+    g.setColour (Colour (0xff1d1e21)); g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (Colour (0xff2c2d31)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    Path tri; const float cx = (float) w - 17.0f, cy = h * 0.5f;
+    tri.addTriangle (cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
+    g.setColour (ui::textFaint); g.fillPath (tri);
+}
+
+void DecadeLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool highlighted, bool)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    if (b.getProperties()["flat"])
+    {
+        if (highlighted) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 6.0f); }
+        return;
+    }
+    g.setColour (Colour (0xff202124)); g.fillRoundedRectangle (r, 5.0f);
+    const bool active = b.getProperties()["active"];
+    g.setColour (active ? ui::accent : (highlighted ? ui::accent.withAlpha (0.6f) : Colour (0xff34363a)));
+    g.drawRoundedRectangle (r, 5.0f, active ? 1.5f : 1.0f);
+}
+
+void DecadeLookAndFeel::drawButtonText (Graphics& g, TextButton& b, bool highlighted, bool)
+{
+    const bool flat = b.getProperties()["flat"];
+    g.setColour (flat ? (highlighted ? ui::text : ui::textDim) : Colour (0xffd6d7d9));
+    auto f = flat ? ui::Fonts::get().interBold (16.0f) : getTextButtonFont (b, b.getHeight());
+    drawTracked (g, b.getButtonText(), b.getLocalBounds().toFloat(), f, flat ? 0.0f : 0.08f, Justification::centred);
+}
+
+// pill on/off switch
+void DecadeLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool highlighted, bool)
+{
+    auto r = b.getLocalBounds().toFloat();
+    auto pill = Rectangle<float> (r.getRight() - 34.0f, r.getCentreY() - 9.0f, 34.0f, 18.0f);
+    const bool on = b.getToggleState();
+    auto textArea = r.withRight (pill.getX() - 8.0f);
+    g.setColour (ui::text);
+    drawTracked (g, b.getButtonText(), textArea, ui::Fonts::get().interBold (11.0f), 0.16f, Justification::centredLeft);
+    g.setColour (on ? ui::accent : Colour (0xff3a3c40));
+    g.fillRoundedRectangle (pill, 9.0f);
+    if (highlighted) { g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (pill, 9.0f, 1.0f); }
+    auto knob = Rectangle<float> (on ? pill.getRight() - 16.0f : pill.getX() + 2.0f, pill.getY() + 2.0f, 14.0f, 14.0f);
+    g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (knob.translated (0, 1));
+    g.setColour (Colours::white); g.fillEllipse (knob);
+}
+
+void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
+                                          float startAngle, float endAngle, Slider& s)
+{
+    auto bounds = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    const float size = jmin (bounds.getWidth(), bounds.getHeight());
+    const auto c = bounds.getCentre();
+    const float angle = startAngle + pos * (endAngle - startAngle);
+
+    if (s.getProperties()["face"])
+    {
+        // ---- faceplate knob: ribbed black skirt, big flat coloured cap, painted pointer
+        const Colour cap = Colour::fromString (s.getProperties()["cap"].toString());
+        const float K = size - 20.0f;            // skirt diameter (margin keeps the shadow inside)
+        auto skirt = Rectangle<float> (K, K).withCentre (c);
+        g.setColour (Colours::black.withAlpha (0.7f));
+        g.fillEllipse (skirt.translated (2.0f, 4.0f).expanded (1.5f));
+        g.setColour (Colour (0xff0b0b0b)); g.fillEllipse (skirt);
+        // ribs
+        g.setColour (Colour (0xff2a2a2b));
+        for (int i = 0; i < 60; ++i)
+        {
+            const float a = angle + MathConstants<float>::twoPi * (float) i / 60.0f;
+            Line<float> l (c.getPointOnCircumference (K * 0.5f - 0.5f, a), c.getPointOnCircumference (K * 0.5f - 7.5f, a));
+            g.drawLine (l, 1.6f);
+        }
+        g.setColour (Colours::black); g.drawEllipse (skirt, 1.0f);
+        // cap
+        auto capR = skirt.reduced (8.0f);
+        ColourGradient grad (cap.brighter (0.35f), capR.getX() + capR.getWidth() * 0.42f, capR.getY() + capR.getHeight() * 0.35f,
+                             cap.darker (0.35f), capR.getRight(), capR.getBottom(), true);
+        g.setGradientFill (grad); g.fillEllipse (capR);
+        g.setColour (Colours::white.withAlpha (0.45f)); g.drawEllipse (capR.reduced (1.0f), 1.0f);
+        g.setColour (Colour (0xff050505)); g.drawEllipse (capR, 1.5f);
+        // pointer (painted line from edge towards the centre)
+        Path p; p.addRoundedRectangle (-2.0f, -capR.getHeight() * 0.5f + 1.0f, 4.0f, capR.getHeight() * 0.36f, 1.0f);
+        g.setColour (cap.getPerceivedBrightness() < 0.4f ? Colour (0xfff4f4f4) : Colour (0xff0a0a0a));
+        g.fillPath (p, AffineTransform::rotation (angle).translated (c.x, c.y));
+        return;
+    }
+
+    // ---- control-strip knob: value arc + small ribbed knob
+    const float r = size * 0.5f - 2.0f;
+    Path track; track.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, endAngle, true);
+    g.setColour (Colour (0xff2c2e32)); g.strokePath (track, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    if (pos > 0.005f)
+    {
+        Path val; val.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, angle, true);
+        g.setColour (ui::accent); g.strokePath (val, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+    auto body = Rectangle<float> (size, size).withCentre (c).reduced (7.0f);
+    g.setColour (Colours::black.withAlpha (0.6f)); g.fillEllipse (body.translated (0, 2.0f));
+    g.setColour (Colour (0xff0a0a0b)); g.fillEllipse (body);
+    g.setColour (Colour (0xff222326));
+    for (int i = 0; i < 36; ++i)
+    {
+        const float a = angle + MathConstants<float>::twoPi * (float) i / 36.0f;
+        g.drawLine (Line<float> (c.getPointOnCircumference (body.getWidth() * 0.5f - 0.5f, a), c.getPointOnCircumference (body.getWidth() * 0.5f - 4.5f, a)), 1.4f);
+    }
+    auto top = body.reduced (5.0f);
+    g.setGradientFill (ColourGradient (Colour (0xff55575b), top.getX() + top.getWidth() * 0.38f, top.getY() + top.getHeight() * 0.28f,
+                                       Colour (0xff1d1e20), top.getRight(), top.getBottom(), true));
+    g.fillEllipse (top);
+    Path p; p.addRoundedRectangle (-1.0f, -body.getHeight() * 0.5f + 3.0f, 2.0f, 10.0f, 1.0f);
+    g.setColour (Colour (0xfff2f2f2)); g.fillPath (p, AffineTransform::rotation (angle).translated (c.x, c.y));
+}
+
+// ============================================================ MiniKnob
+MiniKnob::MiniKnob (AudioProcessorValueTreeState& s, const String& id, const String& l)
+    : label (l), param (s.getParameter (id)), att (s, id, slider)
+{
+    slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    slider.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    slider.setMouseDragSensitivity (180);
+    slider.onValueChange = [this] { repaint(); };
+    addAndMakeVisible (slider);
+}
+void MiniKnob::resized() { slider.setBounds (getLocalBounds().withTrimmedTop (16).withHeight (44).withSizeKeepingCentre (44, 44)); }
+void MiniKnob::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (ui::textDim);
+    drawTracked (g, label, r.removeFromTop (13.0f), ui::Fonts::get().interBold (10.0f), 0.14f, Justification::centred);
+    g.setColour (Colour (0xffd6d7d9));
+    g.setFont (ui::Fonts::get().interMed (11.0f));
+    g.drawText (param != nullptr ? param->getCurrentValueAsText() : String(), r.removeFromBottom (14.0f), Justification::centred, false);
+}
+
+// ============================================================ FaceKnob
+FaceKnob::FaceKnob (AudioProcessorValueTreeState& s, const String& id, const String& l, Colour cap)
+    : label (l), att (s, id, slider)
+{
+    slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    slider.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    slider.setMouseDragSensitivity (220);
+    slider.getProperties().set ("face", true);
+    slider.getProperties().set ("cap", cap.toString());
+    addAndMakeVisible (slider);
+}
+void FaceKnob::resized()
+{
+    auto r = getLocalBounds();
+    const int S = r.getWidth();
+    slider.setBounds (Rectangle<int> (knobSize, knobSize).withCentre ({ S / 2, S / 2 }));
+}
+void FaceKnob::paint (Graphics& g)
+{
+    const float S = (float) getWidth();
+    const Point<float> c (S * 0.5f, S * 0.5f);
+    g.setColour (Colour (0xffececec));
+    g.setFont (ui::Fonts::get().narrow (numF));
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = MathConstants<float>::pi * 1.25f + (float) i / 10.0f * MathConstants<float>::pi * 1.5f;
+        auto p = c.getPointOnCircumference (numR, a);
+        g.drawText (String (i), Rectangle<float> (24, 16).withCentre (p), Justification::centred, false);
+    }
+    g.setColour (ui::text);
+    drawTracked (g, label, Rectangle<float> (0, S - labF * 0.66f, S, labF * 1.22f), ui::Fonts::get().narrow (labF), 0.04f, Justification::centred);
+}
+
+// ============================================================ Segmented
+Segmented::Segmented (AudioProcessorValueTreeState& s, const String& id, StringArray l)
+    : labels (std::move (l)),
+      att (*s.getParameter (id), [this] (float v) { selected = roundToInt (v); repaint(); }, nullptr)
+{
+    att.sendInitialUpdate();
+}
+void Segmented::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (Colour (0xff34363a)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    const float w = r.getWidth() / (float) labels.size();
+    for (int i = 0; i < labels.size(); ++i)
+    {
+        auto cell = Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight());
+        if (i == selected)
+        {
+            g.setColour (ui::accent);
+            g.fillRoundedRectangle (cell.reduced (1.5f), 4.5f);
+        }
+        else if (i > 0 && i != selected + 1)
+        {
+            g.setColour (Colour (0xff2a2c30));
+            g.drawVerticalLine ((int) cell.getX(), cell.getY() + 4.0f, cell.getBottom() - 4.0f);
+        }
+        g.setColour (i == selected ? Colour (0xff0b1a26) : ui::textDim);
+        drawTracked (g, labels[i], cell, ui::Fonts::get().interBold (10.5f), 0.08f, Justification::centred);
+    }
+}
+void Segmented::mouseDown (const MouseEvent& e)
+{
+    const int i = jlimit (0, labels.size() - 1, (int) ((float) e.x / (float) getWidth() * (float) labels.size()));
+    att.setValueAsCompleteGesture ((float) i);
+}
+
+// ============================================================ editor
+Image makeTolex (int w, int h)
+{
+    Image img (Image::RGB, w, h, false);
+    Graphics g (img);
+    g.fillAll (Colour (0xff121212));
+    Random rnd (7);
+    for (int y = 0; y < h; y += 3)
+        for (int x = (y / 3) % 2 ? 1 : 0; x < w; x += 3)
+        {
+            const float v = rnd.nextFloat();
+            g.setColour (v > 0.5f ? Colour (0xff262626).withAlpha (0.5f + 0.5f * v) : Colour (0xff070707));
+            g.fillRect (x, y, 2, 2);
+        }
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.05f), 0, 0, Colours::black.withAlpha (0.3f), 0, (float) h, false));
+    g.fillAll();
+    return img;
+}
+
+// ============================================================ meters, cards, brand
+void paintMeter (Graphics& g, Rectangle<int> r, float level)
+{
+    g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (r.toFloat(), 2.0f);
+    const float db = Decibels::gainToDecibels (level, -60.0f);
+    const float f = jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+    auto lit = r.toFloat().withTop ((float) r.getBottom() - f * (float) r.getHeight());
+    g.setColour (level > 0.99f ? ui::led : Colours::white);
+    g.fillRoundedRectangle (lit, 2.0f);
+}
+
+void paintCard (Graphics& g, Rectangle<int> r, const String& title, bool active, bool accentEdge)
+{
+    auto rf = r.toFloat();
+    g.setGradientFill (ColourGradient (Colour (0xff1b1c1f), 0, rf.getY(), Colour (0xff151618), 0, rf.getBottom(), false));
+    g.fillRoundedRectangle (rf, 10.0f);
+    g.setColour (accentEdge ? ui::accent : ui::cardEdge);
+    g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.0f);
+    g.setColour (Colours::white.withAlpha (0.04f));
+    g.drawHorizontalLine (r.getY() + 1, rf.getX() + 10.0f, rf.getRight() - 10.0f);
+    if (title.isNotEmpty())
+    {
+        g.setColour (ui::text.withAlpha (active ? 1.0f : 0.45f));
+        drawTracked (g, title, rf.reduced (14.0f, 10.0f).removeFromTop (16.0f), ui::Fonts::get().interBold (11.0f), 0.16f, Justification::centredLeft);
+    }
+}
+
+void paintBrand (Graphics& g, Rectangle<float> word, const String& brand, float height)
+{
+    auto f = ui::Fonts::get().anton (height).withExtraKerningFactor (0.02f);
+    g.setFont (f);
+    // offset outline shadow, like the old screen-printed logos
+    g.setColour (Colour (0xff0a0a0a)); g.drawText (brand, word.translated (4.5f, 4.5f), Justification::centred, false);
+    g.setColour (Colour (0xffd9d9d9)); g.drawText (brand, word.translated (3.5f, 3.5f), Justification::centred, false);
+    g.setColour (Colour (0xff0a0a0a)); g.drawText (brand, word.translated (2.0f, 2.0f), Justification::centred, false);
+    GlyphArrangement ga; ga.addLineOfText (f, brand, 0, 0);
+    auto bb = ga.getBoundingBox (0, -1, true);
+    Path outline; ga.createPath (outline);
+    outline.applyTransform (AffineTransform::translation (word.getCentreX() - bb.getCentreX(), word.getCentreY() - bb.getCentreY()));
+    g.setColour (Colour (0xfff4f4f4)); g.fillPath (outline);
+    g.setColour (Colour (0xff0a0a0a)); g.strokePath (outline, PathStrokeType (1.4f));
+}

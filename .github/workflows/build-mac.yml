@@ -1,4 +1,4 @@
-# Compila DIC4DE (AU + VST3) en un Mac de GitHub en cada push.
+# Compila DIC4DE y C3NTURY (AU + VST3) en un Mac de GitHub en cada push.
 name: build-mac
 on:
   push:
@@ -18,30 +18,27 @@ jobs:
       - name: Sign (ad-hoc) and package
         run: |
           mkdir out
-          cp -R "build/DecadeOct_artefacts/Release/AU/DIC4DE.component" out/
-          cp -R "build/DecadeOct_artefacts/Release/VST3/DIC4DE.vst3" out/
-          codesign --force --deep -s - "out/DIC4DE.component"
-          codesign --force --deep -s - "out/DIC4DE.vst3"
-          lipo -info "out/DIC4DE.component/Contents/MacOS/DIC4DE"
-          cd out
-          ditto -c -k --keepParent "DIC4DE.component" ../DIC4DE-AU.zip
-          ditto -c -k --keepParent "DIC4DE.vst3" ../DIC4DE-VST3.zip
+          pack() {  # target product
+            cp -R "build/$1_artefacts/Release/AU/$2.component" out/
+            cp -R "build/$1_artefacts/Release/VST3/$2.vst3" out/
+            codesign --force --deep -s - "out/$2.component"
+            codesign --force --deep -s - "out/$2.vst3"
+            lipo -info "out/$2.component/Contents/MacOS/$2"
+            (cd out && ditto -c -k --keepParent "$2.component" "../$2-AU.zip" && ditto -c -k --keepParent "$2.vst3" "../$2-VST3.zip")
+          }
+          pack DecadeOct DIC4DE
+          pack Century C3NTURY
       - name: Validate AU
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "out/DIC4DE.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R out/DIC4DE.component out/C3NTURY.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 2
-          auval -v aufx Dc10 Csro | tail -25
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DecadeOct-mac
-          path: |
-            DIC4DE-AU.zip
-            DIC4DE-VST3.zip
+          auval -v aufx Dc10 Csro | tail -6
+          auval -v aufx Cn01 Csro | tail -25
       - name: Publish binaries to the 'builds' branch
         run: |
-          mkdir pub && cp DIC4DE-AU.zip DIC4DE-VST3.zip pub/
+          mkdir pub && cp *-AU.zip *-VST3.zip pub/
           cd pub
           git init -q -b builds
           git config user.name "github-actions"
