@@ -7,6 +7,7 @@
 #include "dsp/Octaver.h"
 #include "dsp/Room.h"
 #include "dsp/Dynamics.h"
+#include "dsp/Limiter.h"
 
 class DecadeOctProcessor : public juce::AudioProcessor
 {
@@ -47,7 +48,13 @@ public:
     enum Cab { cab8 = 0, cab10, cab12, cab15, cabIR };
 
     // metering for the UI (peak, linear)
-    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f };
+    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f }, limitGR { 0.0f };
+
+    // AUTO input: listen to the raw input for a few seconds, then set INPUT so
+    // the loudest peak lands at -6 dBFS (a strong pickup level for the circuit).
+    void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
+    bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
+    bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
     static constexpr int kOversampleOrder = 2; // 4x
@@ -59,6 +66,11 @@ private:
     decade::Room room;
     decade::NoiseGate gate;
     decade::CabVoicing cab;
+    decade::Limiter limiter;
+    std::atomic<float> autoPeak { 0.0f };
+    std::atomic<int> autoSamplesLeft { 0 };
+    std::atomic<float> autoResultDb { 0.0f };
+    std::atomic<bool> autoReady { false };
     decade::EnvelopeFollower envClean, envAmp;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
@@ -77,7 +89,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzStab, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType;
+                       *pFzDrive, *pFzGate, *pFzStab, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };

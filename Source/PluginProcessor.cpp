@@ -70,6 +70,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     knob ("mid", "Mid", 7.5f);
     knob ("high", "High", 6.0f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
+    onoff ("limiton", "Limiter", true);
 
     onoff ("octon", "Octave", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
@@ -107,7 +108,7 @@ DecadeOctProcessor::DecadeOctProcessor()
     pTrack = P ("track"); pOctTone = P ("octtone");
     pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
 }
 
 int DecadeOctProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -149,6 +150,7 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     room.prepare (sampleRate);
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
+    limiter.prepare (sampleRate, -0.3);
     envClean.prepare (sampleRate, 5.0, 150.0);
     envAmp.prepare (sampleRate, 5.0, 150.0);
     matchGain = 0.0;
@@ -180,7 +182,7 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
 }
 
 void DecadeOctProcessor::loadImpulseResponse (const juce::File& file)
@@ -242,6 +244,22 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         float s = 0.0f;
         for (int c = 0; c < numIn; ++c) s += buffer.getReadPointer (c)[i];
         m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
+    }
+    if (autoSamplesLeft.load() > 0)
+    {
+        float pk = autoPeak.load();
+        for (int i = 0; i < numSamples; ++i) pk = juce::jmax (pk, std::abs (m[i]));
+        autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f)
+            {
+                const float gainDb = juce::jlimit (-24.0f, 24.0f, -6.0f - juce::Decibels::gainToDecibels (pk));
+                autoResultDb.store (gainDb);   // applied by the editor on the message thread
+                autoReady.store (true);
+            }
+        }
     }
 
     // ---- chunks: gate -> octaver -> 4x [fuzz] -> preamp -> post octaves ----
@@ -329,7 +347,8 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     }
 
-    // ---- room + output ----
+    // ---- room + output + limiter ----
+    const bool limitOn = pLimit->load() > 0.5f;
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -338,14 +357,16 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        const float l = (float) (g * (dryPart + 1.1 * mix * wl));
-        const float r = (float) (g * (dryPart + 1.1 * mix * wr));
+        float l = (float) (g * (dryPart + 1.1 * mix * wl));
+        float r = (float) (g * (dryPart + 1.1 * mix * wr));
+        limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
+    limitGR.store (limiter.gainReduction());
 }
 
 void DecadeOctProcessor::getStateInformation (juce::MemoryBlock& destData)

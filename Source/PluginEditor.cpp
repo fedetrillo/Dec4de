@@ -63,7 +63,9 @@ void DecadeLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colo
         return;
     }
     g.setColour (Colour (0xff202124)); g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (highlighted ? ui::accent.withAlpha (0.6f) : Colour (0xff34363a)); g.drawRoundedRectangle (r, 5.0f, 1.0f);
+    const bool active = b.getProperties()["active"];
+    g.setColour (active ? ui::accent : (highlighted ? ui::accent.withAlpha (0.6f) : Colour (0xff34363a)));
+    g.drawRoundedRectangle (r, 5.0f, active ? 1.5f : 1.0f);
 }
 
 void DecadeLookAndFeel::drawButtonText (Graphics& g, TextButton& b, bool highlighted, bool)
@@ -305,7 +307,7 @@ static Image makeTolex (int w, int h)
 DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle),
+      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       pre (p.apvts, "pre", "PRE", Colour (0xffece5d3)), post (p.apvts, "post", "POST", Colour (0xff62acea)),
       low (p.apvts, "low", "LOW", Colour (0xffbcbfc3)), mid (p.apvts, "mid", "MID", Colour (0xffbcbfc3)),
       high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
@@ -318,12 +320,13 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     setLookAndFeel (&lnf);
 
     gateToggle.setButtonText ("GATE");
+    limitToggle.setButtonText ("LIMIT");
     octToggle.setButtonText ("OCTAVE");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
 
     for (Component* c : std::initializer_list<Component*> {
-             &inKnob, &thrKnob, &outKnob, &gateToggle, &presetBox, &prevBtn, &nextBtn,
+             &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &pre, &post, &low, &mid, &high, &modeButtons,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
              &down2, &down1, &up, &dry, &fzDrive, &fzGate, &fzStab, &roomMix, &roomSize, &irButton })
@@ -346,6 +349,9 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     };
     prevBtn.onClick = [step] { step (-1); };
     nextBtn.onClick = [step] { step (1); };
+
+    autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit -6 dBFS");
+    autoBtn.onClick = [this] { proc.startAutoInput(); };
 
     irButton.onClick = [this]
     {
@@ -378,6 +384,16 @@ void DecadeOctEditor::refreshPresetBox()
 void DecadeOctEditor::timerCallback()
 {
     inLv = jmax (proc.inLevel.load(), inLv * 0.85f);
+    grLv = jmax (proc.limitGR.load(), grLv * 0.85f);
+    repaint (grRect.expanded (2));
+    float autoDb;
+    if (proc.takeAutoResult (autoDb))
+        if (auto* prm = proc.apvts.getParameter ("input"))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (autoDb));
+    const bool listening = proc.isAutoInputRunning();
+    const String autoText = listening ? "LISTEN" : "AUTO";
+    if (autoBtn.getButtonText() != autoText) autoBtn.setButtonText (autoText);
+    autoBtn.getProperties().set ("active", listening);
     outLv = jmax (proc.outLevel.load(), outLv * 0.85f);
     repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     if (presetBox.getSelectedItemIndex() != proc.getCurrentProgram())
@@ -503,6 +519,14 @@ void DecadeOctEditor::paint (Graphics& g)
     g.setColour (Colour (0xff222326)); g.drawHorizontalLine (topBar.getBottom() - 1, 0, (float) getWidth());
     paintMeter (g, inMeter, inLv);
     paintMeter (g, outMeter, outLv);
+    {
+        // limiter gain-reduction bar (fills left as it limits, up to 6 dB)
+        g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (grRect.toFloat(), 1.5f);
+        const float grDb = -Decibels::gainToDecibels (1.0f - jlimit (0.0f, 0.99f, grLv));
+        const float f = jlimit (0.0f, 1.0f, grDb / 6.0f);
+        g.setColour (ui::accent);
+        g.fillRoundedRectangle (grRect.toFloat().withWidth (f * (float) grRect.getWidth()), 1.5f);
+    }
     g.setColour (ui::hair);
     g.drawVerticalLine (gateToggle.getX() - 20, (float) topBar.getY() + 20, (float) topBar.getBottom() - 20);
 
@@ -542,13 +566,22 @@ void DecadeOctEditor::resized()
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
     inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76));
-    t.removeFromLeft (40);
+    t.removeFromLeft (6);
+    autoBtn.setBounds (t.removeFromLeft (52).withSizeKeepingCentre (52, 22));
+    t.removeFromLeft (34);
     gateToggle.setBounds (t.removeFromLeft (84).withSizeKeepingCentre (84, 24));
     t.removeFromLeft (8);
     thrKnob.setBounds (t.removeFromLeft (70).withSizeKeepingCentre (70, 76));
     outMeter = t.removeFromRight (4).withSizeKeepingCentre (4, 56);
     t.removeFromRight (10);
     outKnob.setBounds (t.removeFromRight (64).withSizeKeepingCentre (64, 76));
+    t.removeFromRight (14);
+    {
+        auto lim = t.removeFromRight (84);
+        limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
+        grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
+    }
+    t.removeFromRight (20);
     presetArea = t.withSizeKeepingCentre (360, 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));

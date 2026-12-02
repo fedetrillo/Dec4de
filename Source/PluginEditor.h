@@ -122,8 +122,9 @@ private:
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob;
-    juce::ToggleButton gateToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt;
+    juce::ToggleButton gateToggle, limitToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt, limitAtt;
+    juce::TextButton autoBtn { "AUTO" };
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
@@ -143,7 +144,8 @@ private:
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea;
     juce::Rectangle<int> secInput, secGain, secEq, secBrand, jackRect, ledRect;
     juce::Rectangle<int> cOct, cFuzz, cRoom, cCab, irNameRect;
-    float inLv = 0, outLv = 0;
+    float inLv = 0, outLv = 0, grLv = 0;
+    juce::Rectangle<int> grRect;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctEditor)
 };
