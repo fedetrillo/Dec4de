@@ -3,9 +3,29 @@
 
 namespace
 {
-    // LiveSPICE conventions used to build the model: 0 dBFS in = 1 V, 0 dBFS out = 0.3 V
+    // circuit conventions (as in LiveSPICE): 0 dBFS in = 1 V, 0 dBFS out = 0.3 V
     constexpr double kVoltsPerFS_in = 1.0;
     constexpr double kVoltsPerFS_out = 0.3;
+    constexpr double kFuzzToAmp = 2.0;  // fuzz pedal output into the amp input
+
+    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
+    const std::vector<Preset>& presets()
+    {
+        static const std::vector<Preset> p {
+            { "Desert Crunch", { {"mode",1},{"pre",6.5f},{"post",5},{"low",5},{"mid",7.5f},{"high",6},{"octon",0},{"fuzzdrive",0.8f},
+                                 {"cabon",1},{"cabtype",1},{"roomon",1},{"roommix",0.2f},{"roomsize",0.35f},{"gateon",1},{"gatethr",-62} } },
+            { "Clean Decade",  { {"mode",0},{"pre",3},{"post",6},{"low",5},{"mid",5},{"high",6},{"octon",0},
+                                 {"cabon",1},{"cabtype",1},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",0} } },
+            { "Fuzz Riot",     { {"mode",2},{"pre",4},{"post",5},{"low",5.5f},{"mid",6},{"high",5},{"fuzzdrive",0.95f},{"fuzzgate",0.35f},{"fuzzstab",0.6f},
+                                 {"octon",0},{"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-58} } },
+            { "Sub Doom",      { {"mode",1},{"pre",7},{"post",5},{"low",6},{"mid",6},{"high",4.5f},{"octon",1},{"octpos",0},{"dry",1},{"down1",0.7f},{"down2",0.4f},{"up",0},
+                                 {"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.2f},{"roomsize",0.5f},{"gateon",1},{"gatethr",-60} } },
+            { "Octave Lead",   { {"mode",2},{"pre",5},{"post",5},{"low",4.5f},{"mid",7},{"high",6},{"fuzzdrive",0.85f},{"fuzzgate",0.1f},{"fuzzstab",0.9f},
+                                 {"octon",1},{"octpos",1},{"dry",1},{"up",0.6f},{"down1",0.3f},{"down2",0},
+                                 {"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.3f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-60} } },
+        };
+        return p;
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLayout()
@@ -14,51 +34,63 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
     auto knob = [&] (const char* id, const char* name, float def)
     {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
-            NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
     };
     auto pct = [&] (const char* id, const char* name, float def)
     {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
-            NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
             AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100)) + " %"; })));
     };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
-            NormalisableRange<float> (lo, hi, 0.1f), def,
-            AudioParameterFloatAttributes().withLabel ("dB")));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
+            AudioParameterFloatAttributes().withLabel ("dB")
+                .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
     };
     auto hz = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         NormalisableRange<float> r (lo, hi, 1.0f);
         r.setSkewForCentre (std::sqrt (lo * hi));
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def,
-            AudioParameterFloatAttributes().withLabel ("Hz")));
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def, AudioParameterFloatAttributes().withLabel ("Hz")));
+    };
+    auto onoff = [&] (const char* id, const char* name, bool def)
+    {
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
     };
 
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
-    knob ("pre", "Pre Gain", 5.0f);
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sat", 1 }, "Saturation", false));
-    knob ("low", "Low", 5.0f);
-    knob ("mid", "Mid", 5.0f);
-    knob ("high", "High", 5.0f);
+    onoff ("gateon", "Gate", true);
+    db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -62.0f);
+
+    knob ("pre", "Pre Gain", 6.5f);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
+        StringArray { "Normal", "Saturation", "Fuzz" }, 1));
     knob ("post", "Post Gain", 5.0f);
+    knob ("low", "Low", 5.0f);
+    knob ("mid", "Mid", 7.5f);
+    knob ("high", "High", 6.0f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
 
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octaver Position",
-        StringArray { "PRE", "POST" }, 0));
-    pct ("dry", "Dry", 1.0f);
-    pct ("up", "+1 Oct", 0.0f);
-    pct ("down1", "-1 Oct", 0.0f);
-    pct ("down2", "-2 Oct", 0.0f);
-    hz ("track", "Tracking", 150.0f, 1200.0f, 450.0f);
-    hz ("octtone", "Oct Tone", 400.0f, 6000.0f, 1800.0f);
+    onoff ("octon", "Octave", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
+    pct ("dry", "Octave Dry", 1.0f);
+    pct ("down2", "-2 Oct", 0.3f);
+    pct ("down1", "-1 Oct", 0.7f);
+    pct ("up", "+1 Oct", 0.2f);
+    hz ("track", "Octave Tracking", 150.0f, 1200.0f, 450.0f);
+    hz ("octtone", "Octave Tone", 400.0f, 6000.0f, 1800.0f);
 
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cab", 1 }, "Cabinet",
-        StringArray { "Off", "8in Decade", "IR" }, 1));
-    pct ("roommix", "Room", 0.2f);
+    pct ("fuzzdrive", "Fuzz Drive", 0.8f);
+    pct ("fuzzgate", "Fuzz Gate", 0.3f);
+    pct ("fuzzstab", "Fuzz Stab", 0.7f);
+
+    onoff ("roomon", "Room", true);
+    pct ("roommix", "Room Mix", 0.2f);
     pct ("roomsize", "Room Size", 0.35f);
+
+    onoff ("cabon", "Cab", true);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
+        StringArray { "8\"", "10\"", "12\"", "15\"", "IR" }, 1));
 
     return { p.begin(), p.end() };
 }
@@ -69,11 +101,28 @@ DecadeOctProcessor::DecadeOctProcessor()
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pPre = get ("pre"); pLow = get ("low"); pMid = get ("mid"); pHigh = get ("high"); pPost = get ("post");
-    pSat = get ("sat"); pIn = get ("input"); pOut = get ("output"); pPos = get ("octpos"); pDry = get ("dry");
-    pUp = get ("up"); pD1 = get ("down1"); pD2 = get ("down2"); pTrack = get ("track"); pTone = get ("octtone");
-    pCab = get ("cab"); pRoomMix = get ("roommix"); pRoomSize = get ("roomsize");
+    pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
+    pPre = P ("pre"); pMode = P ("mode"); pPost = P ("post"); pLow = P ("low"); pMid = P ("mid"); pHigh = P ("high");
+    pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1"); pD2 = P ("down2");
+    pTrack = P ("track"); pOctTone = P ("octtone");
+    pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab");
+    pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype");
+}
+
+int DecadeOctProcessor::getNumPrograms() { return (int) presets().size(); }
+const juce::String DecadeOctProcessor::getProgramName (int i)
+{
+    return juce::isPositiveAndBelow (i, (int) presets().size()) ? juce::String (presets()[(size_t) i].name) : juce::String();
+}
+
+void DecadeOctProcessor::setCurrentProgram (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
+    currentProgram = index;
+    for (auto& [id, value] : presets()[(size_t) index].values)
+        if (auto* prm = apvts.getParameter (id))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (value));
 }
 
 bool DecadeOctProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -92,11 +141,14 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     oversampler.reset();
     oversampler.initProcessing ((size_t) kChunk);
-    const double osRate = sampleRate * oversampler.getOversamplingFactor();
+    const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
     preamp.prepare (osRate);
+    fuzz.prepare (osRate);
     octaver.prepare (sampleRate);
     room.prepare (sampleRate);
+    gate.prepare (sampleRate);
+    cab.prepare (sampleRate);
     envClean.prepare (sampleRate, 5.0, 150.0);
     envAmp.prepare (sampleRate, 5.0, 150.0);
     matchGain = 0.0;
@@ -106,15 +158,12 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
 
     mono.setSize (1, maxBlock);
-    wetL.setSize (1, maxBlock);
-    wetR.setSize (1, maxBlock);
-    postUp.allocate ((size_t) maxBlock, true);
+    postOct.allocate ((size_t) maxBlock, true);
+    irBuf.allocate ((size_t) maxBlock, true);
     cleanBuf.allocate ((size_t) kChunk, true);
 
-    for (auto* s : { &sPre, &sLow, &sMid, &sHigh, &sPost })
-        s->reset (sampleRate, 0.05);
-    for (auto* s : { &sInGain, &sOutGain, &sDry, &sUp, &sD1, &sD2, &sRoomMix })
-        s->reset (sampleRate, 0.03);
+    for (auto* s : { &sPre, &sLow, &sMid, &sHigh, &sPost }) s->reset (sampleRate, 0.05);
+    for (auto* s : { &sInGain, &sOutGain, &sDry, &sUp, &sD1, &sD2, &sRoomMix, &sOctGain, &sRoomGain, &sCabGain }) s->reset (sampleRate, 0.03);
     sPre.setCurrentAndTargetValue (pPre->load() / 10.0f);
     sLow.setCurrentAndTargetValue (pLow->load() / 10.0f);
     sMid.setCurrentAndTargetValue (pMid->load() / 10.0f);
@@ -127,22 +176,11 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sD1.setCurrentAndTargetValue (pD1->load());
     sD2.setCurrentAndTargetValue (pD2->load());
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
-
-    lastSpeakerSr = 0;
-    updateSpeaker();
+    sOctGain.setCurrentAndTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
 
     setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency());
-}
-
-void DecadeOctProcessor::updateSpeaker()
-{
-    if (lastSpeakerSr == (float) sr) return;
-    lastSpeakerSr = (float) sr;
-    // rough voicing of the stock 8" (Rola-style) speaker in the small open-back combo
-    spkHP.setHighPass (sr, 95.0, 0.85);
-    spkBell.setPeak (sr, 1900.0, 1.1, 4.0);
-    spkNotch.setPeak (sr, 650.0, 1.2, -2.5);
-    spkLP.setLowPass (sr, 4800.0, 0.9);
 }
 
 void DecadeOctProcessor::loadImpulseResponse (const juce::File& file)
@@ -163,9 +201,9 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples())
     {
-        // host sent a bigger block than announced: grow (rare, not real-time safe but safe)
-        mono.setSize (1, numSamples); wetL.setSize (1, numSamples); wetR.setSize (1, numSamples);
-        postUp.allocate ((size_t) numSamples, true);
+        mono.setSize (1, numSamples);
+        postOct.allocate ((size_t) numSamples, true);
+        irBuf.allocate ((size_t) numSamples, true);
     }
 
     // ---- targets ----
@@ -181,15 +219,24 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     sD1.setTargetValue (pD1->load());
     sD2.setTargetValue (pD2->load());
     sRoomMix.setTargetValue (pRoomMix->load());
+    sOctGain.setTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+
+    gate.setThresholdDb (pGateThr->load());
+    const bool gateOn = pGateOn->load() > 0.5f;
     octaver.setTracking (pTrack->load());
-    octaver.setTone (pTone->load());
+    octaver.setTone (pOctTone->load());
     room.setSize (pRoomSize->load());
-    const bool sat = pSat->load() > 0.5f;
-    const bool octPost = pPos->load() > 0.5f;
-    const int cab = (int) pCab->load();
+    const int mode = (int) pMode->load();
+    const bool octPost = pOctPos->load() > 0.5f;
+    const int cabType = (int) pCabType->load();
+    cab.setSize (juce::jlimit (0, 3, cabType));
+    fuzz.setParams ({ pFzDrive->load(), pFzGate->load(), pFzStab->load() });
 
     // ---- mono input ----
     float* m = mono.getWritePointer (0);
+    float inPeak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         float s = 0.0f;
@@ -197,9 +244,7 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
     }
 
-    float envMax = 0.0f;
-
-    // ---- chunks: octaver -> 4x preamp -> post-mix ----
+    // ---- chunks: gate -> octaver -> 4x [fuzz] -> preamp -> post octaves ----
     for (int start = 0; start < numSamples; start += kChunk)
     {
         const int n = juce::jmin (kChunk, numSamples - start);
@@ -207,58 +252,81 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         decade::DecadePreamp::Params pp;
         sPre.skip (n - 1); sLow.skip (n - 1); sMid.skip (n - 1); sHigh.skip (n - 1); sPost.skip (n - 1);
         pp.pre = sPre.getNextValue(); pp.low = sLow.getNextValue(); pp.mid = sMid.getNextValue();
-        pp.high = sHigh.getNextValue(); pp.post = sPost.getNextValue(); pp.saturation = sat;
+        pp.high = sHigh.getNextValue(); pp.post = sPost.getNextValue();
+        pp.saturation = (mode == modeSaturation);
         preamp.setParams (pp);
 
         float* x = m + start;
         for (int i = 0; i < n; ++i)
         {
-            const double clean = x[i] * sInGain.getNextValue();
+            double clean = x[i] * sInGain.getNextValue();
+            inPeak = juce::jmax (inPeak, (float) std::abs (clean));
+            if (gateOn) clean = gate.process (clean);
             auto v = octaver.process (clean);
-            envMax = juce::jmax (envMax, (float) v.env);
-            const double oct = sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1 + sD2.getNextValue() * v.down2;
-            const double dry = sDry.getNextValue();
+            const double og = sOctGain.getNextValue();
+            const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1 + sD2.getNextValue() * v.down2);
+            const double dry = 1.0 - og * (1.0 - sDry.getNextValue());
             cleanBuf[i] = (float) clean;
-            if (octPost) { x[i] = (float) clean; postUp[start + i] = (float) oct; }
-            else         { x[i] = (float) (dry * clean + oct); postUp[start + i] = 0.0f; }
+            if (octPost) { x[i] = (float) clean; postOct[start + i] = (float) oct; }
+            else         { x[i] = (float) (dry * clean + oct); postOct[start + i] = 0.0f; }
         }
 
         float* chans[] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
         auto up = oversampler.processSamplesUp (block);
         float* u = up.getChannelPointer (0);
+        const bool useFuzz = (mode == modeFuzz);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
-            u[i] = (float) (preamp.process (u[i] * kVoltsPerFS_in) / kVoltsPerFS_out);
+        {
+            double vin = u[i] * kVoltsPerFS_in;
+            if (useFuzz) vin = kFuzzToAmp * fuzz.process (vin);
+            u[i] = (float) (preamp.process (vin) / kVoltsPerFS_out);
+        }
         oversampler.processSamplesDown (block);
 
         if (octPost)
         {
-            // octaves after the amp: level-match them to the amp's output envelope
+            // octaves added after the amp, level-matched to the amp's envelope
+            const double dry = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
             for (int i = 0; i < n; ++i)
             {
                 const double ec = envClean.process (cleanBuf[i]);
                 const double ea = envAmp.process (x[i]);
                 const double target = ec > 2e-3 ? juce::jlimit (0.0, 12.0, ea / ec) : matchGain;
                 matchGain += 0.0002 * (target - matchGain);
-                const double dry = sDry.isSmoothing() ? sDry.getCurrentValue() : sDry.getTargetValue();
-                const double o = matchGain * postUp[start + i];
-                x[i] = (float) (dry * x[i] + 0.6 * std::tanh (o / 0.6)); // soft ceiling on the added voices
+                const double o = matchGain * postOct[start + i];
+                x[i] = (float) (dry * x[i] + 0.6 * std::tanh (o / 0.6));
             }
         }
     }
-    octEnv.store (envMax);
+    inLevel.store (inPeak);
+    gateOpen.store (gateOn ? (float) gate.currentGain() : 1.0f);
 
-    // ---- cabinet ----
-    if (cab == 1)
+    // ---- cabinet (crossfaded on/off) ----
+    const bool useIR = (cabType == cabIR) && irLoaded;
+    if (useIR)
     {
-        for (int i = 0; i < numSamples; ++i)
-            m[i] = (float) spkLP.process (spkNotch.process (spkBell.process (spkHP.process (m[i]))));
-    }
-    else if (cab == 2 && irLoaded)
-    {
-        float* chans[] = { m };
+        // convolution runs on a copy so we can crossfade with the dry path
+        float* tmp = irBuf.get();
+        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
+        float* chans[] = { tmp };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
         convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = sCabGain.getNextValue();
+            m[i] = g * tmp[i] + (1.0f - g) * m[i];
+        }
+    }
+    else
+    {
+        const bool noCab = (cabType == cabIR);   // IR selected but nothing loaded: pass through
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = noCab ? 0.0f : sCabGain.getNextValue();
+            const float c = (float) cab.process (m[i]);
+            m[i] = g * c + (1.0f - g) * m[i];
+        }
     }
 
     // ---- room + output ----
@@ -267,18 +335,13 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     {
         double wl, wr;
         room.process (m[i], wl, wr);
-        const double mix = sRoomMix.getNextValue();
+        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
         const float l = (float) (g * (dryPart + 1.1 * mix * wl));
         const float r = (float) (g * (dryPart + 1.1 * mix * wr));
-        if (numOut >= 2)
-        {
-            buffer.getWritePointer (0)[i] = l;
-            buffer.getWritePointer (1)[i] = r;
-        }
-        else if (numOut == 1)
-            buffer.getWritePointer (0)[i] = 0.5f * (l + r);
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
@@ -289,6 +352,7 @@ void DecadeOctProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -299,6 +363,16 @@ void DecadeOctProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto state = juce::ValueTree::fromXml (*xml);
             apvts.replaceState (state);
+            // force every parameter to the stored value (APVTS skips values it thinks are
+            // unchanged, which can leave a host-set in-between value on bool parameters)
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                {
+                    auto child = state.getChildWithProperty ("id", rp->paramID);
+                    if (child.isValid())
+                        rp->setValueNotifyingHost (rp->convertTo0to1 ((float) child.getProperty ("value")));
+                }
+            currentProgram = (int) state.getProperty ("program", 0);
             const juce::String path = state.getProperty ("irPath").toString();
             if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
         }

@@ -40,15 +40,16 @@ int main (int argc, char** argv)
     auto riff = makeRiff (fs);
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {
-        { "01_normal",          { {"sat",0},{"pre",5},{"roommix",0} } },
-        { "02_saturation",      { {"sat",1},{"pre",7},{"roommix",0} } },
-        { "03_sat_oct_pre",     { {"sat",1},{"pre",6},{"down1",0.8f},{"down2",0.5f},{"up",0.4f},{"octpos",0},{"roommix",0} } },
-        { "04_sat_oct_post",    { {"sat",1},{"pre",6},{"down1",0.8f},{"down2",0.5f},{"up",0.4f},{"octpos",1},{"roommix",0} } },
-        { "05_sat_room",        { {"sat",1},{"pre",6},{"roommix",0.45f},{"roomsize",0.5f} } },
-        { "06_sub_only_clean",  { {"sat",0},{"pre",3},{"dry",0},{"down1",1},{"cab",0},{"roommix",0} } },
-        { "07_up_only_clean",   { {"sat",0},{"pre",3},{"dry",0},{"up",1},{"cab",0},{"roommix",0} } },
-        { "08_down2_only_clean",{ {"sat",0},{"pre",3},{"dry",0},{"down2",1},{"cab",0},{"roommix",0} } },
+        { "01_normal",          { {"mode",0},{"pre",5},{"roomon",0},{"octon",0} } },
+        { "02_saturation",      { {"mode",1},{"pre",7},{"roomon",0},{"octon",0} } },
+        { "03_fuzz",            { {"mode",2},{"pre",4},{"fuzzdrive",0.9f},{"fuzzgate",0.3f},{"fuzzstab",0.7f},{"roomon",0},{"octon",0} } },
+        { "04_fuzz_starved",    { {"mode",2},{"pre",4},{"fuzzdrive",1.0f},{"fuzzgate",0.8f},{"fuzzstab",0.05f},{"roomon",0},{"octon",0} } },
+        { "05_sat_oct_pre",     { {"mode",1},{"pre",6},{"octon",1},{"down1",0.8f},{"down2",0.5f},{"up",0.4f},{"octpos",0},{"roomon",0} } },
+        { "06_fuzz_oct_post",   { {"mode",2},{"pre",5},{"octon",1},{"down1",0.6f},{"up",0.5f},{"octpos",1},{"roomon",0} } },
+        { "07_room_cab15",      { {"mode",1},{"pre",6},{"roomon",1},{"roommix",0.45f},{"roomsize",0.5f},{"cabtype",3},{"octon",0} } },
+        { "08_gate_hard",       { {"mode",1},{"pre",8},{"gateon",1},{"gatethr",-30},{"roomon",0},{"octon",0} } },
     };
+
     for (auto& sc : scenes)
     {
         DecadeOctProcessor proc;
@@ -80,7 +81,7 @@ int main (int argc, char** argv)
       w->writeFromAudioSampleBuffer (riff, 0, riff.getNumSamples()); }
     {   // GUI snapshot
         DecadeOctProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.prepareToPlay (fs, block);
-        setP (proc, "sat", 1); setP (proc, "down1", 0.6f); setP (proc, "up", 0.3f);
+        setP (proc, "mode", 2); setP (proc, "octon", 1);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();

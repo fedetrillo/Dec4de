@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila e instala "Decade Oct" (AU + VST3) en tu Mac.
+# Compila e instala "DIC4DE" (AU + VST3) en tu Mac.
 # Uso: abre Terminal en esta carpeta y ejecuta:   bash build_mac.sh
 set -e
 cd "$(dirname "$0")"
@@ -40,8 +40,8 @@ echo "== 4/5 Compilando (tarda unos minutos la primera vez)"
 "$CMAKE" --build build --config Release -j"$(sysctl -n hw.ncpu)"
 
 echo "== 5/5 Instalando y firmando (firma local ad-hoc)"
-AU="$HOME/Library/Audio/Plug-Ins/Components/Decade Oct.component"
-VST3="$HOME/Library/Audio/Plug-Ins/VST3/Decade Oct.vst3"
+AU="$HOME/Library/Audio/Plug-Ins/Components/DIC4DE.component"
+VST3="$HOME/Library/Audio/Plug-Ins/VST3/DIC4DE.vst3"
 for P in "$AU" "$VST3"; do
   if [ -d "$P" ]; then
     xattr -cr "$P" || true
@@ -56,5 +56,5 @@ echo
 echo "Validando el AU con auval..."
 if auval -v aufx Dc10 Csro | tail -3; then :; fi
 echo
-echo "Listo. Abre LUNA (o reinícialo) y busca 'Decade Oct' (fabricante: Casero)."
+echo "Listo. Abre LUNA (o reinícialo) y busca 'DIC4DE' (fabricante: Casero)."
 echo "Si no aparece: borra ~/Library/Application Support/Universal Audio/workspace/AUPlug-Ins.json y reabre LUNA."

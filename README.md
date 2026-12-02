@@ -1,4 +1,4 @@
-# Decade Oct — Peavey Decade + octavador + room
+# DIC4DE — preamp Decade + fuzz + octavador + room + cab
 
 Plugin AU / VST3 para uso propio. Mono → estéreo.
 
@@ -50,3 +50,5 @@ El octavador es **monofónico** (como un OC-2): ideal para riffs y notas sueltas
 Simplificaciones: modelo AC (polarización a 11 V tratada como masa de señal, op-amps recortando simétricamente a ±10,5 V); Q1 modelado como interruptor; la etapa de potencia no está en el esquema, así que el "altavoz" es una ecualización aproximada o tu IR.
 
 Licencias: JUCE (AGPLv3/comercial) y el esquema (GPLv3) no te limitan para uso propio. Si algún día lo distribuyes, revísalas.
+
+Fuentes incluidas (Resources/fonts): Anton, Archivo Narrow e Inter, todas con licencia SIL Open Font License 1.1 (Google Fonts).

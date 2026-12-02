@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(DecadeOct VERSION 0.1.0)
+project(DecadeOct VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,12 @@ set(FORMATS VST3 Standalone)
 if(APPLE)
     list(APPEND FORMATS AU)
 endif()
+# AAX needs Avid's SDK (developer account) and PACE signing to load in Pro Tools.
+# Configure with -DAAX_SDK_PATH=/path/to/aax-sdk to add the AAX target.
+if(AAX_SDK_PATH)
+    juce_set_aax_sdk_path("${AAX_SDK_PATH}")
+    list(APPEND FORMATS AAX)
+endif()
 
 juce_add_plugin(DecadeOct
     COMPANY_NAME "Casero"
@@ -35,7 +41,7 @@ juce_add_plugin(DecadeOct
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Dc10
     FORMATS ${FORMATS}
-    PRODUCT_NAME "Decade Oct"
+    PRODUCT_NAME "DIC4DE"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -49,6 +55,13 @@ target_sources(DecadeOct PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
+juce_add_binary_data(DecadeOctData SOURCES
+    Resources/fonts/Anton-Regular.ttf
+    Resources/fonts/ArchivoNarrow-SemiBold.ttf
+    Resources/fonts/Inter-Bold.ttf
+    Resources/fonts/Inter-Medium.ttf)
+set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 target_compile_definitions(DecadeOct PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -57,6 +70,7 @@ target_compile_definitions(DecadeOct PUBLIC
 
 target_link_libraries(DecadeOct
     PRIVATE
+        DecadeOctData
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -69,6 +83,6 @@ if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
     target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
-    target_link_libraries(RenderTest PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()
