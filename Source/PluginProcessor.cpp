@@ -390,8 +390,12 @@ void DecadeOctProcessor::setStateInformation (const void* data, int sizeInBytes)
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
                 {
                     auto child = state.getChildWithProperty ("id", rp->paramID);
-                    if (child.isValid())
-                        rp->setValueNotifyingHost (rp->convertTo0to1 ((float) child.getProperty ("value")));
+                    if (! child.isValid()) continue;
+                    const float target = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                    // only touch parameters the restore left out of place: notifying the
+                    // host for every parameter during a session load can stall some hosts
+                    if (std::abs (rp->getValue() - target) > 1.0e-4f)
+                        rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
             const juce::String path = state.getProperty ("irPath").toString();
