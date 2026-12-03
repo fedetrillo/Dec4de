@@ -13,16 +13,16 @@ namespace
     {
         static const std::vector<Preset> p {
             { "Desert Crunch", { {"mode",1},{"pre",6.5f},{"post",5},{"low",5},{"mid",7.5f},{"high",6},{"octon",0},{"fuzzdrive",0.8f},
-                                 {"cabon",1},{"cabtype",1},{"roomon",1},{"roommix",0.2f},{"roomsize",0.35f},{"gateon",1},{"gatethr",-62} } },
+                                 {"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.2f},{"roomsize",0.35f},{"gateon",1},{"gatethr",-62} } },
             { "Clean Decade",  { {"mode",0},{"pre",3},{"post",6},{"low",5},{"mid",5},{"high",6},{"octon",0},
-                                 {"cabon",1},{"cabtype",1},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",0} } },
+                                 {"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",0} } },
             { "Fuzz Riot",     { {"mode",2},{"pre",4},{"post",5},{"low",5.5f},{"mid",6},{"high",5},{"fuzzdrive",0.95f},{"fuzzgate",0.35f},{"fuzzstab",0.6f},
-                                 {"octon",0},{"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-58} } },
+                                 {"octon",0},{"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-58} } },
             { "Sub Doom",      { {"mode",1},{"pre",7},{"post",5},{"low",6},{"mid",6},{"high",4.5f},{"octon",1},{"octpos",0},{"dry",1},{"down1",0.7f},{"down2",0.4f},{"up",0},
                                  {"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.2f},{"roomsize",0.5f},{"gateon",1},{"gatethr",-60} } },
             { "Octave Lead",   { {"mode",2},{"pre",5},{"post",5},{"low",4.5f},{"mid",7},{"high",6},{"fuzzdrive",0.85f},{"fuzzgate",0.1f},{"fuzzstab",0.9f},
                                  {"octon",1},{"octpos",1},{"dry",1},{"up",0.6f},{"down1",0.3f},{"down2",0},
-                                 {"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.3f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-60} } },
+                                 {"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.3f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-60} } },
         };
         return p;
     }
@@ -91,7 +91,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
 
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
-        StringArray { "8\"", "10\"", "12\"", "15\"", "IR" }, 1));
+        StringArray { "6\"", "8\"", "10\"", "12\"", "IR" }, 2));
 
     return { p.begin(), p.end() };
 }

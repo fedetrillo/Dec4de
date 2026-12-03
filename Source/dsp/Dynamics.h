@@ -47,7 +47,7 @@ private:
 class CabVoicing
 {
 public:
-    enum Size { in8 = 0, in10, in12, in15 };
+    enum Size { in6 = 0, in8, in10, in12 };
 
     void prepare (double sampleRate) { fs = sampleRate; current = -1; setSize (in10); reset(); }
     void reset() { for (auto& f : f4) f.reset(); }
@@ -58,11 +58,11 @@ public:
         current = s;
         switch (s)
         {
+            case in6:  f4[0].setHighPass (fs, 150, 0.85); f4[1].setPeak (fs, 1000, 1.0, 3.5); f4[2].setPeak (fs, 2800, 1.3, 2.0); f4[3].setLowPass (fs, 4000, 0.8); break;
             case in8:  f4[0].setHighPass (fs, 115, 0.9); f4[1].setPeak (fs, 650, 1.2, -2.5); f4[2].setPeak (fs, 1900, 1.1, 4.0); f4[3].setLowPass (fs, 4600, 0.9); break;
             case in10: f4[0].setHighPass (fs, 90, 0.95); f4[1].setPeak (fs, 140, 1.4, 2.0);  f4[2].setPeak (fs, 2200, 1.0, 3.5); f4[3].setLowPass (fs, 5200, 0.85); break;
-            case in12: f4[0].setHighPass (fs, 72, 1.0);  f4[1].setPeak (fs, 400, 0.9, -2.0); f4[2].setPeak (fs, 2600, 1.1, 4.0); f4[3].setLowPass (fs, 5000, 1.0); break;
-            case in15:
-            default:   f4[0].setHighPass (fs, 52, 1.0);  f4[1].setPeak (fs, 85, 1.6, 3.0);   f4[2].setPeak (fs, 1200, 1.0, 2.0); f4[3].setLowPass (fs, 3300, 0.8); break;
+            case in12:
+            default:   f4[0].setHighPass (fs, 72, 1.0);  f4[1].setPeak (fs, 400, 0.9, -2.0); f4[2].setPeak (fs, 2600, 1.1, 4.0); f4[3].setLowPass (fs, 5000, 1.0); break;
         }
     }
 

@@ -45,7 +45,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     enum Mode { modeNormal = 0, modeSaturation, modeFuzz };
-    enum Cab { cab8 = 0, cab10, cab12, cab15, cabIR };
+    enum Cab { cab6 = 0, cab8, cab10, cab12, cabIR };
 
     // metering for the UI (peak, linear)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f }, limitGR { 0.0f };

@@ -45,7 +45,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
       low (p.apvts, "low", "LOW", Colour (0xffbcbfc3)), mid (p.apvts, "mid", "MID", Colour (0xffbcbfc3)),
       high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
       octAtt (p.apvts, "octon", octToggle), roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabtype", { "8\"", "10\"", "12\"", "15\"", "IR" }),
+      octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabtype", { "6\"", "8\"", "10\"", "12\"", "IR" }),
       down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "DRIVE"), fzGate (p.apvts, "fuzzgate", "GATE"), fzStab (p.apvts, "fuzzstab", "STAB"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE")
@@ -191,7 +191,7 @@ void DecadeOctEditor::paintPanel (Graphics& g)
     // brand + power
     auto br = secBrand.toFloat();
     auto word = br.withSizeKeepingCentre (br.getWidth(), 56.0f).translated (0, -14.0f);
-    paintBrand (g, word, "DIC4DE", 44.0f);
+    paintBrand (g, word, "DIC4DE", 52.0f);
     auto led = ledRect.toFloat();
     g.setColour (Colour (0xff2fcf62).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
     g.setGradientFill (ColourGradient (Colour (0xffd8ffe4), led.getX() + 3, led.getY() + 3, Colour (0xff2fcf62), led.getRight(), led.getBottom(), true));

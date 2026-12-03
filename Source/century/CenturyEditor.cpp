@@ -324,7 +324,7 @@ void CenturyEditor::paintPanel (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xffffb3a8), led.getX() + 2, led.getY() + 2, Colour (0xffd81e10), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
     g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
-    paintBrand (g, br.withSizeKeepingCentre (br.getWidth(), 50.0f).translated (0, -10.0f), "C3NTURY", 46.0f);
+    paintBrand (g, br.withSizeKeepingCentre (br.getWidth(), 60.0f).translated (0, -12.0f), "C3NTURY", 54.0f);
     g.setColour (ui::text);
     drawTracked (g, "EXTENDED RANGE", br.withSizeKeepingCentre (br.getWidth(), 14.0f).translated (0, 30.0f), F.narrow (11.0f), 0.14f, Justification::centred);
     drawTracked (g, "BASS PREAMP", br.withSizeKeepingCentre (br.getWidth(), 14.0f).translated (0, 45.0f), F.narrow (11.0f), 0.14f, Justification::centred);
