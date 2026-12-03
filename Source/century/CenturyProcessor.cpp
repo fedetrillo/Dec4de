@@ -8,6 +8,9 @@ namespace
     // Circuit output (volts at the EQ input) -> digital level. The saturation stage
     // ends in diode clippers, so its level falls as SATURATION goes up; this keeps the
     // knob roughly level-matched (it still gets a little louder, like the real one).
+    constexpr double kFuzzSeries = 2.0;    // pedal output into the PRE stage
+    constexpr double kFuzzParallel = 2.2;  // parallel path, level-matched to the amp (before EQ)
+
     inline double ampScale (double s) { return 0.2 / (0.35 + 4.85 * (1.0 - s)); }
 
     // POST: 0 = off, 5 = -4 dB, 10 = +6 dB
@@ -23,18 +26,24 @@ namespace
     {
         static const std::vector<Preset> p {
             { "Growl & Sustain", { {"pre",6},{"sat",4},{"low",6},{"paramid",7},{"freq",5},{"high",5.5f},{"post",5},
-                                   {"compon",1},{"squeeze",0.45f},{"attack",12},{"blendon",1},{"blend",0.35f},{"xover",120},
+                                   {"compon",1},{"squeeze",0.45f},{"attack",12},{"fuzzon",0},{"blendon",1},{"blend",0.35f},{"xover",120},
                                    {"octon",0},{"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-66} } },
             { "Clean Century",   { {"pre",4},{"sat",0},{"low",5.5f},{"paramid",5},{"freq",4},{"high",5.5f},{"post",6},
-                                   {"compon",1},{"squeeze",0.3f},{"attack",20},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
+                                   {"compon",1},{"squeeze",0.3f},{"attack",20},{"fuzzon",0},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
             { "Vintage Thump",   { {"pre",5},{"sat",1.5f},{"low",7},{"paramid",4},{"freq",6},{"high",3},{"post",6},
-                                   {"compon",1},{"squeeze",0.5f},{"attack",25},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
+                                   {"compon",1},{"squeeze",0.5f},{"attack",25},{"fuzzon",0},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
             { "Grind",           { {"pre",8},{"sat",8},{"low",6},{"paramid",7.5f},{"freq",6.5f},{"high",6.5f},{"post",5},
                                    {"compon",1},{"squeeze",0.55f},{"attack",8},{"blendon",1},{"blend",0.5f},{"xover",150},
-                                   {"octon",0},{"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-62} } },
+                                   {"octon",0},{"fuzzon",1},{"fuzzroute",1},{"fuzzdrive",0.85f},{"fuzzgate",0.2f},{"fuzzstab",0.7f},{"fuzzmix",0.35f},
+                                   {"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-62} } },
+            { "Split Fuzz",      { {"pre",5},{"sat",2},{"low",6.5f},{"paramid",6},{"freq",6},{"high",6},{"post",5},
+                                   {"compon",1},{"squeeze",0.4f},{"attack",15},{"blendon",0},{"octon",0},
+                                   {"fuzzon",1},{"fuzzroute",1},{"fuzzdrive",1.0f},{"fuzzgate",0.45f},{"fuzzstab",0.55f},{"fuzzmix",0.5f},
+                                   {"cabon",1},{"cabtype",1},{"gateon",1},{"gatethr",-60} } },
             { "Sub Machine",     { {"pre",6},{"sat",5},{"low",6},{"paramid",6},{"freq",5},{"high",5},{"post",5},
                                    {"compon",1},{"squeeze",0.5f},{"attack",10},{"blendon",1},{"blend",0.4f},{"xover",100},
-                                   {"octon",1},{"octpos",0},{"dry",1},{"down1",0.6f},{"down2",0.0f},{"up",0.0f},
+                                   {"fuzzon",1},{"fuzzroute",0},{"fuzzdrive",0.7f},{"fuzzgate",0.3f},{"fuzzstab",0.8f},{"fuzzmix",0.4f},
+                                   {"octon",1},{"octpos",0},{"dry",1},{"down1",0.6f},{"up",0.0f},
                                    {"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-64} } },
         };
         return p;
@@ -96,9 +105,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
     onoff ("octon", "Octave", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
     pct ("dry", "Octave Dry", 1.0f);
-    pct ("down2", "-2 Oct", 0.0f);
     pct ("down1", "-1 Oct", 0.6f);
     pct ("up", "+1 Oct", 0.0f);
+
+    onoff ("fuzzon", "Fuzz", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "fuzzroute", 1 }, "Fuzz Routing", StringArray { "Series", "Parallel" }, 1));
+    pct ("fuzzdrive", "Fuzz Drive", 0.8f);
+    pct ("fuzzgate", "Fuzz Gate", 0.3f);
+    pct ("fuzzstab", "Fuzz Stab", 0.7f);
+    pct ("fuzzmix", "Fuzz Mix", 0.4f);
 
     onoff ("blendon", "DI Blend", true);
     pct ("blend", "Blend", 0.35f);
@@ -120,7 +135,8 @@ CenturyProcessor::CenturyProcessor()
     pIn = P ("input"); pInJack = P ("injack"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pPre = P ("pre"); pSat = P ("sat"); pPost = P ("post"); pLow = P ("low"); pMid = P ("paramid"); pFreq = P ("freq"); pHigh = P ("high");
     pCompOn = P ("compon"); pSqueeze = P ("squeeze"); pAttack = P ("attack");
-    pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1"); pD2 = P ("down2");
+    pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1");
+    pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
     pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("xover");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
 }
@@ -159,6 +175,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
     preamp.prepare (osRate);
+    fuzz.prepare (osRate);
     comp.prepare (sampleRate);
     eq.prepare (sampleRate);
     xover.prepare (sampleRate);
@@ -186,7 +203,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     cleanBuf.allocate ((size_t) kChunk, true);
 
     for (auto* s : { &sPre, &sSat, &sLow, &sMid, &sFreq, &sHigh, &sPost }) s->reset (sampleRate, 0.05);
-    for (auto* s : { &sInGain, &sOutGain, &sDry, &sUp, &sD1, &sD2, &sOctGain, &sCabGain, &sBlend }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sDry, &sUp, &sD1, &sFzMix, &sFzOn, &sOctGain, &sCabGain, &sBlend }) s->reset (sampleRate, 0.03);
     sPre.setCurrentAndTargetValue (pPre->load() / 10.0f);
     sSat.setCurrentAndTargetValue (pSat->load() / 10.0f);
     sLow.setCurrentAndTargetValue (pLow->load() / 10.0f);
@@ -199,7 +216,8 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sDry.setCurrentAndTargetValue (pDry->load());
     sUp.setCurrentAndTargetValue (pUp->load());
     sD1.setCurrentAndTargetValue (pD1->load());
-    sD2.setCurrentAndTargetValue (pD2->load());
+    sFzMix.setCurrentAndTargetValue (pFzMix->load());
+    sFzOn.setCurrentAndTargetValue (pFzOn->load() > 0.5f ? 1.0f : 0.0f);
     sOctGain.setCurrentAndTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sBlend.setCurrentAndTargetValue (pBlendOn->load() > 0.5f ? pBlend->load() : 0.0f);
@@ -245,8 +263,10 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sDry.setTargetValue (pDry->load());
     sUp.setTargetValue (pUp->load());
     sD1.setTargetValue (pD1->load());
-    sD2.setTargetValue (pD2->load());
-    sOctGain.setTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
+    sFzMix.setTargetValue (pFzMix->load());
+    sFzOn.setTargetValue (pFzOn->load() > 0.5f ? 1.0f : 0.0f);
+    fuzz.setParams ({ pFzDrive->load(), pFzGate->load(), pFzStab->load() });
+    const bool fuzzParallel = pFzRoute->load() > 0.5f;    sOctGain.setTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sBlend.setTargetValue (pBlendOn->load() > 0.5f ? pBlend->load() : 0.0f);
 
@@ -305,7 +325,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
             auto v = octaver.process (clean);
             const double og = sOctGain.getNextValue();
-            const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1 + sD2.getNextValue() * v.down2);
+            const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1);
             const double dry = 1.0 - og * (1.0 - sDry.getNextValue());
             cleanBuf[i] = (float) clean;
             if (octPost) { x[i] = (float) clean; postOct[start + i] = (float) oct; }
@@ -317,14 +337,26 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
         auto up = oversampler.processSamplesUp (block);
         float* u = up.getChannelPointer (0);
+        // fuzz wet amount for this chunk (on/off crossfade x MIX)
+        sFzOn.skip (n - 1); sFzMix.skip (n - 1);
+        const double wet = sFzOn.getNextValue() * sFzMix.getNextValue();
+        const bool fuzzActive = wet > 1.0e-4;
         for (size_t i = 0; i < up.getNumSamples(); ++i)
-            u[i] = (float) preamp.process (u[i] * kVoltsPerFS_in);
+        {
+            const double vin = u[i] * kVoltsPerFS_in;
+            if (! fuzzActive) { u[i] = (float) (scale * preamp.process (vin)); continue; }
+            const double fz = fuzz.process (vin);
+            if (fuzzParallel)   // fuzz beside the amp: blended after the circuit, before the EQ
+                u[i] = (float) ((1.0 - wet) * scale * preamp.process (vin) + wet * kFuzzParallel * fz);
+            else                // classic pedal in front: dry/wet into the PRE stage
+                u[i] = (float) (scale * preamp.process ((1.0 - wet) * vin + wet * kFuzzSeries * fz));
+        }
         oversampler.processSamplesDown (block);
 
         const double dryOct = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
         for (int i = 0; i < n; ++i)
         {
-            double y = eq.process (scale * x[i]) * postGain (sPost.getNextValue());
+            double y = eq.process (x[i]) * postGain (sPost.getNextValue());
             if (octPost)
             {
                 // octaves added after the amp, level-matched to its envelope

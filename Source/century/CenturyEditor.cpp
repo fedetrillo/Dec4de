@@ -153,10 +153,11 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
       low (p.apvts, "low", "LOW", capBlack), paramid (p.apvts, "paramid", "PARAMID", capBlack),
       freq (p.apvts, "freq", "FREQUENCY", capChrome), high (p.apvts, "high", "HIGH", capBlack),
       post (p.apvts, "post", "POST", capBlue), curve (p.apvts),
-      octAtt (p.apvts, "octon", octToggle), compAtt (p.apvts, "compon", compToggle),
+      octAtt (p.apvts, "octon", octToggle), fuzzAtt (p.apvts, "fuzzon", fuzzToggle), compAtt (p.apvts, "compon", compToggle),
       blendAtt (p.apvts, "blendon", blendToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10", "IR" }),
-      down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
+      octPos (p.apvts, "octpos", { "PRE", "POST" }), fuzzRoute (p.apvts, "fuzzroute", { "SERIES", "PARALLEL" }), cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10", "IR" }),
+      down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
+      fzDrive (p.apvts, "fuzzdrive", "DRIVE"), fzGate (p.apvts, "fuzzgate", "GATE"), fzStab (p.apvts, "fuzzstab", "STAB"), fzMix (p.apvts, "fuzzmix", "MIX"),
       squeeze (p.apvts, "squeeze", "SQUEEZE"), attack (p.apvts, "attack", "ATTACK"),
       blend (p.apvts, "blend", "BLEND"), xover (p.apvts, "xover", "XOVER")
 {
@@ -165,6 +166,8 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     octToggle.setButtonText ("OCTAVE");
+    fuzzToggle.setButtonText ("FUZZ");
+    fuzzToggle.onStateChange = [this] { repaint (cFuzz.expanded (2)); };
     compToggle.setButtonText ("COMP");
     blendToggle.setButtonText ("DI BLEND");
     cabToggle.setButtonText ("CAB");
@@ -178,8 +181,8 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &jacks, &pre, &sat, &low, &paramid, &freq, &high, &post, &curve,
-             &octToggle, &compToggle, &blendToggle, &cabToggle, &octPos, &cabType,
-             &down2, &down1, &up, &dry, &squeeze, &attack, &grMeter, &blend, &xover, &irButton })
+             &octToggle, &fuzzToggle, &compToggle, &blendToggle, &cabToggle, &octPos, &fuzzRoute, &cabType,
+             &fzDrive, &fzGate, &fzStab, &fzMix, &down1, &up, &dry, &squeeze, &attack, &grMeter, &blend, &xover, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -217,7 +220,7 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
             });
     };
 
-    setSize (1180, 484);
+    setSize (1180, 512);
     curve.refresh();
     startTimerHz (30);
 }
@@ -253,7 +256,8 @@ void CenturyEditor::timerCallback()
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
 
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
-    dim (octToggle.getToggleState(), { &octPos, &down2, &down1, &up, &dry });
+    dim (octToggle.getToggleState(), { &octPos, &down1, &up, &dry });
+    dim (fuzzToggle.getToggleState(), { &fuzzRoute, &fzDrive, &fzGate, &fzStab, &fzMix });
     dim (compToggle.getToggleState(), { &squeeze, &attack, &grMeter });
     dim (blendToggle.getToggleState(), { &blend, &xover });
     dim (cabToggle.getToggleState(), { &cabType, &irButton });
@@ -337,6 +341,7 @@ void CenturyEditor::paint (Graphics& g)
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     for (auto r : { cOct, cComp, cBlend, cCab }) paintCard (g, r, {}, true, false);
+    paintCard (g, cFuzz, {}, true, fuzzToggle.getToggleState());
 
     g.setColour (ui::textFaint);
     g.setFont (F.interMed (10.0f));
@@ -414,37 +419,43 @@ void CenturyEditor::resized()
 
     ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 26 });
 
-    // ---- deck: OCTAVE | COMP | DI BLEND | CAB
+    // ---- deck: OCTAVE | FUZZ | COMP | DI BLEND | CAB  (switch + selector on top, knobs below)
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (370); s.removeFromLeft (10);
-    cComp = s.removeFromLeft (296); s.removeFromLeft (10);
-    cBlend = s.removeFromLeft (250); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (232); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (290); s.removeFromLeft (10);
+    cComp = s.removeFromLeft (214); s.removeFromLeft (10);
+    cBlend = s.removeFromLeft (156); s.removeFromLeft (10);
     cCab = s;
 
     auto mini = [] (Component& k, Rectangle<int>& row) { k.setBounds (row.removeFromLeft (62).withSizeKeepingCentre (58, 76)); };
+    auto card = [&] (Rectangle<int> r, ToggleButton& t, int toggleW, Component* sel, int selW)
+    {
+        auto in = r.reduced (14, 10);
+        auto head = in.removeFromTop (26);
+        t.setBounds (head.removeFromLeft (toggleW).withSizeKeepingCentre (toggleW, 24));
+        if (sel != nullptr) sel->setBounds (head.removeFromRight (selW));
+        in.removeFromTop (6);
+        auto row = in.withSizeKeepingCentre (in.getWidth(), 80);
+        return row;
+    };
 
-    auto o = cOct.reduced (14, 8);
-    auto oc = o.removeFromLeft (104);
-    octToggle.setBounds (oc.withSizeKeepingCentre (104, 24).translated (0, -18));
-    octPos.setBounds (oc.withSizeKeepingCentre (104, 26).translated (0, 16));
-    o.removeFromLeft (4);
-    for (auto* k : { &down2, &down1, &up, &dry }) mini (*k, o);
+    auto o = card (cOct, octToggle, 104, &octPos, 92);
+    for (auto* k : { &down1, &up, &dry }) mini (*k, o);
 
-    auto c = cComp.reduced (14, 8);
-    compToggle.setBounds (c.removeFromLeft (92).withSizeKeepingCentre (92, 24));
-    c.removeFromLeft (4);
+    auto f = card (cFuzz, fuzzToggle, 84, &fuzzRoute, 150);
+    for (auto* k : { &fzDrive, &fzGate, &fzStab, &fzMix }) mini (*k, f);
+
+    auto c = card (cComp, compToggle, 92, nullptr, 0);
     mini (squeeze, c); mini (attack, c); mini (grMeter, c);
 
-    auto b = cBlend.reduced (14, 8);
-    blendToggle.setBounds (b.removeFromLeft (104).withSizeKeepingCentre (104, 24));
-    b.removeFromLeft (2);
+    auto b = card (cBlend, blendToggle, 104, nullptr, 0);
     mini (blend, b); mini (xover, b);
 
     auto cb = cCab.reduced (14, 10);
-    cabToggle.setBounds (cb.removeFromTop (24).withWidth (84));
-    cb.removeFromTop (8);
-    cabType.setBounds (cb.removeFromTop (26));
-    cb.removeFromTop (8);
+    cabToggle.setBounds (cb.removeFromTop (26).withWidth (84));
+    cb.removeFromTop (12);
+    cabType.setBounds (cb.removeFromTop (28));
+    cb.removeFromTop (12);
     auto irRow = cb.removeFromTop (24);
     irButton.setBounds (irRow.removeFromLeft (84));
     irNameRect = irRow.withTrimmedLeft (8);

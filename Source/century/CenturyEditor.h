@@ -71,17 +71,17 @@ private:
     EqCurve curve;
 
     // deck
-    juce::ToggleButton octToggle, compToggle, blendToggle, cabToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, compAtt, blendAtt, cabAtt;
-    Segmented octPos, cabType;
-    MiniKnob down2, down1, up, dry, squeeze, attack, blend, xover;
+    juce::ToggleButton octToggle, fuzzToggle, compToggle, blendToggle, cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, fuzzAtt, compAtt, blendAtt, cabAtt;
+    Segmented octPos, fuzzRoute, cabType;
+    MiniKnob down1, up, dry, fzDrive, fzGate, fzStab, fzMix, squeeze, attack, blend, xover;
     GrMeter grMeter;
     juce::TextButton irButton { "LOAD IR..." };
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> secInput, secGain, secEq, secPost, secBrand, ledRect, outJacks;
-    juce::Rectangle<int> cOct, cComp, cBlend, cCab, irNameRect, grLabel;
+    juce::Rectangle<int> cOct, cFuzz, cComp, cBlend, cCab, irNameRect, grLabel;
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyEditor)

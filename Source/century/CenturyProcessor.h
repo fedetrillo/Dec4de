@@ -5,11 +5,12 @@
 #include "../dsp/CenturyPreamp.h"
 #include "../dsp/BassTools.h"
 #include "../dsp/Octaver.h"
+#include "../dsp/Fuzz.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Limiter.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
-// in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x (PRE + SATURATION circuit) -> EQ -> POST
+// in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit [+ fuzz parallel]) -> EQ -> POST
 //    -> [octaves post] -> CAB -> + DI BLEND (clean lows below XOVER) -> OUTPUT -> limiter
 class CenturyProcessor : public juce::AudioProcessor
 {
@@ -63,6 +64,7 @@ private:
     decade::CenturyEq eq;
     decade::DiCrossover xover;
     decade::Octaver octaver;
+    decade::Fuzz fuzz;
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
     decade::Limiter limiter;
@@ -88,11 +90,12 @@ private:
     int currentProgram = 0;
 
     juce::SmoothedValue<float> sPre, sSat, sLow, sMid, sFreq, sHigh, sPost, sInGain, sOutGain,
-                               sDry, sUp, sD1, sD2, sOctGain, sCabGain, sBlend;
+                               sDry, sUp, sD1, sFzMix, sFzOn, sOctGain, sCabGain, sBlend;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pPre, *pSat, *pPost, *pLow, *pMid, *pFreq, *pHigh,
-                       *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2,
+                       *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1,
+                       *pFzOn, *pFzRoute, *pFzDrive, *pFzGate, *pFzStab, *pFzMix,
                        *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)

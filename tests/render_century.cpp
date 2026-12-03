@@ -43,10 +43,13 @@ int main (int argc, char** argv)
         { "01_clean",           { {"pre",4},{"sat",0},{"compon",0},{"blendon",0},{"octon",0} } },
         { "02_growl",           { {"pre",6},{"sat",4},{"compon",1},{"blendon",1},{"blend",0.35f},{"octon",0} } },
         { "03_full_sat",        { {"pre",8},{"sat",10},{"compon",1},{"blendon",1},{"blend",0.4f},{"octon",0} } },
-        { "04_sub_pre",         { {"pre",6},{"sat",5},{"octon",1},{"down1",0.7f},{"down2",0.3f},{"octpos",0} } },
+        { "04_sub_pre",         { {"pre",6},{"sat",5},{"octon",1},{"down1",0.7f},{"octpos",0} } },
         { "05_up_post",         { {"pre",6},{"sat",6},{"octon",1},{"up",0.6f},{"down1",0.0f},{"octpos",1} } },
         { "06_eq_extremes",     { {"pre",5},{"sat",3},{"low",10},{"paramid",0},{"freq",3},{"high",10} } },
         { "07_hot_input",       { {"input",18},{"pre",10},{"sat",10},{"post",10},{"limiton",1} } },
+        { "09_fuzz_series",     { {"fuzzon",1},{"fuzzroute",0},{"fuzzmix",0.7f},{"pre",5},{"sat",3} } },
+        { "10_fuzz_parallel",   { {"fuzzon",1},{"fuzzroute",1},{"fuzzmix",0.5f},{"pre",5},{"sat",3} } },
+        { "11_fuzz_par_full",   { {"fuzzon",1},{"fuzzroute",1},{"fuzzmix",1.0f},{"pre",5},{"sat",3} } },
         { "08_lowjack_nocab",   { {"injack",1},{"cabon",0},{"pre",6},{"sat",4} } },
     };
 
