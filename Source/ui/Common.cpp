@@ -203,22 +203,28 @@ void FaceKnob::resized()
 {
     auto r = getLocalBounds();
     const int S = r.getWidth();
-    slider.setBounds (Rectangle<int> (knobSize, knobSize).withCentre ({ S / 2, S / 2 }));
+    slider.setBounds (Rectangle<int> (knobSize, knobSize).withCentre ({ S / 2, S / 2 + (labelTop ? roundToInt (labF * 1.3f) : 0) }));
 }
 void FaceKnob::paint (Graphics& g)
 {
     const float S = (float) getWidth();
-    const Point<float> c (S * 0.5f, S * 0.5f);
+    const float top = labelTop ? labF * 1.3f : 0.0f;
+    const Point<float> c (S * 0.5f, top + S * 0.5f);
     g.setColour (Colour (0xffececec));
     g.setFont (ui::Fonts::get().narrow (numF));
-    for (int i = 0; i <= 10; ++i)
+    const int n = scale.isEmpty() ? 11 : scale.size();
+    for (int i = 0; i < n; ++i)
     {
-        const float a = MathConstants<float>::pi * 1.25f + (float) i / 10.0f * MathConstants<float>::pi * 1.5f;
+        const float t = n > 1 ? (float) i / (float) (n - 1) : 0.5f;
+        const float a = MathConstants<float>::pi * 1.25f + t * MathConstants<float>::pi * 1.5f;
         auto p = c.getPointOnCircumference (numR, a);
-        g.drawText (String (i), Rectangle<float> (24, 16).withCentre (p), Justification::centred, false);
+        g.drawText (scale.isEmpty() ? String (i) : scale[i], Rectangle<float> (30, 16).withCentre (p), Justification::centred, false);
     }
     g.setColour (ui::text);
-    drawTracked (g, label, Rectangle<float> (0, S - labF * 0.66f, S, labF * 1.22f), ui::Fonts::get().narrow (labF), 0.04f, Justification::centred);
+    if (labelTop)
+        drawTracked (g, label, Rectangle<float> (0, 0, S, labF * 1.22f), ui::Fonts::get().narrow (labF), 0.04f, Justification::centred);
+    else
+        drawTracked (g, label, Rectangle<float> (0, S - labF * 0.66f, S, labF * 1.22f), ui::Fonts::get().narrow (labF), 0.04f, Justification::centred);
 }
 
 // ============================================================ Segmented

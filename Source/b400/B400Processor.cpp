@@ -11,13 +11,13 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Channel 2 Clean",   { {"channel",1},{"vol2",2.5f},{"middle",6},{"bass",5.5f},{"treble",4.5f},{"cabon",1},{"cabtype",0},{"gateon",0} } },
+            { "Normal Clean",   { {"channel",1},{"vol2",2.5f},{"middle",6},{"bass",5.5f},{"treble",4.5f},{"cabon",1},{"cabtype",0},{"gateon",0} } },
             { "Harmonics Grit",    { {"channel",0},{"vol1",4},{"harm",8},{"level",7},{"harmon",1},{"slope",6},
                                      {"eq100",6},{"eq300",5},{"eq600",6},{"eq1k2",5},{"eq2k5",3.5f},{"eq5k",2},{"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-62} } },
-            { "Six-Band Scoop",    { {"channel",0},{"vol1",1.5f},{"harm",0},{"level",5},{"harmon",0},{"slope",8},
+            { "Six-Band Scoop",    { {"channel",0},{"vol1",2.5f},{"harm",0},{"level",5},{"harmon",0},{"slope",8},
                                      {"eq100",8},{"eq300",4},{"eq600",2},{"eq1k2",3},{"eq2k5",4},{"eq5k",3},{"cabon",1},{"cabtype",2},{"gateon",0} } },
             { "Dub Room",          { {"channel",1},{"vol2",3},{"middle",3},{"bass",8},{"treble",2},{"cabon",1},{"cabtype",0},{"gateon",0} } },
-            { "Both Channels",     { {"channel",2},{"vol1",1.2f},{"harm",6},{"level",6},{"harmon",1},{"slope",3},
+            { "Both Channels",     { {"channel",2},{"vol1",2},{"harm",6},{"level",6},{"harmon",1},{"slope",3},
                                      {"eq100",3},{"eq300",4},{"eq600",6},{"eq1k2",6},{"eq2k5",5},{"eq5k",3},
                                      {"vol2",2.5f},{"middle",5},{"bass",7},{"treble",4},{"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-64} } },
         };
@@ -48,17 +48,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "injack", 1 }, "Input Jack", StringArray { "High", "Low" }, 0));
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "channel", 1 }, "Channel", StringArray { "1", "2", "1+2" }, 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "channel", 1 }, "Channel", StringArray { "Distortion", "Normal", "Both" }, 1));
 
-    knob ("vol1", "Ch1 Volume", 1.5f);
+    knob ("vol1", "Distortion Volume", 2.5f);
     knob ("harm", "Harmonics", 0.0f);
-    knob ("level", "Harmonics Level", 5.0f);
-    onoff ("harmon", "Harmonics Footswitch", true);
+    knob ("level", "Levels", 5.0f);
+    onoff ("harmon", "Footswitch", true);
     knob ("slope", "Slope", 5.0f);
-    const char* bandNames[6] = { "100 Hz", "300 Hz", "600 Hz", "1.2 kHz", "2.5 kHz", "5 kHz" };
-    for (int k = 0; k < 6; ++k) knob (kBandIds[k], bandNames[k], 5.0f);
+    const char* bandNames[6] = { "Lo Bass", "Hi Bass", "Lo Mid", "Hi Mid", "Lo Treble", "Hi Treble" };
+    for (int k = 0; k < 6; ++k)   // 0..10 with 5 = flat, shown as -12..+12 dB like the panel
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kBandIds[k], 1 }, bandNames[k], NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+            {
+                const float d = 2.4f * (v - 5.0f);
+                return (d > 0.05f ? "+" : "") + String (d, 1) + " dB";
+            })));
 
-    knob ("vol2", "Ch2 Volume", 2.5f);
+    knob ("vol2", "Normal Volume", 2.5f);
     knob ("middle", "Middle", 5.0f);
     knob ("bass", "Bass", 5.0f);
     knob ("treble", "Treble", 5.0f);

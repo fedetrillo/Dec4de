@@ -70,8 +70,13 @@ public:
     // knob diameter (slider bounds), radius of the 0-10 scale, font sizes
     void setGeometry (int sliderSize, float scaleRadius, float numberFont, float labelFont)
     { knobSize = sliderSize; numR = scaleRadius; numF = numberFont; labF = labelFont; resized(); repaint(); }
+    // custom scale (spread evenly from min to max) instead of 0..10; label above the knob
+    void setScaleLabels (juce::StringArray l) { scale = std::move (l); repaint(); }
+    void setLabelOnTop (bool b) { labelTop = b; resized(); repaint(); }
     juce::Slider slider;
 private:
+    juce::StringArray scale;
+    bool labelTop = false;
     int knobSize = 86;
     float numR = 51.0f, numF = 14.0f, labF = 18.0f;
     juce::String label;

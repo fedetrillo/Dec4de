@@ -8,8 +8,11 @@
 // transistor by transistor (Ebers-Moll) with the real bias network. Every resistor,
 // capacitor, pot and diode around them is the schematic value.
 //
-// Channel 1: VOLUME, HARMONICS (diode clipper in the feedback loop, LEVEL), SLOPE,
-//            six-band active filter bank (100 Hz .. 5 kHz) summed by Q7/Q8.
+// Channel 1 ("Distortion" on the panel): VOLUME, HARMONICS (diode clipper in the feedback
+//            loop, LEVELS), SLOPE, six-band equalizer +/-12 dB (100 Hz .. 5 kHz) and Q7/Q8.
+//            The band filters are the schematic's single-transistor bandpass circuits
+//            (component table); how their outputs are summed is not readable on the drawing,
+//            so they are mixed as a classic graphic EQ: centre = flat, +/-12 dB at each band.
 // Channel 2: VOLUME, MIDDLE (bridged-T), BASS / TREBLE (Baxandall around Q9/Q10).
 #pragma once
 #include "CircuitStage.h"
@@ -62,9 +65,9 @@ class Bass400Ch1
 {
 public:
     struct Params { double volume = 0.5, harmonics = 0.0, level = 0.5, slope = 0.5; bool harmOn = true, lowJack = false;
-                    std::array<double, 6> band { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 }; };
+                    std::array<double, 6> band { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 }; };   // 0.5 = flat, 0 / 1 = -12 / +12 dB
     static constexpr double kBandHz[6] = { 100, 300, 600, 1200, 2500, 5000 };
-    static constexpr double kR1[6] = { 4.7e3, 6.8e3, 10e3, 10e3, 10e3, 4.7e3 };
+    static double bandDb (double knob) { return 24.0 * (std::clamp (knob, 0.0, 1.0) - 0.5); }
 
     void prepare (double fs)
     {
@@ -78,6 +81,7 @@ public:
         setParams (current);
         a.settle (fs);
         gs.settle (fs);
+        measureBands (fs);
     }
     void reset() { a.reset(); gs.reset(); sum.reset(); for (auto& b : band) b.reset(); }
 
@@ -86,7 +90,7 @@ public:
         current = p;
         if (! built) return;            // applied in prepare()
         using namespace b400;
-        bool ra = first, rs = first;
+        bool ra = first;
         if (first || p.volume != applied.volume)
         {
             // pot ends: 330-side (Ra) and output side (Rb), wiper to ground. CW -> wiper to the 330 end.
@@ -112,23 +116,9 @@ public:
             a.setResistance (rPad, p.lowJack ? 22e3 : 1e8);
             ra = true;
         }
-        double gTot = 0.0;
         for (int k = 0; k < 6; ++k)
-        {
-            const double l = p.band[(size_t) k];
-            if (first || l != applied.band[(size_t) k])
-            {
-                band[k].setResistance (rBandT[k], pot (50e3, 1.0 - l));
-                band[k].setResistance (rBandB[k], pot (50e3, l));
-                band[k].rebuild();
-                rs = true;
-            }
-            const double rt = pot (50e3, 1.0 - l), rb = pot (50e3, l);
-            gTot += 1.0 / (kR1[k] + rt * rb / (rt + rb));
-        }
-        if (rs) { rNorton = 1.0 / gTot; sum.setInputResistance (rNorton); }
+            gain[k] = std::pow (10.0, bandDb (p.band[(size_t) k]) / 20.0) - 1.0;
         if (ra) a.rebuild();
-        if (rs) sum.rebuild();
         applied = p; first = false;
     }
 
@@ -137,9 +127,9 @@ public:
     {
         const double sv = a.process (vin, nSlope);
         const double bus = gs.process (sv, nBusA);
-        double i = 0.0;
-        for (int k = 0; k < 6; ++k) i += band[k].process (bus, nW[k]) / kR1[k];   // current into the virtual ground
-        return b400::outputCeiling (sum.process (i * rNorton, nOut));
+        double eq = bus;
+        for (int k = 0; k < 6; ++k) eq -= gain[k] * norm[k] * band[k].process (bus, nC[k]);   // bands invert
+        return b400::outputCeiling (sum.process (eq, nOut));
     }
 
     CircuitStage& stageA() { return a; }
@@ -204,9 +194,33 @@ private:
         nBusA = c.node ("bus");
     }
 
+    // peak gain of each band filter, so that a knob at +/-12 means +/-12 dB at the band centre
+    void measureBands (double fs)
+    {
+        for (int k = 0; k < 6; ++k)
+        {
+            double best = 1.0e-9;
+            for (int j = 0; j < 16; ++j)
+            {
+                const double f = kBandHz[k] * std::pow (2.0, -1.5 + 2.5 * j / 15.0);
+                band[k].reset();
+                const int n = (int) (fs * std::max (0.03, 8.0 / f));
+                double pk = 0.0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double y = band[k].process (std::sin (2.0 * 3.14159265358979 * f * i / fs), nC[k]);
+                    if (i > n / 2) pk = std::max (pk, std::abs (y));
+                }
+                best = std::max (best, pk);
+            }
+            norm[k] = 1.0 / best;
+            band[k].reset();
+        }
+    }
+
     void buildBands()
     {
-        // values per band: C1, C2, C3 (table on the schematic); R1 in kR1
+        // values per band: C1, C2, C3 (table on the schematic)
         const double C1[6] = { 0.05e-6, 0.02e-6, 0.01e-6, 0.005e-6, 0.002e-6, 470e-12 };
         const double C2[6] = { 0.1e-6, 0.02e-6, 0.01e-6, 0.005e-6, 0.003e-6, 0.002e-6 };
         const double C3[6] = { 2e-6, 0.47e-6, 0.22e-6, 0.1e-6, 0.05e-6, 0.02e-6 };
@@ -223,17 +237,15 @@ private:
             // single-transistor inverting amp: gm*Rc ~ 680, collector 10k, bias ~6.6 V
             c.addLinearAmp ("0", "b", "c", 680.0, 10e3);
             c.addCapacitor ("c", "t", C3[k]);
-            rBandT[k] = c.addResistor ("t", "w", 25e3);      // LEVEL 50k
-            rBandB[k] = c.addResistor ("w", "0", 25e3);
-            c.addResistor ("w", "0", kR1[k]);                // R1 into the virtual ground
-            nW[k] = c.node ("w");
+            c.addResistor ("t", "0", 25e3);                  // level pot load
+            nC[k] = c.node ("c");
         }
     }
 
     void buildSum()
     {
         auto& c = sum;
-        c.setInput ("sum", 2e3);                             // Norton equivalent of the six R1 legs
+        c.setInput ("sum", 33e3);                            // equalised signal in; unity gain with the 33k feedback
         c.addCapacitor ("sum", "b7", 0.1e-6);
         // Q7/Q8: linear (the power amp clips long before its +14 / -8 V rails)
         c.addLinearAmp ("0", "b7", "c7", 550.0, 22e3);
@@ -252,10 +264,10 @@ private:
     std::array<CircuitStage, 6> band;
     Params current, applied;
     bool first = true;
-    double rNorton = 2e3;
+    double gain[6] {}, norm[6] { 1, 1, 1, 1, 1, 1 };
     bool built = false;
     int rPad = 0, rVolA = 0, rVolB = 0, rHarm = 0, rSwitch = 0, rLevT = 0, rLevB = 0, rSlope = 0;
-    int rBandT[6] {}, rBandB[6] {}, nW[6] {};
+    int nC[6] {};
     int nBusA = 0, nOut = 0, nSlope = 0;
 };
 

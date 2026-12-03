@@ -4,67 +4,105 @@ using namespace juce;
 
 namespace
 {
-    const Colour capBlack  (0xff2a2b2e);
     const Colour capChrome (0xffd2d5d9);
-    const Colour capBlue   (0xff62acea);
+    const Colour frame (0xffb9bcc1);
     constexpr const char* kBandIds[6] = { "eq100", "eq300", "eq600", "eq1k2", "eq2k5", "eq5k" };
-    constexpr const char* kBandLabels[6] = { "100", "300", "600", "1.2K", "2.5K", "5K" };
+    constexpr const char* kBandLabels[6] = { "LO BASS", "HI BASS", "LO MID", "HI MID", "LO TREBLE", "HI TREBLE" };
 
     void drawJack (Graphics& g, Rectangle<float> j, bool lit)
     {
-        g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (j.translated (0, 2.5f));
+        g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (j.translated (0, 2.0f));
         g.setGradientFill (ColourGradient (Colour (0xffeceef0), j.getX(), j.getY(), Colour (0xff6d7075), j.getRight(), j.getBottom(), false));
         g.fillEllipse (j);
-        g.setColour (Colour (0xff8b8f94)); g.drawEllipse (j.reduced (j.getWidth() * 0.13f), 1.5f);
-        g.setColour (Colour (0xff030303)); g.fillEllipse (j.reduced (j.getWidth() * 0.27f));
+        g.setColour (Colour (0xff8b8f94)); g.drawEllipse (j.reduced (j.getWidth() * 0.13f), 1.2f);
+        g.setColour (Colour (0xff030303)); g.fillEllipse (j.reduced (j.getWidth() * 0.28f));
         if (lit)
         {
-            g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (4.0f), 3.0f);
-            g.setColour (ui::accent); g.drawEllipse (j.expanded (2.5f), 1.5f);
+            g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (3.5f), 3.0f);
+            g.setColour (ui::accent); g.drawEllipse (j.expanded (2.0f), 1.5f);
         }
     }
 
-    // ┌──── TITLE ────┐ bracket over a group of knobs
-    void drawBracket (Graphics& g, Rectangle<float> r, const String& t, float fontSize)
+    void drawBox (Graphics& g, Rectangle<int> r)
     {
-        auto f = ui::Fonts::get().narrow (fontSize).withExtraKerningFactor (0.04f);
-        const float tw = GlyphArrangement::getStringWidth (f, t) + 14.0f, y = r.getCentreY() + 1.0f;
-        g.setColour (Colour (0xffe6e6e6));
-        Path p;
-        p.startNewSubPath (r.getX(), y + 6.0f); p.lineTo (r.getX(), y); p.lineTo (r.getCentreX() - tw * 0.5f, y);
-        p.startNewSubPath (r.getCentreX() + tw * 0.5f, y); p.lineTo (r.getRight(), y); p.lineTo (r.getRight(), y + 6.0f);
-        g.strokePath (p, PathStrokeType (1.4f));
-        g.setFont (f);
-        g.drawText (t, r.withSizeKeepingCentre (tw, 20.0f).translated (0, -1), Justification::centred, false);
+        auto f = r.toFloat();
+        g.setColour (Colour (0xff141517)); g.fillRoundedRectangle (f, 4.0f);
+        g.setColour (frame); g.drawRoundedRectangle (f.reduced (0.75f), 4.0f, 1.5f);
+    }
+
+    void plate (Graphics& g, Rectangle<int> r, const String& t, float size)
+    {
+        auto f = r.toFloat();
+        g.setColour (frame); g.drawRoundedRectangle (f.reduced (0.75f), 3.0f, 1.2f);
+        g.setColour (Colour (0xfff2f2f2));
+        drawTracked (g, t, f, ui::Fonts::get().narrow (size), 0.12f, Justification::centred);
     }
 }
 
-// ============================================================ jacks
-B400Jacks::B400Jacks (AudioProcessorValueTreeState& s)
-    : att (*s.getParameter ("injack"), [this] (float v) { selected = roundToInt (v); repaint(); }, nullptr)
+// ============================================================ strip
+B400Strip::B400Strip (AudioProcessorValueTreeState& s)
+    : chAtt (*s.getParameter ("channel"), [this] (float v) { channel = roundToInt (v); repaint(); }, nullptr),
+      jackAtt (*s.getParameter ("injack"), [this] (float v) { jackSel = roundToInt (v); repaint(); }, nullptr),
+      footAtt (*s.getParameter ("harmon"), [this] (float v) { foot = v > 0.5f; repaint(); }, nullptr)
 {
-    att.sendInitialUpdate();
+    chAtt.sendInitialUpdate(); jackAtt.sendInitialUpdate(); footAtt.sendInitialUpdate();
+    setTooltip ("Click a jack to plug in (1 = high, 2 = low). Shift-click the other channel to use both. FOOTSWITCH engages the harmonics.");
 }
-Rectangle<float> B400Jacks::jack (int i) const
+void B400Strip::setColumns (int a, int b, int c, int d, int e, int f, int g, int h)
 {
-    return Rectangle<float> (34.0f, 34.0f).withCentre ({ getWidth() * 0.5f, i == 0 ? getHeight() * 0.30f : getHeight() * 0.70f });
+    int v[8] { a, b, c, d, e, f, g, h };
+    std::copy (v, v + 8, cols);
+    repaint();
 }
-void B400Jacks::paint (Graphics& g)
+Rectangle<float> B400Strip::jack (int ch, int idx) const
+{
+    const float cy = getHeight() * 0.5f;
+    if (ch == 2) return Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) (cols[6] + cols[7] - 40), cy });
+    const int x = ch == 0 ? cols[0] : cols[4], w = ch == 0 ? cols[1] : cols[5];
+    const float cx = (float) x + w * 0.5f + (idx == 0 ? -46.0f : 46.0f);
+    return Rectangle<float> (22.0f, 22.0f).withCentre ({ cx, cy });
+}
+void B400Strip::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
-    auto box = getLocalBounds().toFloat().reduced (8.0f, 4.0f);
-    g.setColour (Colour (0xffbfc2c6)); g.drawRoundedRectangle (box, 3.0f, 1.0f);
-    g.setColour (ui::text);
-    drawTracked (g, "INPUTS", Rectangle<float> (0, 14.0f, (float) getWidth(), 16.0f), F.narrow (14.0f), 0.06f, Justification::centred);
-    drawTracked (g, "HIGH", Rectangle<float> (0, jack (0).getBottom() + 6.0f, (float) getWidth(), 14.0f), F.narrow (12.0f), 0.04f, Justification::centred);
-    drawTracked (g, "LOW", Rectangle<float> (0, jack (1).getBottom() + 6.0f, (float) getWidth(), 14.0f), F.narrow (12.0f), 0.04f, Justification::centred);
-    for (int i = 0; i < 2; ++i) drawJack (g, jack (i), i == selected);
+    const float h = (float) getHeight();
+    auto text = [&] (const String& t, float cx, float size, float track, bool bold = false)
+    {
+        g.setColour (Colour (0xffe9e9e9));
+        drawTracked (g, t, Rectangle<float> (cx - 80.0f, 0, 160.0f, h), bold ? F.anton (size) : F.narrow (size), track, Justification::centred);
+    };
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const int x = ch == 0 ? cols[0] : cols[4], w = ch == 0 ? cols[1] : cols[5];
+        const bool plugged = channel == 2 || channel == ch;
+        text ("INPUTS", (float) x + w * 0.5f, 11.0f, 0.12f);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto j = jack (ch, i);
+            drawJack (g, j, plugged && jackSel == i);
+            g.setColour (Colour (0xffe9e9e9));
+            g.setFont (F.narrow (15.0f));
+            g.drawText (i == 0 ? "1" : "2", j.translated (i == 0 ? -24.0f : 24.0f, 0).withSizeKeepingCentre (14.0f, 18.0f), Justification::centred, false);
+        }
+    }
+    text ("400 SERIES", (float) cols[2] + cols[3] * 0.5f, 19.0f, 0.18f, true);
+    text ("FOOTSWITCH", (float) cols[6] + (cols[7] - 60) * 0.5f, 11.0f, 0.12f);
+    drawJack (g, jack (2, 0), foot);
 }
-void B400Jacks::mouseDown (const MouseEvent& e)
+void B400Strip::mouseDown (const MouseEvent& e)
 {
-    for (int i = 0; i < 2; ++i)
-        if (jack (i).expanded (10.0f).contains (e.position) && i != selected)
-            att.setValueAsCompleteGesture ((float) i);
+    if (jack (2, 0).expanded (8.0f).contains (e.position)) { footAtt.setValueAsCompleteGesture (foot ? 0.0f : 1.0f); return; }
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < 2; ++i)
+            if (jack (ch, i).expanded (8.0f).contains (e.position))
+            {
+                int next = ch;
+                if (e.mods.isShiftDown() && channel != ch && channel != 2) next = 2;    // add the other channel
+                else if (e.mods.isShiftDown() && channel == 2) next = 1 - ch;           // unplug this one
+                if (next != channel) chAtt.setValueAsCompleteGesture ((float) next);
+                if (i != jackSel) jackAtt.setValueAsCompleteGesture ((float) i);
+                return;
+            }
 }
 
 // ============================================================ editor
@@ -72,29 +110,31 @@ B400Editor::B400Editor (B400Processor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      jacks (p.apvts),
-      vol1 (p.apvts, "vol1", "VOLUME", capChrome), harm (p.apvts, "harm", "HARMONICS", capBlack),
-      level (p.apvts, "level", "LEVEL", capBlack), slope (p.apvts, "slope", "SLOPE", capBlack),
-      vol2 (p.apvts, "vol2", "VOLUME", capChrome), middle (p.apvts, "middle", "MIDDLE", capBlack),
-      bass (p.apvts, "bass", "BASS", capBlack), treble (p.apvts, "treble", "TREBLE", capBlack),
-      channel (p.apvts, "channel", { "1", "2", "1+2" }), cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }),
-      harmAtt (p.apvts, "harmon", harmToggle), cabAtt (p.apvts, "cabon", cabToggle)
+      vol1 (p.apvts, "vol1", "VOLUME", capChrome), slope (p.apvts, "slope", "SLOPE", capChrome),
+      level (p.apvts, "level", "LEVELS", capChrome), harm (p.apvts, "harm", "HARMONICS", capChrome),
+      vol2 (p.apvts, "vol2", "VOLUME", capChrome), treble (p.apvts, "treble", "TREBLE", capChrome),
+      middle (p.apvts, "middle", "MIDDLE", capChrome), bass (p.apvts, "bass", "BASS", capChrome),
+      cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }),
+      cabAtt (p.apvts, "cabon", cabToggle), strip (p.apvts)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
-    harmToggle.setButtonText ("HARMONICS");
     cabToggle.setButtonText ("CAB");
 
     for (int k = 0; k < 6; ++k)
-        bands[(size_t) k] = std::make_unique<FaceKnob> (p.apvts, kBandIds[k], kBandLabels[k], capBlack);
-
-    for (auto* k : { &vol1, &harm, &level, &slope, &vol2, &middle, &bass, &treble }) k->setGeometry (60, 39.0f, 11.5f, 14.0f);
-    for (auto& k : bands) k->setGeometry (60, 39.0f, 11.5f, 14.0f);
+    {
+        bands[(size_t) k] = std::make_unique<FaceKnob> (p.apvts, kBandIds[k], kBandLabels[k], capChrome);
+        bands[(size_t) k]->setGeometry (54, 36.0f, 10.5f, 12.0f);
+        bands[(size_t) k]->setScaleLabels ({ "-12", "", "", "0", "", "", "+12" });
+        bands[(size_t) k]->setLabelOnTop (true);
+    }
+    for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass }) k->setGeometry (52, 35.0f, 11.0f, 13.5f);
+    for (auto* k : { &level, &harm }) k->setGeometry (66, 43.0f, 12.0f, 15.0f);
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &jacks, &vol1, &harm, &level, &slope, &vol2, &middle, &bass, &treble, &channel, &cabType, &harmToggle, &cabToggle })
+             &vol1, &slope, &level, &harm, &vol2, &treble, &middle, &bass, &cabType, &cabToggle, &strip })
         addAndMakeVisible (c);
     for (auto& k : bands) addAndMakeVisible (*k);
 
@@ -117,7 +157,7 @@ B400Editor::B400Editor (B400Processor& p)
     autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit -6 dBFS");
     autoBtn.onClick = [this] { proc.startAutoInput(); };
 
-    setSize (1180, 436);
+    setSize (1180, 468);
     startTimerHz (30);
 }
 
@@ -148,14 +188,14 @@ void B400Editor::timerCallback()
     if (presetBox.getSelectedItemIndex() != proc.getCurrentProgram())
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
 
-    // dim the channel that is not in use
+    // the channel with nothing plugged in is dimmed
     const int ch = (int) proc.apvts.getRawParameterValue ("channel")->load();
+    const bool foot = proc.apvts.getRawParameterValue ("harmon")->load() > 0.5f;
     const float a1 = ch == 1 ? 0.4f : 1.0f, a2 = ch == 0 ? 0.4f : 1.0f;
-    for (Component* c : std::initializer_list<Component*> { &vol1, &harm, &level, &slope }) c->setAlpha (a1);
+    for (Component* c : std::initializer_list<Component*> { &vol1, &slope }) c->setAlpha (a1);
     for (auto& k : bands) k->setAlpha (a1);
-    for (Component* c : std::initializer_list<Component*> { &vol2, &middle, &bass, &treble }) c->setAlpha (a2);
-    harm.setAlpha (harmToggle.getToggleState() ? a1 : 0.4f);
-    level.setAlpha (harmToggle.getToggleState() ? a1 : 0.4f);
+    for (Component* c : std::initializer_list<Component*> { &level, &harm }) c->setAlpha (foot ? a1 : 0.4f);
+    for (Component* c : std::initializer_list<Component*> { &vol2, &treble, &middle, &bass }) c->setAlpha (a2);
     cabType.setAlpha (cabToggle.getToggleState() ? 1.0f : 0.45f);
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
 }
@@ -166,46 +206,27 @@ void B400Editor::paintPanel (Graphics& g)
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
     g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
     g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff2c2d30), pf.getCentreX(), pf.getY(), Colour (0xff1d1e20), pf.getCentreX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
+    g.setColour (Colour (0xff1b1c1e)); g.fillRoundedRectangle (pf, 6.0f);
+
+    for (auto r : { boxLeft, boxDist, boxEq, boxNorm, boxBrand }) drawBox (g, r);
+    // silver rail above the inputs strip
+    g.setColour (frame);
+    g.fillRect (Rectangle<float> (pf.getX() + 8.0f, (float) strip.getY() - 5.0f, pf.getWidth() - 16.0f, 2.0f));
 
     auto& F = ui::Fonts::get();
-    g.setColour (Colour (0xffbfc2c6));
-    g.drawVerticalLine (secInputs.getRight(), pf.getY() + 4.0f, pf.getBottom() - 4.0f);
-    g.drawHorizontalLine (row1.getBottom() + 4, (float) row1.getX() + 6.0f, pf.getRight() - 6.0f);
-    g.drawVerticalLine (secSwitch.getX(), (float) row2.getY() + 6.0f, pf.getBottom() - 4.0f);
-    g.drawVerticalLine (secBrand.getX(), (float) row2.getY() + 6.0f, pf.getBottom() - 4.0f);
+    plate (g, boxDist.reduced (16, 10).removeFromTop (30), "DISTORTION", 19.0f);
+    plate (g, eqTitle, "EQUALIZER", 17.0f);
+    plate (g, normTitle, "NORMAL", 17.0f);
 
-    // channel tags
-    auto tag = [&] (Rectangle<int> row, const String& t)
-    {
-        auto r = Rectangle<float> ((float) row.getX() + 10.0f, (float) row.getY() + 6.0f, 22.0f, (float) row.getHeight() - 14.0f);
-        g.setColour (Colour (0xffe6e6e6)); g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (Colour (0xff1d1e20));
-        g.setFont (F.anton (19.0f));
-        g.drawText (t, r, Justification::centred, false);
-    };
-    tag (row1, "1");
-    tag (row2, "2");
-
-    drawBracket (g, brHarm.toFloat(), "HARMONICS", 15.0f);
-    drawBracket (g, brEq.toFloat(), "EQUALIZATION", 15.0f);
-    drawBracket (g, brCh2.toFloat(), "TONE", 15.0f);
-
-    g.setColour (ui::text);
-    drawTracked (g, "CHANNEL", chLabel.toFloat(), F.narrow (13.0f), 0.06f, Justification::centredLeft);
-    drawTracked (g, "FOOTSWITCH", chLabel.toFloat().translated (0, 52.0f), F.narrow (13.0f), 0.06f, Justification::centredLeft);
-
-    // brand
-    auto br = secBrand.toFloat();
+    // brand box
     auto led = ledRect.toFloat();
     g.setColour (Colour (0xffff3b26).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
     g.setGradientFill (ColourGradient (Colour (0xffffb3a8), led.getX() + 2, led.getY() + 2, Colour (0xffd81e10), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
     g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
-    paintBrand (g, br.withSizeKeepingCentre (br.getWidth(), 60.0f).translated (0, -14.0f), "B4SS 400", 50.0f);
+    paintBrand (g, wordRect.toFloat(), "B4SS", 56.0f);
     g.setColour (ui::text);
-    drawTracked (g, "SERIES", br.withSizeKeepingCentre (br.getWidth(), 14.0f).translated (0, 26.0f), F.narrow (12.0f), 0.3f, Justification::centred);
+    drawTracked (g, "SOLID STATE BASS", wordRect.toFloat().translated (0, 52.0f).withHeight (14.0f), F.narrow (11.0f), 0.2f, Justification::centred);
 }
 
 void B400Editor::paint (Graphics& g)
@@ -266,54 +287,71 @@ void B400Editor::resized()
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    // ---- faceplate: INPUTS | channel 1 row / channel 2 row
-    panel = stage.reduced (18, 16);
-    auto pnl = panel;
-    secInputs = pnl.removeFromLeft (96);
-    jacks.setBounds (secInputs.reduced (2, 8));
-    row1 = pnl.removeFromTop (pnl.getHeight() / 2 - 4);
-    pnl.removeFromTop (8);
-    row2 = pnl;
+    // ---- faceplate, laid out like the original: boxes on top, inputs strip below
+    panel = stage.reduced (18, 14);
+    auto pnl = panel.reduced (10, 10);
+    auto stripArea = pnl.removeFromBottom (40);
+    pnl.removeFromBottom (10);
+    constexpr int gap = 10;
+    boxLeft  = pnl.removeFromLeft (110); pnl.removeFromLeft (gap);
+    boxDist  = pnl.removeFromLeft (214); pnl.removeFromLeft (gap);
+    boxEq    = pnl.removeFromLeft (336); pnl.removeFromLeft (gap);
+    boxNorm  = pnl.removeFromLeft (226); pnl.removeFromLeft (gap);
+    boxBrand = pnl;
 
-    constexpr int kKnobW = 96, kKnobH = 112;
-    // row 1: VOLUME | HARMONICS (amount, LEVEL) | SLOPE | six bands
+    // VOLUME over SLOPE
     {
-        auto rr = row1.withTrimmedLeft (40);
-        auto brackets = rr.removeFromTop (22);
-        auto knobs = rr;
-        auto place = [&] (Component& c, int w) { c.setBounds (knobs.removeFromLeft (w).withSizeKeepingCentre (w, kKnobH)); };
-        place (vol1, kKnobW);
-        const int hx = knobs.getX();
-        place (harm, kKnobW); place (level, kKnobW);
-        brHarm = Rectangle<int> (hx + 12, brackets.getY(), 2 * kKnobW - 24, 20);
-        place (slope, kKnobW);
-        knobs.removeFromLeft (8);
-        const int ex = knobs.getX(), bw = knobs.getWidth() / 6;
-        for (auto& k : bands) place (*k, bw);
-        brEq = Rectangle<int> (ex + 10, brackets.getY(), 6 * bw - 20, 20);
+        auto b = boxLeft.reduced (8, 6);
+        vol1.setBounds (b.removeFromTop (b.getHeight() / 2).withSizeKeepingCentre (100, 108));
+        slope.setBounds (b.withSizeKeepingCentre (100, 108));
     }
-    // row 2: VOLUME MIDDLE BASS TREBLE | channel + footswitch + cab | brand
+    // DISTORTION: LEVELS, HARMONICS
     {
-        auto rr = row2.withTrimmedLeft (40);
-        secBrand = rr.removeFromRight (250);
-        secSwitch = rr.removeFromRight (300);
-        auto brackets = rr.removeFromTop (22);
-        auto knobs = rr;
-        auto place = [&] (Component& c) { c.setBounds (knobs.removeFromLeft (kKnobW).withSizeKeepingCentre (kKnobW, kKnobH)); };
-        place (vol2);
-        const int tx = knobs.getX();
-        place (middle); place (bass); place (treble);
-        brCh2 = Rectangle<int> (tx + 12, brackets.getY(), 3 * kKnobW - 24, 20);
-
-        auto sw = secSwitch.reduced (22, 18);
-        chLabel = sw.withHeight (16);
-        channel.setBounds (sw.getX() + 92, sw.getY() - 5, 156, 26);
-        auto r2 = sw.withTrimmedTop (52);
-        harmToggle.setBounds (r2.getX() + 92, r2.getY() - 6, 130, 24);
-        auto r3 = sw.withTrimmedTop (100);
-        cabToggle.setBounds (r3.getX(), r3.getY() - 4, 84, 24);
-        cabType.setBounds (r3.getX() + 92, r3.getY() - 5, 164, 26);
-
-        ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 24 });
+        auto b = boxDist.reduced (12, 10);
+        b.removeFromTop (34);
+        level.setBounds (b.removeFromLeft (b.getWidth() / 2).withSizeKeepingCentre (110, 124));
+        harm.setBounds (b.withSizeKeepingCentre (110, 124));
     }
+    // EQUALIZER: 3 x 2, title plate between the rows
+    {
+        auto b = boxEq.reduced (8, 4);
+        auto rowA = b.removeFromTop ((b.getHeight() - 26) / 2);
+        eqTitle = b.removeFromTop (26).withSizeKeepingCentre (150, 24);
+        auto rowB = b;
+        for (int k = 0; k < 6; ++k)
+        {
+            const auto& row = k < 3 ? rowA : rowB;
+            const int cw = row.getWidth() / 3;
+            bands[(size_t) k]->setBounds (Rectangle<int> (row.getX() + (k % 3) * cw, row.getY(), cw, row.getHeight())
+                                              .withSizeKeepingCentre (104, 116));
+        }
+    }
+    // NORMAL: VOLUME TREBLE / plate / MIDDLE BASS
+    {
+        auto b = boxNorm.reduced (8, 4);
+        auto rowA = b.removeFromTop ((b.getHeight() - 26) / 2);
+        normTitle = b.removeFromTop (26).withSizeKeepingCentre (150, 24);
+        auto rowB = b;
+        vol2.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2).withSizeKeepingCentre (100, 104));
+        treble.setBounds (rowA.withSizeKeepingCentre (100, 104));
+        middle.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2).withSizeKeepingCentre (100, 104));
+        bass.setBounds (rowB.withSizeKeepingCentre (100, 104));
+    }
+    // brand box: LED, wordmark, cab
+    {
+        auto b = boxBrand.reduced (14, 12);
+        ledRect = Rectangle<int> (10, 10).withCentre ({ b.getRight() - 8, b.getY() + 8 });
+        wordRect = b.withHeight (70).translated (0, 26);
+        auto cab = b.removeFromBottom (64);
+        cabToggle.setBounds (cab.removeFromTop (26).withWidth (84));
+        cab.removeFromTop (8);
+        cabType.setBounds (cab.removeFromTop (28));
+    }
+
+    strip.setBounds (stripArea);
+    const int ox = stripArea.getX();
+    strip.setColumns (boxLeft.getX() - ox, boxDist.getRight() - boxLeft.getX(),
+                      boxEq.getX() - ox, boxEq.getWidth(),
+                      boxNorm.getX() - ox, boxNorm.getWidth(),
+                      boxBrand.getX() - ox, boxBrand.getWidth());
 }

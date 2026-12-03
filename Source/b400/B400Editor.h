@@ -4,17 +4,22 @@
 #include "B400Processor.h"
 #include "../ui/Common.h"
 
-// One pair of HIGH / LOW input jacks (shared by both channels, like the panel's jack switching).
-class B400Jacks : public juce::Component
+// Bottom strip of the panel: "1 (o) INPUTS (o) 2" for each channel, 400 SERIES, FOOTSWITCH jack.
+// Click a jack to plug into it (that channel, HIGH = 1 / LOW = 2); shift-click the other
+// channel's jack to use both. The FOOTSWITCH jack engages the harmonics circuit.
+class B400Strip : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit B400Jacks (juce::AudioProcessorValueTreeState&);
+    explicit B400Strip (juce::AudioProcessorValueTreeState&);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void setColumns (int distX, int distW, int seriesX, int seriesW, int normX, int normW, int footX, int footW);
 private:
-    juce::Rectangle<float> jack (int i) const;
-    int selected = 0;
-    juce::ParameterAttachment att;
+    juce::Rectangle<float> jack (int ch, int idx) const;   // ch 0 = distortion, 1 = normal, 2 = footswitch
+    int channel = 1, jackSel = 0;
+    bool foot = true;
+    int cols[8] {};
+    juce::ParameterAttachment chAtt, jackAtt, footAtt;
 };
 
 class B400Editor : public juce::AudioProcessorEditor, private juce::Timer
@@ -44,15 +49,15 @@ private:
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
     // faceplate
-    B400Jacks jacks;
-    FaceKnob vol1, harm, level, slope, vol2, middle, bass, treble;
+    FaceKnob vol1, slope, level, harm, vol2, treble, middle, bass;
     std::array<std::unique_ptr<FaceKnob>, 6> bands;
-    Segmented channel, cabType;
-    juce::ToggleButton harmToggle, cabToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment harmAtt, cabAtt;
+    Segmented cabType;
+    juce::ToggleButton cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment cabAtt;
+    B400Strip strip;
 
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea, grRect;
-    juce::Rectangle<int> secInputs, row1, row2, brHarm, brEq, brCh2, secSwitch, secBrand, ledRect, chLabel, cabLabel;
+    juce::Rectangle<int> boxLeft, boxDist, boxEq, boxNorm, boxBrand, eqTitle, normTitle, ledRect, wordRect;
     float inLv = 0, outLv = 0, grLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Editor)
