@@ -401,44 +401,10 @@ Rectangle<int> layoutCardHeader (Rectangle<int> card, Component* toggle, int tog
 
 void paintMakerLogo (Graphics& g, Rectangle<float> area)
 {
-    auto& F = ui::Fonts::get();
+    // same wordmark treatment as the amp names (Anton, offset outline shadow), fitted to the slot
     const String word ("ZURR4");
-    // wordmark size from the available height, then shrink to fit the width with the bullet
-    float h = jmin (area.getHeight() * 0.62f, 34.0f);
-    Font f = F.anton (h).withExtraKerningFactor (0.03f);
-    auto textW = [&] { return GlyphArrangement::getStringWidth (f, word); };
-    const float gap = 7.0f;
-    auto bulletW = [&] { return h * 1.05f; };
-    while (bulletW() + gap + textW() > area.getWidth() && h > 10.0f) { h -= 1.0f; f = F.anton (h).withExtraKerningFactor (0.03f); }
-    const float total = bulletW() + gap + textW();
-    const float x0 = area.getX() + (area.getWidth() - total) * 0.5f, cy = area.getCentreY();
-
-    // ---- bullet (pointing right): brass case + copper tip, with a short motion trail
-    const float bw = bulletW(), bh = h * 0.40f;
-    auto caseR = Rectangle<float> (x0 + bw * 0.12f, cy - bh * 0.5f, bw * 0.50f, bh);
-    for (int i = 0; i < 3; ++i)
-    {
-        const float ly = cy - bh * 0.32f + i * bh * 0.32f, len = bw * (0.22f - 0.05f * (i == 1 ? -1 : 1));
-        g.setColour (Colour (0xffd8a54a).withAlpha (0.35f + 0.15f * (i == 1)));
-        g.fillRoundedRectangle (Rectangle<float> (x0 + bw * 0.10f - len, ly - 0.75f, len, 1.5f), 0.75f);
-    }
-    g.setGradientFill (ColourGradient (Colour (0xfff3d27f), caseR.getX(), caseR.getY(), Colour (0xff9a6b1f), caseR.getX(), caseR.getBottom(), false));
-    g.fillRoundedRectangle (caseR, bh * 0.12f);
-    g.setColour (Colour (0xff6e4a12)); g.fillRect (caseR.withWidth (bw * 0.05f).withX (caseR.getX() + bw * 0.05f));   // extraction groove
-    Path tip;
-    const float tx = caseR.getRight(), tipLen = bw * 0.38f, tb = bh * 0.92f;
-    tip.startNewSubPath (tx, cy - tb * 0.5f);
-    tip.quadraticTo (tx + tipLen * 0.55f, cy - tb * 0.5f, tx + tipLen, cy);
-    tip.quadraticTo (tx + tipLen * 0.55f, cy + tb * 0.5f, tx, cy + tb * 0.5f);
-    tip.closeSubPath();
-    g.setGradientFill (ColourGradient (Colour (0xfff0a77a), tx, cy - tb * 0.5f, Colour (0xff8e4321), tx, cy + tb * 0.5f, false));
-    g.fillPath (tip);
-    g.setColour (Colours::white.withAlpha (0.35f));
-    g.fillRoundedRectangle (Rectangle<float> (caseR.getX() + 2.0f, cy - bh * 0.36f, caseR.getWidth() + tipLen * 0.5f, bh * 0.14f), 1.0f);
-
-    // ---- wordmark (same offset-shadow treatment as the amp names)
-    auto word2 = Rectangle<float> (x0 + bw + gap, cy - h * 0.62f, textW() + 4.0f, h * 1.24f);
-    g.setFont (f);
-    g.setColour (Colour (0xff050505)); g.drawText (word, word2.translated (2.0f, 2.0f), Justification::centredLeft, false);
-    g.setColour (Colour (0xfff2f2f2)); g.drawText (word, word2, Justification::centredLeft, false);
+    float h = jmin (area.getHeight() * 0.62f, 40.0f);
+    while (GlyphArrangement::getStringWidth (ui::Fonts::get().anton (h).withExtraKerningFactor (0.02f), word) + 8.0f > area.getWidth() && h > 10.0f)
+        h -= 1.0f;
+    paintBrand (g, area.withSizeKeepingCentre (area.getWidth(), h * 1.3f), word, h);
 }
