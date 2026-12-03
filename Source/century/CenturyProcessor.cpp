@@ -8,6 +8,7 @@ namespace
     // Circuit output (volts at the EQ input) -> digital level. The saturation stage
     // ends in diode clippers, so its level falls as SATURATION goes up; this keeps the
     // knob roughly level-matched (it still gets a little louder, like the real one).
+    constexpr double kDiGain = 2.0;        // clean DI level-matched to the amp path
     constexpr double kFuzzSeries = 2.0;    // pedal output into the PRE stage
     constexpr double kFuzzParallel = 2.2;  // parallel path, level-matched to the amp (before EQ)
 
@@ -26,14 +27,14 @@ namespace
     {
         static const std::vector<Preset> p {
             { "Growl & Sustain", { {"pre",6},{"sat",4},{"low",6},{"paramid",7},{"freq",5},{"high",5.5f},{"post",5},
-                                   {"compon",1},{"squeeze",0.45f},{"attack",12},{"fuzzon",0},{"blendon",1},{"blend",0.35f},{"xover",120},
+                                   {"compon",1},{"squeeze",0.45f},{"attack",12},{"fuzzon",0},{"blendon",1},{"blend",0.35f},{"dicut",20000},
                                    {"octon",0},{"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-66} } },
             { "Clean Century",   { {"pre",4},{"sat",0},{"low",5.5f},{"paramid",5},{"freq",4},{"high",5.5f},{"post",6},
                                    {"compon",1},{"squeeze",0.3f},{"attack",20},{"fuzzon",0},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
             { "Vintage Thump",   { {"pre",5},{"sat",1.5f},{"low",7},{"paramid",4},{"freq",6},{"high",3},{"post",6},
                                    {"compon",1},{"squeeze",0.5f},{"attack",25},{"fuzzon",0},{"blendon",0},{"octon",0},{"cabon",1},{"cabtype",0},{"gateon",0} } },
             { "Grind",           { {"pre",8},{"sat",8},{"low",6},{"paramid",7.5f},{"freq",6.5f},{"high",6.5f},{"post",5},
-                                   {"compon",1},{"squeeze",0.55f},{"attack",8},{"blendon",1},{"blend",0.5f},{"xover",150},
+                                   {"compon",1},{"squeeze",0.55f},{"attack",8},{"blendon",1},{"blend",0.5f},{"dicut",4000},
                                    {"octon",0},{"fuzzon",1},{"fuzzroute",1},{"fuzzdrive",0.85f},{"fuzzgate",0.2f},{"fuzzstab",0.7f},{"fuzzmix",0.35f},
                                    {"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-62} } },
             { "Split Fuzz",      { {"pre",5},{"sat",2},{"low",6.5f},{"paramid",6},{"freq",6},{"high",6},{"post",5},
@@ -41,7 +42,7 @@ namespace
                                    {"fuzzon",1},{"fuzzroute",1},{"fuzzdrive",1.0f},{"fuzzgate",0.45f},{"fuzzstab",0.55f},{"fuzzmix",0.5f},
                                    {"cabon",1},{"cabtype",1},{"gateon",1},{"gatethr",-60} } },
             { "Sub Machine",     { {"pre",6},{"sat",5},{"low",6},{"paramid",6},{"freq",5},{"high",5},{"post",5},
-                                   {"compon",1},{"squeeze",0.5f},{"attack",10},{"blendon",1},{"blend",0.4f},{"xover",100},
+                                   {"compon",1},{"squeeze",0.5f},{"attack",10},{"blendon",1},{"blend",0.4f},{"dicut",20000},
                                    {"fuzzon",1},{"fuzzroute",0},{"fuzzdrive",0.7f},{"fuzzgate",0.3f},{"fuzzstab",0.8f},{"fuzzmix",0.4f},
                                    {"octon",1},{"octpos",0},{"dry",1},{"down1",0.6f},{"up",0.0f},
                                    {"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-64} } },
@@ -117,7 +118,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
 
     onoff ("blendon", "DI Blend", true);
     pct ("blend", "Blend", 0.35f);
-    skewed ("xover", "Xover", 60.0f, 400.0f, 120.0f, "Hz");
+    {   // DI high cut: FULL at the top = untouched clean signal
+        juce::NormalisableRange<float> r (500.0f, 20000.0f, 1.0f);
+        r.setSkewForCentre (3000.0f);
+        p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "dicut", 1 }, "DI High Cut", r, 20000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            {
+                if (v >= 19000.0f) return juce::String ("FULL");
+                return v >= 1000.0f ? juce::String (v / 1000.0f, 1) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
+            })));
+    }
 
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
@@ -137,7 +147,7 @@ CenturyProcessor::CenturyProcessor()
     pCompOn = P ("compon"); pSqueeze = P ("squeeze"); pAttack = P ("attack");
     pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1");
     pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
-    pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("xover");
+    pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("dicut");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
 }
 
@@ -275,7 +285,9 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const bool compOn = pCompOn->load() > 0.5f;
     comp.setSqueeze (pSqueeze->load());
     comp.setAttackMs (pAttack->load());
-    xover.setXover (pXover->load());
+    const float diCut = pXover->load();
+    const bool diFull = diCut >= 19000.0f;
+    if (! diFull) xover.setXover (diCut);
     const bool octPost = pOctPos->load() > 0.5f;
     const int cabType = (int) pCabType->load();
     cab.setSize (juce::jlimit (0, 3, cabType));
@@ -323,6 +335,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             inPeak = juce::jmax (inPeak, (float) std::abs (clean));
             if (gateOn) clean = gate.process (clean);
             if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
+            diBuf[start + i] = (float) clean;   // DI split: compressed but clean, before octaves / fuzz / amp
             auto v = octaver.process (clean);
             const double og = sOctGain.getNextValue();
             const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1);
@@ -330,7 +343,6 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             cleanBuf[i] = (float) clean;
             if (octPost) { x[i] = (float) clean; postOct[start + i] = (float) oct; }
             else         { x[i] = (float) (dry * clean + oct); postOct[start + i] = 0.0f; }
-            diBuf[start + i] = x[i];   // DI tap: after comp and pre octaves
         }
 
         float* chans[] = { x };
@@ -405,9 +417,10 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     for (int i = 0; i < numSamples; ++i)
     {
         diDelay.pushSample (0, diBuf[i]);
-        const double di = xover.process (diDelay.popSample (0));
+        const double dRaw = diDelay.popSample (0);
+        const double di = diFull ? dRaw : xover.process (dRaw);
         const double b = sBlend.getNextValue();
-        const double y = (1.0 - b) * m[i] + b * 3.0 * di;
+        const double y = (1.0 - b) * m[i] + b * kDiGain * di;
         float l = (float) (sOutGain.getNextValue() * y), r = l;
         limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }

@@ -11,7 +11,7 @@
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit [+ fuzz parallel]) -> EQ -> POST
-//    -> [octaves post] -> CAB -> + DI BLEND (clean lows below XOVER) -> OUTPUT -> limiter
+//    -> [octaves post] -> CAB -> + DI BLEND (clean split after COMP, optional high cut) -> OUTPUT -> limiter
 class CenturyProcessor : public juce::AudioProcessor
 {
 public:
@@ -76,7 +76,7 @@ private:
     juce::File irFile;
     bool irLoaded = false;
 
-    // the DI path skips the oversampled preamp, so it is delayed to stay in phase
+    // the DI path skips the oversampled preamp, so it is delayed to stay in time with it
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> diDelay { 4096 };
 
     std::atomic<float> autoPeak { 0.0f };

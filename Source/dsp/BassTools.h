@@ -83,7 +83,7 @@ private:
     Params applied;
 };
 
-// Clean DI split: 4th-order Linkwitz-Riley low-pass at XOVER.
+// Optional high cut on the clean DI (4th-order Linkwitz-Riley low-pass).
 class DiCrossover
 {
 public:
