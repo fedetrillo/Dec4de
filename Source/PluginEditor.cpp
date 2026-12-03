@@ -217,6 +217,7 @@ void DecadeOctEditor::paint (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xff18191b), 0, 0, Colour (0xff141517), 0, (float) topBar.getBottom(), false));
     g.fillRect (topBar);
     g.setColour (Colour (0xff222326)); g.drawHorizontalLine (topBar.getBottom() - 1, 0, (float) getWidth());
+    paintMakerLogo (g, logoSlot.toFloat());
     paintMeter (g, inMeter, inLv);
     paintMeter (g, outMeter, outLv);
     {
@@ -261,7 +262,7 @@ void DecadeOctEditor::resized()
 
     // ---- top bar: [logo slot] | meter INPUT | GATE pill THRESHOLD |   < preset >   | OUTPUT meter
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (100);
+    logoSlot = t.removeFromLeft (118);
     t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
@@ -291,7 +292,7 @@ void DecadeOctEditor::resized()
         hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
     }
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 36);
+    presetArea = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

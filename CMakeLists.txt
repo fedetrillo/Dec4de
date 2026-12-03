@@ -36,7 +36,7 @@ if(AAX_SDK_PATH)
 endif()
 
 juce_add_plugin(DecadeOct
-    COMPANY_NAME "Casero"
+    COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.decadeoct"
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Dc10
@@ -58,7 +58,7 @@ target_sources(DecadeOct PRIVATE
 
 # ---- C3NTURY: bass preamp (same fonts and UI kit)
 juce_add_plugin(Century
-    COMPANY_NAME "Casero"
+    COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.c3ntury"
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Cn01
@@ -75,7 +75,7 @@ juce_add_plugin(Century
 
 # ---- B4SS 400: the 70s Bass 400 head
 juce_add_plugin(Bass400
-    COMPANY_NAME "Casero"
+    COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.b4ss400"
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Bs40

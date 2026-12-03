@@ -241,6 +241,7 @@ void B400Editor::paint (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xff18191b), 0, 0, Colour (0xff141517), 0, (float) topBar.getBottom(), false));
     g.fillRect (topBar);
     g.setColour (Colour (0xff222326)); g.drawHorizontalLine (topBar.getBottom() - 1, 0, (float) getWidth());
+    paintMakerLogo (g, logoSlot.toFloat());
     paintMeter (g, inMeter, inLv);
     paintMeter (g, outMeter, outLv);
     {
@@ -266,8 +267,8 @@ void B400Editor::resized()
 
     // ---- top bar (same as the other two)
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (150);
-    t.removeFromLeft (24);
+    logoSlot = t.removeFromLeft (118);
+    t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
     inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76));
