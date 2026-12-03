@@ -131,15 +131,29 @@ void GrMeter::paint (Graphics& g)
     auto& F = ui::Fonts::get();
     auto r = getLocalBounds().toFloat();
     g.setColour (ui::textDim);
-    drawTracked (g, "GR", r.removeFromTop (13.0f), F.interBold (10.0f), 0.14f, Justification::centred);
-    auto txt = r.removeFromBottom (14.0f);
-    auto bar = r.withSizeKeepingCentre (10.0f, r.getHeight() - 6.0f);
+    drawTracked (g, "GR", r.removeFromTop (14.0f), F.interBold (11.0f), 0.14f, Justification::centred);
+    auto txt = r.removeFromBottom (15.0f);
+    r.reduce (0, 3.0f);
+    auto bar = r.withWidth (12.0f).withX (r.getX() + 14.0f);
+    auto scale = r.withLeft (bar.getRight() + 6.0f);
+    constexpr float maxDb = 20.0f;
     g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (bar, 2.0f);
-    const float f = jlimit (0.0f, 1.0f, db / 18.0f);
-    g.setColour (ui::accent);
-    g.fillRoundedRectangle (bar.withHeight (f * bar.getHeight()), 2.0f);     // grows down from the top
+    // reduction grows down from 0 dB; colour warms up past 10 dB
+    const float f = jlimit (0.0f, 1.0f, db / maxDb);
+    auto fillR = bar.withHeight (f * bar.getHeight());
+    g.setGradientFill (ColourGradient (ui::accent, 0, bar.getY(), Colour (0xffe8a33c), 0, bar.getBottom(), false));
+    g.fillRoundedRectangle (fillR, 2.0f);
+    g.setFont (F.interMed (9.5f));
+    for (float d : { 0.0f, 3.0f, 6.0f, 10.0f, 15.0f, 20.0f })
+    {
+        const float y = bar.getY() + d / maxDb * bar.getHeight();
+        g.setColour (Colours::white.withAlpha (0.25f));
+        g.drawHorizontalLine ((int) y, bar.getRight() + 1.0f, bar.getRight() + 4.0f);
+        g.setColour (ui::textFaint);
+        g.drawText (String ((int) d), Rectangle<float> (scale.getX(), y - 6.0f, 24.0f, 12.0f), Justification::centredLeft, false);
+    }
     g.setColour (Colour (0xffd6d7d9));
-    g.setFont (F.interMed (11.0f));
+    g.setFont (F.interMed (12.0f));
     g.drawText (db > 0.05f ? "-" + String (db, 1) + " dB" : "0 dB", txt, Justification::centred, false);
 }
 
@@ -220,7 +234,7 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
             });
     };
 
-    setSize (1180, 512);
+    setSize (1180, 530);
     curve.refresh();
     startTimerHz (30);
 }
@@ -422,41 +436,26 @@ void CenturyEditor::resized()
     // ---- deck: OCTAVE | FUZZ | COMP | DI BLEND | CAB  (switch + selector on top, knobs below)
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
     cOct = s.removeFromLeft (232); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (290); s.removeFromLeft (10);
-    cComp = s.removeFromLeft (214); s.removeFromLeft (10);
-    cBlend = s.removeFromLeft (156); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (300); s.removeFromLeft (10);
+    cComp = s.removeFromLeft (228); s.removeFromLeft (10);
+    cBlend = s.removeFromLeft (164); s.removeFromLeft (10);
     cCab = s;
 
-    auto mini = [] (Component& k, Rectangle<int>& row) { k.setBounds (row.removeFromLeft (62).withSizeKeepingCentre (58, 76)); };
-    auto card = [&] (Rectangle<int> r, ToggleButton& t, int toggleW, Component* sel, int selW)
+    constexpr int kW = 66, kH = 100;
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 92), { &down1, &up, &dry }, kW, kH);
+    layoutRow (layoutCardHeader (cFuzz, &fuzzToggle, 84, &fuzzRoute, 150), { &fzDrive, &fzGate, &fzStab, &fzMix }, kW, kH);
     {
-        auto in = r.reduced (14, 10);
-        auto head = in.removeFromTop (26);
-        t.setBounds (head.removeFromLeft (toggleW).withSizeKeepingCentre (toggleW, 24));
-        if (sel != nullptr) sel->setBounds (head.removeFromRight (selW));
-        in.removeFromTop (6);
-        auto row = in.withSizeKeepingCentre (in.getWidth(), 80);
-        return row;
-    };
+        auto body = layoutCardHeader (cComp, &compToggle, 92, nullptr, 0);
+        grMeter.setBounds (body.removeFromRight (70).withSizeKeepingCentre (70, kH));
+        layoutRow (body, { &squeeze, &attack }, kW, kH);
+    }
+    layoutRow (layoutCardHeader (cBlend, &blendToggle, 104, nullptr, 0), { &blend, &xover }, kW, kH);
 
-    auto o = card (cOct, octToggle, 104, &octPos, 92);
-    for (auto* k : { &down1, &up, &dry }) mini (*k, o);
-
-    auto f = card (cFuzz, fuzzToggle, 84, &fuzzRoute, 150);
-    for (auto* k : { &fzDrive, &fzGate, &fzStab, &fzMix }) mini (*k, f);
-
-    auto c = card (cComp, compToggle, 92, nullptr, 0);
-    mini (squeeze, c); mini (attack, c); mini (grMeter, c);
-
-    auto b = card (cBlend, blendToggle, 104, nullptr, 0);
-    mini (blend, b); mini (xover, b);
-
-    auto cb = cCab.reduced (14, 10);
-    cabToggle.setBounds (cb.removeFromTop (26).withWidth (84));
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);
-    cabType.setBounds (cb.removeFromTop (28));
-    cb.removeFromTop (12);
-    auto irRow = cb.removeFromTop (24);
+    cabType.setBounds (cb.removeFromTop (30));
+    cb.removeFromTop (14);
+    auto irRow = cb.removeFromTop (26);
     irButton.setBounds (irRow.removeFromLeft (84));
     irNameRect = irRow.withTrimmedLeft (8);
 }

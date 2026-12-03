@@ -101,7 +101,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
             });
     };
 
-    setSize (1180, 414);
+    setSize (1180, 460);
     startTimerHz (30);
 }
 
@@ -237,7 +237,7 @@ void DecadeOctEditor::paint (Graphics& g)
     paintCard (g, cCab, {}, true, false);
     g.setColour (ui::textFaint);
     g.setFont (F.interMed (10.0f));
-    g.drawText (fuzzOn ? "on - from panel" : "off - press FUZZ", cFuzz.reduced (14, 10).withTrimmedTop (20).withHeight (14).withWidth (100), Justification::centredLeft, false);
+    g.drawText (fuzzOn ? "on - from panel" : "off - press FUZZ on the panel", cFuzz.reduced (14, 10).withHeight (26), Justification::centredRight, false);
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
@@ -298,37 +298,23 @@ void DecadeOctEditor::resized()
     for (auto* k : { &low, &mid, &high }) k->setBounds (er.removeFromLeft (124).withHeight (136));
     ledRect = Rectangle<int> (10, 10).withCentre ({ secBrand.getCentreX() - 26, panel.getY() + panel.getHeight() / 2 + 40 });
 
-    // ---- control strip
+    // ---- control strip: switch (+ selector) on top, bigger knobs below
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (380); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (286); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (232); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (340); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (264); s.removeFromLeft (10);
+    cRoom = s.removeFromLeft (196); s.removeFromLeft (10);
     cCab = s;
 
-    auto mini = [] (MiniKnob& k, Rectangle<int>& row) { k.setBounds (row.removeFromLeft (62).withSizeKeepingCentre (58, 76)); };
+    constexpr int kW = 70, kH = 100;
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down2, &down1, &up, &dry }, kW, kH);
+    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzGate, &fzStab }, kW, kH);
+    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, kW, kH);
 
-    auto o = cOct.reduced (14, 8);
-    auto oc = o.removeFromLeft (104);
-    octToggle.setBounds (oc.withSizeKeepingCentre (104, 24).translated (0, -18));
-    octPos.setBounds (oc.withSizeKeepingCentre (104, 26).translated (0, 16));
-    o.removeFromLeft (8);
-    for (auto* k : { &down2, &down1, &up, &dry }) mini (*k, o);
-
-    auto f = cFuzz.reduced (14, 8);
-    f.removeFromLeft (96);
-    for (auto* k : { &fzDrive, &fzGate, &fzStab }) mini (*k, f);
-
-    auto rm = cRoom.reduced (14, 8);
-    roomToggle.setBounds (rm.removeFromLeft (84).withSizeKeepingCentre (84, 24));
-    rm.removeFromLeft (10);
-    for (auto* k : { &roomMix, &roomSize }) mini (*k, rm);
-
-    auto cb = cCab.reduced (14, 10);
-    cabToggle.setBounds (cb.removeFromTop (24).withWidth (84));
-    cb.removeFromTop (8);
-    cabType.setBounds (cb.removeFromTop (26));
-    cb.removeFromTop (8);
-    auto irRow = cb.removeFromTop (24);
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+    cb.removeFromTop (12);
+    cabType.setBounds (cb.removeFromTop (30));
+    cb.removeFromTop (14);
+    auto irRow = cb.removeFromTop (26);
     irButton.setBounds (irRow.removeFromLeft (84));
     irNameRect = irRow.withTrimmedLeft (8);
 }

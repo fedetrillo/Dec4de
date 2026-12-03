@@ -96,3 +96,6 @@ juce::Image makeTolex (int w, int h);
 void paintMeter (juce::Graphics&, juce::Rectangle<int>, float level);
 void paintCard (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, bool active, bool accentEdge);
 void paintBrand (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, float height);
+// evenly spaced controls in a row; card = switch (+ selector) on a header line, controls below
+void layoutRow (juce::Rectangle<int> row, std::initializer_list<juce::Component*> items, int itemW, int itemH);
+juce::Rectangle<int> layoutCardHeader (juce::Rectangle<int> card, juce::Component* toggle, int toggleW, juce::Component* selector, int selectorW);

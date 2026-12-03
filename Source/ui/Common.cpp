@@ -170,15 +170,21 @@ MiniKnob::MiniKnob (AudioProcessorValueTreeState& s, const String& id, const Str
     slider.onValueChange = [this] { repaint(); };
     addAndMakeVisible (slider);
 }
-void MiniKnob::resized() { slider.setBounds (getLocalBounds().withTrimmedTop (16).withHeight (44).withSizeKeepingCentre (44, 44)); }
+void MiniKnob::resized()
+{
+    // label on top, value below; the knob takes what is left (44 px in a 58x76 box, ~58 px in 70x96)
+    const int k = jmax (32, jmin (getWidth() - 8, getHeight() - 36));
+    slider.setBounds (getLocalBounds().withTrimmedTop (17).withHeight (getHeight() - 35).withSizeKeepingCentre (k, k));
+}
 void MiniKnob::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     g.setColour (ui::textDim);
-    drawTracked (g, label, r.removeFromTop (13.0f), ui::Fonts::get().interBold (10.0f), 0.14f, Justification::centred);
+    const bool big = getHeight() >= 90;
+    drawTracked (g, label, r.removeFromTop (14.0f), ui::Fonts::get().interBold (big ? 11.0f : 10.0f), 0.14f, Justification::centred);
     g.setColour (Colour (0xffd6d7d9));
-    g.setFont (ui::Fonts::get().interMed (11.0f));
-    g.drawText (param != nullptr ? param->getCurrentValueAsText() : String(), r.removeFromBottom (14.0f), Justification::centred, false);
+    g.setFont (ui::Fonts::get().interMed (big ? 12.0f : 11.0f));
+    g.drawText (param != nullptr ? param->getCurrentValueAsText() : String(), r.removeFromBottom (15.0f), Justification::centred, false);
 }
 
 // ============================================================ FaceKnob
@@ -292,7 +298,7 @@ void paintCard (Graphics& g, Rectangle<int> r, const String& title, bool active,
     if (title.isNotEmpty())
     {
         g.setColour (ui::text.withAlpha (active ? 1.0f : 0.45f));
-        drawTracked (g, title, rf.reduced (14.0f, 10.0f).removeFromTop (16.0f), ui::Fonts::get().interBold (11.0f), 0.16f, Justification::centredLeft);
+        drawTracked (g, title, rf.reduced (14.0f, 10.0f).removeFromTop (26.0f), ui::Fonts::get().interBold (12.5f), 0.16f, Justification::centredLeft);
     }
 }
 
@@ -310,4 +316,21 @@ void paintBrand (Graphics& g, Rectangle<float> word, const String& brand, float 
     outline.applyTransform (AffineTransform::translation (word.getCentreX() - bb.getCentreX(), word.getCentreY() - bb.getCentreY()));
     g.setColour (Colour (0xfff4f4f4)); g.fillPath (outline);
     g.setColour (Colour (0xff0a0a0a)); g.strokePath (outline, PathStrokeType (1.4f));
+}
+
+void layoutRow (Rectangle<int> row, std::initializer_list<Component*> items, int itemW, int itemH)
+{
+    if (items.size() == 0) return;
+    const int slot = row.getWidth() / (int) items.size();
+    for (auto* c : items) c->setBounds (row.removeFromLeft (slot).withSizeKeepingCentre (jmin (itemW, slot), itemH));
+}
+
+Rectangle<int> layoutCardHeader (Rectangle<int> card, Component* toggle, int toggleW, Component* selector, int selectorW)
+{
+    auto in = card.reduced (14, 10);
+    auto head = in.removeFromTop (26);
+    if (toggle != nullptr) toggle->setBounds (head.removeFromLeft (toggleW).withSizeKeepingCentre (toggleW, 24));
+    if (selector != nullptr) selector->setBounds (head.removeFromRight (selectorW));
+    in.removeFromTop (6);
+    return in;   // body area under the header
 }
