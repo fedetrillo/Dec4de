@@ -403,7 +403,7 @@ void paintMakerLogo (Graphics& g, Rectangle<float> area)
 {
     // same wordmark treatment as the amp names (Anton, offset outline shadow), fitted to the slot
     const String word ("ZURR4");
-    float h = jmin (area.getHeight() * 0.62f, 40.0f);
+    float h = jmin (area.getHeight() * 0.72f, 46.0f);
     while (GlyphArrangement::getStringWidth (ui::Fonts::get().anton (h).withExtraKerningFactor (0.02f), word) + 8.0f > area.getWidth() && h > 10.0f)
         h -= 1.0f;
     paintBrand (g, area.withSizeKeepingCentre (area.getWidth(), h * 1.3f), word, h);

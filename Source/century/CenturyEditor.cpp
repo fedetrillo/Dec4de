@@ -384,7 +384,7 @@ void CenturyEditor::resized()
 
     // ---- top bar (same as DIC4DE)
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (118);
+    logoSlot = t.removeFromLeft (128);
     t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
@@ -414,7 +414,7 @@ void CenturyEditor::resized()
         hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
     }
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 36);
+    presetArea = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

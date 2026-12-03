@@ -267,7 +267,7 @@ void B400Editor::resized()
 
     // ---- top bar (same as the other two)
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (118);
+    logoSlot = t.removeFromLeft (128);
     t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
