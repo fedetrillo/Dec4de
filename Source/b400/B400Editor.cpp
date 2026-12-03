@@ -109,7 +109,7 @@ void B400Strip::mouseDown (const MouseEvent& e)
 B400Editor::B400Editor (B400Processor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
+      hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       vol1 (p.apvts, "vol1", "VOLUME", capChrome), slope (p.apvts, "slope", "SLOPE", capChrome),
       level (p.apvts, "level", "LEVELS", capChrome), harm (p.apvts, "harm", "HARMONICS", capChrome),
       vol2 (p.apvts, "vol2", "VOLUME", capChrome), treble (p.apvts, "treble", "TREBLE", capChrome),
@@ -120,6 +120,9 @@ B400Editor::B400Editor (B400Processor& p)
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
+    hqToggle.setButtonText ("HQ");
+    hqToggle.setTooltip ("High quality (oversampled circuits) while playing. Exports always render in HQ. Off = about half the CPU.");
+    addAndMakeVisible (hqToggle);
     cabToggle.setButtonText ("CAB");
 
     for (int k = 0; k < 6; ++k)
@@ -282,8 +285,10 @@ void B400Editor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (20);
-    presetArea = t.withSizeKeepingCentre (360, 36);
+    t.removeFromRight (18);
+    hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
+    t.removeFromRight (18);
+    presetArea = t.withSizeKeepingCentre (jmin (340, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

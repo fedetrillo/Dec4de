@@ -56,15 +56,17 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 2; // 4x
+    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
-    decade::CenturyPreamp preamp;
+    // circuits at the plain rate [0] (ECO) and oversampled [1] (HQ / offline render)
+    decade::CenturyPreamp preamps[2];
     decade::BassCompressor comp;
-    decade::CenturyEq eq;
+    decade::CenturyEq eqs[2];
     decade::DiCrossover xover;
     decade::Octaver octaver;
-    decade::Fuzz fuzz;
+    decade::Fuzz fuzzes[2];
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
     decade::Limiter limiter;
@@ -96,7 +98,7 @@ private:
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pPre, *pSat, *pPost, *pLow, *pMid, *pFreq, *pHigh,
                        *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1,
                        *pFzOn, *pFzRoute, *pFzDrive, *pFzGate, *pFzStab, *pFzMix,
-                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp;
+                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)
 };

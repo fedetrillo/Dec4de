@@ -161,7 +161,7 @@ void GrMeter::paint (Graphics& g)
 CenturyEditor::CenturyEditor (CenturyProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
+      hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
       jacks (p.apvts),
       pre (p.apvts, "pre", "PRE", capBlack), sat (p.apvts, "sat", "SATURATION", capBlack),
       low (p.apvts, "low", "LOW", capBlack), paramid (p.apvts, "paramid", "PARAMID", capBlack),
@@ -179,6 +179,9 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
 
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
+    hqToggle.setButtonText ("HQ");
+    hqToggle.setTooltip ("High quality (oversampled circuits) while playing. Exports always render in HQ. Off = about half the CPU.");
+    addAndMakeVisible (hqToggle);
     powerToggle.setButtonText ("POWER AMP");
     powerToggle.setTooltip ("Solid-state power amp stage: clean until it hits its rails, then clips like the real head when cranked");
     addAndMakeVisible (powerToggle);
@@ -401,7 +404,9 @@ void CenturyEditor::resized()
     }
     t.removeFromRight (18);
     powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
-    t.removeFromRight (18);
+    t.removeFromRight (14);
+    hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
+    t.removeFromRight (16);
     presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));

@@ -37,8 +37,8 @@ private:
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob;
-    juce::ToggleButton gateToggle, limitToggle, powerToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt, limitAtt, powerAtt;
+    juce::ToggleButton hqToggle, gateToggle, limitToggle, powerToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment hqAtt, gateAtt, limitAtt, powerAtt;
     juce::TextButton autoBtn { "AUTO" };
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
@@ -51,7 +51,7 @@ private:
     juce::ToggleButton octToggle, roomToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, roomAtt, cabAtt;
     Segmented octPos, cabType;
-    MiniKnob down2, down1, up, dry, fzDrive, fzGate, fzStab, roomMix, roomSize;
+    MiniKnob down2, down1, up, dry, fzDrive, fzTone, fzGate, fzBlend, fzVol, roomMix, roomSize;
     juce::TextButton irButton { "LOAD IR..." };
     std::unique_ptr<juce::FileChooser> chooser;
 

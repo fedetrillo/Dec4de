@@ -59,8 +59,8 @@ private:
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob;
-    juce::ToggleButton gateToggle, limitToggle, powerToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt, limitAtt, powerAtt;
+    juce::ToggleButton hqToggle, gateToggle, limitToggle, powerToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment hqAtt, gateAtt, limitAtt, powerAtt;
     juce::TextButton autoBtn { "AUTO" };
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };

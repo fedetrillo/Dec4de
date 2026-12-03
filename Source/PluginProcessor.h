@@ -3,7 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "dsp/DecadePreamp.h"
-#include "dsp/Fuzz.h"
+#include "dsp/BigMuff.h"
 #include "dsp/Octaver.h"
 #include "dsp/Room.h"
 #include "dsp/Dynamics.h"
@@ -57,11 +57,14 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 2; // 4x
+    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;          // parameter update granularity
 
-    decade::DecadePreamp preamp;
-    decade::Fuzz fuzz;
+    // circuits at the plain sample rate [0] (ECO) and oversampled [1] (HQ / offline render)
+    decade::DecadePreamp preamps[2];
+    decade::BigMuff fuzzes[2];
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
+    int lastQ = -1;
     decade::Octaver octaver;
     decade::Room room;
     decade::NoiseGate gate;
@@ -82,14 +85,16 @@ private:
     juce::HeapBlock<float> postOct, cleanBuf, irBuf;
     double sr = 48000.0, matchGain = 0.0;
     int currentProgram = 0;
+    int roomTail = 0;
 
+    juce::SmoothedValue<float> sFzBlend, sFzLevel;
     juce::SmoothedValue<float> sPre, sLow, sMid, sHigh, sPost, sInGain, sOutGain, sDry, sUp, sD1, sD2,
                                sRoomMix, sOctGain, sRoomGain, sCabGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzStab, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit, *pPowerAmp;
+                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };

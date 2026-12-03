@@ -42,16 +42,18 @@ int main (int argc, char** argv)
     std::vector<Scene> scenes {
         { "01_normal",          { {"mode",0},{"pre",5},{"roomon",0},{"octon",0} } },
         { "02_saturation",      { {"mode",1},{"pre",7},{"roomon",0},{"octon",0} } },
-        { "03_fuzz",            { {"mode",2},{"pre",4},{"fuzzdrive",0.9f},{"fuzzgate",0.3f},{"fuzzstab",0.7f},{"roomon",0},{"octon",0} } },
-        { "04_fuzz_starved",    { {"mode",2},{"pre",4},{"fuzzdrive",1.0f},{"fuzzgate",0.8f},{"fuzzstab",0.05f},{"roomon",0},{"octon",0} } },
+        { "03_fuzz",            { {"mode",2},{"pre",4},{"fuzzdrive",0.8f},{"fuzzgate",0.2f},{"fuzzblend",0.8f},{"roomon",0},{"octon",0} } },
+        { "04_fuzz_starved",    { {"mode",2},{"pre",4},{"fuzzdrive",1.0f},{"fuzzgate",0.9f},{"fuzztone",0.3f},{"roomon",0},{"octon",0} } },
         { "05_sat_oct_pre",     { {"mode",1},{"pre",6},{"octon",1},{"down1",0.8f},{"down2",0.5f},{"up",0.4f},{"octpos",0},{"roomon",0} } },
         { "06_fuzz_oct_post",   { {"mode",2},{"pre",5},{"octon",1},{"down1",0.6f},{"up",0.5f},{"octpos",1},{"roomon",0} } },
         { "07_room_cab15",      { {"mode",1},{"pre",6},{"roomon",1},{"roommix",0.45f},{"roomsize",0.5f},{"cabtype",3},{"octon",0} } },
         { "08_gate_hard",       { {"mode",1},{"pre",8},{"gateon",1},{"gatethr",-30},{"roomon",0},{"octon",0} } },
+        { "09_hq_fuzz",         { {"mode",2},{"hq",1},{"fuzzdrive",0.8f},{"roomon",0},{"octon",0} } },
     };
 
     for (auto& sc : scenes)
     {
+        if (const char* only = std::getenv ("ONLY")) if (juce::String (sc.name) != juce::String (only)) continue;
         DecadeOctProcessor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
         for (auto& kv : sc.p) setP (proc, kv.first, kv.second);

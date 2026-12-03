@@ -48,11 +48,13 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 2; // 4x
+    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
-    decade::Bass400Ch1 ch1;
-    decade::Bass400Ch2 ch2;
+    // circuits at the plain rate [0] (ECO) and oversampled [1] (HQ / offline render)
+    decade::Bass400Ch1 ch1s[2];
+    decade::Bass400Ch2 ch2s[2];
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
     decade::Limiter limiter;
@@ -75,7 +77,7 @@ private:
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pChannel, *pVol1, *pHarm, *pLevel, *pHarmOn, *pSlope,
-                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit;
+                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit, *pHQ;
     std::atomic<float>* pBand[6];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Processor)

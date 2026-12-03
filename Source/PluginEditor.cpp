@@ -40,20 +40,24 @@ void ModeButtons::mouseDown (const MouseEvent& e)
 DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
+      hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
       pre (p.apvts, "pre", "PRE", Colour (0xffece5d3)), post (p.apvts, "post", "POST", Colour (0xff62acea)),
       low (p.apvts, "low", "LOW", Colour (0xffbcbfc3)), mid (p.apvts, "mid", "MID", Colour (0xffbcbfc3)),
       high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
       octAtt (p.apvts, "octon", octToggle), roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
       octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabtype", { "6\"", "8\"", "10\"", "12\"", "IR" }),
       down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
-      fzDrive (p.apvts, "fuzzdrive", "DRIVE"), fzGate (p.apvts, "fuzzgate", "GATE"), fzStab (p.apvts, "fuzzstab", "STAB"),
+      fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
+      fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE")
 {
     setLookAndFeel (&lnf);
 
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
+    hqToggle.setButtonText ("HQ");
+    hqToggle.setTooltip ("High quality (oversampled circuits) while playing. Exports always render in HQ. Off = about half the CPU.");
+    addAndMakeVisible (hqToggle);
     powerToggle.setButtonText ("POWER AMP");
     powerToggle.setTooltip ("Solid-state power amp stage: clean until it hits its rails, then clips like the real head when cranked");
     addAndMakeVisible (powerToggle);
@@ -65,7 +69,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &pre, &post, &low, &mid, &high, &modeButtons,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
-             &down2, &down1, &up, &dry, &fzDrive, &fzGate, &fzStab, &roomMix, &roomSize, &irButton })
+             &down2, &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &irButton })
         addAndMakeVisible (c);
 
     // presets
@@ -137,7 +141,7 @@ void DecadeOctEditor::timerCallback()
     // cards dim when off
     const bool fuzzOn = modeButtons.mode == DecadeOctProcessor::modeFuzz;
     const float a = fuzzOn ? 1.0f : 0.4f;
-    if (fzDrive.getAlpha() != a) { for (auto* k : { &fzDrive, &fzGate, &fzStab }) k->setAlpha (a); repaint (cFuzz); }
+    if (fzDrive.getAlpha() != a) { for (auto* k : { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }) k->setAlpha (a); repaint (cFuzz); }
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (octToggle.getToggleState(), { &octPos, &down2, &down1, &up, &dry });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
@@ -279,7 +283,9 @@ void DecadeOctEditor::resized()
     }
     t.removeFromRight (18);
     powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
-    t.removeFromRight (18);
+    t.removeFromRight (14);
+    hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
+    t.removeFromRight (16);
     presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
@@ -305,14 +311,14 @@ void DecadeOctEditor::resized()
 
     // ---- control strip: switch (+ selector) on top, bigger knobs below
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (340); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (264); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (196); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (304); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (370); s.removeFromLeft (10);
+    cRoom = s.removeFromLeft (170); s.removeFromLeft (10);
     cCab = s;
 
     constexpr int kW = 70, kH = 100;
-    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down2, &down1, &up, &dry }, kW, kH);
-    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzGate, &fzStab }, kW, kH);
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down2, &down1, &up, &dry }, 68, kH);
+    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, kW, kH);
 
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);

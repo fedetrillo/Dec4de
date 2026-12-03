@@ -140,6 +140,9 @@ public:
         setSampleRate (sampleRate);
         x.assign ((size_t) N, 0.0);
         v.assign ((size_t) M, 0.0);
+        vPrev.assign ((size_t) M, 0.0);
+        vcap.assign (caps.size(), 0.0);
+        Jprev.assign (caps.size(), 0.0);
     }
 
     void setSampleRate (double sampleRate)
@@ -162,6 +165,11 @@ public:
         for (auto& c : caps) c.J = 0.0;
         std::fill (x.begin(), x.end(), 0.0);
         std::fill (v.begin(), v.end(), 0.0);
+        std::fill (vPrev.begin(), vPrev.end(), 0.0);
+        std::fill (vcap.begin(), vcap.end(), 0.0);
+        std::fill (Jprev.begin(), Jprev.end(), 0.0);
+        std::fill (cur.begin(), cur.end(), 0.0);
+        lastVin = 0.0; xValid = false;
     }
 
     // Bring a biased circuit to its DC operating point: simulate silence with a
@@ -172,7 +180,7 @@ public:
         setSampleRate (coarse);
         for (int i = 0; i < (int) (seconds * coarse); ++i) process (0.0, GND);
         std::vector<double> vc (caps.size());
-        for (size_t k = 0; k < caps.size(); ++k) vc[k] = capVoltage (caps[k]);
+        for (size_t k = 0; k < caps.size(); ++k) vc[k] = vcap[k];
         setSampleRate (realSampleRate);
         for (size_t k = 0; k < caps.size(); ++k) caps[k].J = caps[k].G * vc[k]; // zero-current steady state
     }
@@ -227,56 +235,57 @@ public:
                 if (pt.b >= 0) s -= GinvK[(size_t) pt.b * M + k];
                 F[(size_t) m * M + k] = s;
             }
+        buildReduced();
     }
 
     // One sample. vin drives the Norton input (if any); extPlus is v+ for an op-amp with an external input.
+    // Works on a reduced state-space form: only capacitor voltages, port voltages and the
+    // requested output are computed (O(nC^2) instead of O(N^2) per sample).
     double process (double vin, int outNode, double extPlus = 0.0)
     {
-        std::fill (b.begin(), b.end(), 0.0);
-        if (inNode >= 0) b[(size_t) inNode] += vin * inG;
-        for (auto& r : rails) if (r.n >= 0) b[(size_t) r.n] += r.V * kRailG;
-        for (auto& c : caps)
-        {
-            if (c.a >= 0) b[(size_t) c.a] += c.J;
-            if (c.b >= 0) b[(size_t) c.b] -= c.J;
-        }
-        for (int i = 0; i < N; ++i)
-        {
-            double s = 0.0;
-            const double* row = &Ginv[(size_t) i * N];
-            for (int j = 0; j < N; ++j) s += row[j] * b[(size_t) j];
-            xlin[(size_t) i] = s;
-        }
+        if (outNode != outCached) buildOutputRow (outNode);
+        const int C = (int) caps.size();
+        lastVin = vin;
+        for (int k = 0; k < C; ++k) Jprev[(size_t) k] = caps[(size_t) k].J;
+        xValid = false;
+
+        // port voltages of the linear part
         for (int m = 0; m < M; ++m)
         {
-            const auto& pt = ports[(size_t) m];
-            double s = 0.0;
-            if (pt.a >= 0) s += xlin[(size_t) pt.a];
-            if (pt.b >= 0) s -= xlin[(size_t) pt.b];
-            if (pt.type == Port::OpAmp && pt.extPlus) s += extPlus;
-            p[(size_t) m] = s;
+            const double* row = &Dpc[(size_t) m * C];
+            double sacc = dp0[(size_t) m] + dpi[(size_t) m] * vin;
+            for (int k = 0; k < C; ++k) sacc += row[k] * Jprev[(size_t) k];
+            if (ports[(size_t) m].type == Port::OpAmp && ports[(size_t) m].extPlus) sacc += extPlus;
+            p[(size_t) m] = sacc;
         }
 
         solvePorts();
 
-        for (int i = 0; i < N; ++i)
+        // output
+        double y = o0 + oi * vin;
+        for (int k = 0; k < C; ++k) y += oc[(size_t) k] * Jprev[(size_t) k];
+        for (int m = 0; m < M; ++m) y += ok[(size_t) m] * cur[(size_t) m];
+
+        // capacitor voltages -> trapezoidal state update
+        for (int k = 0; k < C; ++k)
         {
-            double s = xlin[(size_t) i];
-            for (int m = 0; m < M; ++m) s += GinvK[(size_t) i * M + m] * cur[(size_t) m];
-            x[(size_t) i] = s;
-        }
-        for (auto& c : caps)
-        {
-            c.J = 2.0 * c.G * capVoltage (c) - c.J;   // trapezoidal: J_new = 2 G v_n - J_old
+            const double* row = &Dcc[(size_t) k * C];
+            double vc = dc0[(size_t) k] + dci[(size_t) k] * vin;
+            for (int j = 0; j < C; ++j) vc += row[j] * Jprev[(size_t) j];
+            const double* kr = &Kc[(size_t) k * M];
+            for (int m = 0; m < M; ++m) vc += kr[m] * cur[(size_t) m];
+            auto& c = caps[(size_t) k];
+            vcap[(size_t) k] = vc;
+            c.J = 2.0 * c.G * vc - c.J;            // trapezoidal: J_new = 2 G v_n - J_old
             if (! std::isfinite (c.J)) c.J = 0.0;
         }
-        double y = outNode >= 0 ? x[(size_t) outNode] : 0.0;
         if (! std::isfinite (y)) { reset(); return 0.0; }
         return y;
     }
 
-    double nodeVoltage (int n) const { return n >= 0 ? x[(size_t) n] : 0.0; }
-    double nodeVoltage (const std::string& name) const { auto it = names.find (name); return it == names.end() ? 0.0 : x[(size_t) it->second]; }
+    // Full node voltages of the last sample (computed on demand, for diagnostics / probes).
+    double nodeVoltage (int n) { if (n < 0) return 0.0; computeX(); return x[(size_t) n]; }
+    double nodeVoltage (const std::string& name) { auto it = names.find (name); return it == names.end() ? 0.0 : nodeVoltage (it->second); }
     int numNodes() const { return N; }
     int lastIterations() const { return iters; }
     double lastError() const { return lastErr; }
@@ -296,6 +305,77 @@ private:
         double Is = 0, nVt = 1, A = 1, vlo = -1, vhi = 1, rout = 1;
         std::array<std::pair<int, double>, 3> inj {};
     };
+
+    // ---- reduced operators -------------------------------------------------------
+    // linear node voltages: x = Ginv * (sum_k J_k (e_a - e_b) + vin * inG * e_in + b_rail)
+    double colJ (int i, const Cap& c) const   // d x_i / d J_c
+    {
+        return (c.a >= 0 ? Ginv[(size_t) i * N + c.a] : 0.0) - (c.b >= 0 ? Ginv[(size_t) i * N + c.b] : 0.0);
+    }
+    double colIn (int i) const { return inNode >= 0 ? Ginv[(size_t) i * N + inNode] * inG : 0.0; }
+    double colRail (int i) const
+    {
+        double sacc = 0.0;
+        for (auto& r : rails) if (r.n >= 0) sacc += Ginv[(size_t) i * N + r.n] * r.V * kRailG;
+        return sacc;
+    }
+    // value of (x_a - x_b) for a linear functional f(i) of node i
+    template <class Fn> static double diff (int a, int b, Fn f) { return (a >= 0 ? f (a) : 0.0) - (b >= 0 ? f (b) : 0.0); }
+
+    void buildReduced()
+    {
+        const int C = (int) caps.size();
+        Dcc.assign ((size_t) C * C, 0.0); dci.assign ((size_t) C, 0.0); dc0.assign ((size_t) C, 0.0);
+        Kc.assign ((size_t) C * M, 0.0);
+        Dpc.assign ((size_t) M * C, 0.0); dpi.assign ((size_t) M, 0.0); dp0.assign ((size_t) M, 0.0);
+        for (int k = 0; k < C; ++k)
+        {
+            const auto& ck = caps[(size_t) k];
+            for (int j = 0; j < C; ++j)
+                Dcc[(size_t) k * C + j] = diff (ck.a, ck.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
+            dci[(size_t) k] = diff (ck.a, ck.b, [&] (int i) { return colIn (i); });
+            dc0[(size_t) k] = diff (ck.a, ck.b, [&] (int i) { return colRail (i); });
+            for (int m = 0; m < M; ++m)
+                Kc[(size_t) k * M + m] = diff (ck.a, ck.b, [&] (int i) { return GinvK[(size_t) i * M + m]; });
+        }
+        for (int m = 0; m < M; ++m)
+        {
+            const auto& pt = ports[(size_t) m];
+            for (int j = 0; j < C; ++j)
+                Dpc[(size_t) m * C + j] = diff (pt.a, pt.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
+            dpi[(size_t) m] = diff (pt.a, pt.b, [&] (int i) { return colIn (i); });
+            dp0[(size_t) m] = diff (pt.a, pt.b, [&] (int i) { return colRail (i); });
+        }
+        outCached = -2;   // force the output row to be rebuilt
+    }
+
+    void buildOutputRow (int n)
+    {
+        const int C = (int) caps.size();
+        oc.assign ((size_t) C, 0.0); ok.assign ((size_t) M, 0.0); o0 = 0.0; oi = 0.0;
+        if (n >= 0)
+        {
+            for (int j = 0; j < C; ++j) oc[(size_t) j] = colJ (n, caps[(size_t) j]);
+            for (int m = 0; m < M; ++m) ok[(size_t) m] = GinvK[(size_t) n * M + m];
+            oi = colIn (n); o0 = colRail (n);
+        }
+        outCached = n;
+    }
+
+    // full node vector for the last processed sample (diagnostics only)
+    void computeX()
+    {
+        if (xValid) return;
+        const int C = (int) caps.size();
+        for (int i = 0; i < N; ++i)
+        {
+            double sacc = colRail (i) + colIn (i) * lastVin;
+            for (int k = 0; k < C; ++k) sacc += colJ (i, caps[(size_t) k]) * Jprev[(size_t) k];
+            for (int m = 0; m < M; ++m) sacc += GinvK[(size_t) i * M + m] * cur[(size_t) m];
+            x[(size_t) i] = sacc;
+        }
+        xValid = true;
+    }
 
     double capVoltage (const Cap& c) const
     {
@@ -349,6 +429,23 @@ private:
         double J[8][8], r[8], vf[8], dvf[8], di[8], dz[8];
         iters = 0;
         if (M == 0) { lastErr = 0.0; return; }
+        // start from a linear extrapolation of the last two solutions (saves ~1 Newton step),
+        // kept inside the op-amp rails
+        for (int m = 0; m < M; ++m)
+        {
+            const double z1 = v[(size_t) m], z2 = vPrev[(size_t) m];
+            double g = 2.0 * z1 - z2;
+            const auto& pt = ports[(size_t) m];
+            if (pt.type == Port::OpAmp)
+            {
+                // near the rails the transfer is very steep: start from the last solution there
+                const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo);
+                if (std::abs (g - c) > 0.8 * h || std::abs (z1 - c) > 0.8 * h) g = z1;
+            }
+            else if (std::abs (g - z1) > 0.1) g = z1;      // junctions: no wild guesses
+            vPrev[(size_t) m] = z1;
+            v[(size_t) m] = g;
+        }
         for (int it = 0; it < 100; ++it)
         {
             iters = it + 1;
@@ -364,7 +461,7 @@ private:
                 for (int k = 0; k < M; ++k) J[m][k] = (m == k ? dvf[m] : 0.0) - F[(size_t) m * M + k] * di[k];
             }
             lastErr = err;
-            if (err < 1e-8) break;
+            if (err < 1e-7) break;          // 0.1 uV: far below audibility
             if (! gauss (J, r, dz, M)) break;
 
             // Exponential ports: SPICE-style junction limiting (pnjlim) per port.
@@ -406,7 +503,7 @@ private:
                 v[(size_t) m] = zn;
                 maxStep = std::max (maxStep, std::abs (zn - zo));
             }
-            if (maxStep < 1e-12) break;
+            if (maxStep < 1e-5) break;      // quadratic convergence: residual after this step ~ step^2 / nVt < 1e-8 V
         }
         for (int m = 0; m < M; ++m)
         {
@@ -483,6 +580,11 @@ private:
     int N = 0, M = 0, iters = 0; double lastErr = 0.0;
     double T = 1.0;
     std::vector<double> G, Ginv, GinvK, F, b, x, xlin, v, p, cur, work;
+    // reduced state-space operators
+    std::vector<double> Dcc, dci, dc0, Kc, Dpc, dpi, dp0, oc, ok, vcap, Jprev, vPrev;
+    double o0 = 0.0, oi = 0.0, lastVin = 0.0;
+    int outCached = -2;
+    bool xValid = false;
 };
 
 } // namespace decade

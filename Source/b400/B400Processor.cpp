@@ -73,6 +73,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x15", "2x10", "4x10", "8x10" }, 0));
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
+    onoff ("hq", "HQ", false);
 
     return { p.begin(), p.end() };
 }
@@ -86,7 +87,7 @@ B400Processor::B400Processor()
     pIn = P ("input"); pInJack = P ("injack"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pChannel = P ("channel"); pVol1 = P ("vol1"); pHarm = P ("harm"); pLevel = P ("level"); pHarmOn = P ("harmon"); pSlope = P ("slope");
     pVol2 = P ("vol2"); pMid = P ("middle"); pBass = P ("bass"); pTreble = P ("treble");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pHQ = P ("hq");
     for (int k = 0; k < 6; ++k) pBand[k] = P (kBandIds[k]);
 }
 
@@ -144,11 +145,11 @@ void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     p1.volume = sVol1.getCurrentValue(); p1.harmonics = sHarm.getCurrentValue(); p1.level = sLevel.getCurrentValue();
     p1.slope = sSlope.getCurrentValue(); p1.harmOn = pHarmOn->load() > 0.5f; p1.lowJack = pInJack->load() > 0.5f;
     for (int k = 0; k < 6; ++k) p1.band[(size_t) k] = sBand[k].getCurrentValue();
-    ch1.setParams (p1);
-    ch1.prepare (osRate);
+    for (int k = 0; k < 2; ++k) { ch1s[k].setParams (p1); ch1s[k].prepare (k == 1 ? osRate : sampleRate); }
     decade::Bass400Ch2::Params p2 { sVol2.getCurrentValue(), sMid.getCurrentValue(), sBass.getCurrentValue(), sTreble.getCurrentValue(), p1.lowJack };
-    ch2.setParams (p2);
-    ch2.prepare (osRate);
+    for (int k = 0; k < 2; ++k) { ch2s[k].setParams (p2); ch2s[k].prepare (k == 1 ? osRate : sampleRate); }
+    ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));   // ECO keeps the HQ latency
 
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
@@ -212,6 +213,10 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
 
+    // HQ (oversampled) when asked for, and always when the host renders offline
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    auto& ch1 = ch1s[q];
+    auto& ch2 = ch2s[q];
     float inPeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
     {
@@ -240,7 +245,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
         float* chans[] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
-        auto up = oversampler.processSamplesUp (block);
+        juce::dsp::AudioBlock<float> up = q == 1 ? oversampler.processSamplesUp (block) : block;
         float* u = up.getChannelPointer (0);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
@@ -251,7 +256,8 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             if (g2 > 1.0e-4) y += g2 * ch2.process (vin);
             u[i] = (float) (kPowerToFS * decade::bass400PowerAmp (y / 3.0));
         }
-        oversampler.processSamplesDown (block);
+        if (q == 1) oversampler.processSamplesDown (block);
+        else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
         for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
     }
     inLevel.store (inPeak);

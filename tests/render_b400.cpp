@@ -48,10 +48,12 @@ int main (int argc, char** argv)
         { "06_both",            { {"channel",2},{"vol1",2},{"vol2",3} } },
         { "07_hot",             { {"channel",2},{"input",18},{"vol1",10},{"vol2",10},{"harm",10},{"level",10} } },
         { "08_lowjack_nocab",   { {"channel",1},{"injack",1},{"cabon",0} } },
+        { "09_hq_both",         { {"hq",1},{"channel",2} } },
     };
 
     for (auto& sc : scenes)
     {
+        if (const char* only = std::getenv ("ONLY")) if (juce::String (sc.name) != juce::String (only)) continue;
         B400Processor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
         for (auto& kv : sc.p) setP (proc, kv.first, kv.second);

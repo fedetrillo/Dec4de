@@ -51,10 +51,12 @@ int main (int argc, char** argv)
         { "10_fuzz_parallel",   { {"fuzzon",1},{"fuzzroute",1},{"fuzzmix",0.5f},{"pre",5},{"sat",3} } },
         { "11_fuzz_par_full",   { {"fuzzon",1},{"fuzzroute",1},{"fuzzmix",1.0f},{"pre",5},{"sat",3} } },
         { "08_lowjack_nocab",   { {"injack",1},{"cabon",0},{"pre",6},{"sat",4} } },
+        { "12_hq_fuzz_par",     { {"hq",1},{"fuzzon",1},{"fuzzroute",1},{"fuzzmix",0.5f} } },
     };
 
     for (auto& sc : scenes)
     {
+        if (const char* only = std::getenv ("ONLY")) if (juce::String (sc.name) != juce::String (only)) continue;
         CenturyProcessor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
         for (auto& kv : sc.p) setP (proc, kv.first, kv.second);

@@ -102,6 +102,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
     onoff ("poweramp", "Power Amp", true);
+    onoff ("hq", "HQ", false);
 
     onoff ("compon", "Comp", true);
     pct ("squeeze", "Squeeze", 0.45f);
@@ -152,7 +153,7 @@ CenturyProcessor::CenturyProcessor()
     pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1");
     pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
     pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("dicut");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq");
 }
 
 int CenturyProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -188,10 +189,13 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampler.initProcessing ((size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
-    preamp.prepare (osRate);
-    fuzz.prepare (osRate);
+    preamps[0].prepare (sampleRate);
+    preamps[1].prepare (osRate);
+    fuzzes[0].prepare (sampleRate);
+    fuzzes[1].prepare (osRate);
     comp.prepare (sampleRate);
-    eq.prepare (osRate);              // EQ, POST and power amp run oversampled
+    eqs[0].prepare (sampleRate);
+    eqs[1].prepare (osRate);          // EQ, POST and power amp run with the circuit
     xover.prepare (sampleRate);
     octaver.prepare (sampleRate, 28.0);
     octaver.setTracking (260.0);
@@ -209,6 +213,8 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     diDelay.prepare (spec);
     diDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
+    ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
+    ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));   // ECO keeps the HQ latency
 
     mono.setSize (1, maxBlock);
     postOct.allocate ((size_t) maxBlock, true);
@@ -282,6 +288,11 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sD1.setTargetValue (pD1->load());
     sFzMix.setTargetValue (pFzMix->load());
     sFzOn.setTargetValue (pFzOn->load() > 0.5f ? 1.0f : 0.0f);
+    // HQ (oversampled) when asked for, and always when the host renders offline
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    auto& preamp = preamps[q];
+    auto& fuzz = fuzzes[q];
+    auto& eq = eqs[q];
     fuzz.setParams ({ pFzDrive->load(), pFzGate->load(), pFzStab->load() });
     const bool fuzzParallel = pFzRoute->load() > 0.5f;    sOctGain.setTargetValue (pOctOn->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -352,8 +363,9 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             if (gateOn) clean = gate.process (clean);
             diBuf[start + i] = (float) clean;   // DI split first: untouched clean signal (no comp / octaves / fuzz / amp)
             if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
-            auto v = octaver.process (clean);
             const double og = sOctGain.getNextValue();
+            // the octaver only runs while it is switched on (or fading out)
+            const auto v = (og > 0.0 || sOctGain.isSmoothing()) ? octaver.process (clean) : decade::Octaver::Voices {};
             const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1);
             const double dry = 1.0 - og * (1.0 - sDry.getNextValue());
             cleanBuf[i] = (float) clean;
@@ -364,7 +376,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         std::memcpy (fzChunk.get(), x, sizeof (float) * (size_t) n);
         float* chans[] = { x, fzChunk.get() };
         juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
-        auto up = oversampler.processSamplesUp (block);
+        juce::dsp::AudioBlock<float> up = q == 1 ? oversampler.processSamplesUp (block) : block;
         float* u = up.getChannelPointer (0);
         float* uf = up.getChannelPointer (1);
         // fuzz wet amount for this chunk (on/off crossfade x MIX)
@@ -387,7 +399,13 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             else                // classic pedal in front: dry/wet into the PRE stage
                 u[i] = (float) ampPath (preamp.process ((1.0 - wet) * vin + wet * kFuzzSeries * fz));
         }
-        oversampler.processSamplesDown (block);
+        if (q == 1) oversampler.processSamplesDown (block);
+        else
+            for (int i = 0; i < n; ++i)
+            {
+                ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0);
+                ecoDelay.pushSample (1, fzChunk[i]); fzChunk[i] = ecoDelay.popSample (1);
+            }
         std::memcpy (fzPar.get() + start, fzChunk.get(), sizeof (float) * (size_t) n);
 
         const double dryOct = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
