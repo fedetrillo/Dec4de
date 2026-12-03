@@ -334,8 +334,8 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             double clean = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (clean));
             if (gateOn) clean = gate.process (clean);
+            diBuf[start + i] = (float) clean;   // DI split first: untouched clean signal (no comp / octaves / fuzz / amp)
             if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
-            diBuf[start + i] = (float) clean;   // DI split: compressed but clean, before octaves / fuzz / amp
             auto v = octaver.process (clean);
             const double og = sOctGain.getNextValue();
             const double oct = og * (sUp.getNextValue() * v.up + sD1.getNextValue() * v.down1);

@@ -433,12 +433,12 @@ void CenturyEditor::resized()
 
     ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 26 });
 
-    // ---- deck in signal order: COMP | OCTAVE | FUZZ | DI BLEND | CAB  (switch + selector on top, knobs below)
+    // ---- deck in signal order: DI BLEND (split) | COMP | OCTAVE | FUZZ | (amp) | CAB  (switch + selector on top, knobs below)
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    cBlend = s.removeFromLeft (164); s.removeFromLeft (10);
     cComp = s.removeFromLeft (228); s.removeFromLeft (10);
     cOct = s.removeFromLeft (232); s.removeFromLeft (10);
     cFuzz = s.removeFromLeft (300); s.removeFromLeft (10);
-    cBlend = s.removeFromLeft (164); s.removeFromLeft (10);
     cCab = s;
 
     constexpr int kW = 66, kH = 100;

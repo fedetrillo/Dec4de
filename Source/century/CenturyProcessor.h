@@ -11,7 +11,7 @@
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit [+ fuzz parallel]) -> EQ -> POST
-//    -> [octaves post] -> CAB -> + DI BLEND (clean split after COMP, optional high cut) -> OUTPUT -> limiter
+//    -> [octaves post] -> CAB -> + DI BLEND (clean split taken right after the gate, optional high cut) -> OUTPUT -> limiter
 class CenturyProcessor : public juce::AudioProcessor
 {
 public:
