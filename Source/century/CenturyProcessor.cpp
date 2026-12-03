@@ -10,7 +10,7 @@ namespace
     // knob roughly level-matched (it still gets a little louder, like the real one).
     constexpr double kDiGain = 2.0;        // clean DI level-matched to the amp path
     constexpr double kFuzzSeries = 2.0;    // pedal output into the PRE stage
-    constexpr double kFuzzParallel = 2.2;  // parallel path, level-matched to the amp (before EQ)
+    constexpr double kFuzzParallel = 1.3;  // parallel path straight to the output, level-matched to amp + cab
 
     inline double ampScale (double s) { return 0.2 / (0.35 + 4.85 * (1.0 - s)); }
 
@@ -208,6 +208,8 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     mono.setSize (1, maxBlock);
     postOct.allocate ((size_t) maxBlock, true);
+    fzPar.allocate ((size_t) maxBlock, true);
+    fzChunk.allocate ((size_t) kChunk, true);
     diBuf.allocate ((size_t) maxBlock, true);
     irBuf.allocate ((size_t) maxBlock, true);
     cleanBuf.allocate ((size_t) kChunk, true);
@@ -255,6 +257,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         mono.setSize (1, numSamples);
         postOct.allocate ((size_t) numSamples, true);
+        fzPar.allocate ((size_t) numSamples, true);
         diBuf.allocate ((size_t) numSamples, true);
         irBuf.allocate ((size_t) numSamples, true);
     }
@@ -345,10 +348,12 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             else         { x[i] = (float) (dry * clean + oct); postOct[start + i] = 0.0f; }
         }
 
-        float* chans[] = { x };
-        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        std::memcpy (fzChunk.get(), x, sizeof (float) * (size_t) n);
+        float* chans[] = { x, fzChunk.get() };
+        juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
         auto up = oversampler.processSamplesUp (block);
         float* u = up.getChannelPointer (0);
+        float* uf = up.getChannelPointer (1);
         // fuzz wet amount for this chunk (on/off crossfade x MIX)
         sFzOn.skip (n - 1); sFzMix.skip (n - 1);
         const double wet = sFzOn.getNextValue() * sFzMix.getNextValue();
@@ -356,14 +361,21 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
             const double vin = u[i] * kVoltsPerFS_in;
+            uf[i] = 0.0f;
             if (! fuzzActive) { u[i] = (float) (scale * preamp.process (vin)); continue; }
             const double fz = fuzz.process (vin);
-            if (fuzzParallel)   // fuzz beside the amp: blended after the circuit, before the EQ
-                u[i] = (float) ((1.0 - wet) * scale * preamp.process (vin) + wet * kFuzzParallel * fz);
+            if (fuzzParallel)
+            {
+                // fuzz branch leaves before the amp and rejoins at the output (no EQ, no cab);
+                // MIX crossfades amp path <-> fuzz branch
+                u[i]  = (float) ((1.0 - wet) * scale * preamp.process (vin));
+                uf[i] = (float) (wet * kFuzzParallel * fz);
+            }
             else                // classic pedal in front: dry/wet into the PRE stage
                 u[i] = (float) (scale * preamp.process ((1.0 - wet) * vin + wet * kFuzzSeries * fz));
         }
         oversampler.processSamplesDown (block);
+        std::memcpy (fzPar.get() + start, fzChunk.get(), sizeof (float) * (size_t) n);
 
         const double dryOct = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
         for (int i = 0; i < n; ++i)
@@ -416,6 +428,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
+        m[i] += fzPar[i];      // parallel fuzz rejoins here, after the cab
         diDelay.pushSample (0, diBuf[i]);
         const double dRaw = diDelay.popSample (0);
         const double di = diFull ? dRaw : xover.process (dRaw);

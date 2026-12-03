@@ -11,7 +11,7 @@
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit [+ fuzz parallel]) -> EQ -> POST
-//    -> [octaves post] -> CAB -> + DI BLEND (clean split taken right after the gate, optional high cut) -> OUTPUT -> limiter
+//    -> [octaves post] -> CAB -> + parallel FUZZ (skips amp and cab) -> + DI BLEND (clean split taken right after the gate, optional high cut) -> OUTPUT -> limiter
 class CenturyProcessor : public juce::AudioProcessor
 {
 public:
@@ -70,7 +70,7 @@ private:
     decade::Limiter limiter;
     decade::OnePole dcBlock;
     decade::EnvelopeFollower envClean, envAmp;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
+    juce::dsp::Oversampling<float> oversampler { 2, kOversampleOrder,   // ch0 amp, ch1 parallel fuzz
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     juce::dsp::Convolution convolution;
     juce::File irFile;
@@ -85,7 +85,7 @@ private:
     std::atomic<bool> autoReady { false };
 
     juce::AudioBuffer<float> mono;
-    juce::HeapBlock<float> postOct, cleanBuf, diBuf, irBuf;
+    juce::HeapBlock<float> postOct, cleanBuf, diBuf, irBuf, fzPar, fzChunk;
     double sr = 48000.0, matchGain = 0.0;
     int currentProgram = 0;
 
