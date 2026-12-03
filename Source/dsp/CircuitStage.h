@@ -60,6 +60,9 @@ public:
         inG = 1.0 / seriesOhms;
     }
 
+    // Change the input series resistance (call rebuild() afterwards).
+    void setInputResistance (double seriesOhms) { inG = 1.0 / seriesOhms; }
+
     // Ideal-ish DC supply rail on node a (1 mOhm Norton source).
     void addRail (const std::string& a, double volts)
     {
@@ -88,9 +91,29 @@ public:
         p.a = p.extPlus ? GND : node (plusNode);
         p.b = node (minusNode);
         p.out = node (out);
-        p.A = openLoopGain; p.vsat = vsat; p.rout = rout;
+        p.A = openLoopGain; p.vlo = -vsat; p.vhi = vsat; p.rout = rout;
         p.inj = { { { p.out, 1.0 }, { GND, 0.0 }, { GND, 0.0 } } };
         ports.push_back (p);
+    }
+
+    // Discrete-amp macro with asymmetric headroom around its bias point:
+    // the output swings from vlo (< 0) to vhi (> 0) relative to its quiescent voltage,
+    // and is 0 for zero input. Same port as addOpAmp otherwise.
+    void addAmpAsym (const std::string& plusNode, const std::string& minusNode, const std::string& out,
+                     double openLoopGain, double vlo, double vhi, double rout)
+    {
+        addOpAmp (plusNode, minusNode, out, openLoopGain, 1.0, rout);
+        auto& p = ports.back();
+        p.vlo = vlo; p.vhi = vhi;
+    }
+
+    // Linear amplifier stamped straight into the conductance matrix (no Newton port):
+    // out is driven through rout by A * (v(plus) - v(minus)). plus or minus may be "0".
+    // Used for stages that never reach their rails before a later stage clips.
+    void addLinearAmp (const std::string& plusNode, const std::string& minusNode, const std::string& out,
+                       double gain, double rout)
+    {
+        lin.push_back ({ node (plusNode), node (minusNode), node (out), gain, rout });
     }
 
     // NPN transistor, Ebers-Moll injection model (two junction ports).
@@ -172,6 +195,14 @@ public:
         if (inNode >= 0) G[(size_t) inNode * N + inNode] += inG;
         for (auto& pt : ports)
             if (pt.type == Port::OpAmp) G[(size_t) pt.out * N + pt.out] += 1.0 / pt.rout;
+        for (auto& l : lin)
+        {
+            // i_into_out = (A (v+ - v-) - v_out) / rout  ->  G[out][out] += 1/r, G[out][+] -= A/r, G[out][-] += A/r
+            const double g = 1.0 / l.rout;
+            G[(size_t) l.out * N + l.out] += g;
+            if (l.plus >= 0)  G[(size_t) l.out * N + l.plus]  -= l.A * g;
+            if (l.minus >= 0) G[(size_t) l.out * N + l.minus] += l.A * g;
+        }
         for (int i = 0; i < N; ++i) G[(size_t) i * N + i] += 1e-12; // keeps floating nodes regular
 
         invert();
@@ -256,12 +287,13 @@ private:
     struct Res { int a, b; double R; };
     struct Cap { int a, b; double C, G, J; };
     struct Rail { int n; double V; };
+    struct Lin { int plus, minus, out; double A, rout; };
     struct Port
     {
         enum Type { DiodePair, OpAmp, Junction } type = DiodePair;
         int a = GND, b = GND, out = GND;
         bool extPlus = false;
-        double Is = 0, nVt = 1, A = 1, vsat = 1, rout = 1;
+        double Is = 0, nVt = 1, A = 1, vlo = -1, vhi = 1, rout = 1;
         std::array<std::pair<int, double>, 3> inj {};
     };
 
@@ -296,11 +328,14 @@ private:
             case Port::OpAmp:
             default:
             {
-                // algebraic saturation keeps hard clipping representable in double precision
-                double r = z / pt.vsat;
+                // algebraic saturation keeps hard clipping representable in double precision;
+                // centre c / half-range h allow asymmetric rails, u0 keeps w = 0 at zero input
+                const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo);
+                double r = (z - c) / h;
                 double q = 1.0 - r * r;
                 double sq = std::sqrt (q);
-                vf = (pt.vsat / pt.A) * r / sq;
+                const double r0 = -c / h, u0 = r0 / std::sqrt (1.0 - r0 * r0);
+                vf = (h / pt.A) * (r / sq - u0);
                 dvf = (1.0 / pt.A) / (q * sq);
                 i = z / pt.rout;
                 di = 1.0 / pt.rout;
@@ -313,6 +348,7 @@ private:
     {
         double J[8][8], r[8], vf[8], dvf[8], di[8], dz[8];
         iters = 0;
+        if (M == 0) { lastErr = 0.0; return; }
         for (int it = 0; it < 100; ++it)
         {
             iters = it + 1;
@@ -363,9 +399,9 @@ private:
                 }
                 else
                 {
-                    const double edge = pt.vsat * (1.0 - 1e-12);
-                    if (zn > edge)  zn = 0.5 * (zo + edge);
-                    if (zn < -edge) zn = 0.5 * (zo - edge);
+                    const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo) * (1.0 - 1e-12);
+                    if (zn > c + h) zn = 0.5 * (zo + c + h);
+                    if (zn < c - h) zn = 0.5 * (zo + c - h);
                 }
                 v[(size_t) m] = zn;
                 maxStep = std::max (maxStep, std::abs (zn - zo));
@@ -441,6 +477,7 @@ private:
     std::vector<Res> res;
     std::vector<Cap> caps;
     std::vector<Rail> rails;
+    std::vector<Lin> lin;
     std::vector<Port> ports;
     int inNode = GND; double inG = 0.0;
     int N = 0, M = 0, iters = 0; double lastErr = 0.0;

@@ -24,18 +24,21 @@ jobs:
             codesign --force --deep -s - "out/$2.component"
             codesign --force --deep -s - "out/$2.vst3"
             lipo -info "out/$2.component/Contents/MacOS/$2"
-            (cd out && ditto -c -k --keepParent "$2.component" "../$2-AU.zip" && ditto -c -k --keepParent "$2.vst3" "../$2-VST3.zip")
+            z="${2// /}"
+            (cd out && ditto -c -k --keepParent "$2.component" "../$z-AU.zip" && ditto -c -k --keepParent "$2.vst3" "../$z-VST3.zip")
           }
           pack DecadeOct DIC4DE
           pack Century C3NTURY
+          pack Bass400 "B4SS 400"
       - name: Validate AU
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R out/DIC4DE.component out/C3NTURY.component ~/Library/Audio/Plug-Ins/Components/
+          cp -R out/DIC4DE.component out/C3NTURY.component "out/B4SS 400.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 2
           auval -v aufx Dc10 Csro | tail -6
-          auval -v aufx Cn01 Csro | tail -25
+          auval -v aufx Cn01 Csro | tail -6
+          auval -v aufx Bs40 Csro | tail -25
       - name: Publish binaries to the 'builds' branch
         run: |
           mkdir pub && cp *-AU.zip *-VST3.zip pub/

@@ -1,0 +1,402 @@
+// Bass400Preamp.h
+// Peavey Bass 400 preamp / A-Series (P/N 81515016), both channels, from the schematic.
+//
+// Discrete feedback amps are macro-modelled: the input amps (Q1 NPN + 2N4249 PNP +
+// follower) with open-loop gain, dominant pole and asymmetric clipping around their
+// 24 V bias point; the band filters and output amps (Q7/Q8, Q9/Q10) as linear gain
+// blocks, since the power amp clips long before they do. The open-loop gain stages (Q5/Q6 in both channels) are simulated
+// transistor by transistor (Ebers-Moll) with the real bias network. Every resistor,
+// capacitor, pot and diode around them is the schematic value.
+//
+// Channel 1: VOLUME, HARMONICS (diode clipper in the feedback loop, LEVEL), SLOPE,
+//            six-band active filter bank (100 Hz .. 5 kHz) summed by Q7/Q8.
+// Channel 2: VOLUME, MIDDLE (bridged-T), BASS / TREBLE (Baxandall around Q9/Q10).
+#pragma once
+#include "CircuitStage.h"
+#include <cstdio>
+
+namespace decade
+{
+
+namespace b400
+{
+    constexpr double kVcc = 24.0;
+    // 2N3391A-ish small-signal NPN
+    constexpr double kIs = 2.0e-14, kBf = 300.0, kBr = 4.0;
+    // 1N4003
+    constexpr double kDiodeIs = 14.1e-9, kDiodeN = 1.98;
+    // Q7/Q8 and Q9/Q10 swing +14 / -8 V around their bias: soft ceiling applied to the
+    // channel output (the linear model of those amps has no rails of its own)
+    inline double outputCeiling (double v)
+    {
+        const double lim = v >= 0.0 ? 14.0 : 8.0, x = v / lim, a = std::abs (x);
+        return lim * x / std::pow (1.0 + a * a * a * a, 0.25);
+    }
+    inline double pot (double total, double frac) { return std::max (1.0, total * std::clamp (frac, 0.0, 1.0)); }
+
+    // input jack network + discrete feedback amp (Q1/2N4249/Q3) macro.
+    // HIGH: 22k series. LOW: second jack's 22k to ground = -6 dB pad.
+    inline void inputStage (CircuitStage& c, int& rLowPad)
+    {
+        c.setInput ("in", 10.0);
+        c.addResistor ("in", "j", 22e3);
+        c.addCapacitor ("j", "0", 180e-12);
+        rLowPad = c.addResistor ("j", "0", 1e8);
+        c.addCapacitor ("j", "b1", 0.05e-6);
+        c.addResistor ("b1", "0", 319.7e3);                    // 470k || 1M bias
+        // open loop ~2000, dominant pole ~1 kHz (39 pF Miller across the 2N4249),
+        // output swing +8 / -14.5 V around the ~15.5 V quiescent point
+        c.addAmpAsym ("b1", "e1", "q2c", 2000.0, -14.5, 8.0, 10e3);
+        c.addCapacitor ("q2c", "0", 15.9e-9);
+        c.addLinearAmp ("q2c", "0", "o1", 1.0, 5.0);          // emitter follower
+    }
+}
+
+// ------------------------------------------------------------------ channel 1
+// Split into small circuits so the solver stays cheap:
+//   A: input amp + HARMONICS + SLOPE + Q5/Q6, driving the filter bus
+//   6 x band filter (each one transistor), output current into the summing node
+//   S: Q7/Q8 summing amp. Its input is a virtual ground (33k feedback, loop gain ~
+//      hundreds), so the bands are coupled to it as a Norton source.
+class Bass400Ch1
+{
+public:
+    struct Params { double volume = 0.5, harmonics = 0.0, level = 0.5, slope = 0.5; bool harmOn = true, lowJack = false;
+                    std::array<double, 6> band { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 }; };
+    static constexpr double kBandHz[6] = { 100, 300, 600, 1200, 2500, 5000 };
+    static constexpr double kR1[6] = { 4.7e3, 6.8e3, 10e3, 10e3, 10e3, 4.7e3 };
+
+    void prepare (double fs)
+    {
+        a = CircuitStage(); gs = CircuitStage(); sum = CircuitStage();
+        for (auto& b : band) b = CircuitStage();
+        buildA(); buildGain(); buildBands(); buildSum();
+        built = true;
+        a.finalise (fs); gs.finalise (fs); sum.finalise (fs);
+        for (auto& b : band) b.finalise (fs);
+        first = true;
+        setParams (current);
+        a.settle (fs);
+        gs.settle (fs);
+    }
+    void reset() { a.reset(); gs.reset(); sum.reset(); for (auto& b : band) b.reset(); }
+
+    void setParams (const Params& p)
+    {
+        current = p;
+        if (! built) return;            // applied in prepare()
+        using namespace b400;
+        bool ra = first, rs = first;
+        if (first || p.volume != applied.volume)
+        {
+            // pot ends: 330-side (Ra) and output side (Rb), wiper to ground. CW -> wiper to the 330 end.
+            a.setResistance (rVolA, pot (10e3, 1.0 - p.volume));
+            a.setResistance (rVolB, pot (10e3, p.volume));
+            ra = true;
+        }
+        if (first || p.harmonics != applied.harmonics || p.level != applied.level || p.harmOn != applied.harmOn)
+        {
+            a.setResistance (rHarm, 20.0 + pot (10e3, 1.0 - p.harmonics));   // CW = less resistance
+            a.setResistance (rLevT, pot (10e3, 1.0 - p.level));             // CW = wiper toward feedback node
+            a.setResistance (rLevB, pot (10e3, p.level));
+            a.setResistance (rSwitch, p.harmOn ? 8.0 : 1.0e7);             // Q4 (footswitch) saturated / off
+            ra = true;
+        }
+        if (first || p.slope != applied.slope)
+        {
+            a.setResistance (rSlope, pot (50e3, p.slope));                  // CW = more resistance = less bass cut
+            ra = true;
+        }
+        if (first || p.lowJack != applied.lowJack)
+        {
+            a.setResistance (rPad, p.lowJack ? 22e3 : 1e8);
+            ra = true;
+        }
+        double gTot = 0.0;
+        for (int k = 0; k < 6; ++k)
+        {
+            const double l = p.band[(size_t) k];
+            if (first || l != applied.band[(size_t) k])
+            {
+                band[k].setResistance (rBandT[k], pot (50e3, 1.0 - l));
+                band[k].setResistance (rBandB[k], pot (50e3, l));
+                band[k].rebuild();
+                rs = true;
+            }
+            const double rt = pot (50e3, 1.0 - l), rb = pot (50e3, l);
+            gTot += 1.0 / (kR1[k] + rt * rb / (rt + rb));
+        }
+        if (rs) { rNorton = 1.0 / gTot; sum.setInputResistance (rNorton); }
+        if (ra) a.rebuild();
+        if (rs) sum.rebuild();
+        applied = p; first = false;
+    }
+
+    // returns the channel output (after its 2 uF coupling cap), volts
+    inline double process (double vin)
+    {
+        const double sv = a.process (vin, nSlope);
+        const double bus = gs.process (sv, nBusA);
+        double i = 0.0;
+        for (int k = 0; k < 6; ++k) i += band[k].process (bus, nW[k]) / kR1[k];   // current into the virtual ground
+        return b400::outputCeiling (sum.process (i * rNorton, nOut));
+    }
+
+    CircuitStage& stageA() { return a; }
+    CircuitStage& stageGain() { return gs; }
+    CircuitStage& stageSum() { return sum; }
+
+private:
+    void buildA()
+    {
+        using namespace b400;
+        auto& c = a;
+        inputStage (c, rPad);
+        c.addResistor ("o1", "e1", 15e3);                // DC + AC feedback
+        c.addResistor ("o1", "0", 2.7e3);
+        c.addResistor ("e1", "nE", 47e3);
+        c.addCapacitor ("nE", "0", 0.02e-6);
+        c.addCapacitor ("e1", "f2", 25e-6);
+        c.addResistor ("f2", "L", 330.0);
+        rVolA = c.addResistor ("L", "0", 5e3);           // volume pot, wiper grounded
+        c.addCapacitor ("o1", "h", 25e-6);
+        c.addResistor ("h", "v", 2.7e3);
+        rVolB = c.addResistor ("v", "0", 5e3);
+        // HARMONICS: output -> rheostat -> 1N4003 pair -> 1k -> Q4 (footswitch) -> LEVEL wiper -> feedback node
+        rHarm = c.addResistor ("h", "d1", 5e3);
+        c.addDiodePair ("d1", "x", kDiodeIs, kDiodeN);
+        c.addResistor ("x", "y", 1e3);
+        c.addResistor ("y", "0", 470.0);
+        rSwitch = c.addResistor ("y", "wl", 8.0);
+        rLevT = c.addResistor ("f2", "wl", 5e3);
+        rLevB = c.addResistor ("wl", "0", 5e3);
+        // SLOPE: .22 series, 1.5k + 50k rheostat to ground
+        c.addCapacitor ("v", "s", 0.22e-6);
+        c.addResistor ("s", "sl", 1.5e3);
+        rSlope = c.addResistor ("sl", "0", 25e3);
+        // load of the Q5 stage seen through its 0.1 uF (bias 1M || 100k || ~beta * 10k)
+        c.addCapacitor ("s", "b5", 0.1e-6);
+        c.addResistor ("b5", "0", 88e3);
+        nSlope = c.node ("s");
+    }
+
+    // Q5 / Q6: open-loop gain stage, transistor level, real bias. Driven from the slope
+    // node (whose own impedance is low next to this stage's input).
+    void buildGain()
+    {
+        using namespace b400;
+        auto& c = gs;
+        c.setInput ("s", 600.0);
+        c.addRail ("vcc", kVcc);
+        c.addCapacitor ("s", "b5", 0.1e-6);
+        c.addResistor ("vcc", "b5", 1e6);
+        c.addResistor ("b5", "0", 100e3);
+        c.addCapacitor ("b5", "c5", 180e-12);
+        c.addResistor ("vcc", "c5", 47e3);
+        c.addResistor ("e5", "0", 10e3);
+        c.addResistor ("e5", "ne5", 1e3);
+        c.addCapacitor ("ne5", "0", 0.02e-6);
+        c.addNPN ("b5", "c5", "e5", kIs, kBf, kBr);
+        c.addNPN ("c5", "vcc", "e6", kIs, kBf, kBr);
+        c.addResistor ("e6", "0", 4.7e3);
+        c.addCapacitor ("e6", "bus", 25e-6);
+        c.addResistor ("bus", "0", 1.667e3);             // six 10k filter inputs
+        nBusA = c.node ("bus");
+    }
+
+    void buildBands()
+    {
+        // values per band: C1, C2, C3 (table on the schematic); R1 in kR1
+        const double C1[6] = { 0.05e-6, 0.02e-6, 0.01e-6, 0.005e-6, 0.002e-6, 470e-12 };
+        const double C2[6] = { 0.1e-6, 0.02e-6, 0.01e-6, 0.005e-6, 0.003e-6, 0.002e-6 };
+        const double C3[6] = { 2e-6, 0.47e-6, 0.22e-6, 0.1e-6, 0.05e-6, 0.02e-6 };
+        for (int k = 0; k < 6; ++k)
+        {
+            auto& c = band[k];
+            c.setInput ("bus", 5.0);                         // Q6 emitter follower via 25 uF
+            c.addResistor ("bus", "n", 10e3);
+            c.addCapacitor ("n", "c", C1[k]);
+            c.addResistor ("n", "m", 1e3);
+            c.addCapacitor ("m", "b", C2[k]);
+            c.addResistor ("b", "0", 10e3);
+            c.addResistor ("c", "b", 100e3);
+            // single-transistor inverting amp: gm*Rc ~ 680, collector 10k, bias ~6.6 V
+            c.addLinearAmp ("0", "b", "c", 680.0, 10e3);
+            c.addCapacitor ("c", "t", C3[k]);
+            rBandT[k] = c.addResistor ("t", "w", 25e3);      // LEVEL 50k
+            rBandB[k] = c.addResistor ("w", "0", 25e3);
+            c.addResistor ("w", "0", kR1[k]);                // R1 into the virtual ground
+            nW[k] = c.node ("w");
+        }
+    }
+
+    void buildSum()
+    {
+        auto& c = sum;
+        c.setInput ("sum", 2e3);                             // Norton equivalent of the six R1 legs
+        c.addCapacitor ("sum", "b7", 0.1e-6);
+        // Q7/Q8: linear (the power amp clips long before its +14 / -8 V rails)
+        c.addLinearAmp ("0", "b7", "c7", 550.0, 22e3);
+        c.addCapacitor ("c7", "0", 470e-12);
+        c.addLinearAmp ("c7", "0", "o7", 1.0, 5.0);
+        c.addResistor ("o7", "n33", 4.7e3);
+        c.addResistor ("n33", "0", 330.0);
+        c.addResistor ("n33", "b7", 100e3);
+        c.addCapacitor ("o7", "out", 2e-6);
+        c.addResistor ("out", "sum", 33e3);
+        c.addResistor ("out", "0", 20e3);                    // 10k mixing resistor into the power amp
+        nOut = c.node ("out");
+    }
+
+    CircuitStage a, gs, sum;
+    std::array<CircuitStage, 6> band;
+    Params current, applied;
+    bool first = true;
+    double rNorton = 2e3;
+    bool built = false;
+    int rPad = 0, rVolA = 0, rVolB = 0, rHarm = 0, rSwitch = 0, rLevT = 0, rLevB = 0, rSlope = 0;
+    int rBandT[6] {}, rBandB[6] {}, nW[6] {};
+    int nBusA = 0, nOut = 0, nSlope = 0;
+};
+
+// ------------------------------------------------------------------ channel 2
+class Bass400Ch2
+{
+public:
+    struct Params { double volume = 0.5, middle = 0.5, bass = 0.5, treble = 0.5; bool lowJack = false; };
+
+    void prepare (double fs)
+    {
+        c = CircuitStage(); t = CircuitStage();
+        build(); buildTone();
+        built = true;
+        c.finalise (fs); t.finalise (fs);
+        first = true;
+        setParams (current);
+        c.settle (fs);
+        e6dc = c.process (0.0, nE6);      // quiescent emitter voltage, removed before the tone stage
+    }
+    void reset() { c.reset(); t.reset(); }
+
+    void setParams (const Params& p)
+    {
+        current = p;
+        if (! built) return;            // applied in prepare()
+        using namespace b400;
+        bool r = first;
+        if (first || p.volume != applied.volume)
+        {
+            c.setResistance (rVolA, pot (10e3, 1.0 - p.volume));
+            c.setResistance (rVolB, pot (10e3, p.volume));
+            r = true;
+        }
+        if (first || p.middle != applied.middle) { c.setResistance (rMid, pot (10e3, p.middle)); r = true; }
+        bool rt = first;
+        if (first || p.bass != applied.bass)
+        {
+            t.setResistance (rBassL, pot (50e3, 1.0 - p.bass));   // CW -> wiper to the input side = boost
+            t.setResistance (rBassR, pot (50e3, p.bass));
+            rt = true;
+        }
+        if (first || p.treble != applied.treble)
+        {
+            t.setResistance (rTrebL, pot (50e3, 1.0 - p.treble));
+            t.setResistance (rTrebR, pot (50e3, p.treble));
+            rt = true;
+        }
+        if (rt) t.rebuild();
+        if (first || p.lowJack != applied.lowJack) { c.setResistance (rPad, p.lowJack ? 22e3 : 1e8); r = true; }
+        if (r) c.rebuild();
+        applied = p; first = false;
+    }
+
+    inline double process (double vin) { return b400::outputCeiling (t.process (c.process (vin, nE6) - e6dc, nOut)); }
+    CircuitStage& stage() { return c; }
+    CircuitStage& toneStage() { return t; }
+
+private:
+    void build()
+    {
+        using namespace b400;
+        inputStage (c, rPad);
+        c.addResistor ("o1", "e1", 22e3);
+        c.addResistor ("o1", "0", 4.7e3);
+        c.addResistor ("e1", "nE", 2.7e3);
+        c.addCapacitor ("nE", "0", 0.02e-6);
+        c.addCapacitor ("e1", "f2", 2e-6);
+        c.addResistor ("f2", "L", 330.0);
+        rVolA = c.addResistor ("L", "0", 5e3);
+        c.addCapacitor ("o1", "h", 2e-6);
+        c.addResistor ("h", "A", 2.7e3);
+        rVolB = c.addResistor ("A", "0", 5e3);
+        // MIDDLE: bridged-T, depth set by the 10k rheostat
+        c.addResistor ("A", "M", 10e3);
+        c.addResistor ("M", "B", 4.7e3);
+        c.addCapacitor ("A", "B", 0.01e-6);
+        c.addCapacitor ("M", "mm", 0.22e-6);
+        rMid = c.addResistor ("mm", "0", 5e3);
+        // gain stage, transistor level
+        c.addRail ("vcc", kVcc);
+        c.addCapacitor ("B", "b5", 0.1e-6);
+        c.addResistor ("vcc", "b5", 2.2e6);
+        c.addResistor ("b5", "0", 100e3);
+        c.addCapacitor ("b5", "c5", 180e-12);
+        c.addResistor ("vcc", "c5", 100e3);
+        c.addResistor ("e5", "0", 4.7e3);
+        c.addNPN ("b5", "c5", "e5", kIs, kBf, kBr);
+        c.addNPN ("c5", "vcc", "e6", kIs, kBf, kBr);
+        c.addResistor ("e6", "0", 4.7e3);
+        nE6 = c.node ("e6");                             // open-circuit voltage: Thevenin source for the tone stage
+    }
+
+    // Baxandall BASS / TREBLE in the feedback of Q9/Q10, fed by the Q6' emitter follower
+    // (output impedance re + 100k / beta ~ 340 ohm)
+    void buildTone()
+    {
+        auto& c = t;
+        c.setInput ("e6", 340.0);
+        c.addCapacitor ("e6", "I", 2e-6);
+        c.addResistor ("I", "BL", 4.7e3);
+        c.addResistor ("I", "TL", 1e3);
+        rBassL = c.addResistor ("BL", "BW", 25e3);
+        rBassR = c.addResistor ("BW", "BR", 25e3);
+        c.addCapacitor ("BL", "BR", 0.05e-6);
+        c.addResistor ("BR", "out", 4.7e3);
+        rTrebL = c.addResistor ("TL", "TW", 25e3);
+        rTrebR = c.addResistor ("TW", "TR", 25e3);
+        c.addResistor ("TR", "out", 1e3);
+        c.addResistor ("BW", "C", 10e3);
+        c.addCapacitor ("TW", "C", 0.02e-6);
+        c.addCapacitor ("C", "b9", 0.1e-6);
+        // Q9/Q10: linear (the power amp clips long before its +14 / -8 V rails)
+        c.addLinearAmp ("0", "b9", "c9", 550.0, 22e3);
+        c.addCapacitor ("c9", "0", 470e-12);
+        c.addLinearAmp ("c9", "0", "o9", 1.0, 5.0);
+        c.addResistor ("o9", "n33", 4.7e3);
+        c.addResistor ("n33", "0", 330.0);
+        c.addResistor ("n33", "b9", 100e3);
+        c.addCapacitor ("o9", "out", 2e-6);
+        c.addResistor ("out", "0", 20e3);
+        nOut = c.node ("out");
+    }
+
+    CircuitStage c, t;
+    int nE6 = 0;
+    double e6dc = 0.0;
+    Params current, applied;
+    bool first = true;
+    bool built = false;
+    int rPad = 0, rVolA = 0, rVolB = 0, rMid = 0, rBassL = 0, rBassR = 0, rTrebL = 0, rTrebR = 0, nOut = 0;
+};
+
+// ------------------------------------------------------------------ power amp
+// Solid-state power amp: ~1 V rms sensitivity, hard-ish clipping at the rails.
+// Output normalised so full power = 1.0.
+inline double bass400PowerAmp (double v)
+{
+    const double x = v / 1.41;
+    const double a = std::abs (x);
+    return x / std::pow (1.0 + a * a * a * a * a * a, 1.0 / 6.0);
+}
+
+} // namespace decade
