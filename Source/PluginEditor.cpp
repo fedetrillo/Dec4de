@@ -241,10 +241,6 @@ void DecadeOctEditor::paint (Graphics& g)
     paintCard (g, cOct, {}, true, false);
     paintCard (g, cFuzz, "FUZZ", fuzzOn, fuzzOn);
     paintCard (g, cRoom, {}, true, false);
-    g.setColour (ui::hair); g.fillRect (cutDivider);
-    g.setColour (ui::textFaint);
-    g.setFont (ui::Fonts::get().interMed (10.0f));
-    g.drawText ("output filter", cRoom.reduced (14, 10).withHeight (26), Justification::centredRight, false);
     paintCard (g, cCab, {}, true, false);
     g.setColour (ui::textFaint);
     g.setFont (F.interMed (10.0f));
@@ -265,14 +261,14 @@ void DecadeOctEditor::resized()
 
     // ---- top bar: [logo slot] | meter INPUT | GATE pill THRESHOLD |   < preset >   | OUTPUT meter
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (150);
-    t.removeFromLeft (24);
+    logoSlot = t.removeFromLeft (100);
+    t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
     inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76));
     t.removeFromLeft (6);
     autoBtn.setBounds (t.removeFromLeft (52).withSizeKeepingCentre (52, 22));
-    t.removeFromLeft (34);
+    t.removeFromLeft (26);
     gateToggle.setBounds (t.removeFromLeft (84).withSizeKeepingCentre (84, 24));
     t.removeFromLeft (8);
     thrKnob.setBounds (t.removeFromLeft (70).withSizeKeepingCentre (70, 76));
@@ -285,12 +281,17 @@ void DecadeOctEditor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (18);
-    powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
+    t.removeFromRight (12);
+    highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    t.removeFromRight (12);
+    {   // POWER AMP over HQ, one column
+        auto col = t.removeFromRight (128).withSizeKeepingCentre (128, 60);
+        powerToggle.setBounds (col.removeFromTop (26));
+        hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
+    }
     t.removeFromRight (14);
-    hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
-    t.removeFromRight (16);
-    presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
+    presetArea = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));
@@ -315,21 +316,15 @@ void DecadeOctEditor::resized()
 
     // ---- control strip: switch (+ selector) on top, bigger knobs below
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (236); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (350); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (316); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (260); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (390); s.removeFromLeft (10);
+    cRoom = s.removeFromLeft (190); s.removeFromLeft (10);
     cCab = s;
 
     constexpr int kW = 70, kH = 100;
-    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 68, kH);
-    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 64, kH);
-    {
-        auto body = layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0);
-        auto cuts = body.removeFromRight (body.getWidth() / 2);
-        cutDivider = Rectangle<int> (cuts.getX() - 1, body.getY() + 4, 1, body.getHeight() - 8);
-        layoutRow (body, { &roomMix, &roomSize }, 66, kH);
-        layoutRow (cuts.withTrimmedLeft (6), { &lowCut, &highCut }, 66, kH);
-    }
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 70, kH);
+    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
+    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
 
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);

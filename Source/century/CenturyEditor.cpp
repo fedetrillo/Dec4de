@@ -314,6 +314,16 @@ void CenturyEditor::paintPanel (Graphics& g)
         g.drawText (t, r.withSizeKeepingCentre (tw, 22.0f).translated (0, -1), Justification::centred, false);
     }
 
+    // PRE OUT / AMP IN jacks under POST (decorative, like the panel)
+    for (int i = 0; i < 2; ++i)
+    {
+        auto j = Rectangle<float> (28.0f, 28.0f).withCentre ({ (float) outJacks.getCentreX() + (i == 0 ? -26.0f : 26.0f), (float) outJacks.getY() + 16.0f });
+        drawJack (g, j, false);
+        g.setColour (ui::text);
+        drawTracked (g, i == 0 ? "PRE OUT" : "AMP IN", Rectangle<float> (60.0f, 14.0f).withCentre ({ j.getCentreX(), j.getBottom() + 11.0f }),
+                     F.narrow (11.0f), 0.04f, Justification::centred);
+    }
+
     // brand
     auto br = secBrand.toFloat();
     auto led = ledRect.toFloat();
@@ -373,14 +383,14 @@ void CenturyEditor::resized()
 
     // ---- top bar (same as DIC4DE)
     auto t = topBar.reduced (20, 8);
-    logoSlot = t.removeFromLeft (150);
-    t.removeFromLeft (24);
+    logoSlot = t.removeFromLeft (100);
+    t.removeFromLeft (20);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
     inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76));
     t.removeFromLeft (6);
     autoBtn.setBounds (t.removeFromLeft (52).withSizeKeepingCentre (52, 22));
-    t.removeFromLeft (34);
+    t.removeFromLeft (26);
     gateToggle.setBounds (t.removeFromLeft (84).withSizeKeepingCentre (84, 24));
     t.removeFromLeft (8);
     thrKnob.setBounds (t.removeFromLeft (70).withSizeKeepingCentre (70, 76));
@@ -393,12 +403,17 @@ void CenturyEditor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (18);
-    powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
+    t.removeFromRight (12);
+    highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    t.removeFromRight (12);
+    {   // POWER AMP over HQ, one column
+        auto col = t.removeFromRight (128).withSizeKeepingCentre (128, 60);
+        powerToggle.setBounds (col.removeFromTop (26));
+        hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
+    }
     t.removeFromRight (14);
-    hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
-    t.removeFromRight (16);
-    presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
+    presetArea = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));
@@ -429,11 +444,8 @@ void CenturyEditor::resized()
     curve.setBounds (eqr.withTrimmedTop (4).withTrimmedBottom (8));
 
     auto pc = secPost.reduced (4, 8);
-    post.setBounds (pc.removeFromTop (134).withSizeKeepingCentre (126, 140).translated (0, -4));
-    outJacks = pc;
-    pc = pc.withHeight (78);
-    lowCut.setBounds (pc.removeFromLeft (pc.getWidth() / 2).withSizeKeepingCentre (60, 76));
-    highCut.setBounds (pc.withSizeKeepingCentre (60, 76));
+    post.setBounds (pc.removeFromTop (148).withSizeKeepingCentre (126, 144));
+    outJacks = pc.withSizeKeepingCentre (pc.getWidth(), 48);
 
     ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 26 });
 
