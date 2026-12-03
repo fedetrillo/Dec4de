@@ -161,7 +161,7 @@ void GrMeter::paint (Graphics& g)
 CenturyEditor::CenturyEditor (CenturyProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
+      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
       jacks (p.apvts),
       pre (p.apvts, "pre", "PRE", capBlack), sat (p.apvts, "sat", "SATURATION", capBlack),
       low (p.apvts, "low", "LOW", capBlack), paramid (p.apvts, "paramid", "PARAMID", capBlack),
@@ -179,6 +179,9 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
 
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
+    powerToggle.setButtonText ("POWER AMP");
+    powerToggle.setTooltip ("Solid-state power amp stage: clean until it hits its rails, then clips like the real head when cranked");
+    addAndMakeVisible (powerToggle);
     octToggle.setButtonText ("OCTAVE");
     fuzzToggle.setButtonText ("FUZZ");
     fuzzToggle.onStateChange = [this] { repaint (cFuzz.expanded (2)); };
@@ -396,8 +399,10 @@ void CenturyEditor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (20);
-    presetArea = t.withSizeKeepingCentre (360, 36);
+    t.removeFromRight (18);
+    powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
+    t.removeFromRight (18);
+    presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

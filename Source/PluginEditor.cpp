@@ -40,7 +40,7 @@ void ModeButtons::mouseDown (const MouseEvent& e)
 DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
-      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
+      gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
       pre (p.apvts, "pre", "PRE", Colour (0xffece5d3)), post (p.apvts, "post", "POST", Colour (0xff62acea)),
       low (p.apvts, "low", "LOW", Colour (0xffbcbfc3)), mid (p.apvts, "mid", "MID", Colour (0xffbcbfc3)),
       high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
@@ -54,6 +54,9 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
 
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
+    powerToggle.setButtonText ("POWER AMP");
+    powerToggle.setTooltip ("Solid-state power amp stage: clean until it hits its rails, then clips like the real head when cranked");
+    addAndMakeVisible (powerToggle);
     octToggle.setButtonText ("OCTAVE");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
@@ -274,8 +277,10 @@ void DecadeOctEditor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (20);
-    presetArea = t.withSizeKeepingCentre (360, 36);
+    t.removeFromRight (18);
+    powerToggle.setBounds (t.removeFromRight (128).withSizeKeepingCentre (128, 24));
+    t.removeFromRight (18);
+    presetArea = t.withSizeKeepingCentre (jmin (330, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

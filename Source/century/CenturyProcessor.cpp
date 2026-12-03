@@ -1,5 +1,6 @@
 #include "CenturyProcessor.h"
 #include "CenturyEditor.h"
+#include "../dsp/PowerAmp.h"
 
 namespace
 {
@@ -8,6 +9,8 @@ namespace
     // Circuit output (volts at the EQ input) -> digital level. The saturation stage
     // ends in diode clippers, so its level falls as SATURATION goes up; this keeps the
     // knob roughly level-matched (it still gets a little louder, like the real one).
+    // Century power amp: rails reached at ~0.9 FS of preamp output (POST 7-8 played hard)
+    constexpr double kPowerAmpClip = 0.9;
     constexpr double kDiGain = 2.0;        // clean DI level-matched to the amp path
     constexpr double kFuzzSeries = 2.0;    // pedal output into the PRE stage
     constexpr double kFuzzParallel = 1.3;  // parallel path straight to the output, level-matched to amp + cab
@@ -98,6 +101,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
     knob ("post", "Post Gain", 5.0f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
+    onoff ("poweramp", "Power Amp", true);
 
     onoff ("compon", "Comp", true);
     pct ("squeeze", "Squeeze", 0.45f);
@@ -148,7 +152,7 @@ CenturyProcessor::CenturyProcessor()
     pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1");
     pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
     pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("dicut");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp");
 }
 
 int CenturyProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -187,7 +191,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     preamp.prepare (osRate);
     fuzz.prepare (osRate);
     comp.prepare (sampleRate);
-    eq.prepare (sampleRate);
+    eq.prepare (osRate);              // EQ, POST and power amp run oversampled
     xover.prepare (sampleRate);
     octaver.prepare (sampleRate, 28.0);
     octaver.setTracking (260.0);
@@ -320,7 +324,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
-    // ---- chunks: gate -> comp -> octaver -> 4x preamp -> EQ -> POST -> post octaves ----
+    // ---- chunks: gate -> comp -> octaver -> 4x (preamp -> EQ -> POST -> power amp) -> post octaves ----
     for (int start = 0; start < numSamples; start += kChunk)
     {
         const int n = juce::jmin (kChunk, numSamples - start);
@@ -330,6 +334,15 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         preamp.setParams ({ sPre.getNextValue(), sat });
         eq.setParams ({ sLow.getNextValue(), sMid.getNextValue(), sFreq.getNextValue(), sHigh.getNextValue() });
         const double scale = ampScale (sat);
+        sPost.skip (n - 1);
+        const double post = postGain (sPost.getNextValue());
+        const bool powerAmpOn = pPowerAmp->load() > 0.5f;
+        // preamp volts -> EQ -> POST -> power amp, all at 4x
+        auto ampPath = [&] (double vpre)
+        {
+            double a = eq.process (scale * vpre) * post;
+            return powerAmpOn ? decade::solidStatePowerAmp (a, kPowerAmpClip) : a;
+        };
 
         float* x = m + start;
         for (int i = 0; i < n; ++i)
@@ -362,17 +375,17 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             const double vin = u[i] * kVoltsPerFS_in;
             uf[i] = 0.0f;
-            if (! fuzzActive) { u[i] = (float) (scale * preamp.process (vin)); continue; }
+            if (! fuzzActive) { u[i] = (float) ampPath (preamp.process (vin)); continue; }
             const double fz = fuzz.process (vin);
             if (fuzzParallel)
             {
                 // fuzz branch leaves before the amp and rejoins at the output (no EQ, no cab);
                 // MIX crossfades amp path <-> fuzz branch
-                u[i]  = (float) ((1.0 - wet) * scale * preamp.process (vin));
+                u[i]  = (float) ((1.0 - wet) * ampPath (preamp.process (vin)));
                 uf[i] = (float) (wet * kFuzzParallel * fz);
             }
             else                // classic pedal in front: dry/wet into the PRE stage
-                u[i] = (float) (scale * preamp.process ((1.0 - wet) * vin + wet * kFuzzSeries * fz));
+                u[i] = (float) ampPath (preamp.process ((1.0 - wet) * vin + wet * kFuzzSeries * fz));
         }
         oversampler.processSamplesDown (block);
         std::memcpy (fzPar.get() + start, fzChunk.get(), sizeof (float) * (size_t) n);
@@ -380,7 +393,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double dryOct = 1.0 - sOctGain.getCurrentValue() * (1.0 - sDry.getCurrentValue());
         for (int i = 0; i < n; ++i)
         {
-            double y = eq.process (x[i]) * postGain (sPost.getNextValue());
+            double y = x[i];
             if (octPost)
             {
                 // octaves added after the amp, level-matched to its envelope

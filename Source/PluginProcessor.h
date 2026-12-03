@@ -89,7 +89,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzStab, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit;
+                       *pFzDrive, *pFzGate, *pFzStab, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit, *pPowerAmp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };

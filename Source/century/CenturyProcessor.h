@@ -10,7 +10,7 @@
 #include "../dsp/Limiter.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
-// in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit [+ fuzz parallel]) -> EQ -> POST
+// in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
 //    -> [octaves post] -> CAB -> + parallel FUZZ (skips amp and cab) -> + DI BLEND (clean split taken right after the gate, optional high cut) -> OUTPUT -> limiter
 class CenturyProcessor : public juce::AudioProcessor
 {
@@ -96,7 +96,7 @@ private:
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pPre, *pSat, *pPost, *pLow, *pMid, *pFreq, *pHigh,
                        *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1,
                        *pFzOn, *pFzRoute, *pFzDrive, *pFzGate, *pFzStab, *pFzMix,
-                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit;
+                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)
 };

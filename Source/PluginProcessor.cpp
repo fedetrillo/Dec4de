@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "dsp/PowerAmp.h"
 #include "PluginEditor.h"
 
 namespace
@@ -6,6 +7,8 @@ namespace
     // circuit conventions (as in LiveSPICE): 0 dBFS in = 1 V, 0 dBFS out = 0.3 V
     constexpr double kVoltsPerFS_in = 1.0;
     constexpr double kVoltsPerFS_out = 0.3;
+    // Decade 10 W power amp: rails reached with ~0.11 V peak from the preamp (POST around 7 played hard)
+    constexpr double kPowerAmpClipV = 0.11;
     constexpr double kFuzzToAmp = 2.0;  // fuzz pedal output into the amp input
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
@@ -71,6 +74,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     knob ("high", "High", 6.0f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
+    onoff ("poweramp", "Power Amp", true);
 
     onoff ("octon", "Octave", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
@@ -108,7 +112,7 @@ DecadeOctProcessor::DecadeOctProcessor()
     pTrack = P ("track"); pOctTone = P ("octtone");
     pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp");
 }
 
 int DecadeOctProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -294,11 +298,14 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         auto up = oversampler.processSamplesUp (block);
         float* u = up.getChannelPointer (0);
         const bool useFuzz = (mode == modeFuzz);
+        const bool powerAmpOn = pPowerAmp->load() > 0.5f;
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
             double vin = u[i] * kVoltsPerFS_in;
             if (useFuzz) vin = kFuzzToAmp * fuzz.process (vin);
-            u[i] = (float) (preamp.process (vin) / kVoltsPerFS_out);
+            double vo = preamp.process (vin);
+            if (powerAmpOn) vo = decade::solidStatePowerAmp (vo, kPowerAmpClipV);
+            u[i] = (float) (vo / kVoltsPerFS_out);
         }
         oversampler.processSamplesDown (block);
 

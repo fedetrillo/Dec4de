@@ -16,6 +16,7 @@
 // Channel 2: VOLUME, MIDDLE (bridged-T), BASS / TREBLE (Baxandall around Q9/Q10).
 #pragma once
 #include "CircuitStage.h"
+#include "PowerAmp.h"
 #include <cstdio>
 
 namespace decade
@@ -404,11 +405,6 @@ private:
 // ------------------------------------------------------------------ power amp
 // Solid-state power amp: ~1 V rms sensitivity, hard-ish clipping at the rails.
 // Output normalised so full power = 1.0.
-inline double bass400PowerAmp (double v)
-{
-    const double x = v / 1.41;
-    const double a = std::abs (x);
-    return x / std::pow (1.0 + a * a * a * a * a * a, 1.0 / 6.0);
-}
+inline double bass400PowerAmp (double v) { return solidStatePowerAmp (v, 1.41) / 1.41; }
 
 } // namespace decade
