@@ -101,6 +101,64 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
     const auto c = bounds.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
 
+    if (s.getProperties()["vintage"])
+    {
+        // ---- 70s knob: black fluted skirt, brushed-aluminium cap, painted pointer
+        const float K = size - 14.0f;
+        auto skirt = Rectangle<float> (K, K).withCentre (c);
+        g.setColour (Colours::black.withAlpha (0.55f));
+        g.fillEllipse (skirt.translated (2.5f, 5.0f).expanded (1.0f));
+        // fluted outline: 16 scallops that turn with the knob
+        Path flutes;
+        constexpr int nF = 16;
+        const float ro = K * 0.5f, ri = K * 0.5f - 3.2f;
+        for (int i = 0; i <= nF * 8; ++i)
+        {
+            const float a = angle + MathConstants<float>::twoPi * (float) i / (nF * 8.0f);
+            const float ph = std::cos ((float) i / 8.0f * MathConstants<float>::twoPi);   // one bump per flute
+            const float rr = ri + (ro - ri) * (0.5f + 0.5f * ph);
+            auto pt = c.getPointOnCircumference (rr, a);
+            if (i == 0) flutes.startNewSubPath (pt); else flutes.lineTo (pt);
+        }
+        flutes.closeSubPath();
+        g.setGradientFill (ColourGradient (Colour (0xff3a3b3e), c.x - K * 0.3f, c.y - K * 0.4f, Colour (0xff050505), c.x + K * 0.3f, c.y + K * 0.45f, false));
+        g.fillPath (flutes);
+        g.setColour (Colour (0xff000000)); g.strokePath (flutes, PathStrokeType (1.0f));
+        // skirt top bevel
+        auto bevel = skirt.reduced (K * 0.09f);
+        g.setGradientFill (ColourGradient (Colour (0xff2b2c2f), bevel.getX(), bevel.getY(), Colour (0xff0b0b0c), bevel.getRight(), bevel.getBottom(), false));
+        g.fillEllipse (bevel);
+        // brushed aluminium cap
+        auto capR = skirt.reduced (K * 0.19f);
+        g.setGradientFill (ColourGradient (Colour (0xffe9ebee), capR.getX(), capR.getY(), Colour (0xff8d9196), capR.getRight(), capR.getBottom(), false));
+        g.fillEllipse (capR);
+        for (float rr = capR.getWidth() * 0.5f - 1.0f; rr > 1.0f; rr -= 1.3f)       // concentric brushing
+        {
+            const float t = std::sin (rr * 1.7f) * 0.5f + 0.5f;
+            g.setColour ((t > 0.5f ? Colours::white : Colours::black).withAlpha (0.035f + 0.03f * t));
+            g.drawEllipse (Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c), 0.7f);
+        }
+        {   // conic sheen: two bright wedges fixed to the light, not the knob
+            const float R = capR.getWidth() * 0.5f;
+            for (float base : { -0.85f, 2.29f })
+            {
+                Path w; w.addPieSegment (capR, base - 0.28f, base + 0.28f, 0.0f);
+                g.setColour (Colours::white.withAlpha (0.28f)); g.fillPath (w);
+                Path w2; w2.addPieSegment (capR, base + 1.5f - 0.2f, base + 1.5f + 0.2f, 0.0f);
+                g.setColour (Colours::black.withAlpha (0.10f)); g.fillPath (w2);
+            }
+            juce::ignoreUnused (R);
+        }
+        g.setColour (Colour (0xff1a1a1b)); g.drawEllipse (capR, 1.2f);
+        g.setColour (Colours::white.withAlpha (0.5f)); g.drawEllipse (capR.reduced (1.2f), 0.8f);
+        // pointer: black line on the cap, white tick on the skirt
+        Path p; p.addRoundedRectangle (-1.6f, -capR.getHeight() * 0.5f + 2.0f, 3.2f, capR.getHeight() * 0.42f, 1.2f);
+        g.setColour (Colour (0xff111111)); g.fillPath (p, AffineTransform::rotation (angle).translated (c.x, c.y));
+        Path tick; tick.addRoundedRectangle (-1.4f, -K * 0.5f + 1.5f, 2.8f, K * 0.12f, 1.0f);
+        g.setColour (Colour (0xfff2f2f2)); g.fillPath (tick, AffineTransform::rotation (angle).translated (c.x, c.y));
+        return;
+    }
+
     if (s.getProperties()["face"])
     {
         // ---- faceplate knob: ribbed black skirt, big flat coloured cap, painted pointer

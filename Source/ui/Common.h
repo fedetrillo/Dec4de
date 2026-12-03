@@ -73,6 +73,8 @@ public:
     // custom scale (spread evenly from min to max) instead of 0..10; label above the knob
     void setScaleLabels (juce::StringArray l) { scale = std::move (l); repaint(); }
     void setLabelOnTop (bool b) { labelTop = b; resized(); repaint(); }
+    // 70s style: fluted black skirt with a brushed-aluminium cap
+    void setVintage (bool b) { slider.getProperties().set ("vintage", b); slider.repaint(); }
     juce::Slider slider;
 private:
     juce::StringArray scale;

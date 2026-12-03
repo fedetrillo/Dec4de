@@ -125,12 +125,14 @@ B400Editor::B400Editor (B400Processor& p)
     for (int k = 0; k < 6; ++k)
     {
         bands[(size_t) k] = std::make_unique<FaceKnob> (p.apvts, kBandIds[k], kBandLabels[k], capChrome);
-        bands[(size_t) k]->setGeometry (54, 36.0f, 10.5f, 12.0f);
+        bands[(size_t) k]->setGeometry (64, 40.0f, 11.0f, 12.5f);
+        bands[(size_t) k]->setVintage (true);
         bands[(size_t) k]->setScaleLabels ({ "-12", "", "", "0", "", "", "+12" });
         bands[(size_t) k]->setLabelOnTop (true);
     }
-    for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass }) k->setGeometry (52, 35.0f, 11.0f, 13.5f);
-    for (auto* k : { &level, &harm }) k->setGeometry (66, 43.0f, 12.0f, 15.0f);
+    for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass }) k->setGeometry (70, 44.0f, 11.5f, 14.0f);
+    for (auto* k : { &level, &harm }) k->setGeometry (76, 46.0f, 12.0f, 15.0f);
+    for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass, &level, &harm }) k->setVintage (true);
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -157,7 +159,7 @@ B400Editor::B400Editor (B400Processor& p)
     autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit -6 dBFS");
     autoBtn.onClick = [this] { proc.startAutoInput(); };
 
-    setSize (1180, 468);
+    setSize (1180, 536);
     startTimerHz (30);
 }
 
@@ -224,7 +226,7 @@ void B400Editor::paintPanel (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xffffb3a8), led.getX() + 2, led.getY() + 2, Colour (0xffd81e10), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
     g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
-    paintBrand (g, wordRect.toFloat(), "B4SS", 56.0f);
+    paintBrand (g, wordRect.toFloat(), "B4SS", 50.0f);
     g.setColour (ui::text);
     drawTracked (g, "SOLID STATE BASS", wordRect.toFloat().translated (0, 52.0f).withHeight (14.0f), F.narrow (11.0f), 0.2f, Justification::centred);
 }
@@ -293,24 +295,25 @@ void B400Editor::resized()
     auto stripArea = pnl.removeFromBottom (40);
     pnl.removeFromBottom (10);
     constexpr int gap = 10;
-    boxLeft  = pnl.removeFromLeft (110); pnl.removeFromLeft (gap);
-    boxDist  = pnl.removeFromLeft (214); pnl.removeFromLeft (gap);
-    boxEq    = pnl.removeFromLeft (336); pnl.removeFromLeft (gap);
-    boxNorm  = pnl.removeFromLeft (226); pnl.removeFromLeft (gap);
+    boxLeft  = pnl.removeFromLeft (128); pnl.removeFromLeft (gap);
+    boxDist  = pnl.removeFromLeft (250); pnl.removeFromLeft (gap);
+    boxEq    = pnl.removeFromLeft (338); pnl.removeFromLeft (gap);
+    boxNorm  = pnl.removeFromLeft (232); pnl.removeFromLeft (gap);
     boxBrand = pnl;
 
     // VOLUME over SLOPE
     {
         auto b = boxLeft.reduced (8, 6);
-        vol1.setBounds (b.removeFromTop (b.getHeight() / 2).withSizeKeepingCentre (100, 108));
-        slope.setBounds (b.withSizeKeepingCentre (100, 108));
+        vol1.setBounds (b.removeFromTop (b.getHeight() / 2).withSizeKeepingCentre (118, 132));
+        slope.setBounds (b.withSizeKeepingCentre (118, 132));
     }
     // DISTORTION: LEVELS, HARMONICS
     {
         auto b = boxDist.reduced (12, 10);
         b.removeFromTop (34);
-        level.setBounds (b.removeFromLeft (b.getWidth() / 2).withSizeKeepingCentre (110, 124));
-        harm.setBounds (b.withSizeKeepingCentre (110, 124));
+        b.removeFromBottom (24);
+        level.setBounds (b.removeFromLeft (b.getWidth() / 2).withSizeKeepingCentre (112, 132));
+        harm.setBounds (b.withSizeKeepingCentre (112, 132));
     }
     // EQUALIZER: 3 x 2, title plate between the rows
     {
@@ -323,7 +326,7 @@ void B400Editor::resized()
             const auto& row = k < 3 ? rowA : rowB;
             const int cw = row.getWidth() / 3;
             bands[(size_t) k]->setBounds (Rectangle<int> (row.getX() + (k % 3) * cw, row.getY(), cw, row.getHeight())
-                                              .withSizeKeepingCentre (104, 116));
+                                              .withSizeKeepingCentre (114, 134));
         }
     }
     // NORMAL: VOLUME TREBLE / plate / MIDDLE BASS
@@ -332,10 +335,10 @@ void B400Editor::resized()
         auto rowA = b.removeFromTop ((b.getHeight() - 26) / 2);
         normTitle = b.removeFromTop (26).withSizeKeepingCentre (150, 24);
         auto rowB = b;
-        vol2.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2).withSizeKeepingCentre (100, 104));
-        treble.setBounds (rowA.withSizeKeepingCentre (100, 104));
-        middle.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2).withSizeKeepingCentre (100, 104));
-        bass.setBounds (rowB.withSizeKeepingCentre (100, 104));
+        vol2.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2).withSizeKeepingCentre (118, 130));
+        treble.setBounds (rowA.withSizeKeepingCentre (118, 130));
+        middle.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2).withSizeKeepingCentre (118, 130));
+        bass.setBounds (rowB.withSizeKeepingCentre (118, 130));
     }
     // brand box: LED, wordmark, cab
     {
