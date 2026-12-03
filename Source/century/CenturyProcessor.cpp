@@ -103,6 +103,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
     onoff ("limiton", "Limiter", true);
     onoff ("poweramp", "Power Amp", true);
     onoff ("hq", "HQ", false);
+    {   // final LOW CUT / HIGH CUT (12 dB/oct), OFF at the extremes
+        juce::NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+        p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? juce::String ("OFF") : juce::String (juce::roundToInt (v)) + " Hz"; })));
+        juce::NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+        p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 19500.0f ? juce::String ("OFF") : juce::String (v / 1000.0f, 1) + " kHz"; })));
+    }
 
     onoff ("compon", "Comp", true);
     pct ("squeeze", "Squeeze", 0.45f);
@@ -153,7 +163,7 @@ CenturyProcessor::CenturyProcessor()
     pOctOn = P ("octon"); pOctPos = P ("octpos"); pDry = P ("dry"); pUp = P ("up"); pD1 = P ("down1");
     pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
     pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("dicut");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
 
 int CenturyProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -203,6 +213,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
     limiter.prepare (sampleRate, -0.3);
+    outFilter.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 12.0); dcBlock.reset();
     envClean.prepare (sampleRate, 5.0, 150.0);
     envAmp.prepare (sampleRate, 5.0, 150.0);
@@ -456,6 +467,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- DI blend + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
+    outFilter.set (pLowCut->load(), pHighCut->load());
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -464,7 +476,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double dRaw = diDelay.popSample (0);
         const double di = diFull ? dRaw : xover.process (dRaw);
         const double b = sBlend.getNextValue();
-        const double y = (1.0 - b) * m[i] + b * kDiGain * di;
+        const double y = outFilter.process ((1.0 - b) * m[i] + b * kDiGain * di, 0);
         float l = (float) (sOutGain.getNextValue() * y), r = l;
         limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }

@@ -85,6 +85,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     onoff ("limiton", "Limiter", true);
     onoff ("poweramp", "Power Amp", true);
     onoff ("hq", "HQ", false);
+    {   // final LOW CUT / HIGH CUT (12 dB/oct), OFF at the extremes
+        juce::NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+        p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? juce::String ("OFF") : juce::String (juce::roundToInt (v)) + " Hz"; })));
+        juce::NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+        p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 19500.0f ? juce::String ("OFF") : juce::String (v / 1000.0f, 1) + " kHz"; })));
+    }
 
     onoff ("octon", "Octave", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
@@ -126,7 +136,7 @@ DecadeOctProcessor::DecadeOctProcessor()
     pTrack = P ("track"); pOctTone = P ("octtone");
     pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzTone = P ("fuzztone"); pFzBlend = P ("fuzzblend"); pFzVol = P ("fuzzvol");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
 
 int DecadeOctProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -175,6 +185,7 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
     limiter.prepare (sampleRate, -0.3);
+    outFilter.prepare (sampleRate);
     envClean.prepare (sampleRate, 5.0, 150.0);
     envAmp.prepare (sampleRate, 5.0, 150.0);
     matchGain = 0.0;
@@ -388,8 +399,9 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     }
 
-    // ---- room + output + limiter ----
+    // ---- room + output filter + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
+    outFilter.set (pLowCut->load(), pHighCut->load());
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -399,8 +411,8 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * (dryPart + 1.1 * mix * wl));
-        float r = (float) (g * (dryPart + 1.1 * mix * wr));
+        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
         limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);

@@ -8,6 +8,7 @@
 #include "../dsp/Fuzz.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Limiter.h"
+#include "../dsp/Room.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
@@ -98,7 +99,8 @@ private:
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pPre, *pSat, *pPost, *pLow, *pMid, *pFreq, *pHigh,
                        *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1,
                        *pFzOn, *pFzRoute, *pFzDrive, *pFzGate, *pFzStab, *pFzMix,
-                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ;
+                       *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ, *pLowCut, *pHighCut;
+    decade::OutputFilter outFilter;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)
 };

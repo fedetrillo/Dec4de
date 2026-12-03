@@ -41,7 +41,7 @@ private:
     juce::Image tolex;
 
     // top bar
-    MiniKnob inKnob, thrKnob, outKnob;
+    MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment hqAtt, gateAtt, limitAtt;
     juce::TextButton autoBtn { "AUTO" };

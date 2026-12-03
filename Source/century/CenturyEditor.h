@@ -74,7 +74,7 @@ private:
     juce::ToggleButton octToggle, fuzzToggle, compToggle, blendToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, fuzzAtt, compAtt, blendAtt, cabAtt;
     Segmented octPos, fuzzRoute, cabType;
-    MiniKnob down1, up, dry, fzDrive, fzGate, fzStab, fzMix, squeeze, attack, blend, xover;
+    MiniKnob lowCut, highCut, down1, up, dry, fzDrive, fzGate, fzStab, fzMix, squeeze, attack, blend, xover;
     GrMeter grMeter;
     juce::TextButton irButton { "LOAD IR..." };
     std::unique_ptr<juce::FileChooser> chooser;

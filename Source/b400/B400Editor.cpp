@@ -109,6 +109,7 @@ void B400Strip::mouseDown (const MouseEvent& e)
 B400Editor::B400Editor (B400Processor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
+      lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       vol1 (p.apvts, "vol1", "VOLUME", capChrome), slope (p.apvts, "slope", "SLOPE", capChrome),
       level (p.apvts, "level", "LEVELS", capChrome), harm (p.apvts, "harm", "HARMONICS", capChrome),
@@ -138,7 +139,7 @@ B400Editor::B400Editor (B400Processor& p)
     for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass, &level, &harm }) k->setVintage (true);
 
     for (Component* c : std::initializer_list<Component*> {
-             &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
+             &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &vol1, &slope, &level, &harm, &vol2, &treble, &middle, &bass, &cabType, &cabToggle, &strip })
         addAndMakeVisible (c);
     for (auto& k : bands) addAndMakeVisible (*k);
@@ -285,10 +286,13 @@ void B400Editor::resized()
         limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6));
         grRect = Rectangle<int> (lim.getX(), lim.getCentreY() + 12, 84, 3);
     }
-    t.removeFromRight (18);
+    t.removeFromRight (12);
+    highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    t.removeFromRight (12);
     hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
-    t.removeFromRight (18);
-    presetArea = t.withSizeKeepingCentre (jmin (340, t.getWidth()), 36);
+    t.removeFromRight (14);
+    presetArea = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 36);
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

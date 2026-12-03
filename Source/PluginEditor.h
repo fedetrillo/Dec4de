@@ -51,14 +51,14 @@ private:
     juce::ToggleButton octToggle, roomToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, roomAtt, cabAtt;
     Segmented octPos, cabType;
-    MiniKnob down2, down1, up, dry, fzDrive, fzTone, fzGate, fzBlend, fzVol, roomMix, roomSize;
+    MiniKnob down2, down1, up, dry, fzDrive, fzTone, fzGate, fzBlend, fzVol, roomMix, roomSize, lowCut, highCut;
     juce::TextButton irButton { "LOAD IR..." };
     std::unique_ptr<juce::FileChooser> chooser;
 
     // layout rects
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea;
     juce::Rectangle<int> secInput, secGain, secEq, secBrand, jackRect, ledRect;
-    juce::Rectangle<int> cOct, cFuzz, cRoom, cCab, irNameRect;
+    juce::Rectangle<int> cOct, cFuzz, cRoom, cCab, irNameRect, cutDivider;
     float inLv = 0, outLv = 0, grLv = 0;
     juce::Rectangle<int> grRect;
 

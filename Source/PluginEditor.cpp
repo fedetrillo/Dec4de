@@ -49,7 +49,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
       down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
       fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
-      roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE")
+      roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT")
 {
     setLookAndFeel (&lnf);
 
@@ -69,7 +69,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &pre, &post, &low, &mid, &high, &modeButtons,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
-             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &irButton })
+             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &lowCut, &highCut, &irButton })
         addAndMakeVisible (c);
 
     // presets
@@ -241,6 +241,10 @@ void DecadeOctEditor::paint (Graphics& g)
     paintCard (g, cOct, {}, true, false);
     paintCard (g, cFuzz, "FUZZ", fuzzOn, fuzzOn);
     paintCard (g, cRoom, {}, true, false);
+    g.setColour (ui::hair); g.fillRect (cutDivider);
+    g.setColour (ui::textFaint);
+    g.setFont (ui::Fonts::get().interMed (10.0f));
+    g.drawText ("output filter", cRoom.reduced (14, 10).withHeight (26), Justification::centredRight, false);
     paintCard (g, cCab, {}, true, false);
     g.setColour (ui::textFaint);
     g.setFont (F.interMed (10.0f));
@@ -311,15 +315,21 @@ void DecadeOctEditor::resized()
 
     // ---- control strip: switch (+ selector) on top, bigger knobs below
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (260); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (390); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (180); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (236); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (350); s.removeFromLeft (10);
+    cRoom = s.removeFromLeft (316); s.removeFromLeft (10);
     cCab = s;
 
     constexpr int kW = 70, kH = 100;
-    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 70, kH);
-    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
-    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, kW, kH);
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 68, kH);
+    layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 64, kH);
+    {
+        auto body = layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0);
+        auto cuts = body.removeFromRight (body.getWidth() / 2);
+        cutDivider = Rectangle<int> (cuts.getX() - 1, body.getY() + 4, 1, body.getHeight() - 8);
+        layoutRow (body, { &roomMix, &roomSize }, 66, kH);
+        layoutRow (cuts.withTrimmedLeft (6), { &lowCut, &highCut }, 66, kH);
+    }
 
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);

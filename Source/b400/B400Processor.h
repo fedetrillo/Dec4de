@@ -6,6 +6,7 @@
 #include "../dsp/BassTools.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Limiter.h"
+#include "../dsp/Room.h"
 
 // B4SS 400: the 1970s Peavey Bass 400 head, nothing added.
 // in -> INPUT -> gate -> 4x (CHANNEL 1 and/or CHANNEL 2 circuits -> passive mix -> power amp) -> [cab] -> OUTPUT -> limiter
@@ -77,7 +78,8 @@ private:
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pChannel, *pVol1, *pHarm, *pLevel, *pHarmOn, *pSlope,
-                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit, *pHQ;
+                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit, *pHQ, *pLowCut, *pHighCut;
+    decade::OutputFilter outFilter;
     std::atomic<float>* pBand[6];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Processor)

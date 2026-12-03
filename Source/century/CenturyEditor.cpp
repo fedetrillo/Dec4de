@@ -170,6 +170,7 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
       octAtt (p.apvts, "octon", octToggle), fuzzAtt (p.apvts, "fuzzon", fuzzToggle), compAtt (p.apvts, "compon", compToggle),
       blendAtt (p.apvts, "blendon", blendToggle), cabAtt (p.apvts, "cabon", cabToggle),
       octPos (p.apvts, "octpos", { "PRE", "POST" }), fuzzRoute (p.apvts, "fuzzroute", { "SERIES", "PARALLEL" }), cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10", "IR" }),
+      lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "DRIVE"), fzGate (p.apvts, "fuzzgate", "GATE"), fzStab (p.apvts, "fuzzstab", "STAB"), fzMix (p.apvts, "fuzzmix", "MIX"),
       squeeze (p.apvts, "squeeze", "SQUEEZE"), attack (p.apvts, "attack", "ATTACK"),
@@ -202,7 +203,7 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &jacks, &pre, &sat, &low, &paramid, &freq, &high, &post, &curve,
              &octToggle, &fuzzToggle, &compToggle, &blendToggle, &cabToggle, &octPos, &fuzzRoute, &cabType,
-             &fzDrive, &fzGate, &fzStab, &fzMix, &down1, &up, &dry, &squeeze, &attack, &grMeter, &blend, &xover, &irButton })
+             &lowCut, &highCut, &fzDrive, &fzGate, &fzStab, &fzMix, &down1, &up, &dry, &squeeze, &attack, &grMeter, &blend, &xover, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -311,16 +312,6 @@ void CenturyEditor::paintPanel (Graphics& g)
         g.strokePath (p, PathStrokeType (1.5f));
         g.setFont (f);
         g.drawText (t, r.withSizeKeepingCentre (tw, 22.0f).translated (0, -1), Justification::centred, false);
-    }
-
-    // PRE OUT / AMP IN jacks under POST (decorative, like the panel)
-    for (int i = 0; i < 2; ++i)
-    {
-        auto j = Rectangle<float> (28.0f, 28.0f).withCentre ({ (float) outJacks.getCentreX() + (i == 0 ? -26.0f : 26.0f), (float) outJacks.getY() + 16.0f });
-        drawJack (g, j, false);
-        g.setColour (ui::text);
-        drawTracked (g, i == 0 ? "PRE OUT" : "AMP IN", Rectangle<float> (60.0f, 14.0f).withCentre ({ j.getCentreX(), j.getBottom() + 11.0f }),
-                     F.narrow (11.0f), 0.04f, Justification::centred);
     }
 
     // brand
@@ -438,8 +429,11 @@ void CenturyEditor::resized()
     curve.setBounds (eqr.withTrimmedTop (4).withTrimmedBottom (8));
 
     auto pc = secPost.reduced (4, 8);
-    post.setBounds (pc.removeFromTop (148).withSizeKeepingCentre (126, 144));
-    outJacks = pc.withSizeKeepingCentre (pc.getWidth(), 48);
+    post.setBounds (pc.removeFromTop (134).withSizeKeepingCentre (126, 140).translated (0, -4));
+    outJacks = pc;
+    pc = pc.withHeight (78);
+    lowCut.setBounds (pc.removeFromLeft (pc.getWidth() / 2).withSizeKeepingCentre (60, 76));
+    highCut.setBounds (pc.withSizeKeepingCentre (60, 76));
 
     ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 26 });
 
