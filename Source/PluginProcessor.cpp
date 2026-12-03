@@ -30,7 +30,7 @@ namespace
                                  {"cabon",1},{"cabtype",2},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",0} } },
             { "Fuzz Riot",     { {"mode",2},{"pre",4},{"post",5},{"low",5.5f},{"mid",6},{"high",5},{"fuzzdrive",0.85f},{"fuzzgate",0.35f},{"fuzztone",0.55f},{"fuzzblend",0.85f},{"fuzzvol",0.0f},
                                  {"octon",0},{"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-58} } },
-            { "Sub Doom",      { {"mode",1},{"pre",7},{"post",5},{"low",6},{"mid",6},{"high",4.5f},{"octon",1},{"octpos",0},{"dry",1},{"down1",0.7f},{"down2",0.4f},{"up",0},
+            { "Sub Doom",      { {"mode",1},{"pre",7},{"post",5},{"low",6},{"mid",6},{"high",4.5f},{"octon",1},{"octpos",0},{"dry",1},{"down1",0.85f},{"down2",0},{"up",0},
                                  {"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.2f},{"roomsize",0.5f},{"gateon",1},{"gatethr",-60} } },
             { "Octave Lead",   { {"mode",2},{"pre",5},{"post",5},{"low",4.5f},{"mid",7},{"high",6},{"fuzzdrive",0.75f},{"fuzzgate",0.0f},{"fuzztone",0.65f},{"fuzzblend",1.0f},{"fuzzvol",-2.0f},
                                  {"octon",1},{"octpos",1},{"dry",1},{"up",0.6f},{"down1",0.3f},{"down2",0},
@@ -89,7 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     onoff ("octon", "Octave", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "octpos", 1 }, "Octave Position", StringArray { "Pre", "Post" }, 0));
     pct ("dry", "Octave Dry", 1.0f);
-    pct ("down2", "-2 Oct", 0.3f);
+    pct ("down2", "-2 Oct", 0.0f);   // kept for old sessions; no longer on the panel
     pct ("down1", "-1 Oct", 0.7f);
     pct ("up", "+1 Oct", 0.2f);
     hz ("track", "Octave Tracking", 150.0f, 1200.0f, 450.0f);

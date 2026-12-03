@@ -69,7 +69,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &pre, &post, &low, &mid, &high, &modeButtons,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
-             &down2, &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &irButton })
+             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &irButton })
         addAndMakeVisible (c);
 
     // presets
@@ -311,13 +311,13 @@ void DecadeOctEditor::resized()
 
     // ---- control strip: switch (+ selector) on top, bigger knobs below
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cOct = s.removeFromLeft (304); s.removeFromLeft (10);
-    cFuzz = s.removeFromLeft (370); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (170); s.removeFromLeft (10);
+    cOct = s.removeFromLeft (260); s.removeFromLeft (10);
+    cFuzz = s.removeFromLeft (390); s.removeFromLeft (10);
+    cRoom = s.removeFromLeft (180); s.removeFromLeft (10);
     cCab = s;
 
     constexpr int kW = 70, kH = 100;
-    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down2, &down1, &up, &dry }, 68, kH);
+    layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 70, kH);
     layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, kW, kH);
 

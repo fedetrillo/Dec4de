@@ -54,7 +54,7 @@ public:
     {
         hpIn.reset(); lp1.reset(); lp2.reset(); lpUp.reset(); dcUp.reset();
         toneD1.reset(); toneD2.reset(); toneUp.reset(); env.reset(); gateEnv.reset();
-        schmitt = 1; ff1 = ff2 = 1; s1 = s2 = 1.0; gate = 0.0;
+        schmitt = 1; ff1 = ff2 = 1; s1 = s2 = 1.0; gate = 0.0; swPrev = 0.0; armed = false; lpSw.reset();
         std::fill (ring.begin(), ring.end(), 0.0);
         ringPos = 0; decCount = 0; hopCount = 0; sinceTrig = 1 << 20; periodBase = 0.0; voiced = false;
         adaptHz = -1.0;
@@ -94,6 +94,11 @@ public:
         else lpYin.process (h);
         if (++hopCount >= hop) { hopCount = 0; estimatePeriod(); }
 
+        // OC-2 style: the signal that gets switched keeps some of the string's harmonics
+        // (2nd-order filter an octave above the fundamental), the comparator works on the
+        // cleaner 4th-order copy
+        const double sw = lpSw.process (h);
+
         // Schmitt trigger with hysteresis relative to the envelope,
         // plus a refractory window of 70 % of the estimated period
         ++sinceTrig;
@@ -103,15 +108,21 @@ public:
         {
             schmitt = 1;
             sinceTrig = 0;
-            ff1 = -ff1;                 // divide by 2
-            if (ff1 > 0) ff2 = -ff2;    // divide by 4
+            armed = true;               // one flip per cycle...
         }
         else if (schmitt > 0 && t < -th)
             schmitt = -1;
 
-        // slewed polarity to avoid clicks at the switching instants
-        s1 += std::clamp ((double) ff1 - s1, -slewStep, slewStep);
-        s2 += std::clamp ((double) ff2 - s2, -slewStep, slewStep);
+        // ...done exactly where the switched signal crosses zero (going down), so the
+        // polarity flip never cuts the waveform: the sub stays a continuous wave
+        if (armed && swPrev > 0.0 && sw <= 0.0)
+        {
+            armed = false;
+            ff1 = -ff1;                 // divide by 2
+            if (ff1 > 0) ff2 = -ff2;    // divide by 4
+        }
+        swPrev = sw;
+        s1 = ff1; s2 = ff2;
 
         // noise gate so the flip-flops don't chatter on decays / silence
         double ge = gateEnv.process (h);
@@ -119,8 +130,8 @@ public:
         gate += 0.002 * (target - gate);
 
         Voices v;
-        v.down1 = 2.0 * toneD1.process (t * s1) * gate;
-        v.down2 = 2.2 * toneD2.process (t * s2) * gate;
+        v.down1 = 1.6 * toneD1.process (sw * s1) * gate;
+        v.down2 = 1.8 * toneD2.process (sw * s2) * gate;
         // rectify the tracked (near-sinusoidal) fundamental: |sin| is a clean octave up;
         // a little of the wider-band signal keeps some Octavia bite
         double u = 0.95 * t + 0.05 * lpUp.process (h);
@@ -139,6 +150,7 @@ private:
         if (std::abs (hz - adaptHz) < 0.02 * hz) return;
         adaptHz = hz;
         lp1.setLowPass (fs, hz, 0.707);
+        lpSw.setLowPass (fs, std::min (2.2 * hz, 0.4 * fs), 0.6);
         lp2.setLowPass (fs, hz, 0.707);
         lpUp.setLowPass (fs, std::min (1.5 * hz, 0.4 * fs), 0.707);
         lpYin.setLowPass (fs, std::min (trackHz * 1.5, 0.2 * decFs), 0.707);
@@ -184,7 +196,7 @@ private:
 
     double fs = 48000, trackHz = -1, toneHz = -1, slewStep = 0.05;
     OnePole hpIn, dcUp;
-    Biquad lp1, lp2, lpUp, lpYin, toneD1, toneD2, toneUp;
+    Biquad lp1, lp2, lpSw, lpUp, lpYin, toneD1, toneD2, toneUp;
     std::vector<double> ring, frame, dfn;
     int dec = 4, tauMax = 240, tauMin = 9, W = 360, hop = 480;
     int ringPos = 0, decCount = 0, hopCount = 0, sinceTrig = 0;
@@ -195,7 +207,8 @@ public:
 private:
     EnvelopeFollower env, gateEnv;
     int schmitt = 1, ff1 = 1, ff2 = 1;
-    double s1 = 1, s2 = 1, gate = 0;
+    double s1 = 1, s2 = 1, gate = 0, swPrev = 0;
+    bool armed = false;
 };
 
 } // namespace decade
