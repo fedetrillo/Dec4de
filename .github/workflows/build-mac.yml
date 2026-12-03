@@ -1,51 +1,116 @@
-# Compila DIC4DE y C3NTURY (AU + VST3) en un Mac de GitHub en cada push.
+# Compila DIC4DE, C3NTURY y B4SS 400 (AU + VST3, Intel + Apple Silicon) en un Mac de GitHub.
+# - ccache guarda lo ya compilado entre ejecuciones (JUCE y el código sin cambios no se recompilan).
+# - Solo se compilan los plugins afectados por el commit; un cambio en código común los compila todos.
+# - La rama 'builds' conserva los zips de los plugins que no se han recompilado.
 name: build-mac
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      all:
+        description: "Compilar los tres plugins"
+        type: boolean
+        default: true
 permissions:
   contents: write
+concurrency:
+  group: build-mac
+  cancel-in-progress: true
 jobs:
   mac:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Which plugins changed?
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
+            changed="EVERYTHING"
+          else
+            changed=$(git diff --name-only HEAD~1 HEAD)
+          fi
+          echo "$changed"
+          dic=0; cen=0; b4=0
+          while IFS= read -r f; do
+            case "$f" in
+              "") ;;
+              Source/century/*) cen=1 ;;
+              Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
+              Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h) dic=1 ;;
+              Source/dsp/CenturyPreamp.h|Source/dsp/BassTools.h) cen=1; b4=1 ;;
+              tests/*|README.md|*.py|*.sh) ;;
+              *) dic=1; cen=1; b4=1 ;;   # shared code, CMake, workflow...
+            esac
+          done <<< "$changed"
+          targets=""; packs=""
+          [ $dic = 1 ] && targets="$targets DecadeOct_AU DecadeOct_VST3" && packs="$packs DecadeOct:DIC4DE:Dc10"
+          [ $cen = 1 ] && targets="$targets Century_AU Century_VST3" && packs="$packs Century:C3NTURY:Cn01"
+          [ $b4 = 1 ] && targets="$targets Bass400_AU Bass400_VST3" && packs="$packs Bass400:B4SS_400:Bs40"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "packs=$packs" >> "$GITHUB_OUTPUT"
+          echo "Compilando:$targets"
+
+      - name: ccache
+        if: steps.pick.outputs.targets != ''
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: mac-universal
+          max-size: 2G
+
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+        if: steps.pick.outputs.targets != ''
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
       - name: Build
-        run: cmake --build build --config Release -j4
-      - name: Sign (ad-hoc) and package
+        if: steps.pick.outputs.targets != ''
         run: |
-          mkdir out
-          pack() {  # target product
-            cp -R "build/$1_artefacts/Release/AU/$2.component" out/
-            cp -R "build/$1_artefacts/Release/VST3/$2.vst3" out/
-            codesign --force --deep -s - "out/$2.component"
-            codesign --force --deep -s - "out/$2.vst3"
-            lipo -info "out/$2.component/Contents/MacOS/$2"
-            z="${2// /}"
-            (cd out && ditto -c -k --keepParent "$2.component" "../$z-AU.zip" && ditto -c -k --keepParent "$2.vst3" "../$z-VST3.zip")
-          }
-          pack DecadeOct DIC4DE
-          pack Century C3NTURY
-          pack Bass400 "B4SS 400"
-      - name: Validate AU
+          cmake --build build --config Release -j4 --target ${{ steps.pick.outputs.targets }}
+          ccache -s
+
+      - name: Sign (ad-hoc), package and validate
+        if: steps.pick.outputs.targets != ''
         run: |
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R out/DIC4DE.component out/C3NTURY.component "out/B4SS 400.component" ~/Library/Audio/Plug-Ins/Components/
+          mkdir -p out zips ~/Library/Audio/Plug-Ins/Components
+          for p in ${{ steps.pick.outputs.packs }}; do
+            target="${p%%:*}"; rest="${p#*:}"; name="${rest%%:*}"; code="${rest#*:}"
+            product="${name//_/ }"; zipname="${name//_/}"
+            cp -R "build/${target}_artefacts/Release/AU/${product}.component" out/
+            cp -R "build/${target}_artefacts/Release/VST3/${product}.vst3" out/
+            codesign --force --deep -s - "out/${product}.component"
+            codesign --force --deep -s - "out/${product}.vst3"
+            lipo -info "out/${product}.component/Contents/MacOS/${product}"
+            (cd out && ditto -c -k --keepParent "${product}.component" "../zips/${zipname}-AU.zip" \
+                    && ditto -c -k --keepParent "${product}.vst3" "../zips/${zipname}-VST3.zip")
+            cp -R "out/${product}.component" ~/Library/Audio/Plug-Ins/Components/
+          done
           killall -9 AudioComponentRegistrar || true
           sleep 2
-          auval -v aufx Dc10 Csro | tail -6
-          auval -v aufx Cn01 Csro | tail -6
-          auval -v aufx Bs40 Csro | tail -25
-      - name: Publish binaries to the 'builds' branch
+          for p in ${{ steps.pick.outputs.packs }}; do
+            code="${p##*:}"
+            auval -v aufx "$code" Csro | tail -4
+          done
+
+      - name: Publish to the 'builds' branch (keeps the other plugins' zips)
+        if: steps.pick.outputs.targets != ''
         run: |
-          mkdir pub && cp *-AU.zip *-VST3.zip pub/
+          url="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+          if git clone -q --depth 1 -b builds "$url" pub; then :; else mkdir pub && (cd pub && git init -q -b builds); fi
+          cp zips/*.zip pub/
           cd pub
-          git init -q -b builds
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          echo "Build de ${GITHUB_SHA}" > BUILD.txt
-          git add -A && git commit -qm "Binaries for ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" builds
+          touch VERSIONS.txt
+          for z in ../zips/*.zip; do
+            n=$(basename "$z")
+            grep -v "^$n " VERSIONS.txt > v.tmp || true
+            echo "$n ${GITHUB_SHA}" >> v.tmp
+            sort v.tmp > VERSIONS.txt; rm v.tmp
+          done
+          echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
+          git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
