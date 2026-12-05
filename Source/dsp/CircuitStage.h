@@ -80,6 +80,17 @@ public:
         ports.push_back (p);
     }
 
+    // Single diode, anode a -> cathode b.
+    void addDiode (const std::string& anode, const std::string& cathode, double Is, double n, double Vt = 0.02585)
+    {
+        Port p;
+        p.type = Port::Junction;
+        p.a = node (anode); p.b = node (cathode);
+        p.Is = Is; p.nVt = n * Vt;
+        p.inj = { { { p.a, -1.0 }, { p.b, 1.0 }, { GND, 0.0 } } };
+        ports.push_back (p);
+    }
+
     // Op-amp: w = vsat * u / sqrt(1 + u^2), u = A (v+ - v-) / vsat, through Rout to out.
     // If plusNode is empty, v+ is provided externally each sample (ideal buffer).
     void addOpAmp (const std::string& plusNode, const std::string& minusNode, const std::string& out,
