@@ -61,6 +61,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
     Segmented cabGuitar, cabBass, cabIr;
     juce::TextButton irButton { "LOAD IR" };
+    std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, clothRect, panel, jackArea, brandRect, knobArea, bypassArea, logoSlot, inMeter, outMeter, grRect;
     juce::Rectangle<int> cPower, cRoom, cCab, irNameRect, guitarLabel, bassLabel;

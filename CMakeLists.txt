@@ -117,6 +117,28 @@ juce_add_binary_data(DenoiseData SOURCES
     Resources/denoise/FiraSans-SemiBold.ttf)
 set_target_properties(DenoiseData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# ---- C1TY 120B: 70s British 120 W valve head
+juce_add_plugin(City
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.c1ty120b"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Ct12
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "C1TY 120B"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(City PRIVATE
+    Source/city/CityProcessor.cpp
+    Source/city/CityEditor.cpp
+    Source/ui/Common.cpp)
+
 # ---- HON3Y: 9 V battery mini amp
 juce_add_plugin(Honey
     COMPANY_NAME "Zurra"
@@ -157,7 +179,7 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey)
+foreach(t DecadeOct Century Bass400 Honey City)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -213,6 +235,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(DenoiseTest PRIVATE DenoiseData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCity PRODUCT_NAME "RenderCity")
     target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/ui/Common.cpp)
+    target_compile_options(RenderCity PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCity PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C1TY 120")
     target_link_libraries(RenderCity PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderHoney PRODUCT_NAME "RenderHoney")

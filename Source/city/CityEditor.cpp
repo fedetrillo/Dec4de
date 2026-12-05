@@ -249,6 +249,19 @@ CityEditor::CityEditor (CityProcessor& p)
     prevBtn.onClick = [step] { step (-1); };
     nextBtn.onClick = [step] { step (1); };
 
+    autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit about -10 dBFS");
+    autoBtn.onClick = [this] { proc.startAutoInput(); };
+    irButton.onClick = [this]
+    {
+        chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            proc.loadImpulseResponse (f);
+            setParam ("cabtype", (float) CityProcessor::cabIR);
+        });
+    };
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
@@ -278,6 +291,13 @@ void CityEditor::timerCallback()
     outLv = jmax (proc.outLevel.load(), outLv * 0.85f);
     grLv = jmax (proc.limitGR.load(), grLv * 0.85f);
     repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2)); repaint (grRect.expanded (2));
+    float autoDb;
+    if (proc.takeAutoResult (autoDb)) setParam ("input", autoDb);
+    const bool listening = proc.isAutoInputRunning();
+    if (autoBtn.getButtonText() != (listening ? "LISTEN" : "AUTO")) autoBtn.setButtonText (listening ? "LISTEN" : "AUTO");
+    autoBtn.getProperties().set ("active", listening);
+    if (presetBox.getSelectedItemIndex() != proc.getCurrentProgram()) presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
+    repaint (toggleRect().expanded (16).toNearestInt());
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
@@ -451,9 +471,10 @@ void CityEditor::paint (Graphics& g)
     g.setColour (ui::textDim);
     g.setFont (F.interMed (12.0f));
     g.drawFittedText ("6 x EL34  push-pull\n450 V solid-state rectifier", cPower.withTrimmedLeft (120).reduced (10, 30), Justification::centredLeft, 2);
-    g.setColour (Colour (0xff5f6267));
+    const String ir = proc.getIrName();
+    g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
-    g.drawText ("no IR loaded", irNameRect, Justification::centredLeft, true);
+    g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
     g.setColour (ui::textDim);
     drawTracked (g, "GUITAR", guitarLabel.toFloat(), F.interBold (10.5f), 0.1f, Justification::centredLeft);
     drawTracked (g, "BASS", bassLabel.toFloat(), F.interBold (10.5f), 0.1f, Justification::centredLeft);

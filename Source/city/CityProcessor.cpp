@@ -74,7 +74,74 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
 CityProcessor::CityProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMS", createLayout()) {}
+      apvts (*this, nullptr, "PARAMS", createLayout())
+{
+    pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr"); pJack = P ("jack"); pAtten = P ("atten");
+    pNorm = P ("normal"); pBrill = P ("brilliant"); pBass = P ("bass"); pMid = P ("middle"); pTreb = P ("treble"); pPres = P ("presence");
+    pBypass = P ("bypass"); pSag = P ("sag"); pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix");
+    pRoomSize = P ("roomsize"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+}
+
+namespace
+{
+    constexpr double kVoltsPerFS = 1.0;      // 0 dBFS in = 1 V at the jack
+    constexpr double kSpeakerToFS = 0.0085;  // full power (44 V at the speaker) = about -8 dBFS before the cab
+}
+
+void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    sr = sampleRate;
+    const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
+    oversampler.reset();
+    oversampler.initProcessing ((size_t) kChunk);
+    const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
+    for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres }) s->reset (sampleRate, 0.05);
+    for (auto* s : { &sInGain, &sOutGain, &sCabGain, &sRoomMix, &sRoomGain, &sWet }) s->reset (sampleRate, 0.03);
+    sNorm.setCurrentAndTargetValue (pNorm->load() / 10.0f); sBrill.setCurrentAndTargetValue (pBrill->load() / 10.0f);
+    sBass.setCurrentAndTargetValue (pBass->load() / 10.0f); sMid.setCurrentAndTargetValue (pMid->load() / 10.0f);
+    sTreb.setCurrentAndTargetValue (pTreb->load() / 10.0f); sPres.setCurrentAndTargetValue (pPres->load() / 10.0f);
+    sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
+    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sWet.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
+    for (int k = 0; k < 2; ++k)
+    {
+        const double fs = k == 1 ? osRate : sampleRate;
+        preamps[k].prepare (fs);
+        powers[k].prepare (fs);
+    }
+    ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
+    gate.prepare (sampleRate);
+    gcab.prepare (sampleRate); bcab.prepare (sampleRate);
+    room.prepare (sampleRate); roomTail = 0;
+    outFilter.prepare (sampleRate);
+    limiter.prepare (sampleRate, -0.3);
+    dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
+    mono.setSize (1, maxBlock);
+    irBuf.allocate ((size_t) maxBlock, true);
+    dryBuf.allocate ((size_t) maxBlock * 2, true);
+    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
+    convolution.prepare (spec);
+    if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
+    const int lat = (int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency();
+    dryDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
+    dryDelay.setMaximumDelayInSamples (juce::jmax (64, lat + 8));
+    dryDelay.setDelay ((float) lat);
+    dryDelay.reset();
+    setLatencySamples (lat);
+}
+
+void CityProcessor::loadImpulseResponse (const juce::File& file)
+{
+    if (! file.existsAsFile()) return;
+    irFile = file;
+    convolution.loadImpulseResponse (file, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes, 0,
+                                     juce::dsp::Convolution::Normalise::yes);
+    irLoaded = true;
+}
 
 bool CityProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -82,7 +149,145 @@ bool CityProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     return o == juce::AudioChannelSet::mono() || o == juce::AudioChannelSet::stereo();
 }
 
-void CityProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) {}
+void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); dryBuf.allocate ((size_t) numSamples * 2, true); }
+
+    sNorm.setTargetValue (pNorm->load() / 10.0f); sBrill.setTargetValue (pBrill->load() / 10.0f);
+    sBass.setTargetValue (pBass->load() / 10.0f); sMid.setTargetValue (pMid->load() / 10.0f);
+    sTreb.setTargetValue (pTreb->load() / 10.0f); sPres.setTargetValue (pPres->load() / 10.0f);
+    sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRoomMix.setTargetValue (pRoomMix->load());
+    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sWet.setTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
+    room.setSize (pRoomSize->load());
+    gate.setThresholdDb (pGateThr->load());
+    const bool gateOn = pGateOn->load() > 0.5f;
+    const int jack = (int) pJack->load();
+    const bool atten = pAtten->load() > 0.5f;
+    const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
+    if (cabType <= cab4x12V30) gcab.setSize (cabType);
+    else if (cabType <= cab8x10) bcab.setSize (cabType - cab1x15);
+
+    // keep the dry input (both channels) for the bypass, delayed by the plugin latency
+    float* dry = dryBuf.get();
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float x = numIn > 0 ? buffer.getReadPointer (juce::jmin (c, numIn - 1))[i] : 0.0f;
+            dryDelay.pushSample (c, x);
+            dry[(size_t) c * (size_t) numSamples + (size_t) i] = dryDelay.popSample (c);
+        }
+
+    float* m = mono.getWritePointer (0);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float s = 0.0f;
+        for (int c = 0; c < numIn; ++c) s += buffer.getReadPointer (c)[i];
+        m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
+    }
+    if (autoSamplesLeft.load() > 0)
+    {
+        float pk = autoPeak.load();
+        for (int i = 0; i < numSamples; ++i) pk = juce::jmax (pk, std::abs (m[i]));
+        autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f) { autoResultDb.store (juce::jlimit (-24.0f, 24.0f, -10.0f - juce::Decibels::gainToDecibels (pk))); autoReady.store (true); }
+        }
+    }
+
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    auto& pre = preamps[q];
+    auto& pa = powers[q];
+    pa.setSag (pSag->load());
+    float inPeak = 0.0f;
+    for (int start = 0; start < numSamples; start += kChunk)
+    {
+        const int n = juce::jmin (kChunk, numSamples - start);
+        for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres }) s->skip (n - 1);
+        decade::CityPreamp::Params pp;
+        pp.normal = sNorm.getNextValue(); pp.brilliant = sBrill.getNextValue();
+        pp.bass = sBass.getNextValue(); pp.middle = sMid.getNextValue(); pp.treble = sTreb.getNextValue();
+        pp.presence = sPres.getNextValue();
+        pp.useNormal = jack != jackBrilliant; pp.useBrilliant = jack != jackNormal; pp.atten = atten;
+        pre.setParams (pp);
+        pa.setPresence (pp.presence);
+        float* x = m + start;
+        for (int i = 0; i < n; ++i)
+        {
+            double v = x[i] * sInGain.getNextValue();
+            inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            if (gateOn) v = gate.process (v);
+            x[i] = (float) v;
+        }
+        float* chans[] = { x };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        juce::dsp::AudioBlock<float> up = q == 1 ? oversampler.processSamplesUp (block) : block;
+        float* u = up.getChannelPointer (0);
+        for (size_t i = 0; i < up.getNumSamples(); ++i)
+            u[i] = (float) (kSpeakerToFS * pa.process (pre.process (u[i] * kVoltsPerFS)));
+        if (q == 1) oversampler.processSamplesDown (block);
+        else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
+        for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
+    }
+    inLevel.store (inPeak);
+
+    if (cabType == cabIR && irLoaded)
+    {
+        float* tmp = irBuf.get();
+        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
+        float* chans[] = { tmp };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
+        convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
+        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = g * tmp[i] + (1.0f - g) * m[i]; }
+    }
+    else
+    {
+        // keep the convolution's latency even when it is not used, so the delay never jumps
+        float* tmp = irBuf.get();
+        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
+        float* chans[] = { tmp };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
+        const bool noCab = cabType == cabIR;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = noCab ? 0.0f : sCabGain.getNextValue();
+            const float c = (float) (cabType <= cab4x12V30 ? gcab.process (m[i]) : bcab.process (m[i]));
+            m[i] = g * c + (1.0f - g) * m[i];
+        }
+    }
+
+    const bool limitOn = pLimit->load() > 0.5f;
+    outFilter.set (pLowCut->load(), pHighCut->load());
+    float peak = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double wl = 0.0, wr = 0.0;
+        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
+        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
+        const double g = sOutGain.getNextValue();
+        const double dryPart = m[i] * (1.0 - 0.35 * mix);
+        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
+        limiter.process (l, r, limitOn);
+        const float w = sWet.getNextValue();
+        l = w * l + (1.0f - w) * dry[i];
+        r = w * r + (1.0f - w) * dry[(size_t) numSamples + (size_t) i];
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
+        peak = juce::jmax (peak, std::abs (l), std::abs (r));
+    }
+    for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    outLevel.store (peak);
+    limitGR.store (limiter.gainReduction());
+}
 
 int CityProcessor::getNumPrograms() { return (int) presets().size(); }
 const juce::String CityProcessor::getProgramName (int i)
@@ -95,9 +300,24 @@ void CityProcessor::setCurrentProgram (int index)
         if (auto* prm = apvts.getParameter (id)) prm->setValueNotifyingHost (prm->convertTo0to1 (value));
 }
 void CityProcessor::getStateInformation (juce::MemoryBlock& d)
-{ if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d); }
+{
+    auto state = apvts.copyState();
+    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    state.setProperty ("program", currentProgram, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, d);
+}
 void CityProcessor::setStateInformation (const void* data, int size)
-{ if (auto xml = getXmlFromBinary (data, size)) apvts.replaceState (juce::ValueTree::fromXml (*xml)); }
+{
+    if (auto xml = getXmlFromBinary (data, size))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            apvts.replaceState (state);
+            currentProgram = (int) state.getProperty ("program", 0);
+            const juce::String path = state.getProperty ("irPath", "").toString();
+            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+        }
+}
 
 juce::AudioProcessorEditor* CityProcessor::createEditor() { return new CityEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new CityProcessor(); }
