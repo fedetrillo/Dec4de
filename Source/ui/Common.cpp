@@ -403,12 +403,23 @@ Rectangle<int> layoutCardHeader (Rectangle<int> card, Component* toggle, int tog
 
 void paintMakerLogo (Graphics& g, Rectangle<float> area)
 {
-    // same wordmark treatment as the amp names (Anton, offset outline shadow), fitted to the slot
-    const String word ("ZURR4");
-    float h = jmin (area.getHeight() * 0.72f, 46.0f);
-    while (GlyphArrangement::getStringWidth (ui::Fonts::get().anton (h).withExtraKerningFactor (0.02f), word) + 8.0f > area.getWidth() && h > 10.0f)
-        h -= 1.0f;
-    paintBrand (g, area.withSizeKeepingCentre (area.getWidth(), h * 1.3f), word, h);
+    // ZURR4 wordmark (as on Denoise): white Anton, black outline, offset black shadow with a thin white rim
+    GlyphArrangement ga;
+    ga.addLineOfText (ui::Fonts::get().anton (80.0f), "ZURR4", 0.0f, 0.0f);
+    Path p; ga.createPath (p);
+    auto box = area.reduced (4.0f, area.getHeight() * 0.14f);
+    auto pb = p.getBounds();
+    const float sc = jmin (box.getWidth() / pb.getWidth(), box.getHeight() / pb.getHeight());
+    p.applyTransform (AffineTransform::translation (-pb.getX(), -pb.getY()).scaled (sc));
+    pb = p.getBounds();
+    p.applyTransform (AffineTransform::translation (box.getCentreX() - pb.getWidth() * 0.5f, box.getCentreY() - pb.getHeight() * 0.5f));
+    const float h = pb.getHeight(), off = h * 0.075f;
+    Path sh (p);
+    sh.applyTransform (AffineTransform::translation (off, off));
+    g.setColour (Colour (0xff0a0a0a)); g.fillPath (sh);
+    g.setColour (Colours::white.withAlpha (0.92f)); g.strokePath (sh, PathStrokeType (jmax (1.0f, h * 0.022f)));
+    g.setColour (Colour (0xff0a0a0a)); g.strokePath (p, PathStrokeType (h * 0.07f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour (Colours::white); g.fillPath (p);
 }
 
 // ============================================================ SizeButton

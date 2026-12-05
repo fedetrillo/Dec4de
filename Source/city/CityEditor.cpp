@@ -396,8 +396,11 @@ void CityEditor::paintPanel (Graphics& g)
         const float fit = jmin (1.0f, br.getWidth() / (bb.getWidth() + 8.0f));
         word.applyTransform (AffineTransform::scale (fit).translated (br.getCentreX() - bb.getCentreX() * fit, br.getCentreY() - bb.getCentreY() * fit));
         g.setColour (ink);
-        g.fillPath (word);
-        g.strokePath (word, PathStrokeType (2.8f, PathStrokeType::curved, PathStrokeType::rounded));
+        for (float dx = 0.0f; dx <= 3.0f; dx += 0.5f)     // faux bold: widen the stems sideways, keep the S open
+        {
+            g.fillPath (word, AffineTransform::translation (dx - 1.5f, 0.0f));
+            g.strokePath (word, PathStrokeType (2.6f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation (dx - 1.5f, 0.0f));
+        }
     }
 
     // pilot lamp (click to bypass) and the model plate
@@ -461,7 +464,9 @@ void CityEditor::resized()
 
     auto t = topBar.reduced (20, 8);
     logoSlot = t.removeFromLeft (128);
-    sizeBtn.setBounds (t.removeFromLeft (22).withSizeKeepingCentre (18, 18));
+    t.removeFromLeft (20);
+    sizeBtn.setBounds (t.removeFromRight (20).withSizeKeepingCentre (18, 18));
+    t.removeFromRight (10);
     inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56);
     t.removeFromLeft (10);
     inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76));
