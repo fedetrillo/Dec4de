@@ -388,7 +388,7 @@ void CityEditor::paintPanel (Graphics& g)
     // name above the knobs: wide 70s face, solid black
     {
         auto br = brandRect.toFloat();
-        auto f = F.wide (42.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
+        auto f = F.wide (52.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
         GlyphArrangement ga; ga.addLineOfText (f, String (CharPointer_UTF8 ("S\xc3\x98UND  C1TY  120B")), 0, 0);
         Path word; ga.createPath (word);
         auto bb = word.getBounds();
@@ -506,7 +506,7 @@ void CityEditor::resized()
     bypassArea = pp.removeFromRight (92);
     pp.removeFromRight (10);
     knobArea = pp;
-    brandRect = knobArea.removeFromTop (56);
+    brandRect = knobArea.removeFromTop (72);
     knobArea.removeFromTop (2);
     const int w = knobArea.getWidth() / 6;
     for (auto* k : { &normal, &brilliant, &bass, &middle, &treble, &presence })
