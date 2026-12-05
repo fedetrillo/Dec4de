@@ -53,6 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
     knob ("presence", "Presence", 5.0f);
     onoff ("bypass", "Bypass", false);
     onoff ("raton", "RAT", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ratmode", 1 }, "RAT Clipping", StringArray { "RAT2", "Turbo", "Dirty" }, 0));
     knob ("ratdist", "RAT Distortion", 5.0f);
     knob ("ratfilter", "RAT Filter", 4.0f);
     knob ("ratvol", "RAT Volume", 5.0f);
@@ -85,7 +86,7 @@ CityProcessor::CityProcessor()
     pNorm = P ("normal"); pBrill = P ("brilliant"); pBass = P ("bass"); pMid = P ("middle"); pTreb = P ("treble"); pPres = P ("presence");
     pBypass = P ("bypass"); pSag = P ("sag"); pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix");
     pRoomSize = P ("roomsize"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
-    pRatOn = P ("raton"); pRatDist = P ("ratdist"); pRatFilt = P ("ratfilter"); pRatVol = P ("ratvol");
+    pRatOn = P ("raton"); pRatDist = P ("ratdist"); pRatFilt = P ("ratfilter"); pRatVol = P ("ratvol"); pRatMode = P ("ratmode");
 }
 
 namespace
@@ -122,6 +123,7 @@ void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         preamps[k].prepare (fs);
         powers[k].prepare (fs);
         rats[k].setParams ({ sRatDist.getCurrentValue(), sRatFilt.getCurrentValue(), sRatVol.getCurrentValue() });
+        rats[k].setMode ((int) pRatMode->load());
         rats[k].prepare (fs);
     }
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
@@ -229,6 +231,7 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres, &sRatDist, &sRatFilt, &sRatVol, &sRatMix }) s->skip (n - 1);
         const float rmix = sRatMix.getNextValue();
         const bool ratActive = rmix > 0.0f || sRatMix.isSmoothing();
+        rat.setMode ((int) pRatMode->load());
         if (ratActive) rat.setParams ({ sRatDist.getNextValue(), sRatFilt.getNextValue(), sRatVol.getNextValue() });
         else { sRatDist.getNextValue(); sRatFilt.getNextValue(); sRatVol.getNextValue(); }
         decade::CityPreamp::Params pp;

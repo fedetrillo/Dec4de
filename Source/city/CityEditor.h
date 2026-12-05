@@ -59,7 +59,7 @@ private:
     MiniKnob sag, roomMix, roomSize, ratDist, ratFilt, ratVol;
     juce::ToggleButton roomToggle, cabToggle, ratToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt, ratAtt;
-    Segmented cabGuitar, cabBass, cabIr;
+    Segmented cabGuitar, cabBass, cabIr, ratMode;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 

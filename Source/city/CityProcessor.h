@@ -79,7 +79,7 @@ private:
     std::atomic<bool> autoReady { false };
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pJack, *pAtten, *pNorm, *pBrill, *pBass, *pMid, *pTreb, *pPres, *pBypass, *pSag,
-                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pRatOn, *pRatDist, *pRatFilt, *pRatVol;
+                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pRatOn, *pRatDist, *pRatFilt, *pRatVol, *pRatMode;
     int currentProgram = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CityProcessor)
 };

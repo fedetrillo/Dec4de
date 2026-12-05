@@ -4,7 +4,8 @@
 //   LM308 with its 30p compensation: about 300 kHz GBW and 0.3 V/us slew. Modelled as a saturating
 //   transconductance stage charging the compensation node (that is where the slew limit comes from)
 //   and an output stage that swings between the 9 V rails.
-//   -> 4.7u -> 1k -> 1N914 pair to ground -> 1.5k + FILTER 100k -> 3.3n to ground -> JFET buffer -> VOLUME 100k A
+//   -> 4.7u -> 1k -> diode pair to ground -> 1.5k + FILTER 100k -> 3.3n to ground -> JFET buffer -> VOLUME 100k A
+//   Clipping: RAT2 = 1N914 silicon, TURBO = red LEDs (more level, more open), DIRTY = 1N34A germanium (softer)
 #pragma once
 #include "CircuitStage.h"
 #include <algorithm>
@@ -17,25 +18,44 @@ class Rat
 {
 public:
     struct Params { double distortion = 0.5, filter = 0.4, volume = 0.5; };
+    enum Mode { rat2 = 0, turbo, dirty };
 
     void prepare (double fs)
     {
-        c = CircuitStage();
-        build();
+        for (int m = 0; m < 3; ++m)
+        {
+            stages[m] = CircuitStage();
+            build (stages[m], m);
+            stages[m].finalise (fs);
+        }
         built = true;
-        c.finalise (fs);
-        first = true;
-        setParams (cur);
-        c.settle (fs);
-        c.process (0.0, nOut);
+        for (int m = 0; m < 3; ++m)
+        {
+            mode = m; first = true;
+            setParams (cur);
+            stages[m].settle (fs);
+            stages[m].process (0.0, nOut);
+        }
+        mode = wanted;
     }
-    void reset() { c.reset(); }
+    void reset() { for (auto& st : stages) st.reset(); }
+
+    // switch the clipping diodes; the new circuit picks up the current settings
+    void setMode (int m)
+    {
+        m = std::clamp (m, 0, 2);
+        wanted = m;
+        if (m == mode || ! built) { mode = built ? mode : m; return; }
+        mode = m; first = true;
+        setParams (cur);
+    }
 
     void setParams (const Params& p)
     {
         const Params old = cur;
         cur = p;
         if (! built) return;
+        auto& c = stages[mode];
         bool r = first;
         if (first || p.distortion != old.distortion)
         {
@@ -53,14 +73,15 @@ public:
         first = false;
     }
 
-    inline double process (double x) { return kOutGain * vol * c.process (x, nOut); }
-    CircuitStage& stage() { return c; }
+    inline double process (double x) { return kOutGain * vol * stages[mode].process (x, nOut); }
+    CircuitStage& stage() { return stages[mode]; }
 
 private:
-    void build()
+    void build (CircuitStage& k, int m)
     {
-        constexpr double kDIs = 2.52e-9, kDn = 1.75;     // 1N914
-        auto& k = c;
+        // 1N914 / red LED / 1N34A germanium
+        const double kDIs = m == turbo ? 5e-18 : (m == dirty ? 2e-7 : 2.52e-9);
+        const double kDn  = m == turbo ? 2.0   : (m == dirty ? 1.3  : 1.75);
         k.setInput ("in", 1e3);
         k.addCapacitor ("in", "p", 22e-9);
         k.addResistor ("p", "0", 1e6);
@@ -87,11 +108,12 @@ private:
     }
 
     static constexpr double kOutGain = 5.0;      // JFET buffer + VOLUME: about unity at noon with the diodes clipping, a big boost flat out
-    CircuitStage c;
+    int rDist = 0, rFilt = 0, nOut = 0;   // same in all three builds (same netlist)
+    CircuitStage stages[3];
     Params cur;
     double vol = 0.1;
+    int mode = 0, wanted = 0;
     bool first = true, built = false;
-    int rDist = 0, rFilt = 0, nOut = 0;
 };
 
 } // namespace decade

@@ -220,7 +220,8 @@ CityEditor::CityEditor (CityProcessor& p)
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle), ratAtt (p.apvts, "raton", ratToggle),
       cabGuitar (p.apvts, "cabtype", { "1x12", "2x12", "4x12", "4x12 V30" }, 0),
       cabBass (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }, 4),
-      cabIr (p.apvts, "cabtype", { "IR" }, 8)
+      cabIr (p.apvts, "cabtype", { "IR" }, 8),
+      ratMode (p.apvts, "ratmode", { "RAT2", "TURBO", "DIRTY" })
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -234,7 +235,7 @@ CityEditor::CityEditor (CityProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &ratToggle, &ratDist, &ratFilt, &ratVol, &cabGuitar, &cabBass, &cabIr, &irButton })
+             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &ratToggle, &ratMode, &ratDist, &ratFilt, &ratVol, &cabGuitar, &cabBass, &cabIr, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -303,7 +304,7 @@ void CityEditor::timerCallback()
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
-    dim (ratToggle.getToggleState(), { &ratDist, &ratFilt, &ratVol });
+    dim (ratToggle.getToggleState(), { &ratMode, &ratDist, &ratFilt, &ratVol });
     dim (cabToggle.getToggleState(), { &cabGuitar, &cabBass, &cabIr, &irButton });
     const int jack = (int) proc.apvts.getRawParameterValue ("jack")->load();
     normal.setAlpha (jack == CityProcessor::jackBrilliant ? 0.55f : 1.0f);
@@ -555,7 +556,7 @@ void CityEditor::resized()
         auto b = layoutCardHeader (cPower, nullptr, 0, nullptr, 0);
         sag.setBounds (b.withSizeKeepingCentre (76, kH));
     }
-    layoutRow (layoutCardHeader (cRat, &ratToggle, 84, nullptr, 0), { &ratDist, &ratFilt, &ratVol }, 84, kH);
+    layoutRow (layoutCardHeader (cRat, &ratToggle, 84, &ratMode, 190), { &ratDist, &ratFilt, &ratVol }, 84, kH);
     {
     }
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
