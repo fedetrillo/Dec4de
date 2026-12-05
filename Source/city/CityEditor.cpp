@@ -384,7 +384,6 @@ void CityEditor::paintPanel (Graphics& g)
             const bool plugged = col > 0 && (col == 1) == atten && (row == 0 ? n : b);
             drawJack (g, jackRect (col, row), plugged);
         }
-    drawJack (g, jackRect (3, 0).reduced (4.0f), false);
 
     // name above the knobs: wide 70s face, solid black
     {
