@@ -7,6 +7,7 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../dsp/BassTools.h"
+#include "../dsp/Rat.h"
 
 // C1TY 120: 70s British 120 W valve head (ECC83 x4, ECC81 long-tail pair, 6 x EL34).
 class CityProcessor : public juce::AudioProcessor
@@ -54,6 +55,7 @@ private:
     static constexpr int kChunk = 32;
     decade::CityPreamp preamps[2];
     decade::CityPowerAmp powers[2];
+    decade::Rat rats[2];
     juce::dsp::Oversampling<float> oversampler { 1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 }, dryDelay { 8192 };
     decade::NoiseGate gate;
@@ -70,14 +72,14 @@ private:
     int roomTail = 0;
     juce::AudioBuffer<float> mono;
     double sr = 48000.0;
-    juce::SmoothedValue<float> sNorm, sBrill, sBass, sMid, sTreb, sPres, sInGain, sOutGain, sCabGain, sRoomMix, sRoomGain, sWet;
+    juce::SmoothedValue<float> sRatMix, sRatDist, sRatFilt, sRatVol, sNorm, sBrill, sBass, sMid, sTreb, sPres, sInGain, sOutGain, sCabGain, sRoomMix, sRoomGain, sWet;
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };
     std::atomic<float> autoResultDb { 0.0f };
     std::atomic<bool> autoReady { false };
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pJack, *pAtten, *pNorm, *pBrill, *pBass, *pMid, *pTreb, *pPres, *pBypass, *pSag,
-                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pRatOn, *pRatDist, *pRatFilt, *pRatVol;
     int currentProgram = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CityProcessor)
 };

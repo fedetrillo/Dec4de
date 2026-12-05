@@ -9,6 +9,7 @@ namespace
         static const std::vector<Preset> p {
             // the owner's own amp, read off the tape marks: channels bridged
             { "Fede's Tape",     { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",3} } },
+            { "Fede's Tape + RAT", { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",3},{"raton",1},{"ratdist",5},{"ratfilter",4},{"ratvol",5} } },
             { "Clean Headroom",  { {"jack",0},{"atten",0},{"normal",3},{"brilliant",0},{"bass",5},{"middle",5},{"treble",5},{"presence",4},{"cabtype",2} } },
             { "Brilliant Chime", { {"jack",1},{"atten",0},{"normal",0},{"brilliant",4},{"bass",4},{"middle",6},{"treble",6},{"presence",5},{"cabtype",1} } },
             { "Bridged Roar",    { {"jack",2},{"atten",0},{"normal",9},{"brilliant",6},{"bass",6},{"middle",7},{"treble",6},{"presence",6},{"cabtype",3} } },
@@ -51,6 +52,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
     knob ("treble", "Treble", 3.5f);
     knob ("presence", "Presence", 5.0f);
     onoff ("bypass", "Bypass", false);
+    onoff ("raton", "RAT", false);
+    knob ("ratdist", "RAT Distortion", 5.0f);
+    knob ("ratfilter", "RAT Filter", 4.0f);
+    knob ("ratvol", "RAT Volume", 5.0f);
     unit ("sag", "Sag", 0.3f);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "4x12 V30", "1x15", "2x10", "4x10", "8x10", "IR" }, 3));
@@ -80,6 +85,7 @@ CityProcessor::CityProcessor()
     pNorm = P ("normal"); pBrill = P ("brilliant"); pBass = P ("bass"); pMid = P ("middle"); pTreb = P ("treble"); pPres = P ("presence");
     pBypass = P ("bypass"); pSag = P ("sag"); pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix");
     pRoomSize = P ("roomsize"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    pRatOn = P ("raton"); pRatDist = P ("ratdist"); pRatFilt = P ("ratfilter"); pRatVol = P ("ratvol");
 }
 
 namespace
@@ -95,7 +101,11 @@ void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampler.reset();
     oversampler.initProcessing ((size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
-    for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres }) s->reset (sampleRate, 0.05);
+    for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres, &sRatDist, &sRatFilt, &sRatVol }) s->reset (sampleRate, 0.05);
+    sRatMix.reset (sampleRate, 0.02);
+    sRatMix.setCurrentAndTargetValue (pRatOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRatDist.setCurrentAndTargetValue (pRatDist->load() / 10.0f); sRatFilt.setCurrentAndTargetValue (pRatFilt->load() / 10.0f);
+    sRatVol.setCurrentAndTargetValue (pRatVol->load() / 10.0f);
     for (auto* s : { &sInGain, &sOutGain, &sCabGain, &sRoomMix, &sRoomGain, &sWet }) s->reset (sampleRate, 0.03);
     sNorm.setCurrentAndTargetValue (pNorm->load() / 10.0f); sBrill.setCurrentAndTargetValue (pBrill->load() / 10.0f);
     sBass.setCurrentAndTargetValue (pBass->load() / 10.0f); sMid.setCurrentAndTargetValue (pMid->load() / 10.0f);
@@ -111,6 +121,8 @@ void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         const double fs = k == 1 ? osRate : sampleRate;
         preamps[k].prepare (fs);
         powers[k].prepare (fs);
+        rats[k].setParams ({ sRatDist.getCurrentValue(), sRatFilt.getCurrentValue(), sRatVol.getCurrentValue() });
+        rats[k].prepare (fs);
     }
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
@@ -159,6 +171,8 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     sNorm.setTargetValue (pNorm->load() / 10.0f); sBrill.setTargetValue (pBrill->load() / 10.0f);
     sBass.setTargetValue (pBass->load() / 10.0f); sMid.setTargetValue (pMid->load() / 10.0f);
     sTreb.setTargetValue (pTreb->load() / 10.0f); sPres.setTargetValue (pPres->load() / 10.0f);
+    sRatMix.setTargetValue (pRatOn->load() > 0.5f ? 1.0f : 0.0f);
+    sRatDist.setTargetValue (pRatDist->load() / 10.0f); sRatFilt.setTargetValue (pRatFilt->load() / 10.0f); sRatVol.setTargetValue (pRatVol->load() / 10.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -206,12 +220,17 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     auto& pre = preamps[q];
     auto& pa = powers[q];
+    auto& rat = rats[q];
     pa.setSag (pSag->load());
     float inPeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
     {
         const int n = juce::jmin (kChunk, numSamples - start);
-        for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres }) s->skip (n - 1);
+        for (auto* s : { &sNorm, &sBrill, &sBass, &sMid, &sTreb, &sPres, &sRatDist, &sRatFilt, &sRatVol, &sRatMix }) s->skip (n - 1);
+        const float rmix = sRatMix.getNextValue();
+        const bool ratActive = rmix > 0.0f || sRatMix.isSmoothing();
+        if (ratActive) rat.setParams ({ sRatDist.getNextValue(), sRatFilt.getNextValue(), sRatVol.getNextValue() });
+        else { sRatDist.getNextValue(); sRatFilt.getNextValue(); sRatVol.getNextValue(); }
         decade::CityPreamp::Params pp;
         pp.normal = sNorm.getNextValue(); pp.brilliant = sBrill.getNextValue();
         pp.bass = sBass.getNextValue(); pp.middle = sMid.getNextValue(); pp.treble = sTreb.getNextValue();
@@ -232,7 +251,11 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         juce::dsp::AudioBlock<float> up = q == 1 ? oversampler.processSamplesUp (block) : block;
         float* u = up.getChannelPointer (0);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
-            u[i] = (float) (kSpeakerToFS * pa.process (pre.process (u[i] * kVoltsPerFS)));
+        {
+            double v = u[i] * kVoltsPerFS;
+            if (ratActive) v = rmix * rat.process (v) + (1.0 - rmix) * v;     // the pedal in front of the amp
+            u[i] = (float) (kSpeakerToFS * pa.process (pre.process (v)));
+        }
         if (q == 1) oversampler.processSamplesDown (block);
         else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
         for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
@@ -296,6 +319,7 @@ void CityProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
     currentProgram = index;
+    if (auto* prm = apvts.getParameter ("raton")) prm->setValueNotifyingHost (0.0f);
     for (auto& [id, value] : presets()[(size_t) index].values)
         if (auto* prm = apvts.getParameter (id)) prm->setValueNotifyingHost (prm->convertTo0to1 (value));
 }

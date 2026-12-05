@@ -49,6 +49,8 @@ int main (int argc, char** argv)
         { "07_bass_8x10",       { {"jack",0},{"normal",6},{"brilliant",0},{"bass",7},{"middle",5},{"treble",3},{"cabtype",7} } },
         { "08_nocab",           { {"cabon",0},{"roomon",0} } },
         { "09_bypass",          { {"bypass",1} } },
+        { "11_fede_rat",        { {"raton",1},{"ratdist",5},{"ratfilter",4},{"ratvol",5} } },
+        { "12_rat_full",        { {"raton",1},{"ratdist",10},{"ratfilter",3},{"ratvol",6} } },
         { "10_hq_roar",         { {"hq",1},{"jack",2},{"normal",9},{"brilliant",6} } },
     };
 

@@ -56,15 +56,15 @@ private:
 
     CityKnob normal, brilliant, bass, middle, treble, presence;
 
-    MiniKnob sag, roomMix, roomSize;
-    juce::ToggleButton roomToggle, cabToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
+    MiniKnob sag, roomMix, roomSize, ratDist, ratFilt, ratVol;
+    juce::ToggleButton roomToggle, cabToggle, ratToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt, ratAtt;
     Segmented cabGuitar, cabBass, cabIr;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, clothRect, panel, jackArea, brandRect, knobArea, bypassArea, logoSlot, inMeter, outMeter, grRect;
-    juce::Rectangle<int> cPower, cRoom, cCab, irNameRect, guitarLabel, bassLabel;
+    juce::Rectangle<int> cRat, cPower, cRoom, cCab, irNameRect, guitarLabel, bassLabel;
     float inLv = 0, outLv = 0, grLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CityEditor)

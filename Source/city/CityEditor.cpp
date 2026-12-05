@@ -216,7 +216,8 @@ CityEditor::CityEditor (CityProcessor& p)
       bass (p.apvts, "bass", "BASS"), middle (p.apvts, "middle", "MIDDLE"),
       treble (p.apvts, "treble", "TREBLE"), presence (p.apvts, "presence", "PRESENCE"),
       sag (p.apvts, "sag", "SAG"), roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
+      ratDist (p.apvts, "ratdist", "DISTORTION"), ratFilt (p.apvts, "ratfilter", "FILTER"), ratVol (p.apvts, "ratvol", "VOLUME"),
+      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle), ratAtt (p.apvts, "raton", ratToggle),
       cabGuitar (p.apvts, "cabtype", { "1x12", "2x12", "4x12", "4x12 V30" }, 0),
       cabBass (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }, 4),
       cabIr (p.apvts, "cabtype", { "IR" }, 8)
@@ -227,12 +228,13 @@ CityEditor::CityEditor (CityProcessor& p)
     hqToggle.setButtonText ("HQ");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
+    ratToggle.setButtonText ("RAT");
     sag.slider.setTooltip ("How much the supply droops when you dig in (the 450 V rail feeding six EL34s)");
 
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &cabGuitar, &cabBass, &cabIr, &irButton })
+             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &ratToggle, &ratDist, &ratFilt, &ratVol, &cabGuitar, &cabBass, &cabIr, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -301,6 +303,7 @@ void CityEditor::timerCallback()
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
+    dim (ratToggle.getToggleState(), { &ratDist, &ratFilt, &ratVol });
     dim (cabToggle.getToggleState(), { &cabGuitar, &cabBass, &cabIr, &irButton });
     const int jack = (int) proc.apvts.getRawParameterValue ("jack")->load();
     normal.setAlpha (jack == CityProcessor::jackBrilliant ? 0.55f : 1.0f);
@@ -465,12 +468,13 @@ void CityEditor::paint (Graphics& g)
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
+    paintCard (g, cRat, {}, true, false);
     paintCard (g, cPower, "POWER", true, false);
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
     g.setColour (ui::textDim);
     g.setFont (F.interMed (12.0f));
-    g.drawFittedText ("6 x EL34  push-pull\n450 V solid-state rectifier", cPower.withTrimmedLeft (120).reduced (10, 30), Justification::centredLeft, 2);
+
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
@@ -542,13 +546,17 @@ void CityEditor::resized()
     }
 
     auto st = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cPower = st.removeFromLeft (300); st.removeFromLeft (10);
-    cRoom = st.removeFromLeft (220); st.removeFromLeft (10);
+    cRat = st.removeFromLeft (330); st.removeFromLeft (10);
+    cPower = st.removeFromLeft (120); st.removeFromLeft (10);
+    cRoom = st.removeFromLeft (210); st.removeFromLeft (10);
     cCab = st;
     constexpr int kH = 100;
     {
         auto b = layoutCardHeader (cPower, nullptr, 0, nullptr, 0);
-        sag.setBounds (b.removeFromLeft (100).withSizeKeepingCentre (76, kH));
+        sag.setBounds (b.withSizeKeepingCentre (76, kH));
+    }
+    layoutRow (layoutCardHeader (cRat, &ratToggle, 84, nullptr, 0), { &ratDist, &ratFilt, &ratVol }, 84, kH);
+    {
     }
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
