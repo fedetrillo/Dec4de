@@ -268,7 +268,7 @@ void FaceKnob::paint (Graphics& g)
     const float S = (float) getWidth();
     const float top = labelTop ? labF * 1.3f : 0.0f;
     const Point<float> c (S * 0.5f, top + S * 0.5f);
-    g.setColour (Colour (0xffececec));
+    g.setColour (numInk);
     g.setFont (ui::Fonts::get().narrow (numF));
     const int n = scale.isEmpty() ? 11 : scale.size();
     for (int i = 0; i < n; ++i)
@@ -278,7 +278,7 @@ void FaceKnob::paint (Graphics& g)
         auto p = c.getPointOnCircumference (numR, a);
         g.drawText (scale.isEmpty() ? String (i) : scale[i], Rectangle<float> (30, 16).withCentre (p), Justification::centred, false);
     }
-    g.setColour (ui::text);
+    g.setColour (labInk);
     if (labelTop)
         drawTracked (g, label, Rectangle<float> (0, 0, S, labF * 1.22f), ui::Fonts::get().narrow (labF), 0.04f, Justification::centred);
     else

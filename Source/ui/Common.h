@@ -75,8 +75,11 @@ public:
     void setLabelOnTop (bool b) { labelTop = b; resized(); repaint(); }
     // 70s style: fluted black skirt with a brushed-aluminium cap
     void setVintage (bool b) { slider.getProperties().set ("vintage", b); slider.repaint(); }
+    // printing colour for the scale and the label (dark ink on a light faceplate)
+    void setInk (juce::Colour numbers, juce::Colour labelInk) { numInk = numbers; labInk = labelInk; repaint(); }
     juce::Slider slider;
 private:
+    juce::Colour numInk { 0xffececec }, labInk { 0xffeeeeee };
     juce::StringArray scale;
     bool labelTop = false;
     int knobSize = 86;
