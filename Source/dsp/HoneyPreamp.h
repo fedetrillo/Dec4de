@@ -2,8 +2,8 @@
 //
 //   in (1n to gnd) -> 1u -> TL072 #1 non-inverting, gain 1 + OVERDRIVE(0..100k) / 1k, 100p across
 //   -> 10u -> 1k -> 1N4148 to ground (clips the positive half only)
-//   -> 1k5 -> splits:  1u -> T (100n to gnd)          = low / full branch
-//                      22n -> C (1N4148 C->gnd, reversed) -> 10n -> L   = high branch
+//   -> splits:  1k5 -> 1u -> T (100n to gnd)                 = low-pass branch (~1 kHz)
+//               22n -> C (1N4148 C->gnd, reversed) -> 10n -> L = bright, near all-pass branch
 //   TONE 100k between T and L, wiper -> 10k -> VOLUME 100k -> 10n (1n to gnd)
 //   -> TL072 #2 non-inverting, gain 1 + 2k2 / (1k + 470n) -> 1u -> 4k7 -> TDA7052 (BTL, ~39 dB)
 //
@@ -43,8 +43,9 @@ public:
         bool r = first;
         if (first || p.overdrive != applied.overdrive)
         {
-            // 100k linear rheostat in the feedback loop (audio-ish sweep comes from the gain law)
-            c.setResistance (rOd, 10.0 + 100e3 * std::clamp (p.overdrive, 0.0, 1.0));
+            // A100K (audio taper) rheostat in the feedback loop: gain 1 + R / 1k
+            const double d = std::clamp (p.overdrive, 0.0, 1.0);
+            c.setResistance (rOd, 10.0 + 100e3 * (std::pow (10.0, 2.0 * d) - 1.0) / 99.0);
             r = true;
         }
         if (first || p.tone != applied.tone)
@@ -93,7 +94,7 @@ private:
         k.addResistor ("A", "TOP", 1.5e3);
         k.addCapacitor ("TOP", "T", 1e-6);
         k.addCapacitor ("T", "0", 100e-9);
-        k.addCapacitor ("TOP", "C", 22e-9);
+        k.addCapacitor ("A", "C", 22e-9);                       // bright branch straight from the clip node
         k.addDiode ("0", "C", kDIs, kDn);                      // reversed: clips C's negative half
         k.addCapacitor ("C", "L", 10e-9);
         rToneT = k.addResistor ("T", "W", 50e3);
@@ -130,12 +131,12 @@ public:
     {
         fresh = std::clamp (fresh, 0.0, 1.0);
         vbat = 6.8 + 2.4 * fresh;                      // open-circuit cell voltage
-        rint = 1.5 + 45.0 * (1.0 - fresh) * (1.0 - fresh);   // internal resistance, ohms
+        rint = 1.5 + 8.0 * (1.0 - fresh) * (1.0 - fresh);    // internal resistance, ohms
     }
     // returns the speaker voltage
     inline double process (double vin)
     {
-        const double vsup = std::max (3.0, vbat - sag);
+        const double vsup = std::max (4.5, vbat - sag);
         const double clip = 0.5 * (vsup - 1.6);        // per-side swing; bridge doubles it
         const double y = solidStatePowerAmp (89.0 * vin, 2.0 * clip);
         // supply current ~ |Vout| / 8 ohm (speaker) -> sag through the cell's internal resistance

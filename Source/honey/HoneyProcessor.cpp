@@ -11,11 +11,11 @@ namespace
     {
         static const std::vector<Preset> p {
             { "Bedroom Clean",   { {"drive",1},{"tone",6},{"volume",5},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.15f},{"roomsize",0.25f},{"gateon",0} } },
-            { "Honey Crunch",    { {"drive",4.5f},{"tone",5},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",0} } },
-            { "Dying Battery",   { {"drive",6},{"tone",4},{"volume",8},{"battery",2},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-62} } },
+            { "Honey Crunch",    { {"drive",6.5f},{"tone",5},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",0} } },
+            { "Dying Battery",   { {"drive",7.5f},{"tone",4},{"volume",8},{"battery",2},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-62} } },
             { "Full Fuzz",       { {"drive",10},{"tone",6.5f},{"volume",7},{"battery",8},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",1},{"gatethr",-60} } },
-            { "Big Box 12",      { {"drive",6},{"tone",5.5f},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",4},{"roomon",1},{"roommix",0.2f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
-            { "Lo-Fi 8",         { {"drive",3},{"tone",3},{"volume",7},{"battery",5},{"cabon",1},{"cabtype",2},{"roomon",0},{"gateon",0} } },
+            { "Big Box 12",      { {"drive",7.5f},{"tone",5.5f},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",4},{"roomon",1},{"roommix",0.2f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
+            { "Lo-Fi 8",         { {"drive",5},{"tone",3},{"volume",7},{"battery",5},{"cabon",1},{"cabtype",2},{"roomon",0},{"gateon",0} } },
         };
         return p;
     }
@@ -48,7 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HoneyProcessor::createLayout
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    knob ("drive", "Overdrive", 3.0f);
+    knob ("drive", "Overdrive", 5.0f);
     knob ("tone", "Tone", 5.0f);
     knob ("volume", "Volume", 5.0f);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "battery", 1 }, "Battery", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 10.0f,
