@@ -8,10 +8,10 @@ namespace
     {
         static const std::vector<Preset> p {
             // the owner's own amp, read off the tape marks: channels bridged
-            { "Fede's Tape",     { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",2} } },
+            { "Fede's Tape",     { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",3} } },
             { "Clean Headroom",  { {"jack",0},{"atten",0},{"normal",3},{"brilliant",0},{"bass",5},{"middle",5},{"treble",5},{"presence",4},{"cabtype",2} } },
             { "Brilliant Chime", { {"jack",1},{"atten",0},{"normal",0},{"brilliant",4},{"bass",4},{"middle",6},{"treble",6},{"presence",5},{"cabtype",1} } },
-            { "Bridged Roar",    { {"jack",2},{"atten",0},{"normal",9},{"brilliant",6},{"bass",6},{"middle",7},{"treble",6},{"presence",6},{"cabtype",2} } },
+            { "Bridged Roar",    { {"jack",2},{"atten",0},{"normal",9},{"brilliant",6},{"bass",6},{"middle",7},{"treble",6},{"presence",6},{"cabtype",3} } },
             { "Scooped Wall",    { {"jack",2},{"atten",0},{"normal",8},{"brilliant",3},{"bass",8},{"middle",1},{"treble",7},{"presence",7},{"cabtype",2} } },
             { "Attenuated Bass", { {"jack",0},{"atten",1},{"normal",6},{"brilliant",0},{"bass",7},{"middle",5},{"treble",3},{"presence",3},{"cabtype",2} } },
         };
@@ -50,10 +50,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
     knob ("middle", "Middle", 1.5f);
     knob ("treble", "Treble", 3.5f);
     knob ("presence", "Presence", 5.0f);
-    onoff ("standby", "Standby", false);
+    onoff ("bypass", "Bypass", false);
     unit ("sag", "Sag", 0.3f);
     onoff ("cabon", "Cab", true);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "IR" }, 2));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "4x12 V30", "IR" }, 3));
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.12f);
     unit ("roomsize", "Room Size", 0.35f);

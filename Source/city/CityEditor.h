@@ -4,6 +4,28 @@
 #include "CityProcessor.h"
 #include "../ui/Common.h"
 
+// Black bakelite pointer knob, as on the 70s head: no printed scale, just a dot at zero.
+class CityKnob : public juce::Component
+{
+public:
+    CityKnob (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::String& label);
+    ~CityKnob() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hover = false; repaint(); }
+    juce::Slider slider;
+    int knobDiameter = 96;
+private:
+    struct Lnf : juce::LookAndFeel_V4
+    {
+        void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    } lnf;
+    juce::String label;
+    bool hover = false;
+    juce::AudioProcessorValueTreeState::SliderAttachment att;
+};
+
 class CityEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -17,7 +39,7 @@ private:
     void timerCallback() override;
     void paintPanel (juce::Graphics&);
     juce::Rectangle<float> jackRect (int col, int row) const;
-    juce::Rectangle<float> toggleRect (int i) const;
+    juce::Rectangle<float> toggleRect() const;
     void setParam (const char* id, float v);
 
     CityProcessor& proc;
@@ -31,7 +53,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
-    FaceKnob normal, brilliant, bass, middle, treble, presence;
+    CityKnob normal, brilliant, bass, middle, treble, presence;
 
     MiniKnob sag, roomMix, roomSize;
     juce::ToggleButton roomToggle, cabToggle;
@@ -39,7 +61,7 @@ private:
     Segmented cabType;
     juce::TextButton irButton { "LOAD IR" };
 
-    juce::Rectangle<int> topBar, stage, clothRect, panel, jackArea, brandRect, logoSlot, inMeter, outMeter, grRect;
+    juce::Rectangle<int> topBar, stage, clothRect, panel, jackArea, brandRect, knobArea, bypassArea, logoSlot, inMeter, outMeter, grRect;
     juce::Rectangle<int> cPower, cRoom, cCab, irNameRect;
     float inLv = 0, outLv = 0, grLv = 0;
 
