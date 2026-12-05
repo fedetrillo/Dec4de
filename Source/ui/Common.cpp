@@ -288,9 +288,9 @@ void FaceKnob::paint (Graphics& g)
 }
 
 // ============================================================ Segmented
-Segmented::Segmented (AudioProcessorValueTreeState& s, const String& id, StringArray l)
-    : labels (std::move (l)),
-      att (*s.getParameter (id), [this] (float v) { selected = roundToInt (v); repaint(); }, nullptr)
+Segmented::Segmented (AudioProcessorValueTreeState& s, const String& id, StringArray l, int offset)
+    : labels (std::move (l)), first (offset),
+      att (*s.getParameter (id), [this] (float v) { selected = roundToInt (v) - first; repaint(); }, nullptr)
 {
     att.sendInitialUpdate();
 }
@@ -319,7 +319,7 @@ void Segmented::paint (Graphics& g)
 void Segmented::mouseDown (const MouseEvent& e)
 {
     const int i = jlimit (0, labels.size() - 1, (int) ((float) e.x / (float) getWidth() * (float) labels.size()));
-    att.setValueAsCompleteGesture ((float) i);
+    att.setValueAsCompleteGesture ((float) (i + first));
 }
 
 // ============================================================ editor

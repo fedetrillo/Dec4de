@@ -217,7 +217,9 @@ CityEditor::CityEditor (CityProcessor& p)
       treble (p.apvts, "treble", "TREBLE"), presence (p.apvts, "presence", "PRESENCE"),
       sag (p.apvts, "sag", "SAG"), roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "1x12", "2x12", "4x12", "4x12 V30", "IR" })
+      cabGuitar (p.apvts, "cabtype", { "1x12", "2x12", "4x12", "4x12 V30" }, 0),
+      cabBass (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }, 4),
+      cabIr (p.apvts, "cabtype", { "IR" }, 8)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -230,7 +232,7 @@ CityEditor::CityEditor (CityProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
+             &normal, &brilliant, &bass, &middle, &treble, &presence, &sag, &roomMix, &roomSize, &roomToggle, &cabToggle, &cabGuitar, &cabBass, &cabIr, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -251,7 +253,7 @@ CityEditor::CityEditor (CityProcessor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1180, 570);
+    setSize (1180, 610);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -279,7 +281,7 @@ void CityEditor::timerCallback()
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
-    dim (cabToggle.getToggleState(), { &cabType, &irButton });
+    dim (cabToggle.getToggleState(), { &cabGuitar, &cabBass, &cabIr, &irButton });
     const int jack = (int) proc.apvts.getRawParameterValue ("jack")->load();
     normal.setAlpha (jack == CityProcessor::jackBrilliant ? 0.55f : 1.0f);
     brilliant.setAlpha (jack == CityProcessor::jackNormal ? 0.55f : 1.0f);
@@ -452,6 +454,9 @@ void CityEditor::paint (Graphics& g)
     g.setColour (Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
     g.drawText ("no IR loaded", irNameRect, Justification::centredLeft, true);
+    g.setColour (ui::textDim);
+    drawTracked (g, "GUITAR", guitarLabel.toFloat(), F.interBold (10.5f), 0.1f, Justification::centredLeft);
+    drawTracked (g, "BASS", bassLabel.toFloat(), F.interBold (10.5f), 0.1f, Justification::centredLeft);
 }
 
 void CityEditor::resized()
@@ -526,10 +531,19 @@ void CityEditor::resized()
     }
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
-    cb.removeFromTop (12);
-    cabType.setBounds (cb.removeFromTop (30));
-    cb.removeFromTop (14);
-    auto irRow = cb.removeFromTop (26);
+    cb.removeFromTop (4);
+    auto gRow = cb.removeFromTop (28);
+    guitarLabel = gRow.removeFromLeft (62);
+    cabGuitar.setBounds (gRow);
+    cb.removeFromTop (8);
+    auto bRow = cb.removeFromTop (28);
+    bassLabel = bRow.removeFromLeft (62);
+    cabBass.setBounds (bRow);
+    cb.removeFromTop (8);
+    auto irRow = cb.removeFromTop (28);
+    irRow.removeFromLeft (62);
+    cabIr.setBounds (irRow.removeFromLeft (70));
+    irRow.removeFromLeft (8);
     irButton.setBounds (irRow.removeFromLeft (84));
-    irNameRect = irRow.withTrimmedLeft (8);
+    irNameRect = irRow.withTrimmedLeft (10);
 }

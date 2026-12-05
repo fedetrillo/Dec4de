@@ -93,12 +93,13 @@ private:
 class Segmented : public juce::Component
 {
 public:
-    Segmented (juce::AudioProcessorValueTreeState&, const juce::String& paramId, juce::StringArray labels);
+    // offset: the first cell selects choice index `offset` (several Segmenteds can share one choice parameter)
+    Segmented (juce::AudioProcessorValueTreeState&, const juce::String& paramId, juce::StringArray labels, int offset = 0);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
 private:
     juce::StringArray labels;
-    int selected = 0;
+    int selected = 0, first = 0;
     juce::ParameterAttachment att;
 };
 

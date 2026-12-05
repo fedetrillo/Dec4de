@@ -13,7 +13,7 @@ namespace
             { "Brilliant Chime", { {"jack",1},{"atten",0},{"normal",0},{"brilliant",4},{"bass",4},{"middle",6},{"treble",6},{"presence",5},{"cabtype",1} } },
             { "Bridged Roar",    { {"jack",2},{"atten",0},{"normal",9},{"brilliant",6},{"bass",6},{"middle",7},{"treble",6},{"presence",6},{"cabtype",3} } },
             { "Scooped Wall",    { {"jack",2},{"atten",0},{"normal",8},{"brilliant",3},{"bass",8},{"middle",1},{"treble",7},{"presence",7},{"cabtype",2} } },
-            { "Attenuated Bass", { {"jack",0},{"atten",1},{"normal",6},{"brilliant",0},{"bass",7},{"middle",5},{"treble",3},{"presence",3},{"cabtype",2} } },
+            { "Attenuated Bass", { {"jack",0},{"atten",1},{"normal",6},{"brilliant",0},{"bass",7},{"middle",5},{"treble",3},{"presence",3},{"cabtype",7} } },
         };
         return p;
     }
@@ -53,7 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
     onoff ("bypass", "Bypass", false);
     unit ("sag", "Sag", 0.3f);
     onoff ("cabon", "Cab", true);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "4x12 V30", "IR" }, 3));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "4x12 V30", "1x15", "2x10", "4x10", "8x10", "IR" }, 3));
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.12f);
     unit ("roomsize", "Room Size", 0.35f);

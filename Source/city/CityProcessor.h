@@ -43,7 +43,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
-    enum Cab { cab1x12 = 0, cab2x12, cab4x12, cab4x12V30, cabIR };
+    enum Cab { cab1x12 = 0, cab2x12, cab4x12, cab4x12V30, cab1x15, cab2x10, cab4x10, cab8x10, cabIR };
     enum Jack { jackNormal = 0, jackBrilliant, jackBridged };
 
 private:
