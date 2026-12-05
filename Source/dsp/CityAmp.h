@@ -148,7 +148,7 @@ public:
 
     CityPreamp()
     {
-        TriodeStage::Config v1; v1.B = 290; v1.Rp = 220e3; v1.Rk = 1.5e3; v1.Rsource = 22e3; v1.Cc = 1e-6; v1.Rleak = 1e6; v1.millerHz = 60000; v1.vMin = -12; v1.vMax = 6;
+        TriodeStage::Config v1; v1.B = 290; v1.Rp = 220e3; v1.Rk = 1.5e3; v1.Rsource = 22e3; v1.Cc = 22e-9; v1.Rleak = 1e6; v1.millerHz = 60000; v1.vMin = -12; v1.vMax = 6;
         v1n.configure (v1); v1b.configure (v1);
         TriodeStage::Config v2; v2.B = 290; v2.Rp = 100e3; v2.Rk = 1.25e3; v2.Rsource = 250e3; v2.Cc = 47e-9; v2.Rleak = 1e6; v2.millerHz = 7000; v2.vMin = -40; v2.vMax = 10;
         v2a.configure (v2);
@@ -329,11 +329,13 @@ class GuitarCab12
 public:
     enum Size { c1x12 = 0, c2x12, c4x12, c4x12v30 };
     void prepare (double sampleRate) { fs = sampleRate; current = -1; setSize (c4x12v30); reset(); }
-    void reset() { for (auto& f : f5) f.reset(); }
+    void reset() { for (auto& f : f5) f.reset(); hp2.reset(); }
     void setSize (int s)
     {
         if (s == current) return;
         current = s;
+        // closed 12" cabs fall away fast below their resonance: a second high-pass makes it 24 dB/oct
+        hp2.setHighPass (fs, s == c1x12 ? 70.0 : 62.0, 0.6);
         switch (s)
         {
             case c1x12:  f5[0].setHighPass (fs, 85, 0.8);  f5[1].setPeak (fs, 120, 1.2, 1.5); f5[2].setPeak (fs, 900, 1.0, -1.5); f5[3].setPeak (fs, 2400, 1.2, 4.0); f5[4].setLowPass (fs, 5200, 0.9); break;
@@ -343,9 +345,9 @@ public:
             default:     f5[0].setHighPass (fs, 70, 1.0);  f5[1].setPeak (fs, 110, 1.4, 4.0); f5[2].setPeak (fs, 500, 0.9, -2.0); f5[3].setPeak (fs, 2700, 1.6, 6.0); f5[4].setLowPass (fs, 5400, 1.1); break;
         }
     }
-    inline double process (double x) { for (auto& f : f5) x = f.process (x); return x; }
+    inline double process (double x) { for (auto& f : f5) x = f.process (x); return hp2.process (x); }
 private:
-    double fs = 48000; int current = -1; Biquad f5[5];
+    double fs = 48000; int current = -1; Biquad f5[5], hp2;
 };
 
 } // namespace decade

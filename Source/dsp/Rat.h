@@ -89,6 +89,9 @@ private:
         // LM308: input stage + 30p compensation -> slew-limited internal node "a"
         k.addOpAmp ("p", "m", "a", 1.0e5, 15900.0, 1.0e3);
         k.addCapacitor ("a", "0", 53e-6);
+        // the compensation node can't swing past the supply: clamp it a little beyond the output rails
+        // (without this it winds up to hundreds of volts while clipping and smears every note)
+        k.addDiodePair ("a", "0", 1e-12, 5.2);
         // output stage: unity follower that clips at the 9 V rails (bias 4.5 V)
         k.addAmpAsym ("a", "o", "o", 2.0e4, -3.7, 3.4, 20.0);
         rDist = k.addResistor ("o", "m", 50e3);

@@ -62,6 +62,7 @@ private:
     juce::ToggleButton hqToggle, gateToggle, limitToggle, powerToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment hqAtt, gateAtt, limitAtt, powerAtt;
     juce::TextButton autoBtn { "AUTO" };
+    SizeButton sizeBtn;
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 

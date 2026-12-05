@@ -108,7 +108,12 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
             });
     };
 
+    addAndMakeVisible (sizeBtn);
+    sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
+    sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
     setSize (1180, 460);
+    if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
+        setScaleFactor (sc);
     startTimerHz (30);
 }
 
@@ -273,6 +278,8 @@ void DecadeOctEditor::resized()
     gateToggle.setBounds (t.removeFromLeft (84).withSizeKeepingCentre (84, 24));
     t.removeFromLeft (8);
     thrKnob.setBounds (t.removeFromLeft (70).withSizeKeepingCentre (70, 76));
+    sizeBtn.setBounds (t.removeFromRight (20).withSizeKeepingCentre (18, 18));
+    t.removeFromRight (10);
     outMeter = t.removeFromRight (4).withSizeKeepingCentre (4, 56);
     t.removeFromRight (10);
     outKnob.setBounds (t.removeFromRight (64).withSizeKeepingCentre (64, 76));

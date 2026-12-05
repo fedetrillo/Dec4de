@@ -370,18 +370,19 @@ void paintCard (Graphics& g, Rectangle<int> r, const String& title, bool active,
 
 void paintBrand (Graphics& g, Rectangle<float> word, const String& brand, float height)
 {
-    auto f = ui::Fonts::get().anton (height).withExtraKerningFactor (0.02f);
-    g.setFont (f);
-    // offset outline shadow, like the old screen-printed logos
-    g.setColour (Colour (0xff0a0a0a)); g.drawText (brand, word.translated (4.5f, 4.5f), Justification::centred, false);
-    g.setColour (Colour (0xffd9d9d9)); g.drawText (brand, word.translated (3.5f, 3.5f), Justification::centred, false);
-    g.setColour (Colour (0xff0a0a0a)); g.drawText (brand, word.translated (2.0f, 2.0f), Justification::centred, false);
-    GlyphArrangement ga; ga.addLineOfText (f, brand, 0, 0);
-    auto bb = ga.getBoundingBox (0, -1, true);
-    Path outline; ga.createPath (outline);
-    outline.applyTransform (AffineTransform::translation (word.getCentreX() - bb.getCentreX(), word.getCentreY() - bb.getCentreY()));
-    g.setColour (Colour (0xfff4f4f4)); g.fillPath (outline);
-    g.setColour (Colour (0xff0a0a0a)); g.strokePath (outline, PathStrokeType (1.4f));
+    // same treatment as the ZURR4 wordmark: white Anton, black outline, offset black shadow with a thin white rim
+    GlyphArrangement ga;
+    ga.addLineOfText (ui::Fonts::get().anton (height).withExtraKerningFactor (0.02f), brand, 0.0f, 0.0f);
+    Path p; ga.createPath (p);
+    auto pb = p.getBounds();
+    p.applyTransform (AffineTransform::translation (word.getCentreX() - pb.getCentreX(), word.getCentreY() - pb.getCentreY()));
+    const float h = pb.getHeight(), off = h * 0.075f;
+    Path sh (p);
+    sh.applyTransform (AffineTransform::translation (off, off));
+    g.setColour (Colour (0xff0a0a0a)); g.fillPath (sh);
+    g.setColour (Colours::white.withAlpha (0.92f)); g.strokePath (sh, PathStrokeType (jmax (1.0f, h * 0.022f)));
+    g.setColour (Colour (0xff0a0a0a)); g.strokePath (p, PathStrokeType (h * 0.07f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour (Colours::white); g.fillPath (p);
 }
 
 void layoutRow (Rectangle<int> row, std::initializer_list<Component*> items, int itemW, int itemH)
