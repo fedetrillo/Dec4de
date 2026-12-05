@@ -24,7 +24,8 @@ namespace ui
         juce::Font narrow (float h) const;    // Archivo Narrow SemiBold: panel silkscreen
         juce::Font interBold (float h) const;
         juce::Font interMed (float h) const;
-        juce::Typeface::Ptr tAnton, tNarrow, tInterBold, tInterMed;
+        juce::Font wide (float h) const;      // Michroma: extended 70s logo face
+        juce::Typeface::Ptr tAnton, tNarrow, tInterBold, tInterMed, tWide;
     private:
         Fonts();
     };
@@ -111,3 +112,14 @@ void paintMakerLogo (juce::Graphics&, juce::Rectangle<float> area);
 // evenly spaced controls in a row; card = switch (+ selector) on a header line, controls below
 void layoutRow (juce::Rectangle<int> row, std::initializer_list<juce::Component*> items, int itemW, int itemH);
 juce::Rectangle<int> layoutCardHeader (juce::Rectangle<int> card, juce::Component* toggle, int toggleW, juce::Component* selector, int selectorW);
+
+// Small gear button that offers 50 / 75 / 100 / 125 % editor sizes.
+class SizeButton : public juce::Button
+{
+public:
+    SizeButton() : juce::Button ("size") { setTooltip ("Plugin window size"); }
+    std::function<float()> getScale;
+    std::function<void (float)> setScale;
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    void clicked() override;
+};

@@ -153,7 +153,8 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Anton-Regular.ttf
     Resources/fonts/ArchivoNarrow-SemiBold.ttf
     Resources/fonts/Inter-Bold.ttf
-    Resources/fonts/Inter-Medium.ttf)
+    Resources/fonts/Inter-Medium.ttf
+    Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 foreach(t DecadeOct Century Bass400 Honey)

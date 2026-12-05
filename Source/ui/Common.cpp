@@ -9,9 +9,11 @@ ui::Fonts::Fonts()
 {
     tAnton     = Typeface::createSystemTypefaceFor (BinaryData::AntonRegular_ttf, BinaryData::AntonRegular_ttfSize);
     tNarrow    = Typeface::createSystemTypefaceFor (BinaryData::ArchivoNarrowSemiBold_ttf, BinaryData::ArchivoNarrowSemiBold_ttfSize);
+    tWide      = Typeface::createSystemTypefaceFor (BinaryData::MichromaRegular_ttf, BinaryData::MichromaRegular_ttfSize);
     tInterBold = Typeface::createSystemTypefaceFor (BinaryData::InterBold_ttf, BinaryData::InterBold_ttfSize);
     tInterMed  = Typeface::createSystemTypefaceFor (BinaryData::InterMedium_ttf, BinaryData::InterMedium_ttfSize);
 }
+Font ui::Fonts::wide (float h) const      { return Font (FontOptions (tWide).withHeight (h)); }
 Font ui::Fonts::anton (float h) const     { return Font (FontOptions (tAnton).withHeight (h)); }
 Font ui::Fonts::narrow (float h) const    { return Font (FontOptions (tNarrow).withHeight (h)); }
 Font ui::Fonts::interBold (float h) const { return Font (FontOptions (tInterBold).withHeight (h)); }
@@ -407,4 +409,42 @@ void paintMakerLogo (Graphics& g, Rectangle<float> area)
     while (GlyphArrangement::getStringWidth (ui::Fonts::get().anton (h).withExtraKerningFactor (0.02f), word) + 8.0f > area.getWidth() && h > 10.0f)
         h -= 1.0f;
     paintBrand (g, area.withSizeKeepingCentre (area.getWidth(), h * 1.3f), word, h);
+}
+
+// ============================================================ SizeButton
+void SizeButton::paintButton (Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    const auto c = r.getCentre();
+    const float R = jmin (r.getWidth(), r.getHeight()) * 0.5f;
+    Path gear;
+    const int teeth = 8;
+    for (int i = 0; i < teeth * 2; ++i)
+    {
+        const float a0 = (float) i / (float) (teeth * 2) * MathConstants<float>::twoPi;
+        const float a1 = (float) (i + 1) / (float) (teeth * 2) * MathConstants<float>::twoPi;
+        const float rr = (i % 2 == 0) ? R : R * 0.74f;
+        auto p0 = c.getPointOnCircumference (rr, a0), p1 = c.getPointOnCircumference (rr, a1);
+        if (i == 0) gear.startNewSubPath (p0); else gear.lineTo (p0);
+        gear.lineTo (p1);
+    }
+    gear.closeSubPath();
+    gear.addEllipse (Rectangle<float> (R * 0.7f, R * 0.7f).withCentre (c));
+    gear.setUsingNonZeroWinding (false);
+    g.setColour (down ? ui::accent : (over ? ui::text : ui::textDim));
+    g.fillPath (gear);
+}
+
+void SizeButton::clicked()
+{
+    PopupMenu m;
+    const float cur = getScale ? getScale() : 1.0f;
+    const float sizes[] = { 0.5f, 0.75f, 1.0f, 1.25f };
+    m.addSectionHeader ("WINDOW SIZE");
+    for (int i = 0; i < 4; ++i)
+        m.addItem (i + 1, String (roundToInt (sizes[i] * 100.0f)) + " %", true, std::abs (cur - sizes[i]) < 0.01f);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [this, sizes] (int r)
+    {
+        if (r > 0 && setScale) setScale (sizes[r - 1]);
+    });
 }
