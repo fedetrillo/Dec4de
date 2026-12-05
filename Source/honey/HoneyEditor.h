@@ -42,7 +42,7 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, stage, body, grille, controlPlate, brandRect, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
+    juce::Rectangle<int> topBar, stage, body, controlPlate, brandRect, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> cBatt, cRoom, cCab, gaugeRect, irNameRect;
     float inLv = 0, outLv = 0, grLv = 0, sagLv = 0;
 

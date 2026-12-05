@@ -125,25 +125,6 @@ void HoneyEditor::paintBody (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xff1e1c1a), pf.getX(), pf.getY(), Colour (0xff141312), pf.getX(), pf.getBottom(), false));
     g.fillRoundedRectangle (pf, 6.0f);
 
-    // grille cloth: dark woven panel with a thin honey piping
-    auto gr = grille.toFloat();
-    g.setColour (Colour (0xff0b0a09)); g.fillRoundedRectangle (gr.expanded (3.0f), 4.0f);
-    {
-        Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (gr.toNearestInt());
-        g.setColour (Colour (0xff2a2520));
-        g.fillRect (gr);
-        g.setColour (Colour (0xff3a332b));
-        for (float x = gr.getX() - gr.getHeight(); x < gr.getRight(); x += 4.0f)
-            g.drawLine (x, gr.getBottom(), x + gr.getHeight(), gr.getY(), 1.0f);
-        g.setColour (Colour (0xff1c1915));
-        for (float x = gr.getX(); x < gr.getRight() + gr.getHeight(); x += 4.0f)
-            g.drawLine (x, gr.getBottom(), x - gr.getHeight(), gr.getY(), 0.8f);
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.05f), gr.getX(), gr.getY(), Colours::black.withAlpha (0.35f), gr.getX(), gr.getBottom(), false));
-        g.fillRect (gr);
-    }
-    g.setColour (honey.withAlpha (0.8f)); g.drawRoundedRectangle (gr.expanded (1.0f), 3.0f, 1.2f);
-
     // honey pinstripe under the controls and a silkscreen title
     auto cp = controlPlate.toFloat();
     g.setColour (honey.withAlpha (0.85f));
@@ -274,8 +255,7 @@ void HoneyEditor::resized()
     // ---- the amp: grille on the left, knobs on a dark plate, name on the right
     body = stage.reduced (18, 14).withTrimmedBottom (4);
     auto bb = body.reduced (16, 16);
-    grille = bb.removeFromLeft (230);
-    bb.removeFromLeft (24);
+    bb.removeFromLeft (20);
     auto brand = bb.removeFromRight (250);
     brandRect = brand.withSizeKeepingCentre (240, 84).translated (0, -14);
     ledRect = Rectangle<int> (12, 12).withCentre ({ brand.getCentreX(), brand.getBottom() - 26 });
