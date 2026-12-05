@@ -315,9 +315,9 @@ void CityEditor::timerCallback()
 Rectangle<float> CityEditor::jackRect (int col, int row) const
 {
     // col 3 = the lone jack to the right (decorative), between the rows
-    const float d = 38.0f;
-    const float cx = (float) jackArea.getX() + 22.0f + (float) col * 70.0f - (col == 3 ? 18.0f : 0.0f);
-    const float cy = (float) jackArea.getCentreY() + 4.0f + (col == 3 ? 16.0f : (row == 0 ? -44.0f : 44.0f));
+    const float d = 44.0f;
+    const float cx = (float) jackArea.getX() + 26.0f + (float) col * 76.0f - (col == 3 ? 18.0f : 0.0f);
+    const float cy = (float) jackArea.getCentreY() + 4.0f + (col == 3 ? 16.0f : (row == 0 ? -50.0f : 50.0f));
     return Rectangle<float> (d, d).withCentre ({ cx, cy });
 }
 
@@ -349,13 +349,6 @@ void CityEditor::mouseDown (const MouseEvent& e)
 void CityEditor::paintPanel (Graphics& g)
 {
     auto& F = ui::Fonts::get();
-
-    // grille cloth band and cream piping, as on the head
-    auto cr = clothRect.toFloat();
-    g.drawImageAt (cloth, clothRect.getX(), clothRect.getY());
-    g.setColour (Colours::black.withAlpha (0.35f)); g.drawRoundedRectangle (cr.expanded (1.0f), 8.0f, 2.0f);
-    g.setColour (Colour (0xfff5f1e6)); g.drawRoundedRectangle (cr.expanded (4.5f), 10.0f, 4.0f);
-    g.setColour (Colour (0xffb9b19d)); g.drawRoundedRectangle (cr.expanded (6.5f), 11.0f, 1.0f);
 
     // brushed aluminium control panel with screen-printed black legends
     auto pf = panel.toFloat();
@@ -414,7 +407,7 @@ void CityEditor::paintPanel (Graphics& g)
     // name above the knobs: wide 70s face, solid black
     {
         auto br = brandRect.toFloat();
-        auto f = F.wide (52.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
+        auto f = F.wide (62.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
         GlyphArrangement ga; ga.addLineOfText (f, String (CharPointer_UTF8 ("S\xc3\x98UND  C1TY  120B")), 0, 0);
         Path word; ga.createPath (word);
         auto bb = word.getBounds();
@@ -464,7 +457,8 @@ void CityEditor::paint (Graphics& g)
     g.setColour (ui::hair);
     g.drawVerticalLine (gateToggle.getX() - 20, (float) topBar.getY() + 20, (float) topBar.getBottom() - 20);
 
-    g.drawImageAt (tolex, stage.getX(), stage.getY());
+    g.setGradientFill (ColourGradient (Colour (0xff1b1c1f), 0, (float) stage.getY(), Colour (0xff121315), 0, (float) stage.getBottom(), false));
+    g.fillRect (stage);
     paintPanel (g);
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
@@ -490,7 +484,6 @@ void CityEditor::resized()
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
     stage = r.removeFromTop (330);
-    tolex = makeCreamTolex (stage.getWidth(), stage.getHeight());
 
     auto t = topBar.reduced (20, 8);
     logoSlot = t.removeFromLeft (128);
@@ -526,23 +519,21 @@ void CityEditor::resized()
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    // the head: cream tolex frame, grille cloth, aluminium panel set into the cloth
-    clothRect = stage.reduced (26, 20);
-    cloth = makeCloth (clothRect.getWidth(), clothRect.getHeight());
-    panel = clothRect.reduced (24, 0).withTrimmedTop (34).withTrimmedBottom (16);
+    // the aluminium front panel fills the stage
+    panel = stage.reduced (18, 16);
     brushed = makeBrushed (panel.getWidth(), panel.getHeight());
     auto pp = panel.reduced (20, 12);
-    jackArea = pp.removeFromLeft (230);
+    jackArea = pp.removeFromLeft (250);
     pp.removeFromLeft (6);
     bypassArea = pp.removeFromRight (92);
     pp.removeFromRight (10);
     knobArea = pp;
-    brandRect = knobArea.removeFromTop (72);
+    brandRect = knobArea.removeFromTop (84);
     knobArea.removeFromTop (2);
     const int w = knobArea.getWidth() / 6;
     for (auto* k : { &normal, &brilliant, &bass, &middle, &treble, &presence })
     {
-        k->knobDiameter = jmin (112, w - 22);
+        k->knobDiameter = jmin (128, w - 20);
         k->setBounds (knobArea.removeFromLeft (w).withHeight (knobArea.getHeight()));
     }
 
