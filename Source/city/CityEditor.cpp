@@ -389,15 +389,15 @@ void CityEditor::paintPanel (Graphics& g)
     // name above the knobs: wide 70s face, solid black
     {
         auto br = brandRect.toFloat();
-        auto f = F.wide (34.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.04f);
-        GlyphArrangement ga; ga.addLineOfText (f, "SOUND  C1TY  120B", 0, 0);
+        auto f = F.wide (42.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
+        GlyphArrangement ga; ga.addLineOfText (f, String (CharPointer_UTF8 ("S\xc3\x98UND  C1TY  120B")), 0, 0);
         Path word; ga.createPath (word);
         auto bb = word.getBounds();
         const float fit = jmin (1.0f, br.getWidth() / (bb.getWidth() + 8.0f));
         word.applyTransform (AffineTransform::scale (fit).translated (br.getCentreX() - bb.getCentreX() * fit, br.getCentreY() - bb.getCentreY() * fit));
         g.setColour (ink);
         g.fillPath (word);
-        g.strokePath (word, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.strokePath (word, PathStrokeType (2.8f, PathStrokeType::curved, PathStrokeType::rounded));
     }
 
     // pilot lamp (click to bypass) and the model plate
@@ -502,7 +502,7 @@ void CityEditor::resized()
     bypassArea = pp.removeFromRight (92);
     pp.removeFromRight (10);
     knobArea = pp;
-    brandRect = knobArea.removeFromTop (46);
+    brandRect = knobArea.removeFromTop (56);
     knobArea.removeFromTop (2);
     const int w = knobArea.getWidth() / 6;
     for (auto* k : { &normal, &brilliant, &bass, &middle, &treble, &presence })
