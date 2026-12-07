@@ -235,8 +235,12 @@ B115Editor::B115Editor (B115Processor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
+      cThr (p.apvts, "compthr", "THRESHOLD"), cRatio (p.apvts, "compratio", "RATIO"), cAtt (p.apvts, "compatt", "ATTACK"),
+      cRel (p.apvts, "comprel", "RELEASE"), cKnee (p.apvts, "compknee", "KNEE"), cHpf (p.apvts, "comphpf", "SC HPF"),
+      cMakeup (p.apvts, "compmakeup", "MAKEUP"), cMix (p.apvts, "compmix", "MIX"),
+      compAtt (p.apvts, "compon", compToggle), autoRelAtt (p.apvts, "compautorel", autoRelToggle), autoMkAtt (p.apvts, "compautomk", autoMkToggle),
+      cabAtt (p.apvts, "cabon", cabToggle),
+      compDetect (p.apvts, "compdetect", { "PEAK", "RMS" }),
       cabType (p.apvts, "cabtype", { "1x15", "4x10", "8x10", "IR" })
 {
     setLookAndFeel (&lnf);
@@ -244,7 +248,14 @@ B115Editor::B115Editor (B115Processor& p)
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
-    roomToggle.setButtonText ("ROOM");
+    compToggle.setButtonText ("COMP");
+    compToggle.setTooltip ("Compressor at the very start of the chain, before the input valve");
+    autoRelToggle.setButtonText ("AUTO REL");
+    autoRelToggle.setTooltip ("Program-dependent release: fast after short peaks, slower after long loud passages");
+    autoMkToggle.setButtonText ("AUTO GAIN");
+    autoMkToggle.setTooltip ("Adds makeup gain from the threshold and ratio, on top of MAKEUP");
+    // detector: PEAK catches every pluck, RMS follows the average level (smoother)
+    cHpf.slider.setTooltip ("Side-chain high-pass: the compressor stops reacting to the lowest notes");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("On: a bass cab voicing (1x15 like the combo, 4x10, 8x10) or your IR. Off: the dry line out.");
 
@@ -259,7 +270,8 @@ B115Editor::B115Editor (B115Processor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
+             &cThr, &cRatio, &cAtt, &cRel, &cKnee, &cHpf, &cMakeup, &cMix, &compToggle, &autoRelToggle, &autoMkToggle, &compDetect,
+             &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -297,7 +309,7 @@ B115Editor::B115Editor (B115Processor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1320, 590);
+    setSize (1320, 610);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -330,7 +342,9 @@ void B115Editor::timerCallback()
     if (presetBox.getSelectedItemIndex() != proc.getCurrentProgram()) presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
-    dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
+    dim (compToggle.getToggleState(), { &cThr, &cRatio, &cAtt, &cRel, &cKnee, &cHpf, &cMakeup, &cMix, &autoRelToggle, &autoMkToggle, &compDetect });
+    compLv = jmax (proc.compGR.load(), compLv * 0.85f);
+    repaint (compGrRect.expanded (2));
     dim (cabToggle.getToggleState(), { &cabType, &irButton });
     const bool byp = isOn ("bypass");
     for (auto& k : knobs) k->setAlpha (byp ? 0.6f : 1.0f);
@@ -501,7 +515,21 @@ void B115Editor::paint (Graphics& g)
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cCab, {}, true, false);
-    paintCard (g, cRoom, {}, true, false);
+    paintCard (g, cComp, {}, true, false);
+    {
+        // gain-reduction meter of the compressor
+        g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (compGrRect.toFloat(), 1.5f);
+        if (compLv > 0.05f && compToggle.getToggleState())
+        {
+            g.setColour (ui::led);
+            const float w = (float) compGrRect.getWidth() * jlimit (0.0f, 1.0f, compLv / 20.0f);
+            g.fillRoundedRectangle (compGrRect.toFloat().withX ((float) compGrRect.getRight() - w).withWidth (w), 1.5f);
+        }
+        g.setColour (ui::textFaint);
+        g.setFont (F.interMed (10.0f));
+        g.drawText ("GR " + String (compToggle.getToggleState() ? compLv : 0.0f, 1) + " dB", compGrRect.withY (compGrRect.getY() - 16).withHeight (14),
+                    Justification::centredRight, false);
+    }
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
@@ -586,17 +614,29 @@ void B115Editor::resized()
     rockerHi = Rectangle<float> (30.0f, 24.0f).withCentre ({ (float) eqBox.getCentreX() + 70.0f, ry });
     jewel = Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) nameBox.getCentreX(), (float) nameBox.getBottom() - 46.0f });
 
-    // ---- control strip: CAB, ROOM
+    // ---- control strip: COMPRESSOR (first in the chain), CAB
     auto st = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cRoom = st.removeFromRight (300); st.removeFromRight (10);
-    cCab = st;
-    constexpr int kH = 90;
-    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
+    cCab = st.removeFromRight (380); st.removeFromRight (10);
+    cComp = st;
+    {
+        auto in = cComp.reduced (14, 10);
+        auto head = in.removeFromTop (26);
+        compToggle.setBounds (head.removeFromLeft (96));
+        head.removeFromLeft (16);
+        compDetect.setBounds (head.removeFromLeft (130));
+        head.removeFromLeft (16);
+        autoRelToggle.setBounds (head.removeFromLeft (118));
+        head.removeFromLeft (8);
+        autoMkToggle.setBounds (head.removeFromLeft (124));
+        compGrRect = head.removeFromRight (150).withSizeKeepingCentre (150, 4).translated (0, 6);
+        in.removeFromTop (6);
+        layoutRow (in, { &cThr, &cRatio, &cAtt, &cRel, &cKnee, &cHpf, &cMakeup, &cMix }, 70, jmin (100, in.getHeight()));
+    }
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
-    cb.removeFromTop (8);
-    auto row = cb.removeFromTop (30);
-    cabType.setBounds (row.removeFromLeft (jmin (420, row.getWidth() / 2)));
-    row.removeFromLeft (20);
+    cb.removeFromTop (10);
+    cabType.setBounds (cb.removeFromTop (30));
+    cb.removeFromTop (14);
+    auto row = cb.removeFromTop (28);
     irButton.setBounds (row.removeFromLeft (84));
     irNameRect = row.withTrimmedLeft (10);
 }

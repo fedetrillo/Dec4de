@@ -54,6 +54,9 @@ int main (int argc, char** argv)
         { "08_cut_everything",{ {"bass",0},{"lomid",0},{"himid",0},{"treble",0},{"volume",7} } },
         { "09_bypass",        { {"bypass",1} } },
         { "10_hq_grind",      { {"hq",1},{"gain",10},{"volume",8} } },
+        { "11_comp_even",     { {"compon",1},{"compthr",-30},{"compratio",4},{"compatt",10},{"comprel",150},{"compmakeup",8} } },
+        { "12_comp_squash",   { {"compon",1},{"compthr",-36},{"compratio",20},{"compatt",0.5f},{"comprel",80},{"compknee",0},{"compautomk",1},{"gain",7} } },
+        { "13_comp_parallel", { {"compon",1},{"compthr",-40},{"compratio",10},{"compatt",1},{"comprel",60},{"compmakeup",14},{"compmix",0.5f},{"comphpf",100},{"compdetect",1} } },
     };
 
     for (auto& sc : scenes)
@@ -88,6 +91,7 @@ int main (int argc, char** argv)
     {   // GUI snapshot
         B115Processor proc; proc.setPlayConfigDetails (1, 2, fs, block);
         if (std::getenv ("GUI_ULTRA")) { setP (proc, "ultralo", 1); }
+        setP (proc, "compon", 1);
         proc.prepareToPlay (fs, block);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);

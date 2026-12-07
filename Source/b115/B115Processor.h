@@ -8,10 +8,11 @@
 #include "../dsp/Filters.h"
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../dsp/Compressor.h"
 
 // B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ).
-// in -> INPUT -> gate -> 2x (V1b -> ULTRA LO -> GAIN -> V1a + ULTRA HI -> 4-band EQ around V2b -> VOLUME -> V2a)
-//    -> BYPASS -> CAB (1x15 / 4x10 / 8x10 voicing or IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+// in -> INPUT -> gate -> COMPRESSOR -> 2x (V1b -> ULTRA LO -> GAIN -> V1a + ULTRA HI -> 4-band EQ around V2b -> VOLUME -> V2a)
+//    -> BYPASS -> CAB (1x15 / 4x10 / 8x10 voicing or IR) -> LOW/HIGH CUT -> OUTPUT -> limiter
 class B115Processor : public juce::AudioProcessor
 {
 public:
@@ -49,7 +50,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f };
+    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, compGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
@@ -64,13 +65,14 @@ private:
     static constexpr int kChunk = 32;
 
     void updatePreamp (int q, int chunkLen);
+    void updateComp();
 
     decade::B115Preamp pre[2];   // [quality]
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 }, dryDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
-    decade::Room room;
+    decade::Compressor comp;
     decade::OutputFilter outFilter;
     decade::Limiter limiter;
     decade::OnePole dcBlock;
@@ -78,7 +80,6 @@ private:
     juce::HeapBlock<float> irBuf;
     juce::File irFile;
     bool irLoaded = false;
-    int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
 
@@ -91,12 +92,14 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sKnob[kNumKnobs], sInGain, sOutGain, sCabGain, sRoomMix, sRoomGain, sBypass;
+    juce::SmoothedValue<float> sKnob[kNumKnobs], sInGain, sOutGain, sCabGain, sBypass;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float>* pKnob[kNumKnobs] {};
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pUltraLo, *pUltraHi, *pBypass,
-                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pCabOn, *pCabType, *pLimit,
+                       *pCompOn, *pCompThr, *pCompRatio, *pCompAtt, *pCompRel, *pCompKnee, *pCompMakeup, *pCompMix,
+                       *pCompHpf, *pCompDetect, *pCompAutoRel, *pCompAutoMk, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B115Processor)
 };

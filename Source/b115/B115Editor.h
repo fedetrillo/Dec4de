@@ -57,17 +57,18 @@ private:
 
     std::unique_ptr<B115Knob> knobs[B115Processor::kNumKnobs];
 
-    MiniKnob roomMix, roomSize;
-    juce::ToggleButton roomToggle, cabToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
-    Segmented cabType;
+    // compressor (first in the chain)
+    MiniKnob cThr, cRatio, cAtt, cRel, cKnee, cHpf, cMakeup, cMix;
+    juce::ToggleButton compToggle, autoRelToggle, autoMkToggle, cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment compAtt, autoRelAtt, autoMkAtt, cabAtt;
+    Segmented compDetect, cabType;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, tolexBand, panel, grilleBand, logoSlot, inMeter, outMeter, grRect;
-    juce::Rectangle<int> jackBox, mainBox, eqBox, nameBox, cRoom, cCab, irNameRect;
+    juce::Rectangle<int> jackBox, mainBox, eqBox, nameBox, cComp, cCab, irNameRect, compGrRect;
     juce::Rectangle<float> rockerLo, rockerHi, jewel;
-    float inLv = 0, outLv = 0, grLv = 0;
+    float inLv = 0, outLv = 0, grLv = 0, compLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B115Editor)
 };

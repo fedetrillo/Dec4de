@@ -11,13 +11,13 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Studio Flat",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"roomon",0} } },
-            { "Motown Thump",     { {"gain",4},{"bass",7},{"lomid",6},{"himid",3},{"treble",2},{"volume",6},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.1f},{"roomsize",0.25f} } },
-            { "Ultra Lo Scoop",   { {"gain",5},{"bass",6},{"lomid",4},{"himid",5},{"treble",6},{"volume",6},{"ultralo",1},{"ultrahi",0},{"cabon",1},{"cabtype",1},{"roomon",0} } },
-            { "Pick Clank",       { {"gain",5},{"bass",5},{"lomid",4},{"himid",7},{"treble",7},{"volume",5},{"ultralo",0},{"ultrahi",1},{"cabon",1},{"cabtype",1},{"roomon",0} } },
-            { "Growl",            { {"gain",8},{"bass",6},{"lomid",7},{"himid",6},{"treble",5},{"volume",4},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",2},{"roomon",0} } },
-            { "Full Grind",       { {"gain",10},{"bass",5},{"lomid",6},{"himid",7},{"treble",4},{"volume",4},{"ultralo",1},{"ultrahi",1},{"cabon",1},{"cabtype",2},{"roomon",0} } },
-            { "DI Line Out",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",0},{"roomon",0} } },
+            { "Studio Flat",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"compon",0} } },
+            { "Motown Thump",     { {"gain",4},{"bass",7},{"lomid",6},{"himid",3},{"treble",2},{"volume",6},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"compon",1},{"compthr",-22},{"compratio",3},{"compatt",20},{"comprel",250},{"compknee",10},{"compmakeup",3},{"compmix",1},{"comphpf",20},{"compdetect",1},{"compautorel",1},{"compautomk",0} } },
+            { "Ultra Lo Scoop",   { {"gain",5},{"bass",6},{"lomid",4},{"himid",5},{"treble",6},{"volume",6},{"ultralo",1},{"ultrahi",0},{"cabon",1},{"cabtype",1},{"compon",1},{"compthr",-20},{"compratio",4},{"compatt",10},{"comprel",150},{"compknee",6},{"compmakeup",4},{"compmix",1},{"comphpf",60},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
+            { "Pick Clank",       { {"gain",5},{"bass",5},{"lomid",4},{"himid",7},{"treble",7},{"volume",5},{"ultralo",0},{"ultrahi",1},{"cabon",1},{"cabtype",1},{"compon",1},{"compthr",-26},{"compratio",6},{"compatt",2},{"comprel",120},{"compknee",3},{"compmakeup",6},{"compmix",0.7f},{"comphpf",20},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
+            { "Growl",            { {"gain",8},{"bass",6},{"lomid",7},{"himid",6},{"treble",5},{"volume",4},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",2},{"compon",1},{"compthr",-18},{"compratio",3},{"compatt",15},{"comprel",200},{"compknee",8},{"compmakeup",2},{"compmix",1},{"comphpf",20},{"compdetect",1},{"compautorel",1},{"compautomk",0} } },
+            { "Full Grind",       { {"gain",10},{"bass",5},{"lomid",6},{"himid",7},{"treble",4},{"volume",4},{"ultralo",1},{"ultrahi",1},{"cabon",1},{"cabtype",2},{"compon",1},{"compthr",-30},{"compratio",8},{"compatt",5},{"comprel",100},{"compknee",4},{"compmakeup",8},{"compmix",0.6f},{"comphpf",80},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
+            { "DI Line Out",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",0},{"compon",0} } },
         };
         return p;
     }
@@ -58,9 +58,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout(
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
                                                          StringArray { "1x15", "4x10", "8x10", "IR" }, 0));
-    onoff ("roomon", "Room", false);
-    unit ("roommix", "Room Mix", 0.12f);
-    unit ("roomsize", "Room Size", 0.3f);
+    // ---- compressor (first in the chain)
+    onoff ("compon", "Comp", false);
+    db ("compthr", "Comp Threshold", -60.0f, 0.0f, -24.0f);
+    {
+        NormalisableRange<float> r (1.0f, 20.0f, 0.1f); r.setSkewForCentre (4.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "compratio", 1 }, "Comp Ratio", r, 4.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + ":1"; })));
+        NormalisableRange<float> a (0.1f, 100.0f, 0.1f); a.setSkewForCentre (10.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "compatt", 1 }, "Comp Attack", a, 10.0f,
+            AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + " ms"; })));
+        NormalisableRange<float> rl (10.0f, 2000.0f, 1.0f); rl.setSkewForCentre (200.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "comprel", 1 }, "Comp Release", rl, 150.0f,
+            AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
+        NormalisableRange<float> h (20.0f, 300.0f, 1.0f); h.setSkewForCentre (80.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "comphpf", 1 }, "Comp SC HPF", h, 20.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; })));
+    }
+    db ("compknee", "Comp Knee", 0.0f, 24.0f, 6.0f);
+    db ("compmakeup", "Comp Makeup", -12.0f, 24.0f, 0.0f);
+    unit ("compmix", "Comp Mix", 1.0f);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "compdetect", 1 }, "Comp Detector", StringArray { "Peak", "RMS" }, 0));
+    onoff ("compautorel", "Comp Auto Release", false);
+    onoff ("compautomk", "Comp Auto Makeup", false);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
     onoff ("hq", "HQ", false);
@@ -86,7 +107,10 @@ B115Processor::B115Processor()
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     for (int i = 0; i < kNumKnobs; ++i) pKnob[i] = P (kKnobIds[i]);
     pUltraLo = P ("ultralo"); pUltraHi = P ("ultrahi"); pBypass = P ("bypass");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype");
+    pCompOn = P ("compon"); pCompThr = P ("compthr"); pCompRatio = P ("compratio"); pCompAtt = P ("compatt"); pCompRel = P ("comprel");
+    pCompKnee = P ("compknee"); pCompMakeup = P ("compmakeup"); pCompMix = P ("compmix"); pCompHpf = P ("comphpf");
+    pCompDetect = P ("compdetect"); pCompAutoRel = P ("compautorel"); pCompAutoMk = P ("compautomk");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
 
@@ -125,6 +149,16 @@ void B115Processor::updatePreamp (int q, int chunkLen)
     pre[q].setParams (c);
 }
 
+void B115Processor::updateComp()
+{
+    decade::Compressor::Params c;
+    c.thresholdDb = pCompThr->load(); c.ratio = pCompRatio->load(); c.kneeDb = pCompKnee->load();
+    c.attackMs = pCompAtt->load(); c.releaseMs = pCompRel->load(); c.scHpfHz = pCompHpf->load();
+    c.makeupDb = pCompMakeup->load(); c.mix = pCompMix->load();
+    c.rms = pCompDetect->load() > 0.5f; c.autoRelease = pCompAutoRel->load() > 0.5f; c.autoMakeup = pCompAutoMk->load() > 0.5f;
+    comp.setParams (c);
+}
+
 void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
@@ -134,13 +168,11 @@ void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
     for (int i = 0; i < kNumKnobs; ++i) { sKnob[i].reset (sampleRate, 0.05); sKnob[i].setCurrentAndTargetValue (pKnob[i]->load() / 10.0f); }
-    for (auto* s : { &sInGain, &sOutGain, &sCabGain, &sRoomMix, &sRoomGain, &sBypass }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sCabGain, &sBypass }) s->reset (sampleRate, 0.03);
     sBypass.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-    sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
-    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
 
     for (int q = 0; q < 2; ++q) { pre[q].prepare (q == 1 ? osRate : sampleRate); updatePreamp (q, 1); }
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
@@ -150,8 +182,8 @@ void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
-    room.prepare (sampleRate);
-    roomTail = 0;
+    comp.prepare (sampleRate);
+    updateComp();
     outFilter.prepare (sampleRate);
     limiter.prepare (sampleRate, -0.3);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
@@ -186,9 +218,9 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-    sRoomMix.setTargetValue (pRoomMix->load());
-    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
-    room.setSize (pRoomSize->load());
+    updateComp();
+    const bool compOn = pCompOn->load() > 0.5f;
+    float grMax = 0.0f;
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
@@ -233,6 +265,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
             if (gateOn) v = gate.process (v);
+            if (compOn) { v = comp.process (v); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
             x[i] = (float) v;
         }
         float dryChunk[kChunk];
@@ -260,6 +293,8 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     inLevel.store (inPeak);
+    compGR.store (grMax);
+    if (! compOn) comp.reset();
     drive.store (clipPeak / 60.0f);   // V2a starts to flatten around 60 V of plate swing
 
     // ---- CAB: voicing or IR (crossfaded with the dry line out) ----
@@ -283,19 +318,15 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
 
-    // ---- room + output filter + output + limiter ----
+    // ---- output filter + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
     outFilter.set (pLowCut->load(), pHighCut->load());
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
-        double wl = 0.0, wr = 0.0;
-        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
-        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
-        const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
+        float l = (float) (g * outFilter.process (m[i], 0));
+        float r = (float) (g * outFilter.process (m[i], 1));
         limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
