@@ -12,6 +12,8 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override;
@@ -33,7 +35,6 @@ private:
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
     // body
-    Segmented channel;
     FaceKnob vol1, gain2, vol2, gain3, voice3, vol3, bass, mid, treble, master;
 
     // strip
@@ -45,8 +46,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, body, controlPlate, brandRect, valveRect, logoSlot, inMeter, outMeter, presetArea, grRect;
-    juce::Rectangle<int> groupRect[4], ledRect[3];
-    juce::Rectangle<int> cRoom, cCab, cInfo, irNameRect;
+    juce::Rectangle<int> groupRect[4], headRect[4], ledRect[3];
+    juce::Rectangle<int> cRoom, cCab, irNameRect;
     float inLv = 0, outLv = 0, grLv = 0;
     int shownCh = -1;
 

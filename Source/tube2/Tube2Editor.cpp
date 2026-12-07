@@ -16,7 +16,6 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      channel (p.apvts, "channel", { "CLEAN", "CRUNCH", "LEAD" }),
       vol1 (p.apvts, "vol1", "VOLUME", capBlack), gain2 (p.apvts, "gain2", "GAIN", capBlack), vol2 (p.apvts, "vol2", "VOLUME", capBlack),
       gain3 (p.apvts, "gain3", "GAIN", capBlack), voice3 (p.apvts, "voice3", "VOICING", capBlack), vol3 (p.apvts, "vol3", "VOLUME", capBlack),
       bass (p.apvts, "bass", "BASS", capBlack), mid (p.apvts, "mid", "MID", capBlack), treble (p.apvts, "treble", "TREBLE", capBlack),
@@ -31,16 +30,16 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
-    cabToggle.setButtonText ("MIXER OUT");
-    cabToggle.setTooltip ("On: the MIXER output with its speaker emulation (SIM), a cab voicing or an IR. Off: the dry POWER AMP output.");
+    cabToggle.setButtonText ("CAB");
+    cabToggle.setTooltip ("On: speaker emulation (SIM), a cab voicing or an IR. Off: the dry line out, for an amp + cab.");
     voice3.slider.setTooltip ("Lead voicing: sweeps the bridged-T in front of the lead filter (mids forward at 0, scooped and brighter at 10)");
 
     for (auto* k : { &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master })
-        k->setGeometry (62, 39.0f, 10.0f, 13.0f);
+        k->setGeometry (70, 43.0f, 11.0f, 14.0f);
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &channel, &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master,
+             &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master,
              &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
 
@@ -81,7 +80,7 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1320, 520);
+    setSize (1320, 494);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -131,6 +130,26 @@ void Tube2Editor::timerCallback()
     }
 }
 
+void Tube2Editor::mouseDown (const MouseEvent& e)
+{
+    for (int i = 0; i < 3; ++i)
+        if (headRect[i].contains (e.getPosition()))
+            if (auto* prm = proc.apvts.getParameter ("channel"))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) i));
+                prm->endChangeGesture();
+                repaint (body);
+            }
+}
+
+void Tube2Editor::mouseMove (const MouseEvent& e)
+{
+    bool over = false;
+    for (int i = 0; i < 3; ++i) over = over || headRect[i].contains (e.getPosition());
+    setMouseCursor (over ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+}
+
 void Tube2Editor::paintValve (Graphics& g, Rectangle<float> r)
 {
     // a 12AX7 behind a window in the panel: glows warmer with the output level
@@ -174,7 +193,7 @@ void Tube2Editor::paintBody (Graphics& g)
     drawTracked (g, "3-CHANNEL VALVE PREAMP", br.withTrimmedTop (62.0f).withHeight (16.0f), F.narrow (12.0f), 0.22f, Justification::centred);
     paintValve (g, valveRect.toFloat());
 
-    // channel groups: silkscreen frame + LED, the active channel lit
+    // channel groups: silkscreen frame; the header of each channel is its selector (LED + name)
     const int ch = jlimit (0, 2, (int) proc.apvts.getRawParameterValue ("channel")->load());
     for (int i = 0; i < 4; ++i)
     {
@@ -182,19 +201,24 @@ void Tube2Editor::paintBody (Graphics& g)
         const bool on = i == 3 || i == ch;
         g.setColour ((on ? ui::text : ui::textFaint).withAlpha (on ? 0.55f : 0.3f));
         g.drawRoundedRectangle (gr, 6.0f, 1.0f);
-        auto head = gr.withHeight (24.0f).reduced (8.0f, 0.0f);
-        g.setColour (on ? ui::text : ui::textFaint);
-        drawTracked (g, groupName[i], head, F.narrow (13.0f), 0.24f, Justification::centred);
+        auto head = headRect[i].toFloat();
         if (i < 3)
         {
-            auto led = ledRect[i].toFloat();
             const Colour c = chanCol[i];
+            g.setColour (on ? c.withAlpha (0.16f) : Colour (0xff1b1c1f));
+            g.fillRoundedRectangle (head, 5.0f);
+            g.setColour (on ? c.withAlpha (0.8f) : ui::textFaint.withAlpha (0.5f));
+            g.drawRoundedRectangle (head, 5.0f, 1.0f);
+            auto led = ledRect[i].toFloat();
             if (on) { g.setColour (c.withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f)); }
             g.setGradientFill (ColourGradient ((on ? c.brighter (0.4f) : c.darker (2.2f)), led.getX() + 2, led.getY() + 2,
                                                (on ? c : c.darker (3.0f)), led.getRight(), led.getBottom(), true));
             g.fillEllipse (led);
             g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.0f);
+            head.removeFromLeft (22.0f);
         }
+        g.setColour (on ? ui::text : ui::textDim);
+        drawTracked (g, groupName[i], head, F.narrow (15.0f), 0.24f, Justification::centred);
     }
     g.setColour (amber.withAlpha (0.8f));
     g.fillRect (Rectangle<float> (pf.getX() + 16.0f, pf.getBottom() - 10.0f, pf.getWidth() - 32.0f, 1.5f));
@@ -227,23 +251,6 @@ void Tube2Editor::paint (Graphics& g)
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
-    paintCard (g, cInfo, "OUTPUTS", true, false);
-    {
-        auto r = cInfo.reduced (16, 10).withTrimmedTop (32).toFloat();
-        const bool mixer = cabToggle.getToggleState();
-        auto line = [&] (const String& a, const String& b, bool on)
-        {
-            auto row = r.removeFromTop (22.0f);
-            g.setColour (on ? amber : ui::textFaint); g.fillEllipse (row.removeFromLeft (8.0f).withSizeKeepingCentre (7.0f, 7.0f));
-            row.removeFromLeft (8.0f);
-            g.setColour (on ? ui::text : ui::textFaint); g.setFont (F.interBold (12.0f));
-            g.drawText (a, row.removeFromLeft (92.0f), Justification::centredLeft, false);
-            g.setColour (ui::textDim); g.setFont (F.interMed (11.0f));
-            g.drawText (b, row, Justification::centredLeft, true);
-        };
-        line ("POWER AMP", "dry line out, for an amp + cab", ! mixer);
-        line ("MIXER", "speaker emulation / cab / IR", mixer);
-    }
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
@@ -254,7 +261,7 @@ void Tube2Editor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r.removeFromTop (270);
+    stage = r.removeFromTop (244);
     if (tolex.getWidth() != stage.getWidth() || tolex.getHeight() != stage.getHeight())
         tolex = makeTolex (stage.getWidth(), stage.getHeight());
 
@@ -297,18 +304,16 @@ void Tube2Editor::resized()
     // ---- the preamp: brand, valve window and channel switch on the left, four knob groups
     body = stage.reduced (18, 14).withTrimmedBottom (4);
     auto bb = body.reduced (16, 14);
-    auto left = bb.removeFromLeft (230);
-    brandRect = left.removeFromTop (84).withSizeKeepingCentre (220, 84);
-    left.removeFromTop (6);
-    channel.setBounds (left.removeFromBottom (30).reduced (6, 0));
-    left.removeFromBottom (10);
-    valveRect = left.withSizeKeepingCentre (64, jmin (left.getHeight(), 92));
-    bb.removeFromLeft (18);
+    auto left = bb.removeFromLeft (170);
+    brandRect = left.removeFromTop (84).withSizeKeepingCentre (170, 84);
+    left.removeFromTop (10);
+    valveRect = left.reduced (0, 10).withSizeKeepingCentre (60, jmin (left.getHeight() - 20, 100));
+    bb.removeFromLeft (16);
     controlPlate = bb;
 
     // groups: CLEAN (1 knob), CRUNCH (2), LEAD (3), EQ (4) -> 10 knob slots plus the gaps
-    auto k = controlPlate.withTrimmedTop (12);
-    const int gap = 14, slot = (k.getWidth() - 3 * gap) / 10;
+    auto k = controlPlate;
+    const int gap = 12, slot = (k.getWidth() - 3 * gap) / 10;
     FaceKnob* groups[4][4] { { &vol1 }, { &gain2, &vol2 }, { &gain3, &voice3, &vol3 }, { &bass, &mid, &treble, &master } };
     const int counts[4] { 1, 2, 3, 4 };
     for (int i = 0; i < 4; ++i)
@@ -316,26 +321,21 @@ void Tube2Editor::resized()
         auto gr = k.removeFromLeft (slot * counts[i]);
         if (i < 3) k.removeFromLeft (gap);
         groupRect[i] = gr.reduced (2, 0);
-        auto inner = gr.reduced (0, 10);
-        if (i < 3)
-        {
-            ledRect[i] = Rectangle<int> (10, 10).withCentre ({ gr.getCentreX(), inner.getBottom() - 6 });
-            inner.removeFromBottom (18);
-        }
-        else inner.removeFromBottom (18);
-        inner.removeFromTop (18);
+        auto inner = gr.reduced (0, 8);
+        headRect[i] = inner.removeFromTop (30).reduced (8, 0);
+        if (i < 3) ledRect[i] = Rectangle<int> (10, 10).withCentre ({ headRect[i].getX() + 15, headRect[i].getCentreY() });
+        inner.removeFromTop (4);
         for (int j = 0; j < counts[i]; ++j)
-            groups[i][j]->setBounds (inner.removeFromLeft (slot).withSizeKeepingCentre (jmin (slot, 116), jmin (inner.getHeight(), 170)));
+            groups[i][j]->setBounds (inner.removeFromLeft (slot).withSizeKeepingCentre (jmin (slot, 120), inner.getHeight()));
     }
 
     // ---- control strip
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cRoom = s.removeFromLeft (240); s.removeFromLeft (10);
-    cInfo = s.removeFromRight (330); s.removeFromRight (10);
+    cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
     cCab = s;
     constexpr int kH = 100;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
-    auto cb = layoutCardHeader (cCab, &cabToggle, 130, nullptr, 0);
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);
     cabType.setBounds (cb.removeFromTop (30));
     cb.removeFromTop (14);
