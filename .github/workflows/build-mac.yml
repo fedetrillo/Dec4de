@@ -121,5 +121,21 @@ jobs:
             echo "$n ${GITHUB_SHA}" >> v.tmp
             sort v.tmp > VERSIONS.txt; rm v.tmp
           done
+          # Installer with every plugin in 'builds' (AU + VST3 into /Library/Audio/Plug-Ins).
+          # A browser-downloaded .pkg is quarantined, but it can be opened once with "Abrir igualmente",
+          # and what Installer writes is never quarantined, so the DAWs load the plugins straight away.
+          rm -rf ../pkgroot ../pkgscripts && mkdir -p ../pkgroot/Library/Audio/Plug-Ins/VST3 ../pkgroot/Library/Audio/Plug-Ins/Components ../pkgscripts
+          for z in *-VST3.zip; do ditto -x -k "$z" ../pkgroot/Library/Audio/Plug-Ins/VST3/; done
+          for z in *-AU.zip; do ditto -x -k "$z" ../pkgroot/Library/Audio/Plug-Ins/Components/; done
+          printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > ../pkgscripts/postinstall
+          chmod +x ../pkgscripts/postinstall
+          # bundles must land where they belong, not be "relocated" onto an older copy elsewhere on the disk
+          pkgbuild --analyze --root ../pkgroot ../components.plist
+          i=0; while /usr/libexec/PlistBuddy -c "Print :$i" ../components.plist >/dev/null 2>&1; do
+            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" ../components.plist; i=$((i+1)); done
+          version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
+          pkgbuild --root ../pkgroot --component-plist ../components.plist --scripts ../pkgscripts \
+                   --identifier com.casero.zurra.plugins --version "${version:-0.0.0}" --install-location / Zurra-Plugins.pkg
+          pkgutil --payload-files Zurra-Plugins.pkg | grep -E '\.(vst3|component)$' || true
           echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
           git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
