@@ -1,4 +1,4 @@
-# Compila DIC4DE, C3NTURY, B4SS 400, HON3Y y Denoise (AU + VST3, Intel + Apple Silicon) en un Mac de GitHub.
+# Compila DIC4DE, C3NTURY, B4SS 400, HON3Y, C1TY 120B, TUB3 II y Denoise (AU + VST3, Intel + Apple Silicon) en un Mac de GitHub.
 # - ccache guarda lo ya compilado entre ejecuciones (JUCE y el código sin cambios no se recompilan).
 # - Solo se compilan los plugins afectados por el commit; un cambio en código común los compila todos.
 # - La rama 'builds' conserva los zips de los plugins que no se han recompilado.
@@ -34,19 +34,21 @@ jobs:
             changed=$(git diff --name-only HEAD~1 HEAD)
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
               Source/century/*) cen=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;
-              Source/city/*|Source/dsp/CityAmp.h) cty=1 ;;
+              Source/city/*) cty=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1 ;;
+              Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h) dic=1 ;;
               Source/dsp/CenturyPreamp.h|Source/dsp/BassTools.h) cen=1; b4=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -56,6 +58,7 @@ jobs:
           [ $hon = 1 ] && targets="$targets Honey_AU Honey_VST3" && packs="$packs Honey:HON3Y:Hn01"
           [ $den = 1 ] && targets="$targets Denoise_AU Denoise_VST3" && packs="$packs Denoise:Denoise:ZDns"
           [ $cty = 1 ] && targets="$targets City_AU City_VST3" && packs="$packs City:C1TY_120B:Ct12"
+          [ $tb2 = 1 ] && targets="$targets Tube2_AU Tube2_VST3" && packs="$packs Tube2:TUB3_II:Tb02"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
