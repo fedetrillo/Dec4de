@@ -183,6 +183,28 @@ target_sources(Tube2 PRIVATE
     Source/tube2/Tube2Editor.cpp
     Source/ui/Common.cpp)
 
+# ---- S4NS CL4SSIC: all-op-amp amp-in-a-box with its own speaker emulation
+juce_add_plugin(Sans
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.s4nsclassic"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Sn01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "S4NS CL4SSIC"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Sans PRIVATE
+    Source/sans/SansProcessor.cpp
+    Source/sans/SansEditor.cpp
+    Source/ui/Common.cpp)
+
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
@@ -201,7 +223,7 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -277,5 +299,11 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderTube2 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTube2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TUB3 II")
     target_link_libraries(RenderTube2 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
+    target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp)
+    target_compile_options(RenderSans PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
+    target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()
