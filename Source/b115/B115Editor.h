@@ -45,7 +45,7 @@ private:
 
     B115Processor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image tolex, brushed, grille;
+    juce::Image brushed, grille;
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
@@ -65,8 +65,8 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, stage, tolexBand, panel, grilleBand, logoSlot, inMeter, outMeter, grRect;
-    juce::Rectangle<int> jackBox, mainBox, eqBox, nameBox, cComp, cCab, irNameRect, compGrRect;
+    juce::Rectangle<int> topBar, stage, panel, grilleBand, logoSlot, inMeter, outMeter, grRect;
+    juce::Rectangle<int> jackBox, ultraBox, mainBox, eqBox, nameBox, cComp, cCab, irNameRect, compGrRect;
     juce::Rectangle<float> rockerLo, rockerHi, jewel;
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0;
 

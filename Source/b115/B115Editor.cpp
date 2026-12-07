@@ -309,7 +309,7 @@ B115Editor::B115Editor (B115Processor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1320, 610);
+    setSize (1320, 592);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -366,9 +366,9 @@ void B115Editor::mouseDown (const MouseEvent& e)
 void B115Editor::paintRocker (Graphics& g, Rectangle<float> r, bool on, const String& label)
 {
     auto& F = ui::Fonts::get();
-    // label silkscreened on the tolex band, above the switch
-    g.setColour (Colour (0xffd9d9d6));
-    drawTracked (g, label, r.withY (r.getY() - 20.0f).withHeight (14.0f).expanded (30.0f, 0.0f), F.interBold (10.5f), 0.12f, Justification::centred);
+    // label silkscreened above the switch
+    g.setColour (ink);
+    drawTracked (g, label, r.withY (r.getY() - 22.0f).withHeight (14.0f).expanded (30.0f, 0.0f), F.interBold (10.5f), 0.12f, Justification::centred);
     // bezel
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (r.expanded (3.0f).translated (0, 1.5f), 3.0f);
     g.setColour (Colour (0xff0b0b0c)); g.fillRoundedRectangle (r.expanded (2.5f), 3.0f);
@@ -384,8 +384,8 @@ void B115Editor::paintRocker (Graphics& g, Rectangle<float> r, bool on, const St
     g.setColour (Colours::white.withAlpha (0.7f));
     g.drawHorizontalLine ((int) (on ? top.getY() + 1.0f : bot.getBottom() - 2.0f), r.getX() + 2.0f, r.getRight() - 2.0f);
     // ON / OFF marks either side
-    g.setColour (Colour (0xffd9d9d6).withAlpha (0.8f));
-    g.setFont (F.interBold (9.0f));
+    g.setColour (ink);
+    g.setFont (F.interBold (9.5f));
     g.drawText ("ON", Rectangle<float> (24, 12).withCentre ({ r.getRight() + 18.0f, top.getCentreY() }), Justification::centred, false);
     g.drawText ("OFF", Rectangle<float> (24, 12).withCentre ({ r.getRight() + 18.0f, bot.getCentreY() }), Justification::centred, false);
 }
@@ -393,11 +393,6 @@ void B115Editor::paintRocker (Graphics& g, Rectangle<float> r, bool on, const St
 void B115Editor::paintFront (Graphics& g)
 {
     auto& F = ui::Fonts::get();
-
-    // black tolex top with the two rocker switches, as on the cabinet's top edge
-    g.drawImageAt (tolex, tolexBand.getX(), tolexBand.getY());
-    paintRocker (g, rockerLo, isOn ("ultralo"), "ULTRA LO");
-    paintRocker (g, rockerHi, isOn ("ultrahi"), "ULTRA HI");
 
     // the aluminium control strip, framed by its chrome trim
     auto pf = panel.toFloat();
@@ -419,6 +414,11 @@ void B115Editor::paintFront (Graphics& g)
         g.setFont (F.interBold (11.0f));
         g.drawText ("INPUT", Rectangle<float> (80, 14).withCentre (jc.translated (0, 36.0f)), Justification::centred, false);
     }
+
+    // the two ULTRA rockers in their own box, between the input and the channel (where they act)
+    outlineBox (g, ultraBox.toFloat(), 10.0f);
+    paintRocker (g, rockerLo, isOn ("ultralo"), "ULTRA LO");
+    paintRocker (g, rockerHi, isOn ("ultrahi"), "ULTRA HI");
 
     // channel box: GAIN, the EQUALIZATION bracket, VOLUME
     outlineBox (g, mainBox.toFloat());
@@ -540,7 +540,7 @@ void B115Editor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r.removeFromTop (350);
+    stage = r.removeFromTop (332);
 
     auto t = topBar.reduced (20, 8);
     logoSlot = t.removeFromLeft (128);
@@ -576,25 +576,25 @@ void B115Editor::resized()
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    // ---- the combo front: tolex band, aluminium panel, grille
+    // ---- the combo front: aluminium panel, grille
     auto s = stage;
-    tolexBand = s.removeFromTop (64);
-    panel = s.removeFromTop (236);
+    panel = s.removeFromTop (282);
     grilleBand = s;
-    tolex = makeTolex (tolexBand.getWidth(), tolexBand.getHeight());
     brushed = makeBrushed (panel.getWidth(), panel.getHeight());
     grille = makeGrille (grilleBand.getWidth(), grilleBand.getHeight());
 
     auto pp = panel.reduced (22, 18).withTrimmedBottom (8);
     jackBox = pp.removeFromLeft (96).reduced (0, 30);
-    pp.removeFromLeft (18);
-    nameBox = pp.removeFromRight (236).reduced (0, 12);
+    pp.removeFromLeft (14);
+    ultraBox = pp.removeFromLeft (104);
+    pp.removeFromLeft (14);
+    nameBox = pp.removeFromRight (224).reduced (0, 16);
     pp.removeFromRight (18);
     mainBox = pp;
 
-    auto mb = mainBox.reduced (10, 8);
+    auto mb = mainBox.reduced (10, 8).withTrimmedTop (22);
     const int slot = mb.getWidth() / 6;
-    const int kd = jmin (88, slot - 44);
+    const int kd = jmin (92, slot - 40);
     knobs[0]->knobDiameter = kd;
     knobs[0]->setBounds (mb.removeFromLeft (slot).withTrimmedTop (14));
     knobs[5]->knobDiameter = kd;
@@ -608,10 +608,11 @@ void B115Editor::resized()
         knobs[i]->setBounds (eb.removeFromLeft (es).withTrimmedTop (2));
     }
 
-    // the rockers sit on the tolex above the EQ, like the two on top of the cabinet
-    const float ry = (float) tolexBand.getY() + 30.0f;
-    rockerLo = Rectangle<float> (30.0f, 24.0f).withCentre ({ (float) eqBox.getCentreX() - 70.0f, ry });
-    rockerHi = Rectangle<float> (30.0f, 24.0f).withCentre ({ (float) eqBox.getCentreX() + 70.0f, ry });
+    {
+        const float cx = (float) ultraBox.getCentreX() - 8.0f, h = (float) ultraBox.getHeight();
+        rockerLo = Rectangle<float> (32.0f, 28.0f).withCentre ({ cx, (float) ultraBox.getY() + h * 0.32f + 6.0f });
+        rockerHi = Rectangle<float> (32.0f, 28.0f).withCentre ({ cx, (float) ultraBox.getY() + h * 0.74f + 6.0f });
+    }
     jewel = Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) nameBox.getCentreX(), (float) nameBox.getBottom() - 46.0f });
 
     // ---- control strip: COMPRESSOR (first in the chain), CAB
