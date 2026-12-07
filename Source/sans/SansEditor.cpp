@@ -62,7 +62,7 @@ SansEditor::SansEditor (SansProcessor& p)
 
     for (auto* k : { &presence, &drive, &high, &level })
     {
-        k->setGeometry (78, 47.0f, 12.0f, 15.0f);
+        k->setGeometry (106, 63.0f, 14.0f, 18.0f);
         k->setInk (yellow, yellow);
     }
 
@@ -307,16 +307,16 @@ void SansEditor::resized()
     // ---- the pedal: LEVEL / HIGH in a column | brand, input switch, drive LED and the voicing DIPs (2 x 4) | PRESENCE / DRIVE
     body = stage.reduced (18, 14).withTrimmedBottom (4);
     auto bb = body.reduced (16, 12);
-    const int colW = 220;
+    const int colW = 270;
     knobL = bb.removeFromLeft (colW);
     knobR = bb.removeFromRight (colW);
     bb.reduce (24, 0);
     auto placeColumn = [] (Rectangle<int> r, FaceKnob& a, FaceKnob& b)
     {
-        auto k = r.reduced (6, 8);
+        auto k = r.reduced (4, 2);
         const int h = k.getHeight() / 2;
-        a.setBounds (k.removeFromTop (h).withSizeKeepingCentre (150, jmin (h, 176)).translated (0, 4));
-        b.setBounds (k.withSizeKeepingCentre (150, jmin (h, 176)).translated (0, 4));
+        a.setBounds (k.removeFromTop (h).withSizeKeepingCentre (172, h).translated (0, 8));
+        b.setBounds (k.withSizeKeepingCentre (172, h).translated (0, 8));
     };
     placeColumn (knobL, level, high);
     placeColumn (knobR, presence, drive);
