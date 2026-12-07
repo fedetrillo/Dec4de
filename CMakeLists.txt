@@ -205,6 +205,28 @@ target_sources(Sans PRIVATE
     Source/sans/SansEditor.cpp
     Source/ui/Common.cpp)
 
+# ---- PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation
+juce_add_plugin(Ps41
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.ps41"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Ps41
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "PS4-1"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Ps41 PRIVATE
+    Source/ps41/Ps41Processor.cpp
+    Source/ps41/Ps41Editor.cpp
+    Source/ui/Common.cpp)
+
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
@@ -223,7 +245,7 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -305,5 +327,11 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderSans PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
     target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderPs41 PRODUCT_NAME "RenderPs41")
+    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp)
+    target_compile_options(RenderPs41 PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderPs41 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="PS4-1")
+    target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()
