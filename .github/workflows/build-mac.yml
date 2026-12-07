@@ -125,23 +125,56 @@ jobs:
             echo "$n ${GITHUB_SHA}" >> v.tmp
             sort v.tmp > VERSIONS.txt; rm v.tmp
           done
-          # Installer with every plugin in 'builds' (AU + VST3 into /Library/Audio/Plug-Ins).
+          # Installer with every plugin in 'builds': one component package per plugin and format, wrapped by
+          # productbuild in a distribution whose "Personalizar" screen lists each plugin with its AU and VST3
+          # boxes (all ticked by default). Everything goes to /Library/Audio/Plug-Ins.
           # A browser-downloaded .pkg is quarantined, but it can be opened once with "Abrir igualmente",
           # and what Installer writes is never quarantined, so the DAWs load the plugins straight away.
-          rm -rf ../pkgroot ../pkgscripts && mkdir -p ../pkgroot/Library/Audio/Plug-Ins/VST3 ../pkgroot/Library/Audio/Plug-Ins/Components ../pkgscripts
-          for z in *-VST3.zip; do ditto -x -k "$z" ../pkgroot/Library/Audio/Plug-Ins/VST3/; done
-          for z in *-AU.zip; do ditto -x -k "$z" ../pkgroot/Library/Audio/Plug-Ins/Components/; done
-          printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > ../pkgscripts/postinstall
-          chmod +x ../pkgscripts/postinstall
-          # bundles must land where they belong, not be "relocated" onto an older copy elsewhere on the disk
-          pkgbuild --analyze --root ../pkgroot ../components.plist
-          i=0; while /usr/libexec/PlistBuddy -c "Print :$i" ../components.plist >/dev/null 2>&1; do
-            /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" ../components.plist >/dev/null 2>&1 || true
-            /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" ../components.plist; i=$((i+1)); done
-          /usr/libexec/PlistBuddy -c Print ../components.plist
+          rm -rf ../pkgwork && mkdir -p ../pkgwork/pkgs ../pkgwork/scripts
+          printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > ../pkgwork/scripts/postinstall
+          chmod +x ../pkgwork/scripts/postinstall
           version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
-          pkgbuild --root ../pkgroot --component-plist ../components.plist --scripts ../pkgscripts \
-                   --identifier com.casero.zurra.plugins --version "${version:-0.0.0}" --install-location / Zurra-Plugins.pkg
-          pkgutil --payload-files Zurra-Plugins.pkg | grep -E '\.(vst3|component)$' || true
+          choices=""; outline=""
+          for z in *-VST3.zip; do
+            base="${z%-VST3.zip}"; id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
+            sub=""
+            for fmt in AU VST3; do
+              [ -f "$base-$fmt.zip" ] || continue
+              if [ $fmt = AU ]; then dir=Components; else dir=VST3; fi
+              root="../pkgwork/root-$id-$fmt"; mkdir -p "$root/Library/Audio/Plug-Ins/$dir"
+              ditto -x -k "$base-$fmt.zip" "$root/Library/Audio/Plug-Ins/$dir/"
+              bundle=$(ls "$root/Library/Audio/Plug-Ins/$dir/" | head -1); title="${bundle%.*}"
+              # bundles must land where they belong, not be "relocated" onto an older copy elsewhere on the disk
+              pkgbuild --analyze --root "$root" "../pkgwork/$id-$fmt.plist"
+              i=0; while /usr/libexec/PlistBuddy -c "Print :$i" "../pkgwork/$id-$fmt.plist" >/dev/null 2>&1; do
+                /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "../pkgwork/$id-$fmt.plist" >/dev/null 2>&1 || true
+                /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "../pkgwork/$id-$fmt.plist"; i=$((i+1)); done
+              scripts=""; [ $fmt = AU ] && scripts="--scripts ../pkgwork/scripts"
+              cid="$id-$(echo $fmt | tr 'A-Z' 'a-z')"
+              pkgbuild --root "$root" --component-plist "../pkgwork/$id-$fmt.plist" $scripts \
+                       --identifier "com.casero.zurra.$cid" --version "${version:-0.0.0}" \
+                       --install-location / "../pkgwork/pkgs/$id-$fmt.pkg"
+              choices="$choices<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
+          <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
+          "
+              sub="$sub<line choice=\"$cid\"/>"
+            done
+            choices="$choices<choice id=\"$id\" title=\"$title\"/>
+          "
+            outline="$outline<line choice=\"$id\">$sub</line>"
+          done
+          cat > ../pkgwork/dist.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+          <title>Zurra Plugins</title>
+          <options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+          <domains enable_localSystem="true"/>
+          <choices-outline>$outline</choices-outline>
+          $choices
+          </installer-gui-script>
+          XML
+          cat ../pkgwork/dist.xml
+          productbuild --distribution ../pkgwork/dist.xml --package-path ../pkgwork/pkgs Zurra-Plugins.pkg
+          pkgutil --expand Zurra-Plugins.pkg ../pkgwork/check && ls ../pkgwork/check
           echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
           git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
