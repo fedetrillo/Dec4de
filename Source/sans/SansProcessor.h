@@ -11,7 +11,7 @@
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
 //    -> op-amp clipper -> speaker filters -> HIGH -> LEVEL, eight voicing DIP switches)
-//    -> optional IR -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
 class SansProcessor : public juce::AudioProcessor
 {
 public:
@@ -41,10 +41,6 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    void loadImpulseResponse (const juce::File& file);
-    juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
-    bool hasIr() const { return irLoaded; }
-
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -70,10 +66,6 @@ private:
     decade::OutputFilter outFilter;
     decade::Limiter limiter;
     decade::OnePole dcBlock;
-    juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
-    juce::File irFile;
-    bool irLoaded = false;
     int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
@@ -87,12 +79,12 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sIrGain, sRoomMix, sRoomGain;
+    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float>* pDip[8] {};
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pSel, *pPres, *pDrive, *pHigh, *pLevel,
-                       *pIrOn, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SansProcessor)
 };

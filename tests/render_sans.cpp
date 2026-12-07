@@ -80,7 +80,7 @@ int main (int argc, char** argv)
       std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 1, 24, {}, 0));
       w->writeFromAudioSampleBuffer (riff, 0, riff.getNumSamples()); }
     {   // GUI snapshot
-        SansProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.prepareToPlay (fs, block);
+        SansProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (4); proc.prepareToPlay (fs, block);
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();

@@ -47,13 +47,11 @@ private:
 
     // strip
     MiniKnob roomMix, roomSize;
-    juce::ToggleButton roomToggle, irToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, irAtt;
-    juce::TextButton irButton { "LOAD IR" };
-    std::unique_ptr<juce::FileChooser> chooser;
+    juce::ToggleButton roomToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
 
-    juce::Rectangle<int> topBar, stage, body, brandRect, selRect, knobRect, dipRect, dipBank, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
-    juce::Rectangle<int> cRoom, cIr, irNameRect, irNote;
+    juce::Rectangle<int> topBar, stage, body, brandRect, selRect, knobL, knobR, dipRect, dipBank[2], ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
+    juce::Rectangle<int> cRoom, cGuide;
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SansEditor)
