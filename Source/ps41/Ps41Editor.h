@@ -39,7 +39,6 @@ private:
     void timerCallback() override;
     void paintPanel (juce::Graphics&);
     juce::Rectangle<float> lampRect() const;
-    juce::Rectangle<float> mixSwitchRect() const;
     void setParam (const char* id, float v);
 
     Ps41Processor& proc;
@@ -61,7 +60,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
 
     juce::Rectangle<int> topBar, stage, panel, leftArea, brandRect, knobArea, lampArea, logoSlot, inMeter, outMeter, grRect;
-    juce::Rectangle<int> cRoom, cGuide;
+    juce::Rectangle<int> cRoom;
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Ps41Editor)

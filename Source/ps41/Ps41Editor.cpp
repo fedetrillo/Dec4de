@@ -228,7 +228,7 @@ Ps41Editor::Ps41Editor (Ps41Processor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1320, 600);
+    setSize (1320, 406);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -273,17 +273,10 @@ Rectangle<float> Ps41Editor::lampRect() const
     return Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) lampArea.getCentreX(), (float) lampArea.getY() + 64.0f });
 }
 
-Rectangle<float> Ps41Editor::mixSwitchRect() const
-{
-    return Rectangle<float> (40.0f, 64.0f).withCentre ({ (float) leftArea.getCentreX(), (float) leftArea.getY() + 196.0f });
-}
-
 void Ps41Editor::mouseDown (const MouseEvent& e)
 {
     if (lampRect().expanded (14.0f).contains (e.position))
         setParam ("bypass", proc.apvts.getRawParameterValue ("bypass")->load() > 0.5f ? 0.0f : 1.0f);
-    else if (mixSwitchRect().expanded (6.0f).contains (e.position))
-        setParam ("mix", proc.apvts.getRawParameterValue ("mix")->load() > 0.5f ? 0.0f : 1.0f);
 }
 
 void Ps41Editor::paintPanel (Graphics& g)
@@ -305,36 +298,13 @@ void Ps41Editor::paintPanel (Graphics& g)
     // left: the INPUT jack and the MIX 50/50 bat switch
     {
         auto la = leftArea.toFloat();
-        const Point<float> jc (la.getCentreX(), la.getY() + 70.0f);
+        const Point<float> jc (la.getCentreX(), la.getY() + 120.0f);
         g.setColour (ink);
         g.setFont (F.interMed (15.0f));
         g.drawText ("INPUT", Rectangle<float> (100, 18).withCentre (jc.translated (0, -42.0f)), Justification::centred, false);
         drawJack (g, Rectangle<float> (44, 44).withCentre (jc), true);
         g.setColour (ink);
 
-        const bool mix = proc.apvts.getRawParameterValue ("mix")->load() > 0.5f;
-        auto sw = mixSwitchRect();
-        g.setFont (F.interMed (13.0f));
-        g.drawText ("MIX 50/50", Rectangle<float> (110, 16).withCentre ({ sw.getCentreX(), sw.getY() - 16.0f }), Justification::centred, false);
-        g.setFont (F.interMed (11.0f));
-        g.drawText ("ON", Rectangle<float> (40, 13).withCentre ({ sw.getRight() + 16.0f, sw.getY() + 10.0f }), Justification::centred, false);
-        g.drawText ("OFF", Rectangle<float> (40, 13).withCentre ({ sw.getRight() + 16.0f, sw.getBottom() - 10.0f }), Justification::centred, false);
-        // chrome nut and a bat lever pointing up (on) or down (off)
-        const auto c = sw.getCentre();
-        g.setColour (Colours::black.withAlpha (0.3f)); g.fillEllipse (Rectangle<float> (30, 30).withCentre (c.translated (1.5f, 2.5f)));
-        g.setGradientFill (ColourGradient (Colour (0xfff5f6f7), c.x - 14, c.y - 14, Colour (0xff70757b), c.x + 14, c.y + 14, false));
-        g.fillEllipse (Rectangle<float> (28, 28).withCentre (c));
-        g.setColour (Colour (0xff4d5156)); g.drawEllipse (Rectangle<float> (28, 28).withCentre (c), 0.8f);
-        g.setColour (Colour (0xff1a1a1a)); g.fillEllipse (Rectangle<float> (12, 12).withCentre (c));
-        const float dir = mix ? -1.0f : 1.0f;
-        const Point<float> tip (c.x, c.y + dir * 28.0f);
-        Path lever;
-        lever.startNewSubPath (c.x - 3.5f, c.y); lever.lineTo (tip.x - 5.0f, tip.y); lever.lineTo (tip.x + 5.0f, tip.y); lever.lineTo (c.x + 3.5f, c.y); lever.closeSubPath();
-        g.setColour (Colours::black.withAlpha (0.25f)); g.fillPath (lever, AffineTransform::translation (2.0f, 3.0f));
-        g.setGradientFill (ColourGradient (Colour (0xff8a8f95), c.x - 5, c.y, Colour (0xfff2f3f4), c.x + 2, c.y, false));
-        g.fillPath (lever);
-        g.setGradientFill (ColourGradient (Colour (0xfffafbfc), tip.x - 4, tip.y - 4, Colour (0xff7d8288), tip.x + 5, tip.y + 5, false));
-        g.fillEllipse (Rectangle<float> (13, 13).withCentre (tip));
     }
 
     // the name above the knobs: wide 70s face, solid black, small subtitle under it
@@ -424,24 +394,14 @@ void Ps41Editor::paint (Graphics& g)
     g.fillRect (stage);
     paintPanel (g);
 
-    g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
-    g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
-    paintCard (g, cGuide, "THE CIRCUIT", true, false);
-    auto gb = cGuide.reduced (18, 0).withTrimmedTop (36).withTrimmedBottom (10).toFloat();
-    g.setColour (ui::textDim);
-    g.setFont (F.interMed (13.5f));
-    g.drawFittedText ("Three diode-limited op-amp stages (PRE-AMP, BUZZ, PUNCH) into two op-amps driven onto their rails (CRUNCH, DRIVE), "
-                      "speaker filters, an active LOW / HIGH stage and LEVEL. The CRUNCH / DRIVE section is potted on the real unit: "
-                      "its circuit here is an educated guess. MIX 50/50 blends in the dry signal; the lamp bypasses.",
-                      gb.toNearestInt(), Justification::topLeft, 4, 1.0f);
 }
 
 void Ps41Editor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r.removeFromTop (350);
+    stage = r.removeFromTop (320);
 
     auto t = topBar.reduced (20, 8);
     logoSlot = t.removeFromLeft (128);
@@ -477,13 +437,14 @@ void Ps41Editor::resized()
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    panel = stage.reduced (18, 16);
+    auto sg = stage.reduced (18, 16);
+    cRoom = sg.removeFromRight (150);
+    sg.removeFromRight (14);
+    panel = sg;
     brushed = makeBrushed (panel.getWidth(), panel.getHeight());
-    auto pp = panel.reduced (20, 14);
-    leftArea = pp.removeFromLeft (130);
-    pp.removeFromLeft (6);
-    lampArea = pp.removeFromRight (96);
-    pp.removeFromRight (6);
+    auto pp = panel.reduced (16, 14);
+    leftArea = pp.removeFromLeft (100);
+    lampArea = pp.removeFromRight (84);
     knobArea = pp;
     brandRect = knobArea.removeFromTop (96);
     knobArea.removeFromTop (8);
@@ -491,12 +452,15 @@ void Ps41Editor::resized()
     auto ka = knobArea;
     for (auto& k : knobs)
     {
-        k->knobDiameter = jmin (112, w - 22);
+        k->knobDiameter = jmin (112, w - 18);
         k->setBounds (ka.removeFromLeft (w).withHeight (ka.getHeight()));
     }
 
-    auto st = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cRoom = st.removeFromLeft (240); st.removeFromLeft (10);
-    cGuide = st;
-    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, 100);
+    // ROOM as a vertical card to the right of the front
+    auto rb = cRoom.reduced (12, 12);
+    roomToggle.setBounds (rb.removeFromTop (30).withSizeKeepingCentre (96, 26));
+    rb.removeFromTop (14);
+    roomMix.setBounds (rb.removeFromTop (110).withSizeKeepingCentre (80, 100));
+    rb.removeFromTop (10);
+    roomSize.setBounds (rb.removeFromTop (110).withSizeKeepingCentre (80, 100));
 }
