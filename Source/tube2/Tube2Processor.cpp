@@ -1,5 +1,6 @@
 #include "Tube2Processor.h"
 #include "Tube2Editor.h"
+#include "../ui/IrLoader.h"
 
 namespace
 {
@@ -194,9 +195,7 @@ void Tube2Processor::loadImpulseResponse (const juce::File& file)
 {
     if (! file.existsAsFile()) return;
     irFile = file;
-    convolution.loadImpulseResponse (file, juce::dsp::Convolution::Stereo::no,
-                                     juce::dsp::Convolution::Trim::yes, 0,
-                                     juce::dsp::Convolution::Normalise::yes);
+    if (! decade::loadCabIR (convolution, file)) return;
     irLoaded = true;
 }
 

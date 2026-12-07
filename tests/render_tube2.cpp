@@ -54,13 +54,28 @@ int main (int argc, char** argv)
         { "12_hq_lead",         { {"hq",1},{"channel",2},{"gain3",10} } },
     };
 
+    // an IR of the built-in speaker sim (stereo, quiet file): loading it must sound like SIM, at the same level
+    auto irWav = outDir.getChildFile ("sim_ir.wav");
+    {
+        decade::Tube2SpeakerSim simIr; simIr.prepare (fs);
+        juce::AudioBuffer<float> ir (2, 4096);
+        for (int i = 0; i < 4096; ++i) { const float v = 0.05f * (float) simIr.process (i == 0 ? 1.0 : 0.0); ir.setSample (0, i, v); ir.setSample (1, i, v); }
+        irWav.deleteFile(); juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (irWav), fs, 2, 24, {}, 0));
+        w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
+    }
+    scenes.push_back ({ "13_lead_sim",  { {"channel",2},{"gain3",7},{"cabtype",0},{"roomon",0} } });
+    scenes.push_back ({ "14_lead_simIR", { {"channel",2},{"gain3",7},{"cabtype",4},{"roomon",0} } });
+
     for (auto& sc : scenes)
     {
         if (const char* only = std::getenv ("ONLY")) if (juce::String (sc.name) != juce::String (only)) continue;
         Tube2Processor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
+        if (juce::String (sc.name).endsWith ("IR")) proc.loadImpulseResponse (irWav);
         for (auto& kv : sc.p) setP (proc, kv.first, kv.second);
         proc.prepareToPlay (fs, block);
+        if (juce::String (sc.name).endsWith ("IR")) juce::Thread::sleep (300);   // the convolution swaps its engine in the background
         juce::AudioBuffer<float> out (2, riff.getNumSamples()); juce::MidiBuffer midi;
         double t0 = juce::Time::getMillisecondCounterHiRes();
         for (int s = 0; s < riff.getNumSamples(); s += block)
