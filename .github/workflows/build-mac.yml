@@ -132,7 +132,9 @@ jobs:
           # bundles must land where they belong, not be "relocated" onto an older copy elsewhere on the disk
           pkgbuild --analyze --root ../pkgroot ../components.plist
           i=0; while /usr/libexec/PlistBuddy -c "Print :$i" ../components.plist >/dev/null 2>&1; do
-            /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" ../components.plist; i=$((i+1)); done
+            /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" ../components.plist >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" ../components.plist; i=$((i+1)); done
+          /usr/libexec/PlistBuddy -c Print ../components.plist
           version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
           pkgbuild --root ../pkgroot --component-plist ../components.plist --scripts ../pkgscripts \
                    --identifier com.casero.zurra.plugins --version "${version:-0.0.0}" --install-location / Zurra-Plugins.pkg
