@@ -1,5 +1,6 @@
 #include "PignoseProcessor.h"
 #include "PignoseEditor.h"
+#include "../ui/IrLoader.h"
 
 namespace
 {
@@ -11,15 +12,15 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"outsel",0},{"lid",10} } },
-            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"outsel",0},{"lid",10} } },
-            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"outsel",0},{"lid",10} } },
-            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"outsel",0},{"lid",10} } },
-            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"outsel",0},{"lid",1} } },
-            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"outsel",0},{"lid",10} } },
-            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"outsel",0},{"lid",10} } },
-            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"outsel",1},{"lid",10} } },
-            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"outsel",1},{"lid",10} } },
+            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"outsel",0},{"lid",1},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"outsel",1},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
+            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"outsel",1},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
         };
         return p;
     }
@@ -57,6 +58,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     knob ("lid", "Lid", 10.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Version", StringArray { "GE", "SI" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "Output", StringArray { "Speaker", "Preamp Out" }, 0));
+    onoff ("cabon", "Cab", true);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
+                                                         StringArray { "Original 5\"", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+    onoff ("eqon", "EQ", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "eqpos", 1 }, "EQ Position", StringArray { "Pre", "Post" }, 1));
+    db ("eqlow", "EQ Low", -15.0f, 15.0f, 0.0f);
+    db ("eqmid", "EQ Mid", -15.0f, 15.0f, 0.0f);
+    {
+        NormalisableRange<float> fr (75.0f, 5600.0f, 1.0f); fr.setSkewForCentre (650.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqfreq", 1 }, "EQ Freq", fr, 800.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 1000.0f ? String (v / 1000.0f, 2) + " kHz" : String (roundToInt (v)) + " Hz"; })));
+        NormalisableRange<float> qr (0.4f, 4.0f, 0.01f); qr.setSkewForCentre (1.4f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqq", 1 }, "EQ Q", qr, 2.9f,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 2); })));
+    }
+    db ("eqhigh", "EQ High", -15.0f, 15.0f, 0.0f);
+    db ("eqlevel", "EQ Level", -12.0f, 12.0f, 0.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.25f);
@@ -84,6 +103,8 @@ PignoseProcessor::PignoseProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pOutSel = P ("outsel"); pLid = P ("lid");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pEqOn = P ("eqon"); pEqPos = P ("eqpos");
+    pEqLow = P ("eqlow"); pEqMid = P ("eqmid"); pEqFreq = P ("eqfreq"); pEqQ = P ("eqq"); pEqHigh = P ("eqhigh"); pEqLevel = P ("eqlevel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
@@ -131,7 +152,9 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     sVolume.reset (sampleRate, 0.05); sVolume.setCurrentAndTargetValue (pVolume->load() / 10.0f);
     sBattery.reset (sampleRate, 0.3); sBattery.setCurrentAndTargetValue (pBattery->load() / 10.0f);
-    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker, &sCabGain, &sEqGain }) s->reset (sampleRate, 0.03);
+    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sEqGain.setCurrentAndTargetValue (pEqOn->load() > 0.5f ? 1.0f : 0.0f);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
@@ -144,6 +167,13 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int q = 0; q < 2; ++q)
         for (int v = 0; v < 2; ++v) { amp[q][v].setParams (c); amp[q][v].prepare (q == 1 ? osRate : sampleRate, (decade::PignoseAmp::Version) v); }
     speaker.prepare (sampleRate);
+    mini.prepare (sampleRate);
+    cab.prepare (sampleRate);
+    eq.prepare (sampleRate);
+    updateEq();
+    irBuf.allocate ((size_t) maxBlock, true);
+    convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     speaker.setLid (pLid->load() / 10.0);
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
@@ -156,7 +186,23 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+}
+
+void PignoseProcessor::loadImpulseResponse (const juce::File& file)
+{
+    if (! file.existsAsFile()) return;
+    irFile = file;
+    if (! decade::loadCabIR (convolution, file)) return;
+    irLoaded = true;
+}
+
+void PignoseProcessor::updateEq()
+{
+    decade::ParaEq::Params e;
+    e.low = pEqLow->load(); e.mid = pEqMid->load(); e.freq = pEqFreq->load(); e.q = pEqQ->load();
+    e.high = pEqHigh->load(); e.level = pEqLevel->load();
+    eq.set (e);
 }
 
 void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -165,8 +211,14 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
 
+    sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+    sEqGain.setTargetValue (pEqOn->load() > 0.5f ? 1.0f : 0.0f);
+    updateEq();
+    const bool eqPost = pEqPos->load() > 0.5f;
+    const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
+    if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
     sVolume.setTargetValue (pVolume->load() / 10.0f);
     sBattery.setTargetValue (pBattery->load() / 10.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
@@ -218,6 +270,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
             if (gateOn) v = gate.process (v);
+            if (! eqPost) { const double e = sEqGain.getNextValue(); v = e * eq.process (v) + (1.0 - e) * v; }
             x[i] = (float) v;
         }
         // version cross-fade: gains move once per chunk
@@ -248,15 +301,37 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         for (int i = 0; i < n; ++i)
         {
             const double sec = dcBlock.highPass (x[i]);
-            const double spk = speaker.process (sec * decade::PignoseAmp::kTapRatio) * kSpeakerToFS;
-            const double pre = sec * decade::PignoseAmp::kPreampOut * kPreampToFS;
             const float s = sSpeaker.getNextValue();
-            x[i] = (float) (s * spk + (1.0f - s) * pre);
+            double v = sec * (s * decade::PignoseAmp::kTapRatio * kSpeakerToFS + (1.0f - s) * decade::PignoseAmp::kPreampOut * kPreampToFS);
+            if (eqPost) { const double e = sEqGain.getNextValue(); v = e * eq.process (v) + (1.0 - e) * v; }
+            x[i] = (float) v;
         }
     }
     inLevel.store (inPeak);
     drive.store (clipPeak / 8.0f);   // secondary swing against roughly where the output stage runs out
     supply.store ((float) std::abs (amp[q][activeVer].nodeVoltage ("vcc")));
+
+    // ---- cabinet (crossfaded on/off) ----
+    if (cabType == cabIR && irLoaded)
+    {
+        float* tmp = irBuf.get();
+        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
+        float* chans[] = { tmp };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
+        convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
+        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = g * tmp[i] + (1.0f - g) * m[i]; }
+    }
+    else
+    {
+        const bool noCab = cabType == cabIR;   // IR selected but nothing loaded: pass through
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float g = noCab ? 0.0f : sCabGain.getNextValue();
+            const double c = cabType == cabOriginal ? speaker.process (m[i])
+                           : cabType == cabMini ? mini.process (m[i]) : cab.process (m[i]);
+            m[i] = (float) (g * c + (1.0f - g) * m[i]);
+        }
+    }
 
     const bool limitOn = pLimit->load() > 0.5f;
     outFilter.set (pLowCut->load(), pHighCut->load());
@@ -284,6 +359,7 @@ void PignoseProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram, nullptr);
+    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -304,6 +380,8 @@ void PignoseProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
+            const juce::String path = state.getProperty ("irPath", "").toString();
+            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
         }
 }
 

@@ -30,50 +30,56 @@ namespace
 // ---------------------------------------------------------------------------------------------- PigKnob
 void PigKnob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
 {
-    auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (3.0f);
-    const float d = jmin (r.getWidth(), r.getHeight());
-    auto k = r.withSizeKeepingCentre (d, d);
+    const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
+    const auto c = area.getCentre();
+    const float R = jmin (area.getWidth(), area.getHeight()) * 0.5f;
     const float ang = a0 + pos * (a1 - a0);
-    const auto c = k.getCentre();
+    const auto disc = Rectangle<float> (R * 2.0f, R * 2.0f).withCentre (c);
 
-    g.setColour (Colours::black.withAlpha (0.45f));
-    g.fillEllipse (k.translated (0, d * 0.05f).expanded (1.0f));
-    // skirt
-    g.setGradientFill (ColourGradient (cream.brighter (0.1f), k.getX(), k.getY(), creamDark.darker (0.25f), k.getRight(), k.getBottom(), false));
-    g.fillEllipse (k);
-    g.setColour (Colours::black.withAlpha (0.35f)); g.drawEllipse (k, 1.0f);
-    if (big)
+    g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (disc.translated (3.0f, 6.0f));
+
+    // knurled skirt
+    Path skirt;
+    const int teeth = big ? 72 : 54;
+    for (int i = 0; i < teeth * 2; ++i)
     {
-        // knurled rim, then a recessed dish with two dimples and a raised pointer bar
-        for (int i = 0; i < 48; ++i)
-        {
-            const float t = ang + MathConstants<float>::twoPi * (float) i / 48.0f;
-            const Point<float> p1 = c.getPointOnCircumference (d * 0.49f, t), p2 = c.getPointOnCircumference (d * 0.43f, t);
-            g.setColour (Colours::black.withAlpha (0.18f)); g.drawLine ({ p1, p2 }, 1.2f);
-        }
-        auto dish = k.reduced (d * 0.11f);
-        g.setGradientFill (ColourGradient (creamDark.darker (0.15f), dish.getX(), dish.getY(), cream.brighter (0.15f), dish.getRight(), dish.getBottom(), false));
-        g.fillEllipse (dish);
-        g.setColour (Colours::black.withAlpha (0.25f)); g.drawEllipse (dish, 1.0f);
-        for (float s : { -1.0f, 1.0f })
-        {
-            const auto p = c.getPointOnCircumference (d * 0.14f, ang + s * MathConstants<float>::halfPi);
-            auto hole = Rectangle<float> (d * 0.12f, d * 0.17f).withCentre (p);
-            Path ph; ph.addEllipse (hole);
-            ph.applyTransform (AffineTransform::rotation (ang, p.x, p.y));
-            g.setColour (Colour (0xff2a1d16)); g.fillPath (ph);
-            g.setColour (Colours::white.withAlpha (0.25f)); g.strokePath (ph, PathStrokeType (1.0f));
-        }
+        const float a = (float) i * MathConstants<float>::pi / (float) teeth + ang;
+        const float rr = R * (i % 2 == 0 ? 1.0f : 0.955f);
+        const Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
+        if (i == 0) skirt.startNewSubPath (pt); else skirt.lineTo (pt);
     }
-    else
+    skirt.closeSubPath();
+    g.setGradientFill (ColourGradient (Colour (0xff4a4b4e), c.x - R, c.y - R, Colour (0xff050506), c.x + R * 0.7f, c.y + R, false));
+    g.fillPath (skirt);
+    g.setColour (Colours::black); g.strokePath (skirt, PathStrokeType (0.8f));
+
+    // chrome ring
+    const float rRing = R * 0.80f;
+    auto ring = Rectangle<float> (rRing * 2.0f, rRing * 2.0f).withCentre (c);
+    ColourGradient rg (Colour (0xfffdfdfd), c.x - rRing, c.y - rRing, Colour (0xff5e6369), c.x + rRing, c.y + rRing, false);
+    rg.addColour (0.3, Colour (0xffcfd3d7));
+    rg.addColour (0.55, Colour (0xff8b9096));
+    rg.addColour (0.8, Colour (0xffe9ecee));
+    g.setGradientFill (rg); g.fillEllipse (ring);
+    g.setColour (Colour (0xff3d4045)); g.drawEllipse (ring, 0.8f);
+
+    // black cap with machined rings
+    const float rCap = rRing * 0.86f;
+    auto capR = Rectangle<float> (rCap * 2.0f, rCap * 2.0f).withCentre (c);
+    g.setGradientFill (ColourGradient (Colour (0xff2b2c2f), c.x - rCap, c.y - rCap, Colour (0xff0a0a0b), c.x + rCap, c.y + rCap, false));
+    g.fillEllipse (capR);
+    for (float rr = rCap * 0.12f; rr < rCap * 0.97f; rr += 2.2f)
     {
-        auto cap = k.reduced (d * 0.2f);
-        g.setGradientFill (ColourGradient (cream.brighter (0.2f), cap.getX(), cap.getY(), creamDark, cap.getRight(), cap.getBottom(), false));
-        g.fillEllipse (cap);
+        g.setColour (Colours::white.withAlpha (0.045f + 0.03f * std::sin (rr * 0.9f)));
+        g.drawEllipse (Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c), 0.7f);
     }
-    // pointer
-    const auto p1 = c.getPointOnCircumference (d * (big ? 0.30f : 0.12f), ang), p2 = c.getPointOnCircumference (d * 0.47f, ang);
-    g.setColour (Colour (0xff2a1d16)); g.drawLine ({ p1, p2 }, big ? 4.0f : 3.0f);
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.20f), c.x - rCap * 0.5f, c.y - rCap * 0.6f,
+                                       Colours::transparentWhite, c.x + rCap * 0.1f, c.y + rCap * 0.1f, true));
+    g.fillEllipse (capR);
+
+    // white index dot
+    g.setColour (Colour (0xfff2f0ea));
+    g.fillEllipse (Rectangle<float> (R * 0.16f, R * 0.16f).withCentre (c.getPointOnCircumference (rCap * 0.72f, ang)));
 }
 
 PigKnob::PigKnob (AudioProcessorValueTreeState& s, const String& id, const String& l, bool b)
@@ -82,7 +88,7 @@ PigKnob::PigKnob (AudioProcessorValueTreeState& s, const String& id, const Strin
     lnf.big = b;
     slider.setSliderStyle (Slider::RotaryVerticalDrag);
     slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-    slider.setRotaryParameters (MathConstants<float>::pi * 1.2f, MathConstants<float>::pi * 2.8f, true);
+    slider.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
     slider.setLookAndFeel (&lnf);
     slider.setDoubleClickReturnValue (true, (double) s.getParameter (id)->convertFrom0to1 (s.getParameter (id)->getDefaultValue()));
     slider.onValueChange = [this] { repaint(); };
@@ -112,10 +118,10 @@ void PigKnob::paint (Graphics& g)
     // scale dots, and the end legends
     auto sb = slider.getBounds().toFloat();
     const auto c = sb.getCentre();
-    const float rr = sb.getWidth() * 0.5f + 7.0f;
+    const float rr = jmin (sb.getWidth(), sb.getHeight()) * 0.5f + 6.0f;
     for (int i = 0; i <= 10; ++i)
     {
-        const float a = MathConstants<float>::pi * (1.2f + 1.6f * (float) i / 10.0f);
+        const float a = MathConstants<float>::pi * (1.25f + 1.5f * (float) i / 10.0f);
         g.setColour (ink.withAlpha (0.7f));
         g.fillEllipse (Rectangle<float> (3.0f, 3.0f).withCentre (c.getPointOnCircumference (rr, a)));
     }
@@ -124,7 +130,7 @@ void PigKnob::paint (Graphics& g)
         g.setFont (F.narrow (11.0f));
         for (int e = 0; e < 2; ++e)
         {
-            const float a = MathConstants<float>::pi * (e == 0 ? 1.2f : 2.8f);
+            const float a = MathConstants<float>::pi * (e == 0 ? 1.25f : 2.75f);
             const auto p = c.getPointOnCircumference (rr + 12.0f, a).translated (0, 12.0f);
             g.drawText (ends[e], Rectangle<float> (60.0f, 14.0f).withCentre (p), Justification::centred);
         }
@@ -146,24 +152,28 @@ void PigToggle::paint (Graphics& g)
     auto& F = ui::Fonts::get();
     auto b = getLocalBounds().toFloat();
     g.setColour (ink);
-    drawTracked (g, title, b.removeFromTop (20.0f), F.narrow (13.0f), 0.22f, Justification::centred);
-    auto mid = b.withSizeKeepingCentre (b.getWidth(), b.getHeight());
-    auto top = mid.removeFromTop (18.0f), bot = mid.removeFromBottom (18.0f);
+    drawTracked (g, title, b.removeFromTop (22.0f), F.narrow (13.0f), 0.22f, Justification::centred);
+    // the rocker: 34 x 46, legends to its right
+    auto r = Rectangle<float> (34.0f, 46.0f).withCentre ({ b.getX() + 30.0f, b.getCentreY() });
+    g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (r.expanded (4.0f).translated (0, 2.0f), 4.0f);
+    g.setColour (Colour (0xff0b0b0c)); g.fillRoundedRectangle (r.expanded (3.5f), 4.0f);
+    const bool first = selected == 0;
+    auto top = r.withHeight (r.getHeight() * 0.5f), bot = r.withTrimmedTop (r.getHeight() * 0.5f);
+    const Colour ivory (0xfff0ece0), shade (0xffb9b3a3);
+    g.setGradientFill (ColourGradient (first ? ivory : shade, 0, top.getY(), first ? ivory.darker (0.08f) : shade.darker (0.15f), 0, top.getBottom(), false));
+    g.fillRoundedRectangle (top, 2.0f);
+    g.setGradientFill (ColourGradient (first ? shade.darker (0.15f) : ivory.darker (0.05f), 0, bot.getY(), first ? shade : ivory, 0, bot.getBottom(), false));
+    g.fillRoundedRectangle (bot, 2.0f);
+    g.setColour (Colours::black.withAlpha (0.35f));
+    g.drawHorizontalLine ((int) top.getBottom(), r.getX() + 1.0f, r.getRight() - 1.0f);
+    g.setColour (Colours::white.withAlpha (0.7f));
+    g.drawHorizontalLine ((int) (first ? top.getY() + 1.0f : bot.getBottom() - 2.0f), r.getX() + 2.0f, r.getRight() - 2.0f);
     g.setFont (F.narrow (12.5f));
-    g.setColour (selected == 0 ? ink : ink.withAlpha (0.45f)); g.drawText (labels[0], top, Justification::centred);
-    g.setColour (selected == 1 ? ink : ink.withAlpha (0.45f)); g.drawText (labels[1], bot, Justification::centred);
-    // nut + lever
-    const auto c = mid.getCentre();
-    auto nut = Rectangle<float> (26.0f, 26.0f).withCentre (c);
-    g.setGradientFill (ColourGradient (Colour (0xffe8eaec), nut.getX(), nut.getY(), Colour (0xff70757a), nut.getRight(), nut.getBottom(), false));
-    g.fillEllipse (nut);
-    g.setColour (Colours::black.withAlpha (0.5f)); g.drawEllipse (nut, 1.0f);
-    const float dir = selected == 0 ? -1.0f : 1.0f;
-    const Point<float> tip (c.x, c.y + dir * jmin (26.0f, mid.getHeight() * 0.5f - 2.0f));
-    g.setColour (Colours::black.withAlpha (0.35f)); g.drawLine ({ c.translated (2, 2), tip.translated (2, 2) }, 7.0f);
-    g.setGradientFill (ColourGradient (Colour (0xfff4f5f6), c.x - 4, c.y, Colour (0xff8a8f94), c.x + 4, c.y, false));
-    g.drawLine ({ c, tip }, 7.0f);
-    g.fillEllipse (Rectangle<float> (11.0f, 11.0f).withCentre (tip));
+    auto legend = Rectangle<float> (r.getRight() + 10.0f, 0.0f, b.getRight() - r.getRight() - 10.0f, 16.0f);
+    g.setColour (first ? ink : ink.withAlpha (0.45f));
+    g.drawText (labels[0], legend.withCentre ({ legend.getCentreX(), top.getCentreY() }), Justification::centredLeft);
+    g.setColour (! first ? ink : ink.withAlpha (0.45f));
+    g.drawText (labels[1], legend.withCentre ({ legend.getCentreX(), bot.getCentreY() }), Justification::centredLeft);
 }
 
 // ---------------------------------------------------------------------------------------------- editor
@@ -175,7 +185,12 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       volume (p.apvts, "volume", "VOLUME", true), battery (p.apvts, "battery", "BATTERY", false), lid (p.apvts, "lid", "LID", false),
       version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"), outSel (p.apvts, "outsel", { "SPEAKER", "PREAMP OUT" }, "OUTPUT"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle)
+      roomAtt (p.apvts, "roomon", roomToggle),
+      eqLow (p.apvts, "eqlow", "LOW"), eqMid (p.apvts, "eqmid", "MID"), eqFreq (p.apvts, "eqfreq", "FREQ"),
+      eqQ (p.apvts, "eqq", "Q"), eqHigh (p.apvts, "eqhigh", "HIGH"), eqLevel (p.apvts, "eqlevel", "LEVEL"),
+      eqAtt (p.apvts, "eqon", eqToggle), eqPos (p.apvts, "eqpos", { "PRE", "POST" }),
+      cabAtt (p.apvts, "cabon", cabToggle),
+      cabType (p.apvts, "cabtype", { "ORIG 5\"", "2\"", "6\"", "8\"", "10\"", "12\"", "IR" })
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -183,17 +198,35 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
+    eqToggle.setButtonText ("PQ EQ");
+    eqToggle.setTooltip ("Parametric EQ after the Ibanez PQ pedals: low shelf 75 Hz, sweepable mid (75 Hz - 5.6 kHz, Q), high shelf 5.6 kHz, +-15 dB");
+    cabToggle.setButtonText ("CAB");
+    irButton.onClick = [this]
+    {
+        chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+            [this] (const FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (! f.existsAsFile()) return;
+                proc.loadImpulseResponse (f);
+                if (auto* prm = proc.apvts.getParameter ("cabtype"))
+                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) PignoseProcessor::cabIR));
+                repaint();
+            });
+    };
     volume.slider.setTooltip ("Volume: the only control on the amp. It is also its gain: past half way the push-pull stage runs out of battery");
     battery.slider.setTooltip ("Battery: 10 = fresh cells, 0 = nearly flat (lower voltage, more internal resistance: earlier breakup and sag)");
     lid.slider.setTooltip ("Lid: 0 = shut in front of the speaker (muffled, boxy), 10 = wide open");
     battery.ends = { "FLAT", "FRESH" };
     lid.ends = { "SHUT", "OPEN" };
-    version.setTooltip ("GE: the original all-germanium PNP circuit. SI: the later silicon NPN circuit (2SC9014 / TIP41C)");
+    version.setTooltip ("GE: the original all-germanium PNP circuit (A10k log volume, thermistor bias, 9 V pack). SI: the later silicon NPN circuit (2SC9014 / TIP41C, 50k linear volume, diode bias, 6 x AA)");
     outSel.setTooltip ("Speaker: the 5\" cone in its box. Preamp Out: the output transformer's secondary through 33k, no speaker");
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &volume, &battery, &lid, &version, &outSel, &roomMix, &roomSize, &roomToggle })
+             &volume, &battery, &lid, &version, &outSel, &roomMix, &roomSize, &roomToggle,
+             &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel, &eqToggle, &eqPos, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -218,7 +251,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1180, 694);
+    setSize (1440, 694);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -242,7 +275,6 @@ void PignoseEditor::timerCallback()
     vcc = proc.supply.load();
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     repaint (ledRect.expanded (14));
-    repaint (cInfo);
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -257,7 +289,11 @@ void PignoseEditor::timerCallback()
 
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
-    lid.setAlpha (outSel.index() == 0 ? 1.0f : 0.45f);
+    const bool cabOn = cabToggle.getToggleState();
+    lid.setAlpha (cabOn && (int) proc.apvts.getRawParameterValue ("cabtype")->load() == PignoseProcessor::cabOriginal ? 1.0f : 0.45f);
+    for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabOn ? 1.0f : 0.45f);
+    for (auto* c : { (Component*) &eqLow, (Component*) &eqMid, (Component*) &eqFreq, (Component*) &eqQ, (Component*) &eqHigh, (Component*) &eqLevel, (Component*) &eqPos })
+        c->setAlpha (eqToggle.getToggleState() ? 1.0f : 0.45f);
 }
 
 void PignoseEditor::paintCase (Graphics& g)
@@ -366,23 +402,12 @@ void PignoseEditor::paint (Graphics& g)
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
-    paintCard (g, cInfo, "CIRCUIT", true, false);
-    {
-        const bool si = version.index() == 1;
-        auto r = cInfo.reduced (18, 12);
-        r.removeFromTop (30);
-        g.setColour (ui::text);
-        g.setFont (F.interBold (13.0f));
-        g.drawText (si ? "SI: silicon NPN (2SC9014, 2 x TIP41C), 6 x AA" : "GE: germanium PNP (2SB172A, 2SB175B, 2 x 2SB324H), 9 V pack",
-                    r.removeFromTop (20), Justification::centredLeft);
-        g.setColour (ui::textDim);
-        g.setFont (F.interMed (12.0f));
-        g.drawFittedText (si ? "50k linear volume, 1M / 120k input bias, diode-biased output stage, 2.2 ohm emitters, 1000u on the supply. Harder knee, earlier fuzz."
-                             : "A10k log volume, 470k / 39k input bias, thermistor-biased output stage, 1 ohm emitters, no reservoir cap. Rounder breakup, more sag.",
-                          r.removeFromTop (36), Justification::centredLeft, 2);
-        g.setColour (ui::textFaint);
-        g.drawText ("Supply now: " + String (vcc, 2) + " V", r.removeFromTop (18), Justification::centredLeft);
-    }
+    paintCard (g, cEq, {}, true, false);
+    paintCard (g, cCab, {}, true, false);
+    const String ir = proc.getIrName();
+    g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
+    g.setFont (F.interMed (12.0f));
+    g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
 }
 
 void PignoseEditor::resized()
@@ -449,13 +474,22 @@ void PignoseEditor::resized()
     const int w = row.getWidth() / 4;
     battery.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
     lid.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
-    version.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 100), 130).translated (0, -14));
-    outSel.setBounds (row.withSizeKeepingCentre (jmin (w, 100), 130).translated (0, -14));
+    version.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
+    outSel.setBounds (row.withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
 
-    // ---- control strip
+    // ---- control strip: ROOM | PQ EQ | CAB
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
-    cInfo = s;
+    cRoom = s.removeFromLeft (230); s.removeFromLeft (10);
+    cEq = s.removeFromLeft (640); s.removeFromLeft (10);
+    cCab = s;
     constexpr int kH = 100;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
+    layoutRow (layoutCardHeader (cEq, &eqToggle, 96, &eqPos, 150), { &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel }, 76, kH);
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+    cb.removeFromTop (12);
+    cabType.setBounds (cb.removeFromTop (30));
+    cb.removeFromTop (14);
+    auto irRow = cb.removeFromTop (26);
+    irButton.setBounds (irRow.removeFromLeft (84));
+    irNameRect = irRow.withTrimmedLeft (8);
 }

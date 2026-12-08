@@ -7,11 +7,13 @@
 #include "../dsp/Filters.h"
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../dsp/MiniSpeaker.h"
+#include "../dsp/ParaEq.h"
 
 // P1GNO1SE: a 70s battery practice amp, whole circuit (preamp, driver transformer, class B push-pull,
 // output transformer, global feedback), in its two versions: GE (germanium PNP) and SI (silicon NPN).
-// in -> INPUT -> gate -> 2x (circuit[GE | SI], cross-faded on a switch) -> SPEAKER (5" box + LID) or PREAMP OUT
-//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+// in -> INPUT -> gate -> [PQ EQ pre] -> 2x (circuit[GE | SI], cross-faded on a switch) -> SPEAKER tap or PREAMP OUT
+//    -> [PQ EQ post] -> CAB (original 5" box + LID / 2" mini / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
 class PignoseProcessor : public juce::AudioProcessor
 {
 public:
@@ -41,6 +43,10 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    void loadImpulseResponse (const juce::File& file);
+    juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
+    enum Cab { cabOriginal = 0, cabMini, cab6, cab8, cab10, cab12, cabIR };
+
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -58,6 +64,14 @@ private:
 
     decade::PignoseAmp amp[2][2];   // [quality][version]
     decade::PignoseSpeaker speaker;
+    decade::MiniSpeaker mini;
+    decade::CabVoicing cab;
+    decade::ParaEq eq;
+    juce::dsp::Convolution convolution;
+    juce::HeapBlock<float> irBuf;
+    juce::File irFile;
+    bool irLoaded = false;
+    void updateEq();
     float verGain[2] { 1.0f, 0.0f };
     int activeVer = 0;
 
@@ -80,10 +94,11 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker;
+    juce::SmoothedValue<float> sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sEqGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pBattery, *pVersion, *pOutSel, *pLid,
+                       *pCabOn, *pCabType, *pEqOn, *pEqPos, *pEqLow, *pEqMid, *pEqFreq, *pEqQ, *pEqHigh, *pEqLevel,
                        *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PignoseProcessor)

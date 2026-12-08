@@ -4,7 +4,7 @@
 #include "PignoseProcessor.h"
 #include "../ui/Common.h"
 
-// Round cream knob with a recessed centre (big: VOLUME) or a small cream skirt knob; value under the label.
+// Knurled black skirt, chrome ring, black cap with machined rings and a white dot (the B1-15R knob).
 class PigKnob : public juce::Component
 {
 public:
@@ -25,7 +25,7 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
-// Chrome bat-handle toggle bound to a two-way choice parameter (lever up = first choice).
+// Ivory rocker in a black bezel bound to a two-way choice parameter (top half down = first choice).
 class PigToggle : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -73,7 +73,20 @@ private:
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
 
-    juce::Rectangle<int> topBar, stage, caseRect, panel, grille, brandRect, ledRect, logoSlot, inMeter, outMeter, grRect, cRoom, cInfo;
+    // PQ parametric EQ
+    MiniKnob eqLow, eqMid, eqFreq, eqQ, eqHigh, eqLevel;
+    juce::ToggleButton eqToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
+    Segmented eqPos;
+
+    // cabinet
+    juce::ToggleButton cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment cabAtt;
+    Segmented cabType;
+    juce::TextButton irButton { "LOAD IR" };
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    juce::Rectangle<int> topBar, stage, caseRect, panel, grille, brandRect, ledRect, logoSlot, inMeter, outMeter, grRect, cRoom, cEq, cCab, irNameRect;
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0, vcc = 9.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PignoseEditor)
