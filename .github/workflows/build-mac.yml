@@ -9,9 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       all:
-        description: "Compilar los tres plugins"
+        description: "Compilar todos los plugins"
         type: boolean
         default: true
+      only:
+        description: "Compilar solo estos (carpetas de Source/ separadas por espacios, p. ej. pignose). Vacio = segun 'all'"
+        type: string
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -28,7 +32,10 @@ jobs:
       - name: Which plugins changed?
         id: pick
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
+          only="${{ github.event.inputs.only }}"
+          if [ -n "$only" ]; then
+            changed=$(for d in $only; do echo "Source/$d/x"; done)
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
             changed="EVERYTHING"
           else
             changed=$(git diff --name-only HEAD~1 HEAD)
@@ -142,9 +149,14 @@ jobs:
           chmod +x ../pkgwork/scripts/postinstall
           version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
           choices=""; outline=""
+          # one installer per plugin built in this run goes up first, as its own asset of the "latest-builds"
+          # release (releases/download/latest-builds/<NAME>.pkg), before the big one with every plugin
+          gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
+              --notes "Instaladores del último build. Se sustituyen en cada compilación." --prerelease
+          mkdir -p ../single
           for z in *-VST3.zip; do
             base="${z%-VST3.zip}"; id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
-            sub=""
+            sub=""; own=""
             for fmt in AU VST3; do
               [ -f "$base-$fmt.zip" ] || continue
               if [ $fmt = AU ]; then dir=Components; else dir=VST3; fi
@@ -164,8 +176,26 @@ jobs:
               choices="$choices<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
           <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
           "
+              own="$own<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
+          <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
+          "
               sub="$sub<line choice=\"$cid\"/>"
             done
+            if [ -f "../zips/$base-VST3.zip" ]; then
+              cat > "../pkgwork/dist-$id.xml" <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+          <title>$title</title>
+          <options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+          <domains enable_localSystem="true"/>
+          <choices-outline><line choice="$id">$sub</line></choices-outline>
+          $own<choice id="$id" title="$title"/>
+          </installer-gui-script>
+          XML
+              productbuild --distribution "../pkgwork/dist-$id.xml" --package-path ../pkgwork/pkgs "../single/$base.pkg"
+              (cd .. && gh release upload latest-builds "single/$base.pkg" --clobber)
+              echo "Subido single/$base.pkg"
+            fi
             choices="$choices<choice id=\"$id\" title=\"$title\"/>
           "
             outline="$outline<line choice=\"$id\">$sub</line>"
@@ -192,7 +222,5 @@ jobs:
           echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
           git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
           cd ..
-          gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
-              --notes "Instalador con todos los plugins del último build. Se sustituye en cada compilación." --prerelease
           gh release upload latest-builds Zurra-Plugins.pkg --clobber
-          gh release edit latest-builds --notes "Instalador con todos los plugins del build ${GITHUB_SHA}. Se sustituye en cada compilación."
+          gh release edit latest-builds --notes "Instaladores del build ${GITHUB_SHA}: Zurra-Plugins.pkg con todos, y uno por plugin compilado en ese build. Se sustituyen en cada compilación."
