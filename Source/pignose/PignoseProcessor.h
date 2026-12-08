@@ -65,6 +65,8 @@ private:
     decade::PignoseAmp amp[2][2];   // [quality][version]
     decade::PignoseSpeaker speaker;
     decade::PignoseLid lidFilter;
+    decade::PignoseBoost boost;
+    bool boostWasOn = false;
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
     decade::ParaEq eq;
@@ -95,10 +97,10 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sEqGain;
+    juce::SmoothedValue<float> sBoost, sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sEqGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
-    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pBattery, *pVersion, *pLid,
+    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pVolume, *pBattery, *pVersion, *pLid,
                        *pCabOn, *pCabType, *pEqOn, *pEqPos, *pEqLow, *pEqMid, *pEqFreq, *pEqQ, *pEqHigh, *pEqLevel,
                        *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 

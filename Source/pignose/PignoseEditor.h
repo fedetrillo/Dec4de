@@ -66,7 +66,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
-    PigKnob volume, battery, lid;
+    PigKnob volume, battery, lid, boostKnob;
     PigToggle version;
 
     MiniKnob roomMix, roomSize;

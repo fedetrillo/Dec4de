@@ -50,6 +50,8 @@ int main (int argc, char** argv)
         { "08_ge_preamp_out",  { {"version",0},{"volume",9},{"battery",8},{"cabon",0} } },
         { "09_si_preamp_out",  { {"version",1},{"volume",7},{"battery",6},{"cabon",0} } },
         { "10_ge_cab_2in",     { {"version",0},{"volume",6},{"cabtype",1} } },
+        { "15_ge_boost",       { {"version",0},{"volume",10},{"boost",18} } },
+        { "16_si_boost",       { {"version",1},{"volume",7},{"boost",24} } },
         { "14_12in_lid_shut",  { {"version",0},{"volume",7},{"cabtype",5},{"lid",1} } },
         { "11_ge_cab_12in",    { {"version",0},{"volume",7},{"cabtype",5} } },
         { "12_eq_pre_mid",     { {"version",0},{"volume",6},{"eqon",1},{"eqpos",0},{"eqmid",9},{"eqfreq",5.5f},{"eqq",4},{"eqlow",3} } },

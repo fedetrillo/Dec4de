@@ -182,7 +182,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      volume (p.apvts, "volume", "VOLUME", true), battery (p.apvts, "battery", "BATTERY", false), lid (p.apvts, "lid", "LID", false),
+      volume (p.apvts, "volume", "VOLUME", true), battery (p.apvts, "battery", "BATTERY", false), lid (p.apvts, "lid", "LID", false), boostKnob (p.apvts, "boost", "BOOST", false),
       version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
@@ -220,12 +220,14 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     battery.slider.setTooltip ("Battery: 10 = fresh cells, 0 = nearly flat (lower voltage, more internal resistance: earlier breakup and sag)");
     lid.slider.setTooltip ("Lid: 0 = shut in front of the speaker (muffled, boxy), 10 = wide open. Works on every cab, IR included");
     battery.ends = { "FLAT", "FRESH" };
+    boostKnob.ends = { "OFF", "+24" };
+    boostKnob.slider.setTooltip ("Boost: a one-transistor silicon booster pedal in front of the amp (LPB-1 circuit), 0 = bypassed, up to +24 dB. Hits the amp harder and adds a little grit of its own");
     lid.ends = { "SHUT", "OPEN" };
     version.setTooltip ("GE: the original all-germanium PNP circuit (A10k log volume, thermistor bias, 9 V pack). SI: the later silicon NPN circuit (2SC9014 / TIP41C, 50k linear volume, diode bias, 6 x AA)");
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &volume, &battery, &lid, &version, &roomMix, &roomSize, &roomToggle,
+             &volume, &battery, &lid, &boostKnob, &version, &roomMix, &roomSize, &roomToggle,
              &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel, &eqToggle, &eqPos, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
 
@@ -464,16 +466,17 @@ void PignoseEditor::resized()
     if (leather.getWidth() != caseRect.getWidth() || leather.getHeight() != caseRect.getHeight())
         leather = makeLeather (caseRect.getWidth(), caseRect.getHeight());
 
-    // plate: brand on top, then VOLUME | BATTERY | LID | CIRCUIT in one row (CAB off = PREAMP OUT)
+    // plate: brand on top, then VOLUME | BATTERY | LID | BOOST | CIRCUIT in one row (CAB off = PREAMP OUT)
     auto pnl = panel.reduced (24, 20);
     brandRect = pnl.removeFromTop (78).withSizeKeepingCentre (420, 78);
     ledRect = Rectangle<int> (14, 14).withCentre ({ pnl.getX() + 22, brandRect.getY() + 24 });
     pnl.removeFromTop (8);
     auto row = pnl;
     volume.setBounds (row.removeFromLeft (230).withSizeKeepingCentre (220, jmin (row.getHeight(), 246)));
-    const int w = row.getWidth() / 3;
+    const int w = row.getWidth() / 4;
     battery.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
     lid.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
+    boostKnob.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
     version.setBounds (row.withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
 
     // ---- control strip: ROOM | PQ EQ | CAB

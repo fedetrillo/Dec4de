@@ -53,6 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
+    db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
     knob ("volume", "Volume", 5.0f);
     knob ("battery", "Battery", 10.0f);
     knob ("lid", "Lid", 10.0f);
@@ -96,7 +97,7 @@ PignoseProcessor::PignoseProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pLid = P ("lid");
+    pBoost = P ("boost"); pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pEqOn = P ("eqon"); pEqPos = P ("eqpos");
     pEqLow = P ("eqlow"); pEqMid = P ("eqmid"); pEqFreq = P ("eqfreq"); pEqQ = P ("eqq"); pEqHigh = P ("eqhigh"); pEqLevel = P ("eqlevel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
@@ -146,6 +147,8 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     sVolume.reset (sampleRate, 0.05); sVolume.setCurrentAndTargetValue (pVolume->load() / 10.0f);
     sBattery.reset (sampleRate, 0.3); sBattery.setCurrentAndTargetValue (pBattery->load() / 10.0f);
+    sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
+    boost.prepare (sampleRate); boost.setBoostDb (pBoost->load());
     for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker, &sCabGain, &sEqGain }) s->reset (sampleRate, 0.03);
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sEqGain.setCurrentAndTargetValue (pEqOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -217,6 +220,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sVolume.setTargetValue (pVolume->load() / 10.0f);
     sBattery.setTargetValue (pBattery->load() / 10.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sBoost.setTargetValue (pBoost->load());
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -262,11 +266,18 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         updateAmps (q, n);
 
         float* x = m + start;
+        sBoost.skip (juce::jmax (0, n - 1));
+        const double boostDb = sBoost.getNextValue();
+        const bool boostOn = boostDb > 0.05 || boostWasOn;
+        if (boostOn) boost.setBoostDb (boostDb);
+        if (boostDb <= 0.05 && boostWasOn) boost.reset();
+        boostWasOn = boostDb > 0.05;
         for (int i = 0; i < n; ++i)
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
             if (gateOn) v = gate.process (v);
+            if (boostOn) v = boost.process (v);
             if (! eqPost) { const double e = sEqGain.getNextValue(); if (e > 0.0) v = e * eq.process (v) + (1.0 - e) * v; }
             x[i] = (float) v;
         }

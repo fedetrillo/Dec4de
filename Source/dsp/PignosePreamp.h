@@ -213,6 +213,62 @@ private:
     bool first = true;
 };
 
+// BOOST: a one-transistor silicon booster in front of the amp (the classic LPB-1 circuit: 2N5088,
+// 430k / 43k bias, 10k collector, 390 emitter, 100n in and out, 100k level pot). Not part of either
+// Pignose: it stands for the pedal people put in front of one. The knob is set in dB of small-signal gain
+// (0 = bypassed); the level pot is placed to give it, and the booster's own transistor adds a little
+// asymmetric grit when it is hit hard.
+class PignoseBoost
+{
+public:
+    static constexpr double kMaxDb = 24.0;
+    static constexpr double kFullDb = 25.7;   // small-signal gain with the level pot full up
+
+    void prepare (double sampleRate)
+    {
+        fs = sampleRate;
+        c = CircuitStage();
+        c.addRail ("v9", 9.0);
+        c.setInput ("in", 1000.0);
+        c.addCapacitor ("in", "b", 100e-9);
+        c.addResistor ("v9", "b", 430e3);
+        c.addResistor ("b", "0", 43e3);
+        c.addNPN ("b", "col", "e", 2.0e-14, 500, 5, 1.0);
+        c.addCapacitor ("b", "col", 4e-12);
+        c.addResistor ("v9", "col", 10e3);
+        c.addResistor ("e", "0", 390.0);
+        c.addCapacitor ("col", "o", 100e-9);
+        rTop = c.addResistor ("o", "w", 50e3);
+        rBot = c.addResistor ("w", "0", 50e3);
+        c.addResistor ("w", "0", 1e6);                                   // the amp's input as load
+        nOut = c.node ("w");
+        c.finalise (fs);
+        c.reset(); c.settle (fs, 1.0);
+        applied = -1.0;
+        setBoostDb (target);
+    }
+
+    void reset() { c.reset(); c.settle (fs, 1.0); }
+
+    void setBoostDb (double db)
+    {
+        target = std::clamp (db, 0.0, kMaxDb);
+        if (fs <= 0.0 || std::abs (target - applied) < 1.0e-3) return;
+        applied = target;
+        const double frac = std::clamp (std::pow (10.0, (target - kFullDb) / 20.0), 1.0e-4, 1.0);   // wiper fraction
+        c.setResistance (rTop, std::max (1.0, 100e3 * (1.0 - frac)));
+        c.setResistance (rBot, std::max (1.0, 100e3 * frac));
+        c.rebuild();
+    }
+
+    inline double process (double v) { return c.process (v, nOut); }
+
+private:
+    CircuitStage c;
+    double fs = 0.0, target = 0.0, applied = -1.0;
+    int rTop = 0, rBot = 0, nOut = 0;
+};
+
 // The little closed box: a 5" full-range cone a few inches from the mic (lid wide open).
 class PignoseSpeaker
 {
