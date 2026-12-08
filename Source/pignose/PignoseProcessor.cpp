@@ -63,18 +63,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
                                                          StringArray { "Original 5\"", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     onoff ("eqon", "EQ", false);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "eqpos", 1 }, "EQ Position", StringArray { "Pre", "Post" }, 1));
-    db ("eqlow", "EQ Low", -15.0f, 15.0f, 0.0f);
-    db ("eqmid", "EQ Mid", -15.0f, 15.0f, 0.0f);
-    {
-        NormalisableRange<float> fr (75.0f, 5600.0f, 1.0f); fr.setSkewForCentre (650.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqfreq", 1 }, "EQ Freq", fr, 800.0f,
-            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
-            { return v >= 1000.0f ? String (v / 1000.0f, 2) + " kHz" : String (roundToInt (v)) + " Hz"; })));
-        NormalisableRange<float> qr (0.4f, 4.0f, 0.01f); qr.setSkewForCentre (1.4f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqq", 1 }, "EQ Q", qr, 2.9f,
-            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 2); })));
-    }
-    db ("eqhigh", "EQ High", -15.0f, 15.0f, 0.0f);
+    knob ("eqlow", "EQ Low", 5.0f);
+    knob ("eqmid", "EQ Mid", 5.0f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqfreq", 1 }, "EQ Freq", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+        { const double f = decade::ParaEq::centreHz (v / 10.0); return f >= 1000.0 ? String (f / 1000.0, 2) + " kHz" : String (roundToInt (f)) + " Hz"; })));
+    knob ("eqq", "EQ Q", 5.0f);
+    knob ("eqhigh", "EQ High", 5.0f);
     db ("eqlevel", "EQ Level", -12.0f, 12.0f, 0.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
@@ -167,6 +162,8 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int q = 0; q < 2; ++q)
         for (int v = 0; v < 2; ++v) { amp[q][v].setParams (c); amp[q][v].prepare (q == 1 ? osRate : sampleRate, (decade::PignoseAmp::Version) v); }
     speaker.prepare (sampleRate);
+    lidFilter.prepare (sampleRate);
+    lidFilter.setLid (pLid->load() / 10.0);
     mini.prepare (sampleRate);
     cab.prepare (sampleRate);
     eq.prepare (sampleRate);
@@ -174,7 +171,6 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     irBuf.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
-    speaker.setLid (pLid->load() / 10.0);
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
 
@@ -200,8 +196,8 @@ void PignoseProcessor::loadImpulseResponse (const juce::File& file)
 void PignoseProcessor::updateEq()
 {
     decade::ParaEq::Params e;
-    e.low = pEqLow->load(); e.mid = pEqMid->load(); e.freq = pEqFreq->load(); e.q = pEqQ->load();
-    e.high = pEqHigh->load(); e.level = pEqLevel->load();
+    e.low = pEqLow->load() / 10.0; e.mid = pEqMid->load() / 10.0; e.freq = pEqFreq->load() / 10.0; e.q = pEqQ->load() / 10.0;
+    e.high = pEqHigh->load() / 10.0; e.level = pEqLevel->load();
     eq.set (e);
 }
 
@@ -226,7 +222,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
     sSpeaker.setTargetValue (pOutSel->load() < 0.5f ? 1.0f : 0.0f);
-    speaker.setLid (pLid->load() / 10.0);
+    lidFilter.setLid (pLid->load() / 10.0);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
@@ -270,7 +266,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
             if (gateOn) v = gate.process (v);
-            if (! eqPost) { const double e = sEqGain.getNextValue(); v = e * eq.process (v) + (1.0 - e) * v; }
+            if (! eqPost) { const double e = sEqGain.getNextValue(); if (e > 0.0) v = e * eq.process (v) + (1.0 - e) * v; }
             x[i] = (float) v;
         }
         // version cross-fade: gains move once per chunk
@@ -303,7 +299,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const double sec = dcBlock.highPass (x[i]);
             const float s = sSpeaker.getNextValue();
             double v = sec * (s * decade::PignoseAmp::kTapRatio * kSpeakerToFS + (1.0f - s) * decade::PignoseAmp::kPreampOut * kPreampToFS);
-            if (eqPost) { const double e = sEqGain.getNextValue(); v = e * eq.process (v) + (1.0 - e) * v; }
+            if (eqPost) { const double e = sEqGain.getNextValue(); if (e > 0.0) v = e * eq.process (v) + (1.0 - e) * v; }
             x[i] = (float) v;
         }
     }
@@ -319,7 +315,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         float* chans[] = { tmp };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
         convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
-        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = g * tmp[i] + (1.0f - g) * m[i]; }
+        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (tmp[i]) + (1.0f - g) * m[i]); }
     }
     else
     {
@@ -329,7 +325,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
             const double c = cabType == cabOriginal ? speaker.process (m[i])
                            : cabType == cabMini ? mini.process (m[i]) : cab.process (m[i]);
-            m[i] = (float) (g * c + (1.0f - g) * m[i]);
+            m[i] = (float) (g * lidFilter.process (c) + (1.0f - g) * m[i]);
         }
     }
 

@@ -199,7 +199,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
     eqToggle.setButtonText ("PQ EQ");
-    eqToggle.setTooltip ("Parametric EQ after the Ibanez PQ pedals: low shelf 75 Hz, sweepable mid (75 Hz - 5.6 kHz, Q), high shelf 5.6 kHz, +-15 dB");
+    eqToggle.setTooltip ("The Ibanez PQ-L parametric EQ circuit: LOW and HI shelves, MID +-15 dB swept 80 Hz - 6 kHz by FREQ, Q from wide to narrow. 5 = flat");
     cabToggle.setButtonText ("CAB");
     irButton.onClick = [this]
     {
@@ -217,7 +217,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     };
     volume.slider.setTooltip ("Volume: the only control on the amp. It is also its gain: past half way the push-pull stage runs out of battery");
     battery.slider.setTooltip ("Battery: 10 = fresh cells, 0 = nearly flat (lower voltage, more internal resistance: earlier breakup and sag)");
-    lid.slider.setTooltip ("Lid: 0 = shut in front of the speaker (muffled, boxy), 10 = wide open");
+    lid.slider.setTooltip ("Lid: 0 = shut in front of the speaker (muffled, boxy), 10 = wide open. Works on every cab, IR included");
     battery.ends = { "FLAT", "FRESH" };
     lid.ends = { "SHUT", "OPEN" };
     version.setTooltip ("GE: the original all-germanium PNP circuit (A10k log volume, thermistor bias, 9 V pack). SI: the later silicon NPN circuit (2SC9014 / TIP41C, 50k linear volume, diode bias, 6 x AA)");
@@ -290,7 +290,7 @@ void PignoseEditor::timerCallback()
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
     const bool cabOn = cabToggle.getToggleState();
-    lid.setAlpha (cabOn && (int) proc.apvts.getRawParameterValue ("cabtype")->load() == PignoseProcessor::cabOriginal ? 1.0f : 0.45f);
+    lid.setAlpha (cabOn ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabOn ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &eqLow, (Component*) &eqMid, (Component*) &eqFreq, (Component*) &eqQ, (Component*) &eqHigh, (Component*) &eqLevel, (Component*) &eqPos })
         c->setAlpha (eqToggle.getToggleState() ? 1.0f : 0.45f);

@@ -64,6 +64,7 @@ private:
 
     decade::PignoseAmp amp[2][2];   // [quality][version]
     decade::PignoseSpeaker speaker;
+    decade::PignoseLid lidFilter;
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
     decade::ParaEq eq;

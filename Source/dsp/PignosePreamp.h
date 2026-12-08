@@ -213,13 +213,32 @@ private:
     bool first = true;
 };
 
-// The little closed box with its hinged lid: a 5" full-range cone a few inches from the mic.
-// LID 0 = shut (muffled, boxy), 1 = wide open (the lid works as a baffle that throws the sound forward).
+// The little closed box: a 5" full-range cone a few inches from the mic (lid wide open).
 class PignoseSpeaker
 {
 public:
+    void prepare (double sampleRate)
+    {
+        f[0].setHighPass (sampleRate, 110.0, 1.05);     // sealed 5": steep low end
+        f[1].setPeak (sampleRate, 190.0, 1.4, 4.0);     // cone resonance in the box
+        f[2].setPeak (sampleRate, 1100.0, 1.1, 3.0);    // boxy honk
+        f[3].setPeak (sampleRate, 2900.0, 1.6, 3.5);    // cone break-up
+        f[4].setLowPass (sampleRate, 5600.0, 0.75);
+        reset();
+    }
+    void reset() { for (auto& b : f) b.reset(); }
+    inline double process (double x) { for (auto& b : f) x = b.process (x); return x; }
+private:
+    Biquad f[5];
+};
+
+// The hinged lid in front of whatever speaker is playing. LID 0 = shut (muffled, boxy, lower honk),
+// 1 = wide open (no effect).
+class PignoseLid
+{
+public:
     void prepare (double sampleRate) { fs = sampleRate; lid = -1.0; setLid (1.0); reset(); }
-    void reset() { for (auto& f : f) f.reset(); }
+    void reset() { for (auto& b : f) b.reset(); }
 
     void setLid (double l)
     {
@@ -227,23 +246,22 @@ public:
         if (std::abs (l - lid) < 1.0e-4) return;
         lid = l;
         const double shut = 1.0 - l;
-        f[0].setHighPass (fs, 125.0 - 15.0 * l, 1.05);           // sealed 5": steep low end
-        f[1].setPeak (fs, 190.0, 1.4, 2.5 + 1.5 * l);            // cone resonance in the box
-        f[2].setPeak (fs, 1100.0 - 350.0 * shut, 1.1, 3.0 + 3.0 * shut);   // boxy honk, stronger with the lid shut
-        f[3].setPeak (fs, 2900.0, 1.6, 3.5);                     // cone break-up
-        f[4].setHighShelf (fs, 1800.0, -11.0 * shut, 0.8);       // the lid in front of the cone
-        f[5].setLowPass (fs, 5600.0 - 1200.0 * shut, 0.75);
+        f[0].setPeak (fs, 1100.0 - 350.0 * shut, 1.1, 3.0 * shut);    // the box resonance comes forward
+        f[1].setHighShelf (fs, 1800.0, -11.0 * shut, 0.8);            // the lid in front of the cone
+        f[2].setLowPass (fs, 20000.0 - 15600.0 * shut, 0.75);
+        f[3].setLowShelf (fs, 160.0, 2.0 * shut, 0.8);                // a little bass build-up in the closed space
     }
 
     inline double process (double x)
     {
+        if (lid >= 0.9999) return x;
         for (auto& b : f) x = b.process (x);
         return x;
     }
 
 private:
     double fs = 48000.0, lid = -1.0;
-    Biquad f[6];
+    Biquad f[4];
 };
 
 } // namespace decade

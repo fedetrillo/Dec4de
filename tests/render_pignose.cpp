@@ -50,9 +50,10 @@ int main (int argc, char** argv)
         { "08_ge_preamp_out",  { {"version",0},{"volume",9},{"battery",8},{"outsel",1} } },
         { "09_si_preamp_out",  { {"version",1},{"volume",7},{"battery",6},{"outsel",1} } },
         { "10_ge_cab_2in",     { {"version",0},{"volume",6},{"cabtype",1} } },
+        { "14_12in_lid_shut",  { {"version",0},{"volume",7},{"cabtype",5},{"lid",1} } },
         { "11_ge_cab_12in",    { {"version",0},{"volume",7},{"cabtype",5} } },
-        { "12_eq_pre_mid",     { {"version",0},{"volume",6},{"eqon",1},{"eqpos",0},{"eqmid",12},{"eqfreq",900},{"eqq",1.5f},{"eqlow",-6} } },
-        { "13_eq_post_scoop",  { {"version",1},{"volume",6},{"eqon",1},{"eqpos",1},{"eqmid",-10},{"eqfreq",700},{"eqq",1.0f},{"eqhigh",4} } },
+        { "12_eq_pre_mid",     { {"version",0},{"volume",6},{"eqon",1},{"eqpos",0},{"eqmid",9},{"eqfreq",5.5f},{"eqq",4},{"eqlow",3} } },
+        { "13_eq_post_scoop",  { {"version",1},{"volume",6},{"eqon",1},{"eqpos",1},{"eqmid",1.5f},{"eqfreq",5},{"eqq",3},{"eqhigh",6.5f} } },
     };
     for (auto& sc : scenes)
     {
