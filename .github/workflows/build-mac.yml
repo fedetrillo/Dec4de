@@ -114,8 +114,10 @@ jobs:
             auval -v aufx "$code" Csro | tail -4
           done
 
-      - name: Publish to the 'builds' branch (keeps the other plugins' zips)
+      - name: Publish to the 'builds' branch (keeps the other plugins' zips) and the installer to the 'builds' release
         if: steps.pick.outputs.targets != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           url="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
           if git clone -q --depth 1 -b builds "$url" pub; then :; else mkdir pub && (cd pub && git init -q -b builds); fi
@@ -181,5 +183,16 @@ jobs:
           cat ../pkgwork/dist.xml
           productbuild --distribution ../pkgwork/dist.xml --package-path ../pkgwork/pkgs Zurra-Plugins.pkg
           pkgutil --expand Zurra-Plugins.pkg ../pkgwork/check && ls ../pkgwork/check
+          # The installer with every plugin is past GitHub's 100 MB file limit for git, so it is published
+          # as an asset of the "latest-builds" release (fixed link: releases/download/latest-builds/Zurra-Plugins.pkg)
+          # and kept out of the branch, which holds the zips.
+          mv Zurra-Plugins.pkg ../Zurra-Plugins.pkg
+          git rm -q --cached --ignore-unmatch Zurra-Plugins.pkg
           echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
+          echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
           git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
+          cd ..
+          gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
+              --notes "Instalador con todos los plugins del último build. Se sustituye en cada compilación." --prerelease
+          gh release upload latest-builds Zurra-Plugins.pkg --clobber
+          gh release edit latest-builds --notes "Instalador con todos los plugins del build ${GITHUB_SHA}. Se sustituye en cada compilación."
