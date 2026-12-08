@@ -1,0 +1,312 @@
+#include "PignoseProcessor.h"
+#include "PignoseEditor.h"
+
+namespace
+{
+    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
+    constexpr double kSpeakerToFS = 0.11;   // about 6 V peak on the 8 ohm tap flat out -> -3.5 dBFS before the box
+    constexpr double kPreampToFS = 0.08;    // PREAMP OUT: the 16 ohm tap through 33k, about 9 V peak flat out
+
+    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
+    const std::vector<Preset>& presets()
+    {
+        static const std::vector<Preset> p {
+            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"outsel",0},{"lid",10} } },
+            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"outsel",0},{"lid",10} } },
+            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"outsel",0},{"lid",10} } },
+            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"outsel",0},{"lid",10} } },
+            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"outsel",0},{"lid",1} } },
+            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"outsel",0},{"lid",10} } },
+            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"outsel",0},{"lid",10} } },
+            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"outsel",1},{"lid",10} } },
+            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"outsel",1},{"lid",10} } },
+        };
+        return p;
+    }
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayout()
+{
+    using namespace juce;
+    std::vector<std::unique_ptr<RangedAudioParameter>> p;
+    auto knob = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
+    };
+    auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
+            AudioParameterFloatAttributes().withLabel ("dB")
+                .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
+    };
+    auto onoff = [&] (const char* id, const char* name, bool def)
+    {
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
+    };
+    auto unit = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; })));
+    };
+
+    db ("input", "Input", -24.0f, 24.0f, 0.0f);
+    onoff ("gateon", "Gate", false);
+    db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
+    knob ("volume", "Volume", 5.0f);
+    knob ("battery", "Battery", 10.0f);
+    knob ("lid", "Lid", 10.0f);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Version", StringArray { "GE", "SI" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "Output", StringArray { "Speaker", "Preamp Out" }, 0));
+    onoff ("roomon", "Room", true);
+    unit ("roommix", "Room Mix", 0.15f);
+    unit ("roomsize", "Room Size", 0.25f);
+    db ("output", "Output", -24.0f, 24.0f, 0.0f);
+    onoff ("limiton", "Limiter", true);
+    onoff ("hq", "HQ", false);
+    {
+        NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; })));
+        NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
+    }
+    return { p.begin(), p.end() };
+}
+
+PignoseProcessor::PignoseProcessor()
+    : AudioProcessor (BusesProperties()
+                        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMS", createLayout())
+{
+    pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
+    pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pOutSel = P ("outsel"); pLid = P ("lid");
+    pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+}
+
+int PignoseProcessor::getNumPrograms() { return (int) presets().size(); }
+const juce::String PignoseProcessor::getProgramName (int i)
+{
+    return juce::isPositiveAndBelow (i, (int) presets().size()) ? juce::String (presets()[(size_t) i].name) : juce::String();
+}
+void PignoseProcessor::setCurrentProgram (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
+    currentProgram = index;
+    for (auto& [id, value] : presets()[(size_t) index].values)
+        if (auto* prm = apvts.getParameter (id))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+}
+
+bool PignoseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto in = layouts.getMainInputChannelSet();
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    if (in != juce::AudioChannelSet::mono() && in != juce::AudioChannelSet::stereo()) return false;
+    return true;
+}
+
+void PignoseProcessor::updateAmps (int q, int chunkLen)
+{
+    auto next = [chunkLen] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, chunkLen - 1)); return (double) s.getNextValue(); };
+    decade::PignoseAmp::Params c;
+    c.volume = next (sVolume);
+    c.battery = next (sBattery);
+    for (int v = 0; v < 2; ++v)
+        if (verGain[v] > 0.0f || v == activeVer) amp[q][v].setParams (c);
+}
+
+void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    sr = sampleRate;
+    const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
+    oversampler.reset();
+    oversampler.initProcessing ((size_t) kChunk);
+    const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
+
+    sVolume.reset (sampleRate, 0.05); sVolume.setCurrentAndTargetValue (pVolume->load() / 10.0f);
+    sBattery.reset (sampleRate, 0.3); sBattery.setCurrentAndTargetValue (pBattery->load() / 10.0f);
+    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker }) s->reset (sampleRate, 0.03);
+    sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
+    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sSpeaker.setCurrentAndTargetValue (pOutSel->load() < 0.5f ? 1.0f : 0.0f);
+
+    activeVer = pVersion->load() > 0.5f ? 1 : 0;
+    verGain[activeVer] = 1.0f; verGain[1 - activeVer] = 0.0f;
+    decade::PignoseAmp::Params c; c.volume = pVolume->load() / 10.0; c.battery = pBattery->load() / 10.0;
+    for (int q = 0; q < 2; ++q)
+        for (int v = 0; v < 2; ++v) { amp[q][v].setParams (c); amp[q][v].prepare (q == 1 ? osRate : sampleRate, (decade::PignoseAmp::Version) v); }
+    speaker.prepare (sampleRate);
+    speaker.setLid (pLid->load() / 10.0);
+    ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));
+
+    gate.prepare (sampleRate);
+    room.prepare (sampleRate);
+    roomTail = 0;
+    outFilter.prepare (sampleRate);
+    limiter.prepare (sampleRate, -0.3);
+    dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
+    mono.setSize (1, maxBlock);
+
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+}
+
+void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels();
+    const int numOut = getTotalNumOutputChannels();
+    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+
+    sVolume.setTargetValue (pVolume->load() / 10.0f);
+    sBattery.setTargetValue (pBattery->load() / 10.0f);
+    sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sRoomMix.setTargetValue (pRoomMix->load());
+    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sSpeaker.setTargetValue (pOutSel->load() < 0.5f ? 1.0f : 0.0f);
+    speaker.setLid (pLid->load() / 10.0);
+    room.setSize (pRoomSize->load());
+    gate.setThresholdDb (pGateThr->load());
+    const bool gateOn = pGateOn->load() > 0.5f;
+    activeVer = pVersion->load() > 0.5f ? 1 : 0;
+
+    float* m = mono.getWritePointer (0);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float s = 0.0f;
+        for (int c = 0; c < numIn; ++c) s += buffer.getReadPointer (c)[i];
+        m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
+    }
+    if (autoSamplesLeft.load() > 0)
+    {
+        float pk = autoPeak.load();
+        for (int i = 0; i < numSamples; ++i) pk = juce::jmax (pk, std::abs (m[i]));
+        autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f)
+            {
+                autoResultDb.store (juce::jlimit (-24.0f, 24.0f, -10.0f - juce::Decibels::gainToDecibels (pk)));
+                autoReady.store (true);
+            }
+        }
+    }
+
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    const float fadeStep = (float) kChunk / (float) (0.04 * sr);   // 40 ms version cross-fade
+
+    float inPeak = 0.0f, clipPeak = 0.0f;
+    for (int start = 0; start < numSamples; start += kChunk)
+    {
+        const int n = juce::jmin (kChunk, numSamples - start);
+        updateAmps (q, n);
+
+        float* x = m + start;
+        for (int i = 0; i < n; ++i)
+        {
+            double v = x[i] * sInGain.getNextValue();
+            inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            if (gateOn) v = gate.process (v);
+            x[i] = (float) v;
+        }
+        // version cross-fade: gains move once per chunk
+        const float g0[2] { verGain[0], verGain[1] };
+        for (int v = 0; v < 2; ++v)
+            verGain[v] = v == activeVer ? juce::jmin (1.0f, verGain[v] + fadeStep) : juce::jmax (0.0f, verGain[v] - fadeStep);
+
+        float* chans[] = { x };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        juce::dsp::AudioBlock<float> up = q == 1 ? oversampler.processSamplesUp (block) : block;
+        float* u = up.getChannelPointer (0);
+        const int un = (int) up.getNumSamples();
+        for (int i = 0; i < un; ++i)
+        {
+            const float t = (float) (i + 1) / (float) un;
+            const double in = u[i] * kVoltsPerFS;
+            double y = 0.0;
+            for (int v = 0; v < 2; ++v)
+            {
+                const float g = g0[v] + (verGain[v] - g0[v]) * t;
+                if (g0[v] > 0.0f || verGain[v] > 0.0f) y += g * amp[q][v].process (in);
+            }
+            clipPeak = juce::jmax (clipPeak, (float) std::abs (y));
+            u[i] = (float) y;
+        }
+        if (q == 1) oversampler.processSamplesDown (block);
+        else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
+        for (int i = 0; i < n; ++i)
+        {
+            const double sec = dcBlock.highPass (x[i]);
+            const double spk = speaker.process (sec * decade::PignoseAmp::kTapRatio) * kSpeakerToFS;
+            const double pre = sec * decade::PignoseAmp::kPreampOut * kPreampToFS;
+            const float s = sSpeaker.getNextValue();
+            x[i] = (float) (s * spk + (1.0f - s) * pre);
+        }
+    }
+    inLevel.store (inPeak);
+    drive.store (clipPeak / 8.0f);   // secondary swing against roughly where the output stage runs out
+    supply.store ((float) std::abs (amp[q][activeVer].nodeVoltage ("vcc")));
+
+    const bool limitOn = pLimit->load() > 0.5f;
+    outFilter.set (pLowCut->load(), pHighCut->load());
+    float peak = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double wl = 0.0, wr = 0.0;
+        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
+        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
+        const double g = sOutGain.getNextValue();
+        const double dryPart = m[i] * (1.0 - 0.35 * mix);
+        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
+        limiter.process (l, r, limitOn);
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
+        peak = juce::jmax (peak, std::abs (l), std::abs (r));
+    }
+    for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    outLevel.store (peak);
+    limitGR.store (limiter.gainReduction());
+}
+
+void PignoseProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("program", currentProgram, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void PignoseProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            apvts.replaceState (state);
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                {
+                    auto child = state.getChildWithProperty ("id", rp->paramID);
+                    if (! child.isValid()) continue;
+                    const float target = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                    if (std::abs (rp->getValue() - target) > 1.0e-4f)
+                        rp->setValueNotifyingHost (target);
+                }
+            currentProgram = (int) state.getProperty ("program", 0);
+        }
+}
+
+juce::AudioProcessorEditor* PignoseProcessor::createEditor() { return new PignoseEditor (*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PignoseProcessor(); }

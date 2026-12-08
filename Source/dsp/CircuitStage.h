@@ -53,6 +53,46 @@ public:
         caps.push_back ({ node (a), node (b), farads, 0.0, 0.0 });
     }
 
+    // Magnetically coupled windings (a transformer; one winding = a plain inductor).
+    // windings[j] = { a, b }: winding j runs from a to b, dotted end at a.
+    // L is the inductance matrix in henries (row-major, size n x n, L[j][k] = k_jk sqrt(Lj Lk)
+    // with the sign of the winding sense); it must be invertible (coupling below 1).
+    // Each winding is a trapezoidal companion (conductance block + history source),
+    // carried as a reactive state like a capacitor.
+    void addCoupledInductors (const std::vector<std::pair<std::string, std::string>>& windings,
+                              const std::vector<double>& L)
+    {
+        Xfmr t;
+        const int n = (int) windings.size();
+        t.n = n;
+        t.gamma = L;
+        invertSmall (t.gamma, n);
+        for (auto& w : windings)
+        {
+            t.idx.push_back ((int) caps.size());
+            caps.push_back ({ node (w.first), node (w.second), 0.0, 0.0, 0.0, (int) xfmrs.size() });
+        }
+        t.Y.assign ((size_t) n * n, 0.0);
+        t.i.assign ((size_t) n, 0.0);
+        xfmrs.push_back (t);
+    }
+
+    // Ideal transformer helper: windings with turns ratios N[j] on one core of inductance L0
+    // per turn^2, coupling k (same for every pair). Winding j's inductance is L0 N[j]^2.
+    void addTransformer (const std::vector<std::pair<std::string, std::string>>& windings,
+                         const std::vector<double>& turns, double L0, double k)
+    {
+        const int n = (int) windings.size();
+        std::vector<double> L ((size_t) n * n);
+        for (int j = 0; j < n; ++j)
+            for (int m = 0; m < n; ++m)
+                L[(size_t) j * n + m] = L0 * turns[(size_t) j] * turns[(size_t) m] * (j == m ? 1.0 : k);
+        addCoupledInductors (windings, L);
+    }
+
+    // Change a DC rail's voltage (call rebuild() afterwards).
+    void setRailVoltage (int index, double volts) { rails[(size_t) index].V = volts; }
+
     // Signal voltage source in series with Rs, driving node a (Norton equivalent).
     void setInput (const std::string& a, double seriesOhms)
     {
@@ -64,9 +104,10 @@ public:
     void setInputResistance (double seriesOhms) { inG = 1.0 / seriesOhms; }
 
     // Ideal-ish DC supply rail on node a (1 mOhm Norton source).
-    void addRail (const std::string& a, double volts)
+    int addRail (const std::string& a, double volts)
     {
         rails.push_back ({ node (a), volts });
+        return (int) rails.size() - 1;
     }
 
     // Antiparallel pair of identical diodes between a and b (Shockley model).
@@ -159,7 +200,9 @@ public:
     void setSampleRate (double sampleRate)
     {
         T = 1.0 / sampleRate;
-        for (auto& c : caps) c.G = 2.0 * c.C / T;
+        for (auto& c : caps) c.G = c.grp < 0 ? 2.0 * c.C / T : 0.0;
+        for (auto& t : xfmrs)
+            for (size_t q = 0; q < t.Y.size(); ++q) t.Y[q] = 0.5 * T * t.gamma[q];
         G.assign ((size_t) N * N, 0.0);
         Ginv.assign ((size_t) N * N, 0.0);
         GinvK.assign ((size_t) N * M, 0.0);
@@ -180,6 +223,7 @@ public:
         std::fill (vcap.begin(), vcap.end(), 0.0);
         std::fill (Jprev.begin(), Jprev.end(), 0.0);
         std::fill (cur.begin(), cur.end(), 0.0);
+        for (auto& t : xfmrs) std::fill (t.i.begin(), t.i.end(), 0.0);
         lastVin = 0.0; xValid = false;
     }
 
@@ -193,7 +237,15 @@ public:
         std::vector<double> vc (caps.size());
         for (size_t k = 0; k < caps.size(); ++k) vc[k] = vcap[k];
         setSampleRate (realSampleRate);
-        for (size_t k = 0; k < caps.size(); ++k) caps[k].J = caps[k].G * vc[k]; // zero-current steady state
+        for (size_t k = 0; k < caps.size(); ++k)
+            if (caps[k].grp < 0) caps[k].J = caps[k].G * vc[k]; // zero-current steady state
+        for (auto& t : xfmrs)                                   // windings keep their DC current
+            for (int j = 0; j < t.n; ++j)
+            {
+                double yv = 0.0;
+                for (int m = 0; m < t.n; ++m) yv += t.Y[(size_t) j * t.n + m] * vc[(size_t) t.idx[(size_t) m]];
+                caps[(size_t) t.idx[(size_t) j]].J = -(t.i[(size_t) j] + yv);
+            }
     }
 
     void setResistance (int index, double ohms) { res[(size_t) index].R = std::max (ohms, 1e-3); }
@@ -209,7 +261,18 @@ public:
             if (a >= 0 && bb >= 0) { G[(size_t) a * N + bb] -= g; G[(size_t) bb * N + a] -= g; }
         };
         for (auto& r : res) stamp (r.a, r.b, 1.0 / r.R);
-        for (auto& c : caps) stamp (c.a, c.b, c.G);
+        for (auto& c : caps) if (c.grp < 0) stamp (c.a, c.b, c.G);
+        for (auto& t : xfmrs)
+            for (int j = 0; j < t.n; ++j)
+                for (int m = 0; m < t.n; ++m)
+                {
+                    // current a_j -> b_j through winding j: sum_m Y_jm (v_am - v_bm)
+                    const auto& cj = caps[(size_t) t.idx[(size_t) j]];
+                    const auto& cm = caps[(size_t) t.idx[(size_t) m]];
+                    const double y = t.Y[(size_t) j * t.n + m];
+                    auto add = [&] (int r, int c, double g) { if (r >= 0 && c >= 0) G[(size_t) r * N + c] += g; };
+                    add (cj.a, cm.a, y); add (cj.a, cm.b, -y); add (cj.b, cm.a, -y); add (cj.b, cm.b, y);
+                }
         for (auto& r : rails) if (r.n >= 0) G[(size_t) r.n * N + r.n] += kRailG;
         if (inNode >= 0) G[(size_t) inNode * N + inNode] += inG;
         for (auto& pt : ports)
@@ -287,9 +350,21 @@ public:
             for (int m = 0; m < M; ++m) vc += kr[m] * cur[(size_t) m];
             auto& c = caps[(size_t) k];
             vcap[(size_t) k] = vc;
+            if (c.grp >= 0) continue;
             c.J = 2.0 * c.G * vc - c.J;            // trapezoidal: J_new = 2 G v_n - J_old
             if (! std::isfinite (c.J)) c.J = 0.0;
         }
+        // windings: i_n = Y v_n + H, H_new = i_n + Y v_n; the injected source is J = -H
+        for (auto& t : xfmrs)
+            for (int j = 0; j < t.n; ++j)
+            {
+                double yv = 0.0;
+                for (int m = 0; m < t.n; ++m) yv += t.Y[(size_t) j * t.n + m] * vcap[(size_t) t.idx[(size_t) m]];
+                auto& c = caps[(size_t) t.idx[(size_t) j]];
+                t.i[(size_t) j] = yv - Jprev[(size_t) t.idx[(size_t) j]];
+                c.J = Jprev[(size_t) t.idx[(size_t) j]] - 2.0 * yv;
+                if (! std::isfinite (c.J)) { c.J = 0.0; t.i[(size_t) j] = 0.0; }
+            }
         if (! std::isfinite (y)) { reset(); return 0.0; }
         return y;
     }
@@ -305,7 +380,8 @@ private:
     static constexpr double kRailG = 1000.0;   // 1 mOhm source resistance
 
     struct Res { int a, b; double R; };
-    struct Cap { int a, b; double C, G, J; };
+    struct Cap { int a, b; double C, G, J; int grp = -1; };   // grp >= 0: a winding of xfmrs[grp]
+    struct Xfmr { int n = 0; std::vector<int> idx; std::vector<double> gamma, Y, i; };
     struct Rail { int n; double V; };
     struct Lin { int plus, minus, out; double A, rout; };
     struct Port
@@ -437,7 +513,7 @@ private:
 
     void solvePorts()
     {
-        double J[8][8], r[8], vf[8], dvf[8], di[8], dz[8];
+        double J[kMaxPorts][kMaxPorts], r[kMaxPorts], vf[kMaxPorts], dvf[kMaxPorts], di[kMaxPorts], dz[kMaxPorts];
         iters = 0;
         if (M == 0) { lastErr = 0.0; return; }
         // start from a linear extrapolation of the last two solutions (saves ~1 Newton step),
@@ -523,9 +599,32 @@ private:
         }
     }
 
-    static bool gauss (double A[8][8], const double* rhs, double* out, int n)
+    static constexpr int kMaxPorts = 12;
+
+    static void invertSmall (std::vector<double>& A, int n)
     {
-        double a[8][9];
+        std::vector<double> I ((size_t) n * n, 0.0);
+        for (int i = 0; i < n; ++i) I[(size_t) i * n + i] = 1.0;
+        for (int c = 0; c < n; ++c)
+        {
+            int piv = c;
+            for (int i = c + 1; i < n; ++i) if (std::abs (A[(size_t) i * n + c]) > std::abs (A[(size_t) piv * n + c])) piv = i;
+            for (int j = 0; j < n; ++j) { std::swap (A[(size_t) c * n + j], A[(size_t) piv * n + j]); std::swap (I[(size_t) c * n + j], I[(size_t) piv * n + j]); }
+            const double d = A[(size_t) c * n + c];
+            for (int j = 0; j < n; ++j) { A[(size_t) c * n + j] /= d; I[(size_t) c * n + j] /= d; }
+            for (int i = 0; i < n; ++i)
+            {
+                if (i == c) continue;
+                const double f = A[(size_t) i * n + c];
+                for (int j = 0; j < n; ++j) { A[(size_t) i * n + j] -= f * A[(size_t) c * n + j]; I[(size_t) i * n + j] -= f * I[(size_t) c * n + j]; }
+            }
+        }
+        A = I;
+    }
+
+    static bool gauss (double A[kMaxPorts][kMaxPorts], const double* rhs, double* out, int n)
+    {
+        double a[kMaxPorts][kMaxPorts + 1];
         for (int i = 0; i < n; ++i) { for (int j = 0; j < n; ++j) a[i][j] = A[i][j]; a[i][n] = rhs[i]; }
         for (int c = 0; c < n; ++c)
         {
@@ -587,6 +686,7 @@ private:
     std::vector<Rail> rails;
     std::vector<Lin> lin;
     std::vector<Port> ports;
+    std::vector<Xfmr> xfmrs;
     int inNode = GND; double inG = 0.0;
     int N = 0, M = 0, iters = 0; double lastErr = 0.0;
     double T = 1.0;
