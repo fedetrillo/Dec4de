@@ -12,15 +12,15 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"outsel",0},{"lid",1},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"outsel",0},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"outsel",1},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
-            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"outsel",1},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
+            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"lid",1},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
+            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
+            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
         };
         return p;
     }
@@ -57,7 +57,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     knob ("battery", "Battery", 10.0f);
     knob ("lid", "Lid", 10.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Version", StringArray { "GE", "SI" }, 0));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "Output", StringArray { "Speaker", "Preamp Out" }, 0));
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
                                                          StringArray { "Original 5\"", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
@@ -97,7 +96,7 @@ PignoseProcessor::PignoseProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pOutSel = P ("outsel"); pLid = P ("lid");
+    pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pEqOn = P ("eqon"); pEqPos = P ("eqpos");
     pEqLow = P ("eqlow"); pEqMid = P ("eqmid"); pEqFreq = P ("eqfreq"); pEqQ = P ("eqq"); pEqHigh = P ("eqhigh"); pEqLevel = P ("eqlevel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
@@ -154,7 +153,7 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
     sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
-    sSpeaker.setCurrentAndTargetValue (pOutSel->load() < 0.5f ? 1.0f : 0.0f);
+    sSpeaker.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);   // CAB off = PREAMP OUT
 
     activeVer = pVersion->load() > 0.5f ? 1 : 0;
     verGain[activeVer] = 1.0f; verGain[1 - activeVer] = 0.0f;
@@ -221,7 +220,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
-    sSpeaker.setTargetValue (pOutSel->load() < 0.5f ? 1.0f : 0.0f);
+    sSpeaker.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     lidFilter.setLid (pLid->load() / 10.0);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
@@ -251,7 +250,9 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
-    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    // Below 80 kHz the amp always runs oversampled: at 1x the silicon output stage (C8 across the collectors
+    // against the output transformer's leakage) can lock into a 12 kHz oscillation after a sharp pick attack.
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
     const float fadeStep = (float) kChunk / (float) (0.04 * sr);   // 40 ms version cross-fade
 
     float inPeak = 0.0f, clipPeak = 0.0f;

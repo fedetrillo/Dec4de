@@ -47,8 +47,8 @@ int main (int argc, char** argv)
         { "05_ge_lid_shut",    { {"version",0},{"volume",6},{"lid",1} } },
         { "06_si_bark",        { {"version",1},{"volume",4} } },
         { "07_si_flat_out",    { {"version",1},{"volume",10} } },
-        { "08_ge_preamp_out",  { {"version",0},{"volume",9},{"battery",8},{"outsel",1} } },
-        { "09_si_preamp_out",  { {"version",1},{"volume",7},{"battery",6},{"outsel",1} } },
+        { "08_ge_preamp_out",  { {"version",0},{"volume",9},{"battery",8},{"cabon",0} } },
+        { "09_si_preamp_out",  { {"version",1},{"volume",7},{"battery",6},{"cabon",0} } },
         { "10_ge_cab_2in",     { {"version",0},{"volume",6},{"cabtype",1} } },
         { "14_12in_lid_shut",  { {"version",0},{"volume",7},{"cabtype",5},{"lid",1} } },
         { "11_ge_cab_12in",    { {"version",0},{"volume",7},{"cabtype",5} } },
@@ -61,6 +61,7 @@ int main (int argc, char** argv)
         PignoseProcessor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
         for (auto& kv : sc.p) setP (proc, kv.first, kv.second);
+        if (const char* hq = std::getenv ("HQ")) setP (proc, "hq", (float) std::atof (hq));
         proc.prepareToPlay (fs, block);
         juce::AudioBuffer<float> out (2, riff.getNumSamples()); juce::MidiBuffer midi;
         double t0 = juce::Time::getMillisecondCounterHiRes();

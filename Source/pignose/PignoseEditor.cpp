@@ -183,7 +183,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       volume (p.apvts, "volume", "VOLUME", true), battery (p.apvts, "battery", "BATTERY", false), lid (p.apvts, "lid", "LID", false),
-      version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"), outSel (p.apvts, "outsel", { "SPEAKER", "PREAMP OUT" }, "OUTPUT"),
+      version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
       eqLow (p.apvts, "eqlow", "LOW"), eqMid (p.apvts, "eqmid", "MID"), eqFreq (p.apvts, "eqfreq", "FREQ"),
@@ -196,11 +196,12 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
+    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. At 44.1 / 48 kHz the circuit is always oversampled (the silicon output stage needs it), so HQ only changes anything at 88.2 kHz and up.");
     roomToggle.setButtonText ("ROOM");
     eqToggle.setButtonText ("PQ EQ");
     eqToggle.setTooltip ("The Ibanez PQ-L parametric EQ circuit: LOW and HI shelves, MID +-15 dB swept 80 Hz - 6 kHz by FREQ, Q from wide to narrow. 5 = flat");
     cabToggle.setButtonText ("CAB");
+    cabToggle.setTooltip ("Off = PREAMP OUT: the output transformer's secondary through 33k, straight to the DAW with no speaker");
     irButton.onClick = [this]
     {
         chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
@@ -221,11 +222,10 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     battery.ends = { "FLAT", "FRESH" };
     lid.ends = { "SHUT", "OPEN" };
     version.setTooltip ("GE: the original all-germanium PNP circuit (A10k log volume, thermistor bias, 9 V pack). SI: the later silicon NPN circuit (2SC9014 / TIP41C, 50k linear volume, diode bias, 6 x AA)");
-    outSel.setTooltip ("Speaker: the 5\" cone in its box. Preamp Out: the output transformer's secondary through 33k, no speaker");
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &volume, &battery, &lid, &version, &outSel, &roomMix, &roomSize, &roomToggle,
+             &volume, &battery, &lid, &version, &roomMix, &roomSize, &roomToggle,
              &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel, &eqToggle, &eqPos, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
 
@@ -464,18 +464,17 @@ void PignoseEditor::resized()
     if (leather.getWidth() != caseRect.getWidth() || leather.getHeight() != caseRect.getHeight())
         leather = makeLeather (caseRect.getWidth(), caseRect.getHeight());
 
-    // plate: brand on top, then VOLUME | BATTERY | LID | CIRCUIT | OUTPUT in one row
+    // plate: brand on top, then VOLUME | BATTERY | LID | CIRCUIT in one row (CAB off = PREAMP OUT)
     auto pnl = panel.reduced (24, 20);
     brandRect = pnl.removeFromTop (78).withSizeKeepingCentre (420, 78);
     ledRect = Rectangle<int> (14, 14).withCentre ({ pnl.getX() + 22, brandRect.getY() + 24 });
     pnl.removeFromTop (8);
     auto row = pnl;
     volume.setBounds (row.removeFromLeft (230).withSizeKeepingCentre (220, jmin (row.getHeight(), 246)));
-    const int w = row.getWidth() / 4;
+    const int w = row.getWidth() / 3;
     battery.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
     lid.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
-    version.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
-    outSel.setBounds (row.withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
+    version.setBounds (row.withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
 
     // ---- control strip: ROOM | PQ EQ | CAB
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);

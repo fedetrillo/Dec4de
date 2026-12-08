@@ -67,7 +67,7 @@ private:
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
     PigKnob volume, battery, lid;
-    PigToggle version, outSel;
+    PigToggle version;
 
     MiniKnob roomMix, roomSize;
     juce::ToggleButton roomToggle;

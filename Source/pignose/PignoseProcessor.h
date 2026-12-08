@@ -98,7 +98,7 @@ private:
     juce::SmoothedValue<float> sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sEqGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
-    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pBattery, *pVersion, *pOutSel, *pLid,
+    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pBattery, *pVersion, *pLid,
                        *pCabOn, *pCabType, *pEqOn, *pEqPos, *pEqLow, *pEqMid, *pEqFreq, *pEqQ, *pEqHigh, *pEqLevel,
                        *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
