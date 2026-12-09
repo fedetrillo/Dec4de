@@ -250,17 +250,6 @@ void MastersEditor::paintValves (Graphics& g)
         d.startNewSubPath (lx + 70.0f, y0 + 18.0f); d.lineTo (lx + 100.0f, y0 + 18.0f);
         d.startNewSubPath (lx + 190.0f, y0 + 18.0f); d.lineTo (gr.getX() - 14.0f, y0 + 18.0f);
         d.startNewSubPath (lx - 10.0f, y0 + 40.0f); d.lineTo (gr.getX() - 14.0f, y0 + 40.0f);
-        const float rx = gr.getRight() + 14.0f;
-        d.startNewSubPath (rx, y0 + 40.0f); d.lineTo (L.getRight() - inset - 20.0f, y0 + 40.0f);
-        // outputs dropping to the front edge, with small speaker / desk symbols
-        for (int i = 0; i < 4; ++i)
-        {
-            const float ox = rx + 30.0f + (float) i * 70.0f;
-            d.startNewSubPath (ox, y0 + 40.0f); d.lineTo (ox, y0 + h - 22.0f);
-            box (ox - 22.0f, y0 + h - 22.0f, 44.0f, 18.0f);
-            d.addEllipse (ox - 15.0f, y0 + h - 18.0f, 10.0f, 10.0f);
-            d.addEllipse (ox + 5.0f, y0 + h - 18.0f, 10.0f, 10.0f);
-        }
         // a speaker cabinet and a footswitch on the left
         box (lx, y0 + h - 34.0f, 56.0f, 30.0f);
         d.addEllipse (lx + 6.0f, y0 + h - 30.0f, 20.0f, 20.0f);
