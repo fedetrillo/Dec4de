@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    const Colour metalBlue (0xff3bb8e6);
+    const Colour metalBlue (0xff2a8fc0);
     const Colour guitarRed (0xffd8402a);
     const Colour mockPurple (0xff8a56a8);
     const Colour fetGold (0xffc49a2c);
@@ -217,7 +217,7 @@ void RockAceEditor::paintUnit (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const Colour pc = panelColour();
-    const Colour pInk = shownModel == 4 ? Colour (0xff22252a) : ink;   // dark legends on the silver X100 face
+    const Colour pInk = shownModel == 4 ? Colour (0xff22252a) : shownModel == 3 ? Colour (0xff0d0d0e) : ink;   // dark legends on the silver X100 and the gold Fetman
     const bool mock = shownModel == 2, fetm = shownModel == 3, xh = shownModel == 4;
 
     // shadow + black ABS box
