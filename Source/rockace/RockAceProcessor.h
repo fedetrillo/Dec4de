@@ -54,7 +54,7 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
     static const juce::StringArray& modelNames();
-    enum Cab { cabOriginal = 0, cabPig, cabMini, cab6, cab8, cab10, cab12, cabIR };
+    enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
     void loadImpulseResponse (const juce::File&);
     juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }

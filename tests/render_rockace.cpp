@@ -49,7 +49,7 @@ int main (int argc, char** argv)
         { "07_ma_heavy_room",   { {"model",1},{"dist",1},{"heavy",1},{"roomon",1},{"roommix",0.2f} } },
         { "08_ga_clean_sus10",  { {"model",0},{"dist",0},{"sustain",10},{"roomon",0} } },
         { "09_ma_heavy_12in",   { {"model",1},{"dist",1},{"heavy",1},{"cabtype",6},{"roomon",0} } },
-        { "10_ga_semi_pig",     { {"model",0},{"dist",1},{"heavy",0},{"cabtype",1},{"roomon",0} } },
+        { "10_ga_semi_pig",     { {"model",0},{"dist",1},{"heavy",0},{"cabtype",2},{"roomon",0} } },
         { "12_mock_classic",    { {"model",2},{"heavy",0},{"roomon",0} } },
         { "13_mock_modern",     { {"model",2},{"heavy",1},{"roomon",0} } },
         { "14_ma_heavy_tone10", { {"model",1},{"dist",1},{"heavy",1},{"tone",10},{"roomon",0} } },

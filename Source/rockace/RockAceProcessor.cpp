@@ -73,7 +73,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
     onoff ("comp", "Compressor (TJ1)", true);
     knob ("tone", "Tone (mod)", 0.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab",
-                                                         StringArray { "Original", "5\" Pig Box", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+                                                         StringArray { "Original", "2\" Mini", "5\" Pig Box", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     knob ("lid", "Lid", 10.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.2f);

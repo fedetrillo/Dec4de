@@ -82,7 +82,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       volume (p.apvts, "volume", {}, capBlack), lid (p.apvts, "lid"),
       sustain (p.apvts, "sustain", "SUSTAIN"), tone (p.apvts, "tone", "TONE"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      cabSel (p.apvts, "cabtype", { "ORIG", "5\" PIG", "2\"", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       roomAtt (p.apvts, "roomon", roomToggle), compAtt (p.apvts, "comp", compToggle)
 {
     setLookAndFeel (&lnf);
