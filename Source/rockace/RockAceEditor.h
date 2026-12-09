@@ -64,12 +64,14 @@ private:
     LidSlide lid;
 
     // strip
-    MiniKnob sustain, roomMix, roomSize;
+    MiniKnob sustain, tone, roomMix, roomSize;
     Segmented cabSel;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
+    juce::ToggleButton compToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment compAtt;
 
     juce::Rectangle<int> topBar, stage, unit, lidArea, panel, cellInput, cellSw, cellVol, cellLed, cellLid, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> cComp, cCab, cRoom, cGuide, compMeter;

@@ -9,7 +9,9 @@
 //         C26 / C30 (22u back to back) -> R34 56k || (R35 390 + JFET Q1 2N4340).
 //         Detector: R23 390 -> D5 onto C27 560n (R39 10M, R38 10M bleed), U4 TL061 x (1 + TP1 20k / R40 12k)
 //         -> R37 / R36 10M / 10M -> Q1 gate. Quiet: Q1 on, gain ~ 200. Loud: Q1 pinches, gain ~ 4.
-//         D4 + LED1 on the detector node light on the peaks.
+//         D4 + LED1 on the detector node clamp its negative swing (about -2.4 V): they cap the control
+//         voltage (less pumping) and light when the compressor works hard. TJ1 (jumper) disconnects the
+//         detector: no compression, U2a stays at full gain.
 //   paths from U2a, chosen by the two push switches:
 //     SW1-4 (SEMI)  R33 4k7, shunt C25 680n + R32 750                  -> distortion
 //     SW1-6 (HVY)   C19 150n / R31 10k, R30 560 / C24 82n, R21 3k2 / C18 27n -> distortion
@@ -42,6 +44,8 @@ public:
         bool dist = true;     // SW2: CLN (out) / DIST (in)
         bool heavy = false;   // SW1: SEMI (out) / HVY (in); on the Mockman: CLASSIC (out) / MODERN (in)
         double trim = 0.5;    // TP1 20k trimmer (0..1): detector gain, how early the compressor bites
+        bool comp = true;     // TJ1 jumper in
+        double tone = 0.0;    // mod (0..1): 0 = stock; up = resistors in series with C15, C22 and C13 open up the post-clipper filter
     };
 
     // parts that differ between the boards (trace table)
@@ -94,9 +98,13 @@ public:
                 mock.rebuild();
             }
         }
-        else if (first || p.heavy != applied.heavy || m != applied.model)
+        else if (first || p.heavy != applied.heavy || m != applied.model || p.tone != applied.tone)
         {
             auto& s = sw[m];
+            const double t = sq (std::clamp (p.tone, 0.0, 1.0));
+            dist[m].setResistance (s.tC15, std::max (0.1, 100e3 * t));
+            dist[m].setResistance (s.tC22, std::max (0.1, 400e3 * t));
+            dist[m].setResistance (s.tC13, std::max (0.1, 100e3 * t));
             dist[m].setResistance (s.semi, p.heavy ? kOff : kOn);
             dist[m].setResistance (s.hvy, p.heavy ? kOn : kOff);
             dist[m].setResistance (s.c8short, p.heavy ? kOn : kOff);
@@ -132,15 +140,16 @@ public:
         y = y / std::sqrt (std::sqrt (1.0 + sq (sq (y / kU2Sat))));      // TL072 into its rails (~ +-3.3 V on 9 V)
 
         // ---- detector: D5 pulls C27 down to the negative peaks through R23; 10M || 10M bleed
-        const double vd = det - y - 0.55;
-        const double id = vd > 0.0 ? vd / 440.0 : 0.0;
+        const double vq = y > -2.2 ? y : -2.2 - 0.25 * std::tanh ((-2.2 - y) / 0.25);   // D4 + LED1 clamp
+        const double vd = det - vq - 0.55;
+        const double id = vd > 0.0 && applied.comp ? vd / 440.0 : 0.0;
         det += T * (-id - det / 5.0e6) / 560e-9;
         det = std::max (det, -4.0);
         // U4 (TL061, swings down to about -3 V from bias), half to the gate
         const double vg = std::max (detGain * det * 2.0, -3.0) * 0.5;
         rj = vg > kVp ? rjOn / std::max (1.0e-4, 1.0 - vg / kVp) : 1.0e8;
         rj = std::min (rj, 1.0e8);
-        peak = std::max (peak * 0.9995, y);   // LED1 / D4 on the positive peaks
+        peak = std::max (peak * 0.9995, applied.comp ? -2.0 - y : 0.0);   // LED1 current: how far past the clamp
 
         const auto& p = applied;
         if (! p.dist) return clean.process (y, nClean);
@@ -174,7 +183,7 @@ private:
         return x - lp;
     }
 
-    struct Switches { int semi = 0, hvy = 0, c8short = 0, out = 0; };
+    struct Switches { int semi = 0, hvy = 0, c8short = 0, out = 0, tC15 = 0, tC22 = 0, tC13 = 0; };
 
     static void buildDist (CircuitStage& k, const Values& v, Switches& s)
     {
@@ -210,11 +219,13 @@ private:
         k.addResistor ("n1", "n2", 68.1e3);
         k.addResistor ("n2", "n3", v.R17);
         k.addCapacitor ("n2", "n3", v.C16);
-        k.addCapacitor ("n3", "0", v.C15);
+        k.addCapacitor ("n3", "n4", v.C15);
+        s.tC15 = k.addResistor ("n4", "0", 0.1);
         // U3b non-inverting, T feedback
         k.addLinearAmp ("n2", "m2", "o2", kA, 10.0);
         k.addResistor ("m2", "0", v.R25);
-        k.addCapacitor ("m2", "o2", v.C22);
+        k.addCapacitor ("m2", "x2", v.C22);
+        s.tC22 = k.addResistor ("x2", "o2", 0.1);
         if (v.R27 > 0.0)
         {
             k.addResistor ("m2", "t2", v.R26);
@@ -226,7 +237,8 @@ private:
         k.addResistor ("o2", "m3", v.R24);
         k.addLinearAmp ("0", "m3", "o3", kA, 10.0);
         k.addResistor ("m3", "t3", v.R16);
-        k.addCapacitor ("t3", "0", 1e-9);
+        k.addCapacitor ("t3", "x3", 1e-9);
+        s.tC13 = k.addResistor ("x3", "0", 0.1);
         k.addResistor ("t3", "o3", v.R15);
         k.addCapacitor ("m3", "o3", 150e-12);
         // R6 into VOLUME

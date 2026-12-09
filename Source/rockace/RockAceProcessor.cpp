@@ -7,6 +7,8 @@ namespace
 {
     constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
     constexpr double kOutToFS = 0.25;     // LM386 flat out (about 3.6 V) = -1 dBFS
+    // TONE fully up: level change of the distortion modes, taken back out [model]
+    constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
     // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
     constexpr float kMakeupDb[3][3] { { 17.5f, 11.5f, 10.1f }, { 17.5f, 22.4f, 19.7f }, { 0.0f, 8.4f, 8.2f } };
 
@@ -14,12 +16,12 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Guitar Ace Clean",      { {"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
-            { "Guitar Ace Semi",       { {"model",0},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
-            { "Guitar Ace Heavy",      { {"model",0},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
-            { "Metal Ace Clean",       { {"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
-            { "Metal Ace Semi",        { {"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Metal Ace Heavy",       { {"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
+            { "Guitar Ace Clean",      { {"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
+            { "Guitar Ace Semi",       { {"model",0},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
+            { "Guitar Ace Heavy",      { {"model",0},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
+            { "Metal Ace Clean",       { {"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
+            { "Metal Ace Semi",        { {"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Metal Ace Heavy",       { {"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
             { "Mockman Classic",       { {"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
             { "Mockman Modern",        { {"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
             { "Endless Sustain Clean", { {"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
@@ -67,7 +69,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "heavy", 1 }, "SEMI / HVY", false,
         AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool v, int) { return v ? String ("HVY") : String ("SEMI"); })));
     knob ("volume", "Volume", 6.0f);
-    knob ("sustain", "Sustain Trim", 5.0f);
+    knob ("sustain", "Sustain Trim", 5.75f);   // TP1 11k5 of 20k, as found in a real unit
+    onoff ("comp", "Compressor (TJ1)", true);
+    knob ("tone", "Tone (mod)", 0.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab",
                                                          StringArray { "Original", "5\" Pig Box", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     knob ("lid", "Lid", 10.0f);
@@ -97,7 +101,7 @@ RockAceProcessor::RockAceProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pModel = P ("model"); pDist = P ("dist"); pHeavy = P ("heavy"); pVol = P ("volume"); pSustain = P ("sustain");
+    pModel = P ("model"); pDist = P ("dist"); pHeavy = P ("heavy"); pVol = P ("volume"); pSustain = P ("sustain"); pTone = P ("tone"); pComp = P ("comp");
     pCabType = P ("cabtype"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
@@ -132,6 +136,8 @@ void RockAceProcessor::updatePreamp (int q)
     c.dist = pDist->load() > 0.5f;
     c.heavy = pHeavy->load() > 0.5f;
     c.trim = pSustain->load() / 10.0f;
+    c.tone = pTone->load() / 10.0f;
+    c.comp = pComp->load() > 0.5f;
     pre[q].setParams (c);
 }
 
@@ -232,6 +238,8 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int mdl = juce::jlimit (0, 2, (int) pModel->load());
     const int mode = pDist->load() < 0.5f && mdl != 2 ? 0 : (pHeavy->load() > 0.5f ? 2 : 1);
     const double makeup = kOutToFS * juce::Decibels::decibelsToGain (kMakeupDb[mdl][mode]);
+    // TONE: taken back out in front of the LM386, so it changes the colour and not how hard the power amp is hit
+    const double toneTrim = mdl < 2 ? juce::Decibels::decibelsToGain (kToneDb[mdl][mode] * std::sqrt (pTone->load() / 10.0f)) : 1.0;
 
     float inPeak = 0.0f, grMax = 0.0f, ledPk = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
@@ -258,7 +266,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         for (int i = 0; i < un; ++i)
         {
             const double w = pre[q].process (u[i] * kVoltsPerFS);
-            u[i] = (float) (makeup * (hp ? amp[q].process (w * vol) : w * vol));
+            u[i] = (float) (makeup * (hp ? amp[q].process (w * vol * toneTrim) : w * vol));
         }
         grMax = juce::jmax (grMax, (float) pre[q].gainReductionDb());
         ledPk = juce::jmax (ledPk, (float) pre[q].ledLevel());

@@ -52,6 +52,12 @@ int main (int argc, char** argv)
         { "10_ga_semi_pig",     { {"model",0},{"dist",1},{"heavy",0},{"cabtype",1},{"roomon",0} } },
         { "12_mock_classic",    { {"model",2},{"heavy",0},{"roomon",0} } },
         { "13_mock_modern",     { {"model",2},{"heavy",1},{"roomon",0} } },
+        { "14_ma_heavy_tone10", { {"model",1},{"dist",1},{"heavy",1},{"tone",10},{"roomon",0} } },
+        { "15_ma_heavy_tone6",  { {"model",1},{"dist",1},{"heavy",1},{"tone",6},{"roomon",0} } },
+        { "16_ga_heavy_tone10", { {"model",0},{"dist",1},{"heavy",1},{"tone",10},{"roomon",0} } },
+        { "17_ma_semi_tone10",  { {"model",1},{"dist",1},{"heavy",0},{"tone",10},{"roomon",0} } },
+        { "18_ga_semi_tone10",  { {"model",0},{"dist",1},{"heavy",0},{"tone",10},{"roomon",0} } },
+        { "19_ga_semi_tj1off",  { {"model",0},{"dist",1},{"heavy",0},{"comp",0},{"roomon",0} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 

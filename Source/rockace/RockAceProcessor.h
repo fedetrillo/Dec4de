@@ -98,7 +98,7 @@ private:
     juce::SmoothedValue<float> sVol, sInGain, sOutGain, sRoomMix, sRoomGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
-    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pModel, *pDist, *pHeavy, *pVol, *pSustain,
+    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pModel, *pDist, *pHeavy, *pVol, *pSustain, *pTone, *pComp,
                        *pCabType, *pLid, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RockAceProcessor)

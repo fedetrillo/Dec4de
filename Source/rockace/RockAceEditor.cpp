@@ -80,10 +80,10 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       modelSel (p.apvts, "model", { "GUITAR ACE", "METAL ACE", "MOCKMAN" }),
       distAtt (p.apvts, "dist", distBtn), heavyAtt (p.apvts, "heavy", heavyBtn),
       volume (p.apvts, "volume", {}, capBlack), lid (p.apvts, "lid"),
-      sustain (p.apvts, "sustain", "SUSTAIN"),
+      sustain (p.apvts, "sustain", "SUSTAIN"), tone (p.apvts, "tone", "TONE"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       cabSel (p.apvts, "cabtype", { "ORIG", "5\" PIG", "2\"", "6\"", "8\"", "10\"", "12\"", "IR" }),
-      roomAtt (p.apvts, "roomon", roomToggle)
+      roomAtt (p.apvts, "roomon", roomToggle), compAtt (p.apvts, "comp", compToggle)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -91,6 +91,8 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
+    compToggle.setButtonText ("TJ1");
+    compToggle.setTooltip ("TJ1: the jumper that connects the compressor's detector. Off = no compression, the first stage stays at full gain (the way some players run it)");
     distBtn.setTooltip ("CLN (out) / DIST (in): clean path or the diode clipper");
     heavyBtn.setTooltip ("SEMI (out) / HVY (in): with DIST, HVY lets more mids into the compressor and takes the fuller filter into the clipper");
     volume.slider.setTooltip ("Volume: the pot in front of the LM386 headphone amp (it distorts too when cranked)");
@@ -103,12 +105,13 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &modelSel, &distBtn, &heavyBtn, &volume, &lid,
-             &sustain, &roomMix, &roomSize, &roomToggle, &cabSel, &irButton })
+             &sustain, &tone, &compToggle, &roomMix, &roomSize, &roomToggle, &cabSel, &irButton })
         addAndMakeVisible (c);
     distBtn.onStateChange = [this] { repaint (cGuide); };
     heavyBtn.onStateChange = [this] { repaint (cGuide); };
 
     lid.slider.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut (muffled, boxy), right = open. Acts on every cab and the IR, not on ORIG");
+    tone.slider.setTooltip ("Tone (mod, not on the real units): 0 = stock. Up opens the filters after the diode clipper (resistors in series with C15, C22, C13): more harmonics, more fuzz. Distortion modes only");
     irButton.setTooltip ("Load a cabinet impulse response (.wav / .aif)");
     irButton.onClick = [this]
     {
@@ -197,6 +200,8 @@ void RockAceEditor::timerCallback()
     dim (gateToggle.getToggleState(), { &thrKnob });
     lid.setAlpha ((int) proc.apvts.getRawParameterValue ("cabtype")->load() == 0 ? 0.45f : 1.0f);
     distBtn.setAlpha (model == 2 ? 0.45f : 1.0f);
+    sustain.setAlpha (compToggle.getToggleState() && model != 2 ? 1.0f : 0.45f);
+    tone.setAlpha (model == 2 || ! distBtn.getToggleState() ? 0.45f : 1.0f);
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
 }
 
@@ -330,7 +335,7 @@ void RockAceEditor::paintUnit (Graphics& g)
     // LED1: on the compressor's detector, lights on the peaks
     {
         auto led = ledRect.toFloat();
-        const float lv = jlimit (0.0f, 1.0f, (ledLv - 1.4f) * 1.2f);
+        const float lv = jlimit (0.0f, 1.0f, ledLv * 2.5f);
         const Colour c = Colour (0xffff3b22);
         if (lv > 0.02f) { g.setColour (c.withAlpha (0.45f * lv)); g.fillEllipse (led.expanded (8.0f * lv)); }
         g.setColour (Colour (0xff050505)); g.fillEllipse (led.expanded (3.0f));
@@ -339,7 +344,7 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.fillEllipse (led);
         g.setColour (ink);
         g.setFont (F.narrow (13.0f));
-        g.drawText ("PEAK", led.withY (led.getBottom() + 10.0f).withHeight (16.0f).expanded (30.0f, 0), Justification::centred);
+        g.drawText ("COMP", led.withY (led.getBottom() + 10.0f).withHeight (16.0f).expanded (30.0f, 0), Justification::centred);
     }
 }
 
@@ -369,7 +374,7 @@ void RockAceEditor::paint (Graphics& g)
     // strip
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
-    paintCard (g, cComp, "SUSTAINOR", true, false);
+    paintCard (g, cComp, "INSIDE", true, false);
     paintCard (g, cCab, "CAB", true, false);
     {
         const String ir = proc.getIrName();
@@ -387,7 +392,7 @@ void RockAceEditor::paint (Graphics& g)
         g.fillRoundedRectangle (m.withWidth (jlimit (0.0f, 1.0f, compLv / 36.0f) * m.getWidth()), 2.0f);
         g.setColour (ui::textDim);
         g.setFont (F.interMed (11.0f));
-        g.drawText ("COMPRESSION  " + String (roundToInt (compLv)) + " dB", m.translated (0, -18.0f).withHeight (14.0f), Justification::centredLeft);
+        g.drawText ("COMP  " + String (roundToInt (compLv)) + " dB", m.translated (0, -18.0f).withHeight (14.0f), Justification::centredLeft);
     }
     {
         const bool dist = distBtn.getToggleState(), heavy = heavyBtn.getToggleState();
@@ -479,15 +484,17 @@ void RockAceEditor::resized()
 
     // ---- control strip
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cComp = s.removeFromLeft (320); s.removeFromLeft (10);
-    cCab = s.removeFromLeft (420); s.removeFromLeft (10);
+    cComp = s.removeFromLeft (340); s.removeFromLeft (10);
+    cCab = s.removeFromLeft (410); s.removeFromLeft (10);
     cRoom = s.removeFromLeft (240); s.removeFromLeft (10);
     cGuide = s;
     constexpr int kH = 100;
     {
         auto c = cComp.reduced (16, 12); c.removeFromTop (28);
-        sustain.setBounds (c.removeFromLeft (90).withSizeKeepingCentre (70, kH));
-        c.removeFromLeft (16);
+        sustain.setBounds (c.removeFromLeft (80).withSizeKeepingCentre (70, kH));
+        tone.setBounds (c.removeFromLeft (80).withSizeKeepingCentre (70, kH));
+        c.removeFromLeft (12);
+        compToggle.setBounds (c.removeFromTop (34).withSizeKeepingCentre (c.getWidth(), 24).translated (0, -4));
         compMeter = c.withSizeKeepingCentre (c.getWidth() - 10, 8).translated (0, 8);
     }
     {
