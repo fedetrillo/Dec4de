@@ -60,6 +60,10 @@ int main (int argc, char** argv)
         { "19_ga_semi_tj1off",  { {"model",0},{"dist",1},{"heavy",0},{"comp",0},{"roomon",0} } },
         { "20_ga_clean_chorus", { {"model",0},{"dist",0},{"chorus",1},{"roomon",1} } },
         { "21_ga_semi_chorus",  { {"model",0},{"dist",1},{"heavy",0},{"chorus",1},{"roomon",1} } },
+        { "22_fet_edge_fat",    { {"model",3},{"dist",0},{"heavy",0},{"roomon",0} } },
+        { "23_fet_edge_tight",  { {"model",3},{"dist",0},{"heavy",1},{"roomon",0} } },
+        { "24_fet_full_fat",    { {"model",3},{"dist",1},{"heavy",0},{"roomon",0} } },
+        { "25_fet_full_tight",  { {"model",3},{"dist",1},{"heavy",1},{"roomon",0} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 
@@ -93,7 +97,7 @@ int main (int argc, char** argv)
     { auto f = outDir.getChildFile ("00_DI.wav"); f.deleteFile(); juce::WavAudioFormat wav;
       std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 1, 24, {}, 0));
       w->writeFromAudioSampleBuffer (riff, 0, riff.getNumSamples()); }
-    for (auto [prog, name] : std::vector<std::pair<int, const char*>> { {5, "gui.png"}, {1, "gui_guitar.png"}, {7, "gui_mockman.png"} })
+    for (auto [prog, name] : std::vector<std::pair<int, const char*>> { {5, "gui.png"}, {1, "gui_guitar.png"}, {7, "gui_mockman.png"}, {9, "gui_fetman.png"} })
     {   // GUI snapshots
         RockAceProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (prog); proc.prepareToPlay (fs, block);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());

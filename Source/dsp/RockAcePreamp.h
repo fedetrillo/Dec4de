@@ -35,14 +35,15 @@ namespace decade
 class RockAcePreamp
 {
 public:
-    enum Model { guitarAce = 0, metalAce = 1, mockman = 2, kNumModels };
+    enum Model { guitarAce = 0, metalAce = 1, mockman = 2, fetman = 3, kNumModels };
     static constexpr int kNumAceBoards = 2;
 
     struct Params
     {
         int model = guitarAce;
         bool dist = true;     // SW2: CLN (out) / DIST (in)
-        bool heavy = false;   // SW1: SEMI (out) / HVY (in); on the Mockman: CLASSIC (out) / MODERN (in)
+        bool heavy = false;   // SW1: SEMI (out) / HVY (in); on the Mockman: CLASSIC (out) / MODERN (in); Fetman: FAT / TIGHT
+                              // (dist on the Fetman: EDGE (out, 5k6 bias leg) / FULL (in, 180k added))
         double trim = 0.5;    // TP1 20k trimmer (0..1): detector gain, how early the compressor bites
         bool comp = true;     // TJ1 jumper in
         double tone = 0.0;    // mod (0..1): 0 = stock; up = resistors in series with C15, C22 and C13 open up the post-clipper filter
@@ -68,6 +69,7 @@ public:
         }
         clean = CircuitStage(); buildClean(); clean.finalise (fs);
         mock = CircuitStage(); buildMockman(); mock.finalise (fs);
+        fet = CircuitStage(); buildFetman(); fet.finalise (fs);
         // C31 100p across R22 160k: 9.9 kHz, prewarped
         g11 = std::tan (kPi * 1.0 / (2.0 * kPi * 1e6 * 2.7e-9) / fs);
         gF = std::tan (kPi * std::min (1.0 / (2.0 * kPi * 160e3 * 100e-12), 0.45 * fs) / fs);
@@ -81,6 +83,7 @@ public:
         for (auto& d : dist) d.reset();
         clean.reset();
         mock.reset();
+        fet.reset(); fetCount = 0;
         s11 = s12 = sCc = sF = 0.0;
         det = 0.0; rj = rjOn;
     }
@@ -90,7 +93,16 @@ public:
         current = p;
         if (fs <= 0.0) return;
         const int m = std::clamp (p.model, 0, (int) kNumModels - 1);
-        if (m == mockman)
+        if (m == fetman)
+        {
+            if (first || p.heavy != applied.heavy || p.dist != applied.dist || m != applied.model)
+            {
+                fet.setResistance (rFetEdge, p.dist ? kOff : kOn);
+                fet.setResistance (rFetTight, p.heavy ? kOn : kOff);
+                fet.rebuild();
+            }
+        }
+        else if (m == mockman)
         {
             if (first || p.heavy != applied.heavy || m != applied.model)
             {
@@ -121,6 +133,7 @@ public:
     inline double process (double vin)
     {
         if (applied.model == mockman) return mock.process (vin, nMock);
+        if (applied.model == fetman) return processFetman (vin);
 
         // C11 2n7 / R13 1M (59 Hz), U2b buffer
         double x = tpHigh (vin, g11, s11);
@@ -165,7 +178,7 @@ public:
     double ledLevel() const { return peak; }
 
     // the Ace boards drive an LM386; the Mockman is a pedal (its own 50k volume, no power amp)
-    bool hasHeadphoneAmp() const { return applied.model != mockman; }
+    bool hasHeadphoneAmp() const { return applied.model != mockman && applied.model != fetman; }
 
     static double audioTaper (double k) { k = std::clamp (k, 0.0, 1.0); return (std::pow (10.0, 2.0 * k) - 1.0) / 99.0; }
 
@@ -290,7 +303,79 @@ private:
         nMock = k.node ("v");
     }
 
-    CircuitStage dist[kNumAceBoards], clean, mock;
+    // FETMAN: a hand-drawn trace Fede found of a small Rockman-style unit (name his).
+    //   in .027 + 1k -> NPN follower (510k bias, 10k emitter) -> .001 into the op-amp's + input, biased by
+    //   5k6 (EDGE: a 28 kHz pre-emphasis, the Rockman trick) or 5k6 + 180k (FULL, 860 Hz).
+    //   U1 non-inverting, 180k feedback, 12k ground leg, plus .01 + JFET (22M) to ground: the compressor's
+    //   variable leg, and TIGHT: 1k / .1 / 10k from the output back to - (less gain in the lows).
+    //   Detector: diode + 390 onto .082 (22M bleed), the second diode + 390 limits it.
+    //   3k3 / .033 low-pass, 33k + .01 into U2 inverting, 1M with two diodes in series each way
+    //   (clips at about +-1.2 V), 10k (the trace's "?") -> .1 -> NPN follower -> 10u out.
+    // The trace marks the 10k and one 390 as unsure; the switches' sense is a guess.
+    void buildFetman()
+    {
+        constexpr double kA = 1.0e5, kSat = 3.3, kRo = 75.0;
+        auto& k = fet;
+        k.setInput ("j", 1e3);
+        k.addCapacitor ("j", "b", 27e-9);
+        k.addResistor ("b", "0", 510e3);
+        k.addLinearAmp ("b", "0", "e", 0.99, 25.0);
+        k.addResistor ("e", "0", 10e3);
+        k.addCapacitor ("e", "p", 1e-9);
+        k.addResistor ("p", "a", 5.6e3);
+        k.addResistor ("a", "0", 180e3);
+        rFetEdge = k.addResistor ("a", "0", kOn);
+        k.addOpAmp ("p", "n", "o1", kA, kSat, kRo);
+        k.addResistor ("o1", "n", 180e3);
+        k.addResistor ("n", "0", 12e3);
+        k.addCapacitor ("n", "jd", 10e-9);
+        rFetJ = k.addResistor ("jd", "0", rjOn);
+        k.addResistor ("jd", "0", 22e6);
+        k.addResistor ("n", "q", 1e3);
+        k.addCapacitor ("q", "0", 100e-9);
+        k.addResistor ("q", "qs", 10e3);
+        rFetTight = k.addResistor ("qs", "o1", kOff);
+        k.addResistor ("qs", "0", 100e6);
+        // low-pass and clipper
+        k.addResistor ("o1", "l", 3.3e3);
+        k.addCapacitor ("l", "0", 33e-9);
+        k.addResistor ("l", "c", 33e3);
+        k.addCapacitor ("c", "m2", 10e-9);
+        k.addOpAmp ("", "m2", "o2", kA, kSat, kRo);
+        k.addResistor ("o2", "m2", 1e6);
+        k.addDiodePair ("o2", "m2", 2.52e-9, 3.5);     // two 1N4148 in series each way
+        k.addResistor ("o2", "f", 10e3);
+        k.addCapacitor ("f", "g", 100e-9);
+        k.addResistor ("g", "0", 510e3);
+        k.addLinearAmp ("g", "0", "eo", 0.99, 25.0);
+        k.addResistor ("eo", "0", 10e3);
+        nFetOut = k.node ("eo");
+        nFetO1 = k.node ("o1");
+    }
+
+    inline double processFetman (double vin)
+    {
+        const double y = fet.process (vin, nFetOut);
+        const double o1 = fet.nodeVoltage (nFetO1);
+        // detector: diode + 390 onto .082, 22M bleed; the second diode + 390 caps it near -1.25 V
+        const double vd = det - o1 - 0.55;
+        const double id = vd > 0.0 && applied.comp ? vd / 440.0 : 0.0;
+        det += T * (-id - det / 22.0e6) / 82e-9;
+        if (det < -1.0) det = -1.0 - 0.25 * std::tanh ((-1.0 - det) / 0.25);
+        const double rNew = det > kVp ? std::min (1.0e8, rjOn / std::max (1.0e-4, 1.0 - det / kVp)) : 1.0e8;
+        peak = std::max (peak * 0.9995, applied.comp ? -0.9 - o1 : 0.0);
+        rj = rNew;
+        if (++fetCount >= 4)   // the JFET leg: re-solve the network every 4 samples
+        {
+            fetCount = 0;
+            fet.setResistance (rFetJ, rj);
+            fet.rebuild();
+        }
+        return y;
+    }
+
+    CircuitStage dist[kNumAceBoards], clean, mock, fet;
+    int rFetEdge = 0, rFetTight = 0, rFetJ = 0, nFetOut = 0, nFetO1 = 0, fetCount = 0;
     Switches sw[kNumAceBoards];
     int nClean = 0, nMock = 0, rModern = 0;
     Params current, applied;

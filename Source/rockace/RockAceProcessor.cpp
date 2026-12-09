@@ -7,6 +7,8 @@ namespace
 {
     constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
     constexpr double kOutToFS = 0.25;     // LM386 flat out (about 3.6 V) = -1 dBFS
+    // Fetman [EDGE, FULL][FAT, TIGHT]
+    constexpr float kFetDb[2][2] { { 13.7f, 18.9f }, { 10.7f, 13.4f } };
     // TONE fully up: level change of the distortion modes, taken back out [model]
     constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
     // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
@@ -24,6 +26,8 @@ namespace
             { "Metal Ace Heavy",       { {"chorus",0},{"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
             { "Mockman Classic",       { {"chorus",0},{"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
             { "Mockman Modern",        { {"chorus",0},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
+            { "Fetman Edge",           { {"chorus",0},{"model",3},{"dist",0},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Fetman Full Tight",     { {"chorus",0},{"model",3},{"dist",1},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
             { "Endless Sustain Clean", { {"chorus",1},{"chmix",0.6f},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
         };
         return p;
@@ -32,7 +36,7 @@ namespace
 
 const juce::StringArray& RockAceProcessor::modelNames()
 {
-    static const juce::StringArray n { "Guitar Ace", "Metal Ace", "Mockman 2.0" };
+    static const juce::StringArray n { "Guitar Ace", "Metal Ace", "Mockman 2.0", "Fetman" };
     return n;
 }
 
@@ -244,11 +248,13 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     updatePreamp (q);
     // each board / mode lands at about the same loudness for the same VOLUME (the real units differ by up to 25 dB)
-    const int mdl = juce::jlimit (0, 2, (int) pModel->load());
+    const int mdl = juce::jlimit (0, 3, (int) pModel->load());
+    // [model][mode]: Ace boards clean / semi / heavy; Mockman - / classic / modern (the Fetman has its own table)
     const int mode = pDist->load() < 0.5f && mdl != 2 ? 0 : (pHeavy->load() > 0.5f ? 2 : 1);
-    const double makeup = kOutToFS * juce::Decibels::decibelsToGain (kMakeupDb[mdl][mode]);
+    const float lvlDb = mdl == 3 ? kFetDb[pDist->load() > 0.5f ? 1 : 0][pHeavy->load() > 0.5f ? 1 : 0] : kMakeupDb[mdl][mode];
+    const double makeup = kOutToFS * juce::Decibels::decibelsToGain (lvlDb);
     // TONE: taken back out in front of the LM386, so it changes the colour and not how hard the power amp is hit
-    const double toneTrim = mdl < 2 ? juce::Decibels::decibelsToGain (kToneDb[mdl][mode] * std::sqrt (pTone->load() / 10.0f)) : 1.0;
+    const double toneTrim = mdl < 2 && mode > 0 ? juce::Decibels::decibelsToGain (kToneDb[mdl][mode] * std::sqrt (pTone->load() / 10.0f)) : 1.0;
 
     float inPeak = 0.0f, grMax = 0.0f, ledPk = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
