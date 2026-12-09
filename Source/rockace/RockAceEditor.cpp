@@ -8,6 +8,7 @@ namespace
     const Colour guitarRed (0xffd8402a);
     const Colour mockPurple (0xff8a56a8);
     const Colour fetGreen (0xff4e9a62);
+    const Colour x100Grey (0xff6b7480);
     const Colour ink (0xfff4f8fa);
     const Colour capBlack (0xff1d1e20);
 }
@@ -78,7 +79,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      modelSel (p.apvts, "model", { "GUITAR ACE", "METAL ACE", "MOCKMAN", "FETMAN" }),
+      modelSel (p.apvts, "model", { "GUITAR ACE", "METAL ACE", "MOCKMAN", "FETMAN", "X100" }),
       distAtt (p.apvts, "dist", distBtn), heavyAtt (p.apvts, "heavy", heavyBtn),
       volume (p.apvts, "volume", {}, capBlack), lid (p.apvts, "lid"),
       sustain (p.apvts, "sustain", "SUSTAIN"), tone (p.apvts, "tone", "TONE"),
@@ -167,7 +168,7 @@ RockAceEditor::~RockAceEditor() { setLookAndFeel (nullptr); }
 Colour RockAceEditor::panelColour() const
 {
     const int m = (int) proc.apvts.getRawParameterValue ("model")->load();
-    return m == 1 ? metalBlue : m == 2 ? mockPurple : m == 3 ? fetGreen : guitarRed;
+    return m == 1 ? metalBlue : m == 2 ? mockPurple : m == 3 ? fetGreen : m == 4 ? x100Grey : guitarRed;
 }
 
 void RockAceEditor::refreshPresetBox()
@@ -216,7 +217,7 @@ void RockAceEditor::paintUnit (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const Colour pc = panelColour();
-    const bool mock = shownModel == 2, fetm = shownModel == 3;
+    const bool mock = shownModel == 2, fetm = shownModel == 3, xh = shownModel == 4;
 
     // shadow + black ABS box
     auto u = unit.toFloat();
@@ -237,7 +238,7 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.setColour (pc);
         drawTracked (g, "R0CK 4CE", left.removeFromTop (left.getHeight() * 0.58f), F.anton (44.0f), 0.08f, Justification::centredLeft);
         g.setColour (ink);
-        drawTracked (g, shownModel == 1 ? "METAL ACE" : mock ? "MOCKMAN 2.0" : fetm ? "FETMAN" : "GUITAR ACE", left, F.wide (17.0f), 0.18f, Justification::centredLeft);
+        drawTracked (g, shownModel == 1 ? "METAL ACE" : mock ? "MOCKMAN 2.0" : fetm ? "FETMAN" : xh ? "X100" : "GUITAR ACE", left, F.wide (17.0f), 0.18f, Justification::centredLeft);
         g.setColour (ink.withAlpha (0.55f));
         g.setFont (F.narrow (12.0f));
         g.drawText ("MODEL", modelSel.getBounds().toFloat().translated (0, -18.0f).withHeight (14.0f), Justification::centred);
@@ -312,9 +313,9 @@ void RockAceEditor::paintUnit (Graphics& g)
             g.drawText (bottom, r.withTrimmedLeft (5.0f), Justification::centredLeft);
         };
         if (mock) g.setOpacity (0.4f);
-        legend (distBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), fetm ? "EDGE" : "CLN", fetm ? "FULL" : "DIST");
+        legend (distBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), fetm ? "EDGE" : "CLN", fetm ? "FULL" : xh ? "DRIVE" : "DIST");
         g.setOpacity (1.0f);
-        legend (heavyBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), mock ? "CLASSIC" : fetm ? "FAT" : "SEMI", mock ? "MODERN" : fetm ? "TIGHT" : "HVY");
+        legend (heavyBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), mock ? "CLASSIC" : fetm ? "FAT" : xh ? "1 EDGE" : "SEMI", mock ? "MODERN" : fetm ? "TIGHT" : xh ? "2 DIST" : "HVY");
         // the bracket: SEMI / HVY only acts on DIST
         g.setColour (ink.withAlpha (0.8f));
         const float bx = (float) (distBtn.getRight() + heavyBtn.getX()) * 0.5f;
@@ -449,7 +450,7 @@ void RockAceEditor::resized()
     unit = stage.reduced (60, 26);
     auto ub = unit.reduced (26, 20);
     lidArea = ub.removeFromTop (118);
-    modelSel.setBounds (lidArea.reduced (30, 0).removeFromRight (440).withSizeKeepingCentre (440, 34).translated (0, 8));
+    modelSel.setBounds (lidArea.reduced (30, 0).removeFromRight (540).withSizeKeepingCentre (540, 34).translated (0, 8));
     ub.removeFromTop (22);
     panel = ub.reduced (8, 6);
     auto pc = panel;

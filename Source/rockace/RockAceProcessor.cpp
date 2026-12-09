@@ -9,6 +9,8 @@ namespace
     constexpr double kOutToFS = 0.25;     // LM386 flat out (about 3.6 V) = -1 dBFS
     // Fetman [EDGE, FULL][FAT, TIGHT]
     constexpr float kFetDb[2][2] { { 13.7f, 18.9f }, { 10.7f, 13.4f } };
+    // X100 [CLN, DRIVE][1 / EDGE, 2 / DIST]
+    constexpr float kX100Db[2][2] { { 20.3f, 26.8f }, { 28.0f, 29.3f } };
     // TONE fully up: level change of the distortion modes, taken back out [model]
     constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
     // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
@@ -28,6 +30,10 @@ namespace
             { "Mockman Modern",        { {"chorus",0},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
             { "Fetman Edge",           { {"chorus",0},{"model",3},{"dist",0},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
             { "Fetman Full Tight",     { {"chorus",0},{"model",3},{"dist",1},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
+            { "X100 Clean 1",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
+            { "X100 Clean 2",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
+            { "X100 Edge",             { {"chorus",0},{"model",4},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
+            { "X100 Distortion",       { {"chorus",0},{"model",4},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.2f} } },
             { "Endless Sustain Clean", { {"chorus",1},{"chmix",0.6f},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
         };
         return p;
@@ -36,7 +42,7 @@ namespace
 
 const juce::StringArray& RockAceProcessor::modelNames()
 {
-    static const juce::StringArray n { "Guitar Ace", "Metal Ace", "Mockman 2.0", "Fetman" };
+    static const juce::StringArray n { "Guitar Ace", "Metal Ace", "Mockman 2.0", "Fetman", "X100" };
     return n;
 }
 
@@ -248,10 +254,11 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     updatePreamp (q);
     // each board / mode lands at about the same loudness for the same VOLUME (the real units differ by up to 25 dB)
-    const int mdl = juce::jlimit (0, 3, (int) pModel->load());
+    const int mdl = juce::jlimit (0, 4, (int) pModel->load());
     // [model][mode]: Ace boards clean / semi / heavy; Mockman - / classic / modern (the Fetman has its own table)
     const int mode = pDist->load() < 0.5f && mdl != 2 ? 0 : (pHeavy->load() > 0.5f ? 2 : 1);
-    const float lvlDb = mdl == 3 ? kFetDb[pDist->load() > 0.5f ? 1 : 0][pHeavy->load() > 0.5f ? 1 : 0] : kMakeupDb[mdl][mode];
+    const int dI = pDist->load() > 0.5f ? 1 : 0, hI = pHeavy->load() > 0.5f ? 1 : 0;
+    const float lvlDb = mdl == 4 ? kX100Db[dI][hI] : mdl == 3 ? kFetDb[dI][hI] : kMakeupDb[mdl][mode];
     const double makeup = kOutToFS * juce::Decibels::decibelsToGain (lvlDb);
     // TONE: taken back out in front of the LM386, so it changes the colour and not how hard the power amp is hit
     const double toneTrim = mdl < 2 && mode > 0 ? juce::Decibels::decibelsToGain (kToneDb[mdl][mode] * std::sqrt (pTone->load() / 10.0f)) : 1.0;
@@ -327,8 +334,8 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (cm > 1.0e-4 || pChOn->load() > 0.5f)
         {
             const double wet = chorus.process (m[i], chRate, chDepth);
-            if (chStereo) cr = m[i] * (1.0 - cm) + wet * cm * 1.5;
-            else cl = cr = m[i] * (1.0 - 0.5 * cm) + wet * cm * 0.75;
+            if (chStereo) cr = m[i] * (1.0 - cm) + wet * cm * 2.4;
+            else cl = cr = m[i] * (1.0 - 0.5 * cm) + wet * cm * 1.2;
         }
         const double dryL = cl * (1.0 - 0.35 * mix), dryR = cr * (1.0 - 0.35 * mix);
         float l = (float) (g * outFilter.process (dryL + 1.1 * mix * wl, 0));

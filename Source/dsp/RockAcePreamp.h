@@ -35,7 +35,7 @@ namespace decade
 class RockAcePreamp
 {
 public:
-    enum Model { guitarAce = 0, metalAce = 1, mockman = 2, fetman = 3, kNumModels };
+    enum Model { guitarAce = 0, metalAce = 1, mockman = 2, fetman = 3, x100 = 4, kNumModels };
     static constexpr int kNumAceBoards = 2;
 
     struct Params
@@ -44,6 +44,7 @@ public:
         bool dist = true;     // SW2: CLN (out) / DIST (in)
         bool heavy = false;   // SW1: SEMI (out) / HVY (in); on the Mockman: CLASSIC (out) / MODERN (in); Fetman: FAT / TIGHT
                               // (dist on the Fetman: EDGE (out, 5k6 bias leg) / FULL (in, 180k added))
+                              // X100 (SW101, four positions): dist out = CLN1 / CLN2 (heavy), dist in = EDGE / DIST (heavy)
         double trim = 0.5;    // TP1 20k trimmer (0..1): detector gain, how early the compressor bites
         bool comp = true;     // TJ1 jumper in
         double tone = 0.0;    // mod (0..1): 0 = stock; up = resistors in series with C15, C22 and C13 open up the post-clipper filter
@@ -70,6 +71,8 @@ public:
         clean = CircuitStage(); buildClean(); clean.finalise (fs);
         mock = CircuitStage(); buildMockman(); mock.finalise (fs);
         fet = CircuitStage(); buildFetman(); fet.finalise (fs);
+        xin = CircuitStage(); buildX100In(); xin.finalise (fs);
+        xout = CircuitStage(); buildX100Out(); xout.finalise (fs);
         // C31 100p across R22 160k: 9.9 kHz, prewarped
         g11 = std::tan (kPi * 1.0 / (2.0 * kPi * 1e6 * 2.7e-9) / fs);
         gF = std::tan (kPi * std::min (1.0 / (2.0 * kPi * 160e3 * 100e-12), 0.45 * fs) / fs);
@@ -84,6 +87,7 @@ public:
         clean.reset();
         mock.reset();
         fet.reset(); fetCount = 0;
+        xin.reset(); xout.reset();
         s11 = s12 = sCc = sF = 0.0;
         det = 0.0; rj = rjOn;
     }
@@ -93,7 +97,25 @@ public:
         current = p;
         if (fs <= 0.0) return;
         const int m = std::clamp (p.model, 0, (int) kNumModels - 1);
-        if (m == fetman)
+        if (m == x100)
+        {
+            if (first || p.heavy != applied.heavy || p.dist != applied.dist || m != applied.model)
+            {
+                const bool cln1 = ! p.dist && ! p.heavy, cln2 = ! p.dist && p.heavy, distMode = p.dist && p.heavy;
+                xin.setResistance (rXDistIn, distMode ? kOn : kOff);       // A1-A2: the .015 network joins C103
+                xin.rebuild();
+                xout.setResistance (rXSelDist, p.dist ? kOn : kOff);       // B1/B2/B3: DIST AMP OUT -> EQ 1
+                xout.setResistance (rXSelCln1, cln1 ? kOn : kOff);         // B3-B4: R111 || C107 -> EQ 1
+                xout.setResistance (rXSelCln2, cln2 ? kOn : kOff);         // B4-B5: R111 || C107 -> EQ 2
+                xout.rebuild();
+            }
+            // detector floor through D117: R175 12k / R176 33k from -6 V (-1.6 V), R174 3k3 added except in DIST (-0.42 V)
+            xBias = (p.dist && p.heavy) ? -1.6 : -0.423;
+            const double t = std::clamp (p.trim, 0.0, 1.0);
+            xComp = t < 0.575 ? 250e3 * sq ((0.575 - t) / 0.575) : 0.0;   // COMP mod pot (B250K) in series with R169
+            xDetGain = t > 0.575 ? 1.0 + 2.0 * (t - 0.575) / 0.425 : 1.0;
+        }
+        else if (m == fetman)
         {
             if (first || p.heavy != applied.heavy || p.dist != applied.dist || m != applied.model)
             {
@@ -134,6 +156,7 @@ public:
     {
         if (applied.model == mockman) return mock.process (vin, nMock);
         if (applied.model == fetman) return processFetman (vin);
+        if (applied.model == x100) return processX100 (vin);
 
         // C11 2n7 / R13 1M (59 Hz), U2b buffer
         double x = tpHigh (vin, g11, s11);
@@ -172,13 +195,18 @@ public:
     // compressor gain reduction against idle, dB (for the meter)
     double gainReductionDb() const
     {
+        if (applied.model == x100)
+        {
+            auto gx = [] (double r) { return 1.0 + 160e3 * (1.0 / 56e3 + 1.0 / r); };
+            return 20.0 * std::log10 (gx (kXrjOn) / gx (rj));
+        }
         auto gain = [] (double r) { return 1.0 + 160e3 * (1.0 / 56e3 + 1.0 / (390.0 + r)); };
         return 20.0 * std::log10 (gain (rjOn) / gain (rj));
     }
     double ledLevel() const { return peak; }
 
     // the Ace boards drive an LM386; the Mockman is a pedal (its own 50k volume, no power amp)
-    bool hasHeadphoneAmp() const { return applied.model != mockman && applied.model != fetman; }
+    bool hasHeadphoneAmp() const { return applied.model != mockman && applied.model != fetman; }   // the X100 drives LM386s too
 
     static double audioTaper (double k) { k = std::clamp (k, 0.0, 1.0); return (std::pow (10.0, 2.0 * k) - 1.0) / 99.0; }
 
@@ -373,6 +401,132 @@ private:
         }
         return y;
     }
+
+    // ---------------- Rockman X100 (factory schematic, 100 board rev. 10, sheet 1 of 9, S. J. Root 2007)
+    //   in    CN102 -> R101 10k -> IC101A buffer -> C103 .001 -> IC101B + (VR101 10k + R102 2k2 to ground:
+    //         the 13 kHz pre-emphasis); DIST (SW101 A1-A2) adds C103A .015 / R177 1k / C137 .015 in parallel.
+    //   IC101B the Sustainor: R104 160k feedback, R105 56k ground leg, C104 10u -> Q101 2N4339 to ground
+    //         (no series resistor: idle gain ~ 300). Detector: TEST POINT 1 -> R169 390 -> D101 onto C106 .082,
+    //         D113 + LED D114 clamp the drive, D117 from the R174 / R175 / R176 bias floors it (-1.6 V in DIST,
+    //         -0.42 V otherwise: the clean modes compress less), gate = 6M8 / (6M8 + 5M1) of it.
+    //   DIST AMP R112A 560 / C108A .082, R112 3k3 / C108 .015, R113 33k + C109 .01 -> IC102B inverting,
+    //         R114 1M || C136 220p, R173 1k into two LEDs (D115 / D116) -> R168 22k / C134 .005 -> C133 .047
+    //   CLEAN R111 18k || C107 .01 from TEST POINT 1
+    //   EQ 1  (CLN1, EDGE, DIST) R115 2k7, R116 82k / R117 8k2 + C110 .033 -> IC103B (R118 100k, T R119 / R120
+    //         100k + C112 .012, C111 .001) -> R121 47k -> IC103A (T R122 / R123 100k + C114 2n7, C113 82p)
+    //         -> multiple-feedback low-pass R125 13k / C115 .047 / R126 13k / R127 3k9 / C116 .001 (3.3 kHz)
+    //   EQ 2  (CLN2) R130 120k -> IC104B, R131 100k + R132 560k || C117 4n7 (bass shelf)
+    //   both through 2k2 (R128 / R129) to MAIN SIG -> board 2: R202 120k into the mixer, R259 2k2 / R210 2k2
+    //         -> LM386 (gain 20). The mixer drops the signal about 37 dB before the power amp.
+    // Rails +-6 V (TL072s swing about +-4.5 V).
+    void buildX100In()
+    {
+        auto& k = xin;
+        k.setInput ("j", 1e3);
+        k.addResistor ("j", "0", 1e6);
+        k.addLinearAmp ("j", "0", "b", 1.0, 10.0);
+        k.addCapacitor ("b", "p", 1e-9);
+        k.addResistor ("p", "0", 12.2e3);
+        k.addCapacitor ("b", "na", 15e-9);
+        k.addResistor ("na", "0", 1e3);
+        k.addCapacitor ("na", "ne", 15e-9);
+        k.addResistor ("ne", "0", 100e6);
+        rXDistIn = k.addResistor ("ne", "p", kOff);
+        nXp = k.node ("p");
+    }
+
+    void buildX100Out()
+    {
+        constexpr double kA = 2.0e5, kSat = 4.5, kRo = 75.0;   // TL072 on +-6 V
+        auto& k = xout;
+        k.setInput ("u", 75.0);
+        // DIST AMP
+        k.addResistor ("u", "a", 560.0);
+        k.addCapacitor ("a", "0", 82e-9);
+        k.addResistor ("a", "c", 3.3e3);
+        k.addCapacitor ("c", "0", 15e-9);
+        k.addResistor ("c", "d", 33e3);
+        k.addCapacitor ("d", "m1", 10e-9);
+        k.addOpAmp ("", "m1", "o1", kA, kSat, kRo);
+        k.addResistor ("o1", "m1", 1e6);
+        k.addCapacitor ("o1", "m1", 220e-12);
+        k.addResistor ("o1", "led", 1e3);
+        k.addDiodePair ("led", "0", 1.4e-17, 2.0);            // red LEDs, ~1.7 V
+        k.addResistor ("led", "q", 22e3);
+        k.addCapacitor ("q", "0", 5e-9);
+        k.addCapacitor ("q", "bd", 47e-9);
+        k.addResistor ("bd", "0", 100e6);
+        // CLEAN
+        k.addResistor ("u", "cn", 18e3);
+        k.addCapacitor ("u", "cn", 10e-9);
+        k.addResistor ("cn", "0", 100e6);
+        rXSelDist = k.addResistor ("bd", "e1", kOff);
+        rXSelCln1 = k.addResistor ("cn", "e1", kOff);
+        rXSelCln2 = k.addResistor ("cn", "e2", kOff);
+        // EQ 1
+        k.addResistor ("e1", "0", 2.7e3);
+        k.addResistor ("e1", "p2", 82e3);
+        k.addResistor ("p2", "r117", 8.2e3);
+        k.addCapacitor ("r117", "0", 33e-9);
+        k.addLinearAmp ("p2", "m2", "o2", kA, 10.0);
+        k.addResistor ("m2", "0", 100e3);
+        k.addCapacitor ("m2", "o2", 1e-9);
+        k.addResistor ("m2", "t2", 100e3);
+        k.addResistor ("t2", "o2", 100e3);
+        k.addCapacitor ("t2", "0", 12e-9);
+        k.addResistor ("o2", "m3", 47e3);
+        k.addLinearAmp ("0", "m3", "o3", kA, 10.0);
+        k.addResistor ("m3", "t3", 100e3);
+        k.addResistor ("t3", "o3", 100e3);
+        k.addCapacitor ("t3", "0", 2.7e-9);
+        k.addCapacitor ("m3", "o3", 82e-12);
+        k.addResistor ("o3", "k", 13e3);
+        k.addCapacitor ("k", "0", 47e-9);
+        k.addResistor ("k", "o4", 13e3);
+        k.addResistor ("k", "m4", 3.9e3);
+        k.addCapacitor ("m4", "o4", 1e-9);
+        k.addLinearAmp ("0", "m4", "o4", kA, 10.0);
+        // EQ 2
+        k.addResistor ("e2", "m5", 120e3);
+        k.addLinearAmp ("0", "m5", "o5", kA, 10.0);
+        k.addResistor ("m5", "r5", 100e3);
+        k.addResistor ("r5", "o5", 560e3);
+        k.addCapacitor ("r5", "o5", 4.7e-9);
+        // MAIN SIG, loaded by the mixer
+        k.addResistor ("o4", "main", 2.2e3);
+        k.addResistor ("o5", "main", 2.2e3);
+        k.addResistor ("main", "0", 123e3);
+        nXMain = k.node ("main");
+    }
+
+    inline double processX100 (double vin)
+    {
+        const double x = xin.process (vin, nXp);
+        // IC101B: ground leg R105 56k || (C104 10u + Q101)
+        const double rg = 1.0 / (1.0 / 56e3 + 1.0 / rj);
+        const double gc = T / (2.0 * rg * 10e-6);
+        const double vv = (x - sCc) * gc / (1.0 + gc);
+        const double vc = vv + sCc; sCc = vc + vv;
+        double y = x + 160e3 * (x - vc) / rg;
+        y = y / std::sqrt (std::sqrt (1.0 + sq (sq (y / 4.5))));
+        // detector: TEST POINT 1 -> (COMP) + R169 -> D101 onto C106; D113 + LED D114 clamp the drive
+        const double yd = xDetGain * y;
+        const double vq = yd > -2.2 ? yd : -2.2 - 0.25 * std::tanh ((-2.2 - yd) / 0.25);
+        const double vd = det - vq - 0.55;
+        const double id = vd > 0.0 && applied.comp ? vd / (440.0 + xComp) : 0.0;
+        det += T * (-id - det / 11.9e6) / 82e-9;
+        const double fl = xBias - 0.55;                                   // D117
+        if (det < fl) det = fl - 0.05 * std::tanh ((fl - det) / 0.05);
+        const double vg = det * 6.8 / 11.9;
+        rj = vg > kXVp ? std::min (1.0e8, kXrjOn / std::max (1.0e-4, 1.0 - vg / kXVp)) : 1.0e8;
+        peak = std::max (peak * 0.9995, applied.comp ? -2.0 - yd : 0.0);   // LED D114
+        return kX100Mixer * xout.process (y, nXMain);
+    }
+    static constexpr double kXVp = -1.0, kXrjOn = 1.0 / (2.0 * 1.0e-3);   // 2N4339: Vp about -1 V (the note), Idss 1 mA
+    static constexpr double kX100Mixer = 0.014;                         // R202 / mixer / R259 / R210 on board 2
+    CircuitStage xin, xout;
+    int rXDistIn = 0, rXSelDist = 0, rXSelCln1 = 0, rXSelCln2 = 0, nXp = 0, nXMain = 0;
+    double xBias = -0.423, xComp = 0.0, xDetGain = 1.0;
 
     CircuitStage dist[kNumAceBoards], clean, mock, fet;
     int rFetEdge = 0, rFetTight = 0, rFetJ = 0, nFetOut = 0, nFetO1 = 0, fetCount = 0;
