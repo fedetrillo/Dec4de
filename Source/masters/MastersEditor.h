@@ -4,7 +4,7 @@
 #include "MastersProcessor.h"
 #include "../ui/Common.h"
 
-// Square black push switch with a red LED above it (latching).
+// Red square push switch (latching), as on the units.
 class RackPush : public juce::Button
 {
 public:
@@ -72,8 +72,9 @@ private:
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
 
-    juce::Rectangle<int> topBar, stage, rack, unit, labelStrip, panel, cellJack, cellKnobs, cellSw, cellValves, cellPower, valveWin, logoSlot,
-                         inMeter, outMeter, presetArea, grRect, cCab, cRoom, cInfo;
+    juce::Rectangle<int> topBar, stage, unit, lidArea, panel, logoArea, powerArea, ledRect, logoSlot;
+    juce::Point<int> jackPos;
+    juce::Rectangle<int> inMeter, outMeter, presetArea, grRect, cCab, cRoom, cInfo;
     float inLv = 0, outLv = 0, grLv = 0, drvLv = 0;
     int shownModel = -1;
 
