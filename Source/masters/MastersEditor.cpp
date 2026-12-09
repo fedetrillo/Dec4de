@@ -180,7 +180,7 @@ void MastersEditor::timerCallback()
     grLv = jmax (proc.limitGR.load(), grLv * 0.85f);
     drvLv = proc.drive.load() * 0.3f + drvLv * 0.7f;
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
-    repaint (lidArea); repaint (ledRect.expanded (12));
+    repaint (ledRect.expanded (12));
 
     const int model = (int) proc.apvts.getRawParameterValue ("model")->load();
     if (model != shownModel) { shownModel = model; layoutPanel(); repaint(); }
@@ -270,7 +270,6 @@ void MastersEditor::paintUnit (Graphics& g)
     // shadow under the box
     auto u = unit.toFloat();
     g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (u.translated (0, 10).expanded (8, 2), 10.0f);
-    paintValves (g);
 
     // front panel: black steel with the folded edge of the case around it
     auto fp = panel.toFloat();
@@ -465,15 +464,15 @@ void MastersEditor::layoutPanel()
 
     auto pc = panel.reduced (24, 0);
     powerArea = Rectangle<int> (34, 50).withCentre (pc.removeFromRight (90).getCentre().translated (0, 10));
-    logoArea = pc.removeFromRight (380).withTrimmedTop (panel.getHeight() * 40 / 100).withTrimmedBottom (14).reduced (4, 0);
+    logoArea = pc.removeFromRight (330).withTrimmedTop (panel.getHeight() * 40 / 100).withTrimmedBottom (18).reduced (4, 0);
     if (m == 3) pc.removeFromRight (0);
     // knob row
-    const int knobY = panel.getY() + panel.getHeight() * (m == 3 ? 57 : 50) / 100;
+    const int knobY = panel.getY() + panel.getHeight() * (m == 3 ? 57 : 53) / 100;
     int x = pc.getX();
     // spread the row over the free width (the Bass keeps room for its PRE / POST legend)
     int used = 0;
-    for (size_t i = 0; i < knobs.size(); ++i) used += big[i] ? (m == 1 ? 260 : 196) : 136;
-    const int spare = pc.getWidth() - used - (m == 3 ? 230 : 0);
+    for (size_t i = 0; i < knobs.size(); ++i) used += big[i] ? (m == 1 ? 300 : 186) : 124;
+    const int spare = pc.getWidth() - used - (m == 3 ? 200 : 0);
     const int extra = jlimit (0, 90, spare / jmax (1, (int) knobs.size()));
     x += extra / 2;
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -481,17 +480,17 @@ void MastersEditor::layoutPanel()
         auto* k = knobs[i];
         if (big[i])
         {
-            k->setGeometry (112, 76.0f, 16.0f, 20.0f);
+            k->setGeometry (120, 80.0f, 17.0f, 22.0f);
             k->setScaleLabels (k == &tone ? StringArray { "LOW", " ", " ", " ", " ", "0", " ", " ", " ", " ", "HI" } : StringArray { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            k->setBounds (Rectangle<int> (176, 190).withCentre ({ x + 88, knobY }));
-            x += (m == 1 ? 260 : 196) + extra;
+            k->setBounds (Rectangle<int> (186, 204).withCentre ({ x + 93, knobY }));
+            x += (m == 1 ? 300 : 186) + extra;
         }
         else
         {
-            k->setGeometry (80, 52.0f, 0.1f, 18.0f);
+            k->setGeometry (88, 56.0f, 0.1f, 19.0f);
             k->setScaleLabels ({ " ", " " });
-            k->setBounds (Rectangle<int> (124, 136).withCentre ({ x + 62, knobY + 16 }));
-            x += 136 + extra;
+            k->setBounds (Rectangle<int> (124, 140).withCentre ({ x + 62, knobY + 20 }));
+            x += 124 + extra;
         }
         if (i == 0) ledRect = Rectangle<int> (10, 10).withCentre ({ x - (m == 1 ? 40 : 18), panel.getY() + 34 });
     }
@@ -503,7 +502,7 @@ void MastersEditor::layoutPanel()
         for (auto* s : { &bassBoost, &midBoost, &trebBoost })
             s->setBounds (Rectangle<int> (26, 26).withCentre ({ knobs[(size_t) i++]->getBounds().getCentreX(), by + 6 }));
         post.setBounds (Rectangle<int> (26, 26).withCentre ({ x + 10 - extra / 2, by + 6 }));
-        ledRect = Rectangle<int> (10, 10).withCentre ({ post.getBounds().getCentreX() + 230, by + 6 });
+        ledRect = Rectangle<int> (10, 10).withCentre ({ post.getBounds().getCentreX() - 44, by + 6 });
     }
     else if (m == 0)
         bright.setBounds (Rectangle<int> (26, 26).withCentre ({ (mid.getBounds().getCentreX() + treble.getBounds().getCentreX()) / 2, panel.getY() + 34 }));
@@ -552,10 +551,10 @@ void MastersEditor::resized()
     presetBox.setBounds (pa.reduced (4, 0));
 
     // ---- the unit: the portable half-rack box, lid seen from the front, then the front panel
-    unit = stage.reduced (28, 12);
-    lidArea = unit.withHeight (96);
-    panel = unit.withTrimmedTop (lidArea.getHeight() + 6).reduced (0, 4);
-    modelSel.setBounds (lidArea.withTrimmedLeft (lidArea.getWidth() - 470).withWidth (400).withHeight (30).translated (0, 4));
+    unit = stage.reduced (20, 16);
+    lidArea = {};
+    panel = unit.reduced (6, 6);
+    modelSel.setBounds (Rectangle<int> (panel.getRight() - 30 - 360, panel.getY() + 22, 360, 32));
     layoutPanel();
 
     // ---- control strip
