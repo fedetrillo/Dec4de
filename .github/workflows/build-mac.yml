@@ -57,7 +57,7 @@ jobs:
               Source/pignose/*) pig=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1 ;;
-              Source/rockace/*|Source/dsp/RockAcePreamp.h) rka=1 ;;
+              Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h) dic=1 ;;
               Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;

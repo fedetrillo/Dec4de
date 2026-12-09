@@ -58,6 +58,8 @@ int main (int argc, char** argv)
         { "17_ma_semi_tone10",  { {"model",1},{"dist",1},{"heavy",0},{"tone",10},{"roomon",0} } },
         { "18_ga_semi_tone10",  { {"model",0},{"dist",1},{"heavy",0},{"tone",10},{"roomon",0} } },
         { "19_ga_semi_tj1off",  { {"model",0},{"dist",1},{"heavy",0},{"comp",0},{"roomon",0} } },
+        { "20_ga_clean_chorus", { {"model",0},{"dist",0},{"chorus",1},{"roomon",1} } },
+        { "21_ga_semi_chorus",  { {"model",0},{"dist",1},{"heavy",0},{"chorus",1},{"roomon",1} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 

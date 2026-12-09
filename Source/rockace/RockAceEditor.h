@@ -64,7 +64,9 @@ private:
     LidSlide lid;
 
     // strip
-    MiniKnob sustain, tone, roomMix, roomSize;
+    MiniKnob sustain, tone, roomMix, roomSize, chRate, chDepth, chMix;
+    juce::ToggleButton chorusToggle, stereoToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment chorusAtt, stereoAtt;
     Segmented cabSel;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;

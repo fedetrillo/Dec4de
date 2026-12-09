@@ -8,12 +8,13 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
+#include "../dsp/BbdChorus.h"
 #include "../dsp/PignosePreamp.h"
 
 // R0CK 4CE: the Rockman Ace headphone amps (Guitar Ace, Metal Ace) with a model selector.
 // in -> INPUT -> gate -> 2x (treble pre-emphasis -> Sustainor JFET compressor -> CLN path or
 //    SEMI / HVY filters -> diode clipper -> filters -> VOLUME -> LM386)
-//    -> CAB (ORIG = the headphone out as it is, or the P1GNO1SE speakers: 5" pig box, 2", 6-12", IR) + LID -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> CAB (ORIG = the headphone out as it is, or the P1GNO1SE speakers: 5" pig box, 2", 6-12", IR) + LID -> CHORUS (X100 style, dry left / chorus right in STEREO) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
 class RockAceProcessor : public juce::AudioProcessor
 {
 public:
@@ -77,6 +78,7 @@ private:
     int roomTail = 0;
     decade::PignoseSpeaker pigBox;
     decade::PignoseLid lidFilter;
+    decade::BbdChorus chorus;
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
     juce::dsp::Convolution convolution;
@@ -95,11 +97,11 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sVol, sInGain, sOutGain, sRoomMix, sRoomGain;
+    juce::SmoothedValue<float> sVol, sInGain, sOutGain, sRoomMix, sRoomGain, sChMix;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pModel, *pDist, *pHeavy, *pVol, *pSustain, *pTone, *pComp,
-                       *pCabType, *pLid, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pCabType, *pChOn, *pChRate, *pChDepth, *pChMix, *pChStereo, *pLid, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RockAceProcessor)
 };

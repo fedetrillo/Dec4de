@@ -83,6 +83,8 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       sustain (p.apvts, "sustain", "SUSTAIN"), tone (p.apvts, "tone", "TONE"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      chRate (p.apvts, "chrate", "RATE"), chDepth (p.apvts, "chdepth", "DEPTH"), chMix (p.apvts, "chmix", "MIX"),
+      chorusAtt (p.apvts, "chorus", chorusToggle), stereoAtt (p.apvts, "chstereo", stereoToggle),
       roomAtt (p.apvts, "roomon", roomToggle), compAtt (p.apvts, "comp", compToggle)
 {
     setLookAndFeel (&lnf);
@@ -92,6 +94,10 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
     compToggle.setButtonText ("TJ1");
+    chorusToggle.setButtonText ("CHORUS");
+    stereoToggle.setButtonText ("STEREO");
+    chorusToggle.setTooltip ("X100-style chorus: one bucket-brigade line with a slow triangle sweep");
+    stereoToggle.setTooltip ("Stereo: dry on the left, chorus on the right (the Rockman spread). Off: both mixed on both sides");
     compToggle.setTooltip ("TJ1: the jumper that connects the compressor's detector. Off = no compression, the first stage stays at full gain (the way some players run it)");
     distBtn.setTooltip ("CLN (out) / DIST (in): clean path or the diode clipper");
     heavyBtn.setTooltip ("SEMI (out) / HVY (in): with DIST, HVY lets more mids into the compressor and takes the fuller filter into the clipper");
@@ -105,10 +111,8 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &modelSel, &distBtn, &heavyBtn, &volume, &lid,
-             &sustain, &tone, &compToggle, &roomMix, &roomSize, &roomToggle, &cabSel, &irButton })
+             &sustain, &tone, &compToggle, &chorusToggle, &stereoToggle, &chRate, &chDepth, &chMix, &roomMix, &roomSize, &roomToggle, &cabSel, &irButton })
         addAndMakeVisible (c);
-    distBtn.onStateChange = [this] { repaint (cGuide); };
-    heavyBtn.onStateChange = [this] { repaint (cGuide); };
 
     lid.slider.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut (muffled, boxy), right = open. Acts on every cab and the IR, not on ORIG");
     tone.slider.setTooltip ("Tone (mod, not on the real units): 0 = stock. Up opens the filters after the diode clipper (resistors in series with C15, C22, C13): more harmonics, more fuzz. Distortion modes only");
@@ -203,6 +207,7 @@ void RockAceEditor::timerCallback()
     sustain.setAlpha (compToggle.getToggleState() && model != 2 ? 1.0f : 0.45f);
     tone.setAlpha (model == 2 || ! distBtn.getToggleState() ? 0.45f : 1.0f);
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
+    dim (chorusToggle.getToggleState(), { &chRate, &chDepth, &chMix, &stereoToggle });
 }
 
 void RockAceEditor::paintUnit (Graphics& g)
@@ -383,7 +388,7 @@ void RockAceEditor::paint (Graphics& g)
                     Justification::centredLeft, true);
     }
     paintCard (g, cRoom, {}, true, false);
-    paintCard (g, cGuide, "MODE", true, false);
+    paintCard (g, cGuide, {}, true, false);
     {
         // compression meter: gain reduction of the JFET compressor, 0..36 dB
         auto m = compMeter.toFloat();
@@ -393,25 +398,6 @@ void RockAceEditor::paint (Graphics& g)
         g.setColour (ui::textDim);
         g.setFont (F.interMed (11.0f));
         g.drawText ("COMP  " + String (roundToInt (compLv)) + " dB", m.translated (0, -18.0f).withHeight (14.0f), Justification::centredLeft);
-    }
-    {
-        const bool dist = distBtn.getToggleState(), heavy = heavyBtn.getToggleState();
-        const bool mockSel = shownModel == 2;
-        String mode = ! dist ? "CLEAN" : heavy ? "HEAVY DISTORTION" : "SEMI DISTORTION";
-        String what = ! dist ? "Bright pre-emphasis into the compressor, then the clean shelving filter. SEMI / HVY does nothing here."
-                    : heavy ? "Fuller input (1.1 kHz pre-emphasis), mid-heavy filter into the diode clipper."
-                            : "Bright 14 kHz pre-emphasis, shelving filter into the diode clipper: the edgy Rockman crunch.";
-        if (mockSel)
-        {
-            mode = heavy ? "MOCKMAN MODERN" : "MOCKMAN CLASSIC";
-            what = heavy ? "Two op-amp stages into their rails, 47n out: fuller, heavier '90s low end. No compressor, CLN / DIST does nothing."
-                         : "Two op-amp stages into their rails, 6n8 out: tight, biting '80s low end. No compressor, CLN / DIST does nothing.";
-        }
-        auto gr = cGuide.reduced (16, 12); gr.removeFromTop (30);
-        g.setColour (ui::text); g.setFont (F.interBold (14.0f));
-        g.drawText (mode, gr.removeFromTop (22), Justification::centredLeft);
-        g.setColour (ui::textDim); g.setFont (F.interMed (12.0f));
-        g.drawFittedText (what, gr.removeFromTop (40), Justification::topLeft, 3);
     }
 }
 
@@ -503,5 +489,6 @@ void RockAceEditor::resized()
         c.removeFromTop (16);
         irButton.setBounds (c.removeFromTop (26).removeFromLeft (90));
     }
+    layoutRow (layoutCardHeader (cGuide, &chorusToggle, 110, &stereoToggle, 100), { &chRate, &chDepth, &chMix }, 70, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
 }

@@ -16,15 +16,15 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Guitar Ace Clean",      { {"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
-            { "Guitar Ace Semi",       { {"model",0},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
-            { "Guitar Ace Heavy",      { {"model",0},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
-            { "Metal Ace Clean",       { {"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
-            { "Metal Ace Semi",        { {"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Metal Ace Heavy",       { {"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Classic",       { {"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Modern",        { {"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
-            { "Endless Sustain Clean", { {"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
+            { "Guitar Ace Clean",      { {"chorus",1},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
+            { "Guitar Ace Semi",       { {"chorus",1},{"model",0},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
+            { "Guitar Ace Heavy",      { {"chorus",0},{"model",0},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
+            { "Metal Ace Clean",       { {"chorus",0},{"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
+            { "Metal Ace Semi",        { {"chorus",0},{"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Metal Ace Heavy",       { {"chorus",0},{"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
+            { "Mockman Classic",       { {"chorus",0},{"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Mockman Modern",        { {"chorus",0},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
+            { "Endless Sustain Clean", { {"chorus",1},{"chmix",0.6f},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
         };
         return p;
     }
@@ -75,6 +75,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab",
                                                          StringArray { "Original", "2\" Mini", "5\" Pig Box", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     knob ("lid", "Lid", 10.0f);
+    onoff ("chorus", "Chorus", false);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "chrate", 1 }, "Chorus Rate", NormalisableRange<float> (0.1f, 4.0f, 0.01f, 0.5f), 0.7f,
+        AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " Hz"; })));
+    unit ("chdepth", "Chorus Depth", 0.5f);
+    unit ("chmix", "Chorus Mix", 0.5f);
+    onoff ("chstereo", "Chorus Stereo", true);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.2f);
     unit ("roomsize", "Room Size", 0.35f);
@@ -102,7 +108,7 @@ RockAceProcessor::RockAceProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pModel = P ("model"); pDist = P ("dist"); pHeavy = P ("heavy"); pVol = P ("volume"); pSustain = P ("sustain"); pTone = P ("tone"); pComp = P ("comp");
-    pCabType = P ("cabtype"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pCabType = P ("cabtype"); pChOn = P ("chorus"); pChRate = P ("chrate"); pChDepth = P ("chdepth"); pChMix = P ("chmix"); pChStereo = P ("chstereo"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
 
@@ -149,7 +155,8 @@ void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampler.initProcessing ((size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
-    for (auto* s : { &sVol, &sInGain, &sOutGain, &sRoomMix, &sRoomGain }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sVol, &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sChMix }) s->reset (sampleRate, 0.03);
+    sChMix.setCurrentAndTargetValue (pChOn->load() > 0.5f ? pChMix->load() : 0.0f);
     sVol.setCurrentAndTargetValue ((float) decade::RockAcePreamp::audioTaper (pVol->load() / 10.0f));
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -169,6 +176,7 @@ void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     room.prepare (sampleRate);
     roomTail = 0;
     pigBox.prepare (sampleRate);
+    chorus.prepare (sampleRate);
     lidFilter.prepare (sampleRate);
     lidFilter.setLid (pLid->load() / 10.0);
     mini.prepare (sampleRate);
@@ -205,6 +213,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sChMix.setTargetValue (pChOn->load() > 0.5f ? pChMix->load() : 0.0f);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
@@ -297,6 +306,8 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     const bool limitOn = pLimit->load() > 0.5f;
     outFilter.set (pLowCut->load(), pHighCut->load());
+    const double chRate = pChRate->load(), chDepth = pChDepth->load();
+    const bool chStereo = pChStereo->load() > 0.5f;
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -304,9 +315,18 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
-        const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
+        // chorus: STEREO = dry left, dry + chorus right (the Rockman spread); MONO = both sides mixed
+        const double cm = sChMix.getNextValue();
+        double cl = m[i], cr = m[i];
+        if (cm > 1.0e-4 || pChOn->load() > 0.5f)
+        {
+            const double wet = chorus.process (m[i], chRate, chDepth);
+            if (chStereo) cr = m[i] * (1.0 - cm) + wet * cm * 1.5;
+            else cl = cr = m[i] * (1.0 - 0.5 * cm) + wet * cm * 0.75;
+        }
+        const double dryL = cl * (1.0 - 0.35 * mix), dryR = cr * (1.0 - 0.35 * mix);
+        float l = (float) (g * outFilter.process (dryL + 1.1 * mix * wl, 0));
+        float r = (float) (g * outFilter.process (dryR + 1.1 * mix * wr, 1));
         limiter.process (l, r, limitOn);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
