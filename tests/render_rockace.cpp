@@ -69,6 +69,7 @@ int main (int argc, char** argv)
         { "28_x100_edge",       { {"model",4},{"dist",1},{"heavy",0},{"roomon",0} } },
         { "29_x100_dist",       { {"model",4},{"dist",1},{"heavy",1},{"roomon",0} } },
         { "30_x100_cln1_chorus",{ {"model",4},{"dist",0},{"heavy",0},{"chorus",1},{"roomon",1} } },
+        { "31_x100_cln2_chorus_pig", { {"model",4},{"dist",0},{"heavy",1},{"chorus",1},{"cabtype",2},{"roomon",1} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 

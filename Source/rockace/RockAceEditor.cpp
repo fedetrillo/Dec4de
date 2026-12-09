@@ -473,10 +473,11 @@ void RockAceEditor::resized()
 
     // ---- control strip
     auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    // in signal order: the circuit (INSIDE, CHORUS), then the speaker, then the room
     cComp = s.removeFromLeft (340); s.removeFromLeft (10);
+    cGuide = s.removeFromLeft (s.getWidth() - 410 - 240 - 20); s.removeFromLeft (10);
     cCab = s.removeFromLeft (410); s.removeFromLeft (10);
-    cRoom = s.removeFromLeft (240); s.removeFromLeft (10);
-    cGuide = s;
+    cRoom = s;
     constexpr int kH = 100;
     {
         auto c = cComp.reduced (16, 12); c.removeFromTop (28);

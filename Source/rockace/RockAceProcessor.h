@@ -76,13 +76,14 @@ private:
     decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    decade::PignoseSpeaker pigBox;
-    decade::PignoseLid lidFilter;
+    // the chorus sits in the circuit, so the cab runs per side (the right one only when the chorus splits L / R)
+    decade::PignoseSpeaker pigBox[2];
+    decade::PignoseLid lidFilter[2];
     decade::BbdChorus chorus;
-    decade::MiniSpeaker mini;
-    decade::CabVoicing cab;
+    decade::MiniSpeaker mini[2];
+    decade::CabVoicing cab[2];
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, rBuf;
     juce::File irFile;
     bool irLoaded = false;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,

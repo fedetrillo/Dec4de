@@ -185,14 +185,18 @@ void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    pigBox.prepare (sampleRate);
     chorus.prepare (sampleRate);
-    lidFilter.prepare (sampleRate);
-    lidFilter.setLid (pLid->load() / 10.0);
-    mini.prepare (sampleRate);
-    cab.prepare (sampleRate);
-    irBuf.allocate ((size_t) maxBlock, true);
-    convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    for (int c = 0; c < 2; ++c)
+    {
+        pigBox[c].prepare (sampleRate);
+        lidFilter[c].prepare (sampleRate);
+        lidFilter[c].setLid (pLid->load() / 10.0);
+        mini[c].prepare (sampleRate);
+        cab[c].prepare (sampleRate);
+    }
+    irBuf.allocate ((size_t) maxBlock * 2, true);
+    rBuf.allocate ((size_t) maxBlock, true);
+    convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     outFilter.prepare (sampleRate);
     limiter.prepare (sampleRate, -0.3);
@@ -216,7 +220,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples * 2, true); rBuf.allocate ((size_t) numSamples, true); }
 
     sVol.setTargetValue ((float) decade::RockAcePreamp::audioTaper (pVol->load() / 10.0f));
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
@@ -300,44 +304,63 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     compGR.store (grMax);
     led.store (ledPk);
 
-    // ---- cabinet: ORIG = the headphone output as is
-    lidFilter.setLid (pLid->load() / 10.0);
+    // ---- chorus: part of the circuit (the X100's sits before its outputs), so before the cab and the room.
+    // STEREO = dry left, dry + chorus right (the Rockman spread); MONO = both sides mixed
+    const double chRate = pChRate->load(), chDepth = pChDepth->load();
+    const bool chStereo = pChStereo->load() > 0.5f, chOn = pChOn->load() > 0.5f;
+    float* rr = rBuf.get();
+    bool split = false;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double cm = sChMix.getNextValue();
+        double cl = m[i], cr = m[i];
+        if (cm > 1.0e-4 || chOn)
+        {
+            const double wet = chorus.process (m[i], chRate, chDepth);
+            if (chStereo) { cr = m[i] * (1.0 - cm) + wet * cm * 2.4; split = true; }
+            else cl = cr = m[i] * (1.0 - 0.5 * cm) + wet * cm * 1.2;
+        }
+        m[i] = (float) cl; rr[i] = (float) cr;
+    }
+
+    // ---- cabinet: ORIG = the headphone output as is; the right side only gets its own speaker when the chorus splits
+    const int nSides = split ? 2 : 1;
+    float* side[] = { m, rr };
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
-    if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
+    for (int c = 0; c < 2; ++c)
+    {
+        lidFilter[c].setLid (pLid->load() / 10.0);
+        if (cabType >= cab6 && cabType <= cab12) cab[c].setSize (cabType - cab6);
+    }
     if (cabType == cabIR && irLoaded)
     {
-        float* tmp = irBuf.get();
-        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
-        float* chans[] = { tmp };
-        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
+        float* tmp[] = { irBuf.get(), irBuf.get() + numSamples };
+        for (int c = 0; c < nSides; ++c) std::memcpy (tmp[c], side[c], sizeof (float) * (size_t) numSamples);
+        juce::dsp::AudioBlock<float> block (tmp, (size_t) nSides, (size_t) numSamples);
         convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
-        for (int i = 0; i < numSamples; ++i) m[i] = (float) lidFilter.process (tmp[i]);
+        for (int c = 0; c < nSides; ++c)
+            for (int i = 0; i < numSamples; ++i) side[c][i] = (float) lidFilter[c].process (tmp[c][i]);
     }
     else if (cabType != cabOriginal && cabType != cabIR)
-        for (int i = 0; i < numSamples; ++i)
-            m[i] = (float) lidFilter.process (cabType == cabPig ? pigBox.process (m[i]) : cabType == cabMini ? mini.process (m[i]) : cab.process (m[i]));
+        for (int c = 0; c < nSides; ++c)
+        {
+            float* x = side[c];
+            for (int i = 0; i < numSamples; ++i)
+                x[i] = (float) lidFilter[c].process (cabType == cabPig ? pigBox[c].process (x[i]) : cabType == cabMini ? mini[c].process (x[i]) : cab[c].process (x[i]));
+        }
+    if (! split) std::memcpy (rr, m, sizeof (float) * (size_t) numSamples);
 
+    // ---- room, fed with both sides
     const bool limitOn = pLimit->load() > 0.5f;
     outFilter.set (pLowCut->load(), pHighCut->load());
-    const double chRate = pChRate->load(), chDepth = pChDepth->load();
-    const bool chStereo = pChStereo->load() > 0.5f;
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         double wl = 0.0, wr = 0.0;
         const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
-        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
+        if (mix > 0.0 || roomTail > 0) { room.process (0.5 * (m[i] + rr[i]), wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
-        // chorus: STEREO = dry left, dry + chorus right (the Rockman spread); MONO = both sides mixed
-        const double cm = sChMix.getNextValue();
-        double cl = m[i], cr = m[i];
-        if (cm > 1.0e-4 || pChOn->load() > 0.5f)
-        {
-            const double wet = chorus.process (m[i], chRate, chDepth);
-            if (chStereo) cr = m[i] * (1.0 - cm) + wet * cm * 2.4;
-            else cl = cr = m[i] * (1.0 - 0.5 * cm) + wet * cm * 1.2;
-        }
-        const double dryL = cl * (1.0 - 0.35 * mix), dryR = cr * (1.0 - 0.35 * mix);
+        const double dryL = m[i] * (1.0 - 0.35 * mix), dryR = rr[i] * (1.0 - 0.35 * mix);
         float l = (float) (g * outFilter.process (dryL + 1.1 * mix * wl, 0));
         float r = (float) (g * outFilter.process (dryR + 1.1 * mix * wr, 1));
         limiter.process (l, r, limitOn);
