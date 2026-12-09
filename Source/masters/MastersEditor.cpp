@@ -321,16 +321,16 @@ void MastersEditor::paintUnit (Graphics& g)
         br.startNewSubPath (a.getCentreX(), a.getY() - 3.0f); br.lineTo (a.getCentreX(), yy); br.lineTo (b.getCentreX(), yy); br.lineTo (b.getCentreX(), b.getY() - 3.0f);
         g.strokePath (br, PathStrokeType (1.3f));
         g.setColour (Colour (0xff1b1c1f));
-        g.fillRect (Rectangle<float> (80.0f, 14.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }));
+        g.fillRect (Rectangle<float> (90.0f, 18.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }));
         g.setColour (ink);
-        g.setFont (F.narrow (13.0f));
-        g.drawText ("BOOSTS", Rectangle<float> (80.0f, 14.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }), Justification::centred);
+        g.setFont (F.narrow (18.0f));
+        g.drawText ("BOOSTS", Rectangle<float> (80.0f, 18.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }), Justification::centred);
         auto lab = [&] (Component& c, const String& t)
-        { g.drawText (t, c.getBounds().toFloat().withY ((float) c.getBottom() + 3.0f).withHeight (14.0f).expanded (20.0f, 0), Justification::centred); };
+        { g.drawText (t, c.getBounds().toFloat().withY ((float) c.getBottom() + 3.0f).withHeight (20.0f).expanded (30.0f, 0), Justification::centred); };
         lab (bassBoost, "BASS"); lab (midBoost, "MID"); lab (trebBoost, "TREBLE");
         // pre / post legend with the out / in symbols
         auto pr = post.getBounds().toFloat();
-        auto leg = Rectangle<float> (pr.getRight() + 10.0f, pr.getY() - 6.0f, 190.0f, pr.getHeight() + 12.0f);
+        auto leg = Rectangle<float> (pr.getRight() + 10.0f, pr.getY() - 10.0f, 230.0f, pr.getHeight() + 20.0f);
         auto sym = [&] (Rectangle<float> sR, bool inSym)
         {
             Path pp; const float hh = inSym ? sR.getHeight() * 0.45f : sR.getHeight();
@@ -338,7 +338,7 @@ void MastersEditor::paintUnit (Graphics& g)
             pp.lineTo (sR.getRight() - 3.0f, sR.getBottom() - hh); pp.lineTo (sR.getRight() - 3.0f, sR.getBottom()); pp.lineTo (sR.getRight(), sR.getBottom());
             g.strokePath (pp, PathStrokeType (1.2f));
         };
-        g.setFont (F.narrow (12.0f));
+        g.setFont (F.narrow (16.0f));
         auto top = leg.removeFromTop (leg.getHeight() * 0.5f);
         sym (top.removeFromLeft (16.0f).withSizeKeepingCentre (14.0f, 10.0f), false);
         g.drawText ("LINE PRE POWERAMP", top.withTrimmedLeft (6.0f), Justification::centredLeft);
@@ -347,8 +347,8 @@ void MastersEditor::paintUnit (Graphics& g)
     }
     else if (shownModel == 0)
     {
-        g.setFont (F.narrow (13.0f));
-        g.drawText ("BRIGHT", bright.getBounds().toFloat().withY ((float) bright.getY() - 18.0f).withHeight (16.0f).expanded (20.0f, 0), Justification::centred);
+        g.setFont (F.narrow (18.0f));
+        g.drawText ("BRIGHT", bright.getBounds().toFloat().withY ((float) bright.getY() - 24.0f).withHeight (20.0f).expanded (30.0f, 0), Justification::centred);
     }
 
     // model logo in the stripe band: white letters with a black outline
@@ -375,21 +375,6 @@ void MastersEditor::paintUnit (Graphics& g)
         auto top = lr.removeFromTop (lr.getHeight() * 0.6f);
         line (w1, top);
         line (w2, lr.withSizeKeepingCentre (lr.getWidth() * 0.8f, lr.getHeight()));
-    }
-
-    // power rocker
-    {
-        auto pw = powerArea.toFloat();
-        g.setColour (ink); g.setFont (F.narrow (14.0f));
-        g.drawText ("ON", pw.withHeight (18.0f).translated (0, -22.0f), Justification::centred);
-        g.drawText ("POWER", pw.withY (pw.getBottom() + 6.0f).withHeight (18.0f).expanded (20.0f, 0), Justification::centred);
-        auto pled = Rectangle<float> (6.0f, 6.0f).withCentre ({ pw.getX() + 4.0f, pw.getY() - 13.0f });
-        g.setColour (Colour (0xffff3b22)); g.fillEllipse (pled);
-        g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (pw, 3.0f);
-        auto rock = pw.reduced (5.0f);
-        g.setGradientFill (ColourGradient (Colour (0xff3a3c40), rock.getX(), rock.getY(), Colour (0xff0e0e10), rock.getX(), rock.getBottom(), false));
-        g.fillRoundedRectangle (rock, 2.0f);
-        g.setColour (Colours::white.withAlpha (0.15f)); g.drawHorizontalLine ((int) rock.getCentreY(), rock.getX() + 3.0f, rock.getRight() - 3.0f);
     }
 
     // model selector label on the lid
@@ -463,11 +448,11 @@ void MastersEditor::layoutPanel()
         c->setVisible (std::find (knobs.begin(), knobs.end(), c) != knobs.end() || std::find (sws.begin(), sws.end(), c) != sws.end());
 
     auto pc = panel.reduced (24, 0);
-    powerArea = Rectangle<int> (34, 50).withCentre (pc.removeFromRight (90).getCentre().translated (0, 10));
+    pc.removeFromRight (10);
     logoArea = pc.removeFromRight (330).withTrimmedTop (panel.getHeight() * 40 / 100).withTrimmedBottom (18).reduced (4, 0);
     if (m == 3) pc.removeFromRight (0);
     // knob row
-    const int knobY = panel.getY() + panel.getHeight() * (m == 3 ? 57 : 53) / 100;
+    const int knobY = panel.getY() + panel.getHeight() * (m == 3 ? 58 : 54) / 100;
     int x = pc.getX();
     // spread the row over the free width (the Bass keeps room for its PRE / POST legend)
     int used = 0;
@@ -480,32 +465,33 @@ void MastersEditor::layoutPanel()
         auto* k = knobs[i];
         if (big[i])
         {
-            k->setGeometry (120, 80.0f, 17.0f, 22.0f);
+            k->setGeometry (116, 84.0f, 22.0f, 28.0f);
             k->setScaleLabels (k == &tone ? StringArray { "LOW", " ", " ", " ", " ", "0", " ", " ", " ", " ", "HI" } : StringArray { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            k->setBounds (Rectangle<int> (186, 204).withCentre ({ x + 93, knobY }));
+            k->setBounds (Rectangle<int> (196, 214).withCentre ({ x + 93, knobY }));
             x += (m == 1 ? 300 : 186) + extra;
         }
         else
         {
-            k->setGeometry (88, 56.0f, 0.1f, 19.0f);
+            k->setGeometry (86, 56.0f, 0.1f, 25.0f);
             k->setScaleLabels ({ " ", " " });
-            k->setBounds (Rectangle<int> (124, 140).withCentre ({ x + 62, knobY + 20 }));
+            k->setBounds (Rectangle<int> (130, 148).withCentre ({ x + 62, knobY + 20 }));
             x += 124 + extra;
         }
         if (i == 0) ledRect = Rectangle<int> (10, 10).withCentre ({ x - (m == 1 ? 40 : 18), panel.getY() + 34 });
     }
     if (m == 3)
     {
-        // boosts above the three knobs, pre / post button beside them
-        const int by = panel.getY() + 22;
+        // boosts above the three knobs, pre / post button under the selector
+        const int by = panel.getY() + 26;
         int i = 0;
         for (auto* s : { &bassBoost, &midBoost, &trebBoost })
-            s->setBounds (Rectangle<int> (26, 26).withCentre ({ knobs[(size_t) i++]->getBounds().getCentreX(), by + 6 }));
-        post.setBounds (Rectangle<int> (26, 26).withCentre ({ x + 10 - extra / 2, by + 6 }));
-        ledRect = Rectangle<int> (10, 10).withCentre ({ post.getBounds().getCentreX() - 44, by + 6 });
+            s->setBounds (Rectangle<int> (30, 30).withCentre ({ knobs[(size_t) i++]->getBounds().getCentreX(), by + 10 }));
+        // under the model selector, where the logo leaves room
+        post.setBounds (Rectangle<int> (30, 30).withCentre ({ panel.getRight() - 30 - 360 + 30, panel.getY() + 92 }));
+        ledRect = Rectangle<int> (10, 10).withCentre ({ post.getBounds().getCentreX() - 44, post.getBounds().getCentreY() });
     }
     else if (m == 0)
-        bright.setBounds (Rectangle<int> (26, 26).withCentre ({ (mid.getBounds().getCentreX() + treble.getBounds().getCentreX()) / 2, panel.getY() + 34 }));
+        bright.setBounds (Rectangle<int> (30, 30).withCentre ({ (mid.getBounds().getCentreX() + treble.getBounds().getCentreX()) / 2, panel.getY() + 48 }));
 }
 
 void MastersEditor::resized()
