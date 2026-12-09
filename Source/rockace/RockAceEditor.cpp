@@ -7,8 +7,8 @@ namespace
     const Colour metalBlue (0xff3bb8e6);
     const Colour guitarRed (0xffd8402a);
     const Colour mockPurple (0xff8a56a8);
-    const Colour fetGreen (0xff4e9a62);
-    const Colour x100Grey (0xff6b7480);
+    const Colour fetGold (0xffc49a2c);
+    const Colour x100Silver (0xffaab0b8);
     const Colour ink (0xfff4f8fa);
     const Colour capBlack (0xff1d1e20);
 }
@@ -168,7 +168,7 @@ RockAceEditor::~RockAceEditor() { setLookAndFeel (nullptr); }
 Colour RockAceEditor::panelColour() const
 {
     const int m = (int) proc.apvts.getRawParameterValue ("model")->load();
-    return m == 1 ? metalBlue : m == 2 ? mockPurple : m == 3 ? fetGreen : m == 4 ? x100Grey : guitarRed;
+    return m == 1 ? guitarRed : m == 2 ? mockPurple : m == 3 ? fetGold : m == 4 ? x100Silver : metalBlue;   // Fede: Guitar blue, Metal red, Mockman purple, Fetman gold, X100 silver
 }
 
 void RockAceEditor::refreshPresetBox()
@@ -217,6 +217,7 @@ void RockAceEditor::paintUnit (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const Colour pc = panelColour();
+    const Colour pInk = shownModel == 4 ? Colour (0xff22252a) : ink;   // dark legends on the silver X100 face
     const bool mock = shownModel == 2, fetm = shownModel == 3, xh = shownModel == 4;
 
     // shadow + black ABS box
@@ -254,13 +255,13 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.fillRect (Rectangle<float> ((float) c->getX() - 3.0f, pf.getY(), 6.0f, pf.getHeight()));
     for (auto* c : { &cellInput, &cellSw, &cellVol, &cellLed, &cellLid })
     {
-        g.setColour (ink.withAlpha (0.9f));
+        g.setColour (pInk.withAlpha (0.9f));
         g.drawRect (c->toFloat().reduced (8.0f), 1.2f);
     }
 
     auto title = [&] (Rectangle<int> c, const String& t)
     {
-        g.setColour (ink);
+        g.setColour (pInk);
         g.drawFittedText (t, c.reduced (12).removeFromTop (40), Justification::centred, 2, 0.9f);
     };
     g.setFont (F.narrow (16.0f));
@@ -270,7 +271,7 @@ void RockAceEditor::paintUnit (Graphics& g)
     title (cellLid, "LID");
     {
         auto lb = lid.getBounds().toFloat();
-        g.setColour (ink);
+        g.setColour (pInk);
         for (int i = 0; i <= 10; ++i)
         {
             const float xx = lb.getX() + 16.0f + (lb.getWidth() - 32.0f) * (float) i / 10.0f;
@@ -304,7 +305,7 @@ void RockAceEditor::paintUnit (Graphics& g)
                 p.lineTo (s.getRight() - 3.0f, s.getBottom() - h); p.lineTo (s.getRight() - 3.0f, s.getBottom()); p.lineTo (s.getRight(), s.getBottom());
                 g.strokePath (p, PathStrokeType (1.3f));
             };
-            g.setColour (ink);
+            g.setColour (pInk);
             g.setFont (F.narrow (15.0f));
             auto a = r.removeFromTop (r.getHeight() * 0.5f);
             sym (a.removeFromLeft (20.0f).withSizeKeepingCentre (18.0f, 14.0f), false);
@@ -317,7 +318,7 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.setOpacity (1.0f);
         legend (heavyBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), mock ? "CLASSIC" : fetm ? "FAT" : xh ? "1 EDGE" : "SEMI", mock ? "MODERN" : fetm ? "TIGHT" : xh ? "2 DIST" : "HVY");
         // the bracket: SEMI / HVY only acts on DIST
-        g.setColour (ink.withAlpha (0.8f));
+        g.setColour (pInk.withAlpha (0.8f));
         const float bx = (float) (distBtn.getRight() + heavyBtn.getX()) * 0.5f;
         Path br;
         br.startNewSubPath (bx + 4.0f, (float) cellSw.getY() + 24.0f);
@@ -329,7 +330,7 @@ void RockAceEditor::paintUnit (Graphics& g)
     {
         auto vb = volume.getBounds().toFloat();
         const Point<float> c (vb.getCentreX(), vb.getY() + vb.getWidth() * 0.5f);
-        g.setColour (ink);
+        g.setColour (pInk);
         for (int i = 0; i < 7; ++i)
         {
             const float a = MathConstants<float>::pi * (1.25f + 1.5f * (float) i / 6.0f);
@@ -350,7 +351,7 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.setGradientFill (ColourGradient (c.darker (2.0f).interpolatedWith (c.brighter (0.5f), lv), led.getX() + 3, led.getY() + 3,
                                            c.darker (3.0f).interpolatedWith (c, lv), led.getRight(), led.getBottom(), true));
         g.fillEllipse (led);
-        g.setColour (ink);
+        g.setColour (pInk);
         g.setFont (F.narrow (13.0f));
         g.drawText ("COMP", led.withY (led.getBottom() + 10.0f).withHeight (16.0f).expanded (30.0f, 0), Justification::centred);
     }
