@@ -447,8 +447,8 @@ void RockAceEditor::resized()
     presetBox.setBounds (pa.reduced (4, 0));
 
     // ---- the unit: lid with the logo and model selector, then the front panel in four cells
-    unit = stage.reduced (60, 26);
-    auto ub = unit.reduced (26, 20);
+    unit = stage.reduced (14, 26);   // same side margins as the strip below
+    auto ub = unit.reduced (14, 18);
     lidArea = ub.removeFromTop (118);
     modelSel.setBounds (lidArea.reduced (30, 0).removeFromRight (540).withSizeKeepingCentre (540, 34).translated (0, 8));
     ub.removeFromTop (22);
