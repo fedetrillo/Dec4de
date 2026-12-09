@@ -66,11 +66,11 @@ private:
     // strip
     MiniKnob roomMix, roomSize;
     RackSlide lid;
-    Segmented cabSel;
+    Segmented cabSel, bassCabSel;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::ToggleButton roomToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
+    juce::ToggleButton roomToggle, cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
 
     juce::Rectangle<int> topBar, stage, unit, lidArea, panel, logoArea, powerArea, ledRect, logoSlot;
     juce::Rectangle<int> inMeter, outMeter, presetArea, grRect, cCab, cRoom, cInfo;

@@ -50,11 +50,12 @@ int main (int argc, char** argv)
         { "08_bass_post",       { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"roomon",0} } },
         { "09_bass_growl",      { {"model",3},{"gain",8},{"treble",6},{"midboost",1},{"post",1},{"roomon",0} } },
         { "10_bass_pre",        { {"model",3},{"gain",4},{"treble",5},{"post",0},{"roomon",0} } },
-        { "11_crunch_direct",   { {"model",0},{"gain",4},{"mid",6},{"treble",6},{"master",6},{"cabtype",1},{"roomon",0} } },
-        { "12_cream_direct",    { {"model",1},{"gain",5},{"master",6},{"cabtype",1},{"roomon",0} } },
-        { "13_metal_direct",    { {"model",2},{"gain",7},{"master",5},{"cabtype",1},{"roomon",0} } },
-        { "14_crunch_12in",     { {"model",0},{"gain",6},{"mid",6},{"treble",6},{"master",8},{"cabtype",7},{"roomon",1},{"roommix",0.2f} } },
-        { "15_bass_guitar_12in",{ {"model",3},{"gain",6},{"treble",6},{"treboost",1},{"cabtype",7},{"roomon",1},{"roommix",0.2f} } },
+        { "11_crunch_direct",   { {"model",0},{"gain",4},{"mid",6},{"treble",6},{"master",6},{"cabon",0},{"roomon",0} } },
+        { "12_cream_direct",    { {"model",1},{"gain",5},{"master",6},{"cabon",0},{"roomon",0} } },
+        { "13_metal_direct",    { {"model",2},{"gain",7},{"master",5},{"cabon",0},{"roomon",0} } },
+        { "14_crunch_12in",     { {"model",0},{"gain",6},{"mid",6},{"treble",6},{"master",8},{"cabtype",6},{"roomon",1},{"roommix",0.2f} } },
+        { "15_bass_4x10",       { {"model",3},{"gain",6},{"treble",6},{"treboost",1},{"bcabtype",2},{"roomon",0} } },
+        { "16_bass_cab_off",    { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"cabon",0},{"roomon",0} } },
     };
 
     for (auto& sc : scenes)

@@ -25,7 +25,7 @@ namespace
         {
             case 1:  return "ECC83 preamp into an ECC82 run as the power valve, output transformer and 10 ohm load. Gain and master only; it is never clean.";
             case 2:  return "Two ECC83s, all preamp: mid shaping before the valves, a James tone stack between them. Its power amp is solid state and stays clean.";
-            case 3:  return "ECC83 into a single EL84 on a 260 V screen, transformer and 33 ohm load. No speaker simulator: ORIG is the line out, PRE or POST power amp.";
+            case 3:  return "ECC83 into a single EL84 on a 260 V screen, transformer and 33 ohm load. No speaker simulator of its own: its line out (PRE or POST power amp) into a bass cabinet.";
             default: return "ECC83 preamp with a passive tone stack into a single EL84 on a starved screen, output transformer and 10 ohm load. Saturation from the power valve.";
         }
     }
@@ -83,8 +83,9 @@ MastersEditor::MastersEditor (MastersProcessor& p)
       brightAtt (p.apvts, "bright", bright), trebAtt (p.apvts, "treboost", trebBoost), midAtt (p.apvts, "midboost", midBoost),
       bassAtt (p.apvts, "bassboost", bassBoost), postAtt (p.apvts, "post", post),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"), lid (p.apvts, "lid"),
-      cabSel (p.apvts, "cabtype", { "ORIG", "DIRECT", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
-      roomAtt (p.apvts, "roomon", roomToggle)
+      cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      bassCabSel (p.apvts, "bcabtype", { "1x15", "2x10", "4x10", "8x10", "IR" }),
+      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -92,6 +93,8 @@ MastersEditor::MastersEditor (MastersProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
+    cabToggle.setButtonText ("CAB");
+    cabToggle.setTooltip ("Cab off = no speaker emulation at all (for an external cab sim)");
 
     for (auto* k : { &gain, &bass, &mid, &treble, &tone, &master })
     {
@@ -110,10 +113,10 @@ MastersEditor::MastersEditor (MastersProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &modelSel, &gain, &bass, &mid, &treble, &tone, &master, &bright, &trebBoost, &midBoost, &bassBoost, &post,
-             &roomMix, &roomSize, &roomToggle, &cabSel, &irButton, &lid })
+             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabSel, &bassCabSel, &irButton, &lid })
         addAndMakeVisible (c);
 
-    lid.slider.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut, right = open. Acts on the speakers and the IR, not on ORIG / DIRECT");
+    lid.slider.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut, right = open. Acts on the speakers and the IR, not on ORIG");
     irButton.setTooltip ("Load a cabinet impulse response (.wav / .aif)");
     irButton.onClick = [this]
     {
@@ -124,8 +127,10 @@ MastersEditor::MastersEditor (MastersProcessor& p)
                 auto f = fc.getResult();
                 if (! f.existsAsFile()) return;
                 proc.loadImpulseResponse (f);
-                if (auto* prm = proc.apvts.getParameter ("cabtype"))
-                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) MastersProcessor::cabIR));
+                const bool bassM = proc.isBassModel();
+                if (auto* prm = proc.apvts.getParameter (bassM ? "bcabtype" : "cabtype"))
+                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (bassM ? MastersProcessor::bcabIR : MastersProcessor::cabIR)));
+                if (auto* on = proc.apvts.getParameter ("cabon")) on->setValueNotifyingHost (1.0f);
                 repaint();
             });
     };
@@ -199,7 +204,9 @@ void MastersEditor::timerCallback()
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     const int cabType = (int) proc.apvts.getRawParameterValue ("cabtype")->load();
-    lid.setAlpha (cabType <= 1 ? 0.45f : 1.0f);
+    const bool cabOn = cabToggle.getToggleState();
+    dim (cabOn, { &cabSel, &bassCabSel, &irButton });
+    lid.setAlpha (cabOn && cabType != MastersProcessor::cabOriginal ? 1.0f : 0.45f);
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
 }
 
@@ -414,18 +421,21 @@ void MastersEditor::paint (Graphics& g)
         g.setColour (ui::textDim); g.setFont (F.interMed (12.0f));
         g.drawFittedText (modelBlurb (shownModel), cInfo.reduced (16, 12).withTrimmedTop (32), Justification::topLeft, 5, 1.0f);
     }
-    paintCard (g, cCab, "CAB", true, false);
+    paintCard (g, cCab, {}, true, false);
     {
         const String ir = proc.getIrName();
         g.setColour (ui::textDim); g.setFont (F.interMed (11.5f));
         g.drawText (ir.isEmpty() ? String ("no IR loaded") : ir, irButton.getBounds().translated (irButton.getWidth() + 12, 0).withWidth (150),
                     Justification::centredLeft, true);
         auto lb = lid.getBounds();
+        if (lid.isVisible())
+        {
         g.setFont (F.interBold (10.0f));
         g.drawText ("LID", lb.withX (lb.getX() - 40).withWidth (34), Justification::centredRight);
         g.setFont (F.interMed (10.5f));
         g.drawText ("SHUT", lb.withY (lb.getBottom()).withHeight (14).removeFromLeft (40), Justification::centredLeft);
         g.drawText ("OPEN", lb.withY (lb.getBottom()).withHeight (14).removeFromRight (40), Justification::centredRight);
+        }
     }
     paintCard (g, cRoom, {}, true, false);
 }
@@ -433,6 +443,10 @@ void MastersEditor::paint (Graphics& g)
 void MastersEditor::layoutPanel()
 {
     const int m = shownModel;
+    // the Bass Master gets bass cabinets and no lid
+    cabSel.setVisible (m != 3);
+    bassCabSel.setVisible (m == 3);
+    lid.setVisible (m != 3);
     // big knobs (with their 0-10 scale) and small ones (no scale), the way each panel has them
     std::vector<FaceKnob*> knobs;
     std::vector<bool> big;
@@ -549,8 +563,11 @@ void MastersEditor::resized()
     cRoom = s.removeFromRight (250); s.removeFromRight (10);
     cCab = s;
     {
-        auto c = cCab.reduced (16, 12); c.removeFromTop (34);
-        cabSel.setBounds (c.removeFromTop (32));
+        auto c = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+        c = cCab.reduced (16, 12).withTop (c.getY());
+        auto selRow = c.removeFromTop (32);
+        cabSel.setBounds (selRow);
+        bassCabSel.setBounds (selRow);
         c.removeFromTop (14);
         auto row = c.removeFromTop (28);
         irButton.setBounds (row.removeFromLeft (90).withSizeKeepingCentre (90, 26));

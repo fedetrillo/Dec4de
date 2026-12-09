@@ -8,7 +8,7 @@ namespace
     constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
     constexpr double kOutToFS = 0.25;
     // level match per model [crunch, cream, metal, bass] with the unit's own output (ORIG) and with the
-    // plain valve output (DIRECT / speakers / IR)
+    // plain valve output (cab off / speakers / IR)
     constexpr float kOrigDb[4]   { 8.0f, 0.0f, 7.0f, 1.0f };
     constexpr float kDirectDb[4] { 8.0f, -5.0f, 9.0f, 1.0f };
     constexpr float kBassPreDb = 11.0f;   // PRE output level against POST
@@ -24,9 +24,9 @@ namespace
             { "Cream Full",            { {"model",1},{"gain",9},{"master",9},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
             { "Metal Rhythm",          { {"model",2},{"gain",7},{"mid",4},{"bass",6},{"treble",6},{"master",5},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
             { "Metal Lead",            { {"model",2},{"gain",9},{"mid",7},{"bass",5},{"treble",6},{"master",7},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.22f} } },
-            { "Bass Warm",             { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"cabtype",0},{"roomon",0} } },
-            { "Bass Growl",            { {"model",3},{"gain",8},{"treble",6},{"master",6},{"midboost",1},{"post",1},{"cabtype",0},{"roomon",0} } },
-            { "Bass Master on Guitar", { {"model",3},{"gain",6},{"treble",6},{"master",6},{"treboost",1},{"post",1},{"cabtype",7},{"roomon",1},{"roommix",0.2f} } },
+            { "Bass Warm",             { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"cabon",1},{"bcabtype",0},{"roomon",0} } },
+            { "Bass Growl",            { {"model",3},{"gain",8},{"treble",6},{"master",6},{"midboost",1},{"post",1},{"cabon",1},{"bcabtype",2},{"roomon",0} } },
+            { "Bass Pick Bright",      { {"model",3},{"gain",6},{"treble",6},{"master",6},{"treboost",1},{"post",1},{"cabon",1},{"bcabtype",1},{"roomon",0} } },
         };
         return p;
     }
@@ -77,8 +77,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MastersProcessor::createLayo
     onoff ("bassboost", "Bass Boost", false);
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "post", 1 }, "Pre / Post Power Amp", true,
         AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool v, int) { return v ? String ("POST") : String ("PRE"); })));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab",
-                                                         StringArray { "Original", "Direct", "2\" Mini", "5\" Pig Box", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+    onoff ("cabon", "Cab", true);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
+                                                         StringArray { "Original", "2\" Mini", "5\" Pig Box", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "bcabtype", 1 }, "Bass Cab Type",
+                                                         StringArray { "1x15", "2x10", "4x10", "8x10", "IR" }, 0));
     knob ("lid", "Lid", 10.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.2f);
@@ -108,7 +111,7 @@ MastersProcessor::MastersProcessor()
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pModel = P ("model"); pGain = P ("gain"); pBass = P ("bass"); pMid = P ("mid"); pTreble = P ("treble"); pMaster = P ("master"); pBright = P ("bright");
     pTrebBoost = P ("treboost"); pMidBoost = P ("midboost"); pBassBoost = P ("bassboost"); pPost = P ("post");
-    pCabType = P ("cabtype"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pBassCabType = P ("bcabtype"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
 }
 
@@ -183,6 +186,7 @@ void MastersProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lidFilter.setLid (pLid->load() / 10.0);
     mini.prepare (sampleRate);
     cab.prepare (sampleRate);
+    bassCab.prepare (sampleRate);
     irBuf.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
@@ -212,9 +216,13 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     const int mdl = juce::jlimit (0, 3, (int) pModel->load());
     const bool bassM = mdl == decade::MastersPreamp::bass;
+    // CAB off = the plain output (no speaker emulation at all). Guitar models: ORIG = the unit's own
+    // speaker simulator, or a speaker / IR. The Bass Master has no simulator of its own: bass cabinets.
+    const bool cabOn = pCabOn->load() > 0.5f;
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
-    // the Bass Master has no speaker simulator: ORIG is its line output
-    const bool useSim = cabType == cabOriginal && ! bassM;
+    const int bassCabType = juce::jlimit (0, (int) bcabIR, (int) pBassCabType->load());
+    const bool useSim = cabOn && cabType == cabOriginal && ! bassM;
+    const bool useIR = cabOn && irLoaded && (bassM ? bassCabType == bcabIR : cabType == cabIR);
 
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -291,13 +299,22 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     // ---- cabinet
     lidFilter.setLid (pLid->load() / 10.0);
     if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
-    if (cabType == cabIR && irLoaded)
+    if (useIR)
     {
         std::memcpy (irBuf.get(), m, sizeof (float) * (size_t) numSamples);
         float* tmp[] = { irBuf.get() };
         juce::dsp::AudioBlock<float> block (tmp, 1, (size_t) numSamples);
         convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
-        for (int i = 0; i < numSamples; ++i) m[i] = (float) lidFilter.process (irBuf[i]);
+        for (int i = 0; i < numSamples; ++i) m[i] = bassM ? irBuf[i] : (float) lidFilter.process (irBuf[i]);
+    }
+    else if (! cabOn) {}
+    else if (bassM)
+    {
+        if (bassCabType != bcabIR)
+        {
+            bassCab.setSize (bassCabType);
+            for (int i = 0; i < numSamples; ++i) m[i] = (float) bassCab.process (m[i]);
+        }
     }
     else if (cabType >= cabMini && cabType <= cab12)
         for (int i = 0; i < numSamples; ++i)

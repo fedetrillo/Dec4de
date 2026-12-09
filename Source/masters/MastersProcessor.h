@@ -9,6 +9,7 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/PignosePreamp.h"
+#include "../dsp/BassTools.h"
 
 // M4ST3RS: the late-80s German half-rack valve preamps (Crunch Master, Cream Machine, Metal Master,
 // Bass Master) with a model selector.
@@ -55,7 +56,10 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
     static const juce::StringArray& modelNames();
-    enum Cab { cabOriginal = 0, cabDirect, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
+    // guitar models: the unit's own speaker simulator or a speaker; Bass Master: bass cabinets
+    enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
+    enum BassCab { bcab1x15 = 0, bcab2x10, bcab4x10, bcab8x10, bcabIR };
+    bool isBassModel() const { return (int) pModel->load() == decade::MastersPreamp::bass; }
 
     void loadImpulseResponse (const juce::File&);
     juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
@@ -78,6 +82,7 @@ private:
     decade::PignoseLid lidFilter;
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
+    decade::BassCabVoicing bassCab;
     juce::dsp::Convolution convolution;
     juce::HeapBlock<float> irBuf;
     juce::File irFile;
@@ -99,7 +104,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pModel, *pGain, *pBass, *pMid, *pTreble, *pMaster, *pBright,
                        *pTrebBoost, *pMidBoost, *pBassBoost, *pPost,
-                       *pCabType, *pLid, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pCabOn, *pCabType, *pBassCabType, *pLid, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MastersProcessor)
 };
