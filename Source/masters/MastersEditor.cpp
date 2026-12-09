@@ -12,7 +12,7 @@ namespace
     const Colour ink (0xffeef0f2);
     const Colour capBlack (0xff1d1e20);
 
-    const char* modelLabel (int m) { return m == 1 ? "CREAM MACHINE" : m == 2 ? "METAL MASTER" : m == 3 ? "BASS MASTER" : "CRUNCH MASTER"; }
+    
     // the two valves behind the window
     const char* valveName (int m, int i)
     {
@@ -314,21 +314,6 @@ void MastersEditor::paintUnit (Graphics& g)
             g.drawLine (sc.getCentreX(), sc.getY() + 2.5f, sc.getCentreX(), sc.getBottom() - 2.5f, 1.4f);
         }
 
-    // maker's script at top left, input jack below it
-    g.setColour (ink);
-    g.setFont (F.anton (19.0f));
-    g.drawText ("ZURR4", Rectangle<float> (fp.getX() + 30.0f, fp.getY() + 14.0f, 110.0f, 22.0f), Justification::centredLeft);
-    {
-        const auto c = jackPos.toFloat();
-        g.setFont (F.narrow (15.0f));
-        g.drawText ("INPUT", Rectangle<float> (90, 18).withCentre (c.translated (0, -40)), Justification::centred);
-        g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (Rectangle<float> (50, 50).withCentre (c), 4.0f);
-        g.setGradientFill (ColourGradient (Colour (0xffd9dcdf), c.x - 16, c.y - 16, Colour (0xff55585c), c.x + 16, c.y + 16, false));
-        g.fillEllipse (Rectangle<float> (40, 40).withCentre (c));
-        g.setColour (Colour (0xff1a1a1b)); g.fillEllipse (Rectangle<float> (24, 24).withCentre (c));
-        g.setColour (Colour (0xff050505)); g.fillEllipse (Rectangle<float> (13, 13).withCentre (c));
-    }
-
     // red LED (lights with the valve drive, like the clip LED of the units)
     {
         auto led = ledRect.toFloat();
@@ -381,8 +366,8 @@ void MastersEditor::paintUnit (Graphics& g)
     // model logo in the stripe band: white letters with a black outline
     {
         auto lr = logoArea.toFloat();
-        const String w1 = shownModel == 1 ? "CREAM" : shownModel == 2 ? "METAL" : shownModel == 3 ? "BASS" : "CRUNCH";
-        const String w2 = shownModel == 1 ? "MACHINE" : "MASTER";
+        const String w1 = shownModel == 1 ? "CR34M" : shownModel == 2 ? "M3T4L" : shownModel == 3 ? "B4SS" : "CRUNCH";
+        const String w2 = shownModel == 1 ? "M4CH1N3" : "M4ST3R";
         auto line = [&] (const String& t, Rectangle<float> r)
         {
             // italic heavy letters, white with a black outline, as big as the area allows
@@ -490,17 +475,16 @@ void MastersEditor::layoutPanel()
         c->setVisible (std::find (knobs.begin(), knobs.end(), c) != knobs.end() || std::find (sws.begin(), sws.end(), c) != sws.end());
 
     auto pc = panel.reduced (24, 0);
-    jackPos = pc.removeFromLeft (100).getCentre().withY (panel.getY() + panel.getHeight() * 66 / 100);
     powerArea = Rectangle<int> (34, 50).withCentre (pc.removeFromRight (90).getCentre().translated (0, 10));
-    logoArea = pc.removeFromRight (m == 3 ? 260 : 300).withTrimmedTop (panel.getHeight() * 56 / 100).withTrimmedBottom (16).reduced (6, 4);
+    logoArea = pc.removeFromRight (380).withTrimmedTop (panel.getHeight() * 40 / 100).withTrimmedBottom (14).reduced (4, 0);
     if (m == 3) pc.removeFromRight (0);
     // knob row
-    const int knobY = panel.getY() + panel.getHeight() * 52 / 100;
+    const int knobY = panel.getY() + panel.getHeight() * (m == 3 ? 57 : 50) / 100;
     int x = pc.getX();
     // spread the row over the free width (the Bass keeps room for its PRE / POST legend)
     int used = 0;
-    for (size_t i = 0; i < knobs.size(); ++i) used += big[i] ? (m == 1 ? 230 : 168) : 112;
-    const int spare = pc.getWidth() - used - (m == 3 ? 250 : 0);
+    for (size_t i = 0; i < knobs.size(); ++i) used += big[i] ? (m == 1 ? 260 : 196) : 136;
+    const int spare = pc.getWidth() - used - (m == 3 ? 230 : 0);
     const int extra = jlimit (0, 90, spare / jmax (1, (int) knobs.size()));
     x += extra / 2;
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -508,29 +492,29 @@ void MastersEditor::layoutPanel()
         auto* k = knobs[i];
         if (big[i])
         {
-            k->setGeometry (92, 64.0f, 14.0f, 17.0f);
+            k->setGeometry (112, 76.0f, 16.0f, 20.0f);
             k->setScaleLabels (k == &tone ? StringArray { "LOW", " ", " ", " ", " ", "0", " ", " ", " ", " ", "HI" } : StringArray { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            k->setBounds (Rectangle<int> (150, 160).withCentre ({ x + 75, knobY }));
-            x += (m == 1 ? 230 : 168) + extra;
+            k->setBounds (Rectangle<int> (176, 190).withCentre ({ x + 88, knobY }));
+            x += (m == 1 ? 260 : 196) + extra;
         }
         else
         {
-            k->setGeometry (62, 40.0f, 0.1f, 15.0f);
+            k->setGeometry (80, 52.0f, 0.1f, 18.0f);
             k->setScaleLabels ({ " ", " " });
-            k->setBounds (Rectangle<int> (100, 108).withCentre ({ x + 50, knobY + 14 }));
-            x += 112 + extra;
+            k->setBounds (Rectangle<int> (124, 136).withCentre ({ x + 62, knobY + 16 }));
+            x += 136 + extra;
         }
         if (i == 0) ledRect = Rectangle<int> (10, 10).withCentre ({ x - (m == 1 ? 40 : 18), panel.getY() + 34 });
     }
     if (m == 3)
     {
         // boosts above the three knobs, pre / post button beside them
-        const int by = panel.getY() + 30;
+        const int by = panel.getY() + 22;
         int i = 0;
         for (auto* s : { &bassBoost, &midBoost, &trebBoost })
             s->setBounds (Rectangle<int> (26, 26).withCentre ({ knobs[(size_t) i++]->getBounds().getCentreX(), by + 6 }));
         post.setBounds (Rectangle<int> (26, 26).withCentre ({ x + 10 - extra / 2, by + 6 }));
-        ledRect = Rectangle<int> (10, 10).withCentre ({ gain.getBounds().getX() - 6, panel.getY() + 28 });
+        ledRect = Rectangle<int> (10, 10).withCentre ({ post.getBounds().getCentreX() + 230, by + 6 });
     }
     else if (m == 0)
         bright.setBounds (Rectangle<int> (26, 26).withCentre ({ (mid.getBounds().getCentreX() + treble.getBounds().getCentreX()) / 2, panel.getY() + 34 }));
