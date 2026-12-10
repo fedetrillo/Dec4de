@@ -248,7 +248,8 @@ juce_add_plugin(B115
 target_sources(B115 PRIVATE
     Source/b115/B115Processor.cpp
     Source/b115/B115Editor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- P1GNO1SE: 70s battery practice amp, whole circuit, germanium and silicon versions
 juce_add_plugin(Pignose
@@ -446,7 +447,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB115 PRODUCT_NAME "RenderB115")
-    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB115 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB115 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B1-15R")
     target_link_libraries(RenderB115 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

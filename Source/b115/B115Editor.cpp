@@ -4,6 +4,7 @@ using namespace juce;
 
 namespace
 {
+    constexpr int kBaseH = 592, kDrawerH = 438;   // same drawer as DIC4DE
     const Colour ink      (0xff111214);
     const Colour inkSoft  (0xff3b3d41);
 
@@ -241,7 +242,8 @@ B115Editor::B115Editor (B115Processor& p)
       compAtt (p.apvts, "compon", compToggle), autoRelAtt (p.apvts, "compautorel", autoRelToggle), autoMkAtt (p.apvts, "compautomk", autoMkToggle),
       cabAtt (p.apvts, "cabon", cabToggle),
       compDetect (p.apvts, "compdetect", { "PEAK", "RMS" }),
-      cabType (p.apvts, "cabtype", { "1x15", "4x10", "8x10", "IR" })
+      cabType (p.apvts, "cabtype", { "1x15", "4x10", "8x10", "IR" }),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -309,13 +311,26 @@ B115Editor::B115Editor (B115Processor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1320, 592);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 B115Editor::~B115Editor() { setLookAndFeel (nullptr); }
+
+void B115Editor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void B115Editor::setParam (const char* id, float v)
 {
@@ -512,7 +527,7 @@ void B115Editor::paint (Graphics& g)
     paintFront (g);
 
     // control strip
-    g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
+    g.setColour (Colour (0xff111214)); g.fillRect (Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cCab, {}, true, false);
     paintCard (g, cComp, {}, true, false);
@@ -616,8 +631,12 @@ void B115Editor::resized()
     jewel = Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) nameBox.getCentreX(), (float) nameBox.getBottom() - 46.0f });
 
     // ---- control strip: COMPRESSOR (first in the chain), CAB
-    auto st = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cCab = st.removeFromRight (380); st.removeFromRight (10);
+    auto st = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (st.removeFromRight (40));
+    st.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kBaseH);
+    advPanel.setBounds (drawer);
+    cCab = st.removeFromRight (350); st.removeFromRight (10);
     cComp = st;
     {
         auto in = cComp.reduced (14, 10);

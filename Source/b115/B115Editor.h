@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "B115Processor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // 70s combo knob: knurled black skirt, chrome ring, black cap with machined rings and a white dot.
 class B115Knob : public juce::Component
@@ -68,6 +69,12 @@ private:
     juce::Rectangle<int> topBar, stage, panel, grilleBand, logoSlot, inMeter, outMeter, grRect;
     juce::Rectangle<int> jackBox, ultraBox, mainBox, eqBox, nameBox, cComp, cCab, irNameRect, compGrRect;
     juce::Rectangle<float> rockerLo, rockerHi, jewel;
+    // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, R0CK 4CE...
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    juce::Rectangle<int> drawer;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B115Editor)

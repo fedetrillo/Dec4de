@@ -95,6 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -112,6 +113,7 @@ B115Processor::B115Processor()
     pCompKnee = P ("compknee"); pCompMakeup = P ("compmakeup"); pCompMix = P ("compmix"); pCompHpf = P ("comphpf");
     pCompDetect = P ("compdetect"); pCompAutoRel = P ("compautorel"); pCompAutoMk = P ("compautomk");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int B115Processor::getNumPrograms() { return (int) presets().size(); }
@@ -184,17 +186,17 @@ void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     cab.prepare (sampleRate);
     comp.prepare (sampleRate);
     updateComp();
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
 
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
     convolution.prepare (spec);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void B115Processor::loadImpulseResponse (const juce::File& file)
@@ -211,7 +213,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     for (int i = 0; i < kNumKnobs; ++i) sKnob[i].setTargetValue (pKnob[i]->load() / 10.0f);
     sBypass.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -264,6 +266,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             if (compOn) { v = comp.process (v); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
             x[i] = (float) v;
@@ -318,23 +321,24 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
 
-    // ---- output filter + output + limiter ----
+    // ---- output filter + output + ADVANCED (EQ, limiter / clipper) ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         const double g = sOutGain.getNextValue();
-        float l = (float) (g * outFilter.process (m[i], 0));
-        float r = (float) (g * outFilter.process (m[i], 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (m[i], 0));
+        float r = (float) (g * adv.cut (m[i], 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
 }
 
 void B115Processor::getStateInformation (juce::MemoryBlock& destData)
