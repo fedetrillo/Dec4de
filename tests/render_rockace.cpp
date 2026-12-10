@@ -111,5 +111,16 @@ int main (int argc, char** argv)
         auto f = outDir.getChildFile (name); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
+    {   // the ADVANCED drawer open
+        RockAceProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (13); proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi;
+        for (int s = 0; s + block <= riff.getNumSamples(); s += block)
+        {   juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
     return 0;
 }

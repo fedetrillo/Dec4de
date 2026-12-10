@@ -10,11 +10,12 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/BbdChorus.h"
 #include "../dsp/PignosePreamp.h"
+#include "../ui/Advanced.h"
 
 // R0CK 4CE: the Rockman Ace headphone amps (Guitar Ace, Metal Ace) with a model selector.
 // in -> INPUT -> gate -> 2x (treble pre-emphasis -> Sustainor JFET compressor -> CLN path or
 //    SEMI / HVY filters -> diode clipper -> filters -> VOLUME -> LM386)
-//    -> CAB (ORIG = the headphone out as it is, or the P1GNO1SE speakers: 5" pig box, 2", 6-12", IR) + LID -> CHORUS (X100 style, dry left / chorus right in STEREO) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> CAB (ORIG = the headphone out as it is, or the P1GNO1SE speakers: 5" pig box, 2", 6-12", IR) + LID -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper); the chorus sits before the CAB
 class RockAceProcessor : public juce::AudioProcessor
 {
 public:
@@ -48,6 +49,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     // compGR: compressor gain reduction in dB; led: U2a positive peaks (volts)
+    decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f }, led { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -72,8 +74,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
     // the chorus sits in the circuit, so the cab runs per side (the right one only when the chorus splits L / R)
@@ -83,7 +83,7 @@ private:
     decade::MiniSpeaker mini[2];
     decade::CabVoicing cab[2];
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf, rBuf;
+    juce::HeapBlock<float> irBuf, rBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,

@@ -4,6 +4,7 @@ using namespace juce;
 
 namespace
 {
+    constexpr int kDrawerH = 438;   // same drawer as DIC4DE (900 - 462)
     const Colour metalBlue (0xff2a8fc0);
     const Colour guitarRed (0xffd8402a);
     const Colour mockPurple (0xff8a56a8);
@@ -87,7 +88,8 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       chRate (p.apvts, "chrate", "RATE"), chDepth (p.apvts, "chdepth", "DEPTH"), chMix (p.apvts, "chmix", "MIX"),
       chorusAtt (p.apvts, "chorus", chorusToggle), stereoAtt (p.apvts, "chstereo", stereoToggle),
-      roomAtt (p.apvts, "roomon", roomToggle), compAtt (p.apvts, "comp", compToggle)
+      roomAtt (p.apvts, "roomon", roomToggle), compAtt (p.apvts, "comp", compToggle),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -156,7 +158,11 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1320, 640);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     shownModel = (int) proc.apvts.getRawParameterValue ("model")->load();
@@ -164,6 +170,15 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
 }
 
 RockAceEditor::~RockAceEditor() { setLookAndFeel (nullptr); }
+
+void RockAceEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? 640 + kDrawerH : 640);
+}
 
 Colour RockAceEditor::panelColour() const
 {
@@ -473,11 +488,15 @@ void RockAceEditor::resized()
     ledRect = Rectangle<int> (16, 16).withCentre (cellLed.withTrimmedTop (40).getCentre().translated (0, -8));
 
     // ---- control strip
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    // in signal order: the circuit (INSIDE, CHORUS), then the speaker, then the room
-    cComp = s.removeFromLeft (340); s.removeFromLeft (10);
-    cGuide = s.removeFromLeft (s.getWidth() - 410 - 240 - 20); s.removeFromLeft (10);
-    cCab = s.removeFromLeft (410); s.removeFromLeft (10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 640 - stage.getBottom()).reduced (14, 10);
+    // in signal order: the circuit (INSIDE, CHORUS), then the speaker, then the room, then the ADVANCED tab
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (640);
+    advPanel.setBounds (drawer);
+    cComp = s.removeFromLeft (320); s.removeFromLeft (10);
+    cGuide = s.removeFromLeft (s.getWidth() - 380 - 240 - 20); s.removeFromLeft (10);
+    cCab = s.removeFromLeft (380); s.removeFromLeft (10);
     cRoom = s;
     constexpr int kH = 100;
     {

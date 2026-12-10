@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "RockAceProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Square latching push switch of the Ace's front panel (in = pressed).
 class AcePush : public juce::Button
@@ -76,7 +77,13 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment compAtt;
 
     juce::Rectangle<int> topBar, stage, unit, lidArea, panel, cellInput, cellSw, cellVol, cellLed, cellLid, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
-    juce::Rectangle<int> cComp, cCab, cRoom, cGuide, compMeter;
+    juce::Rectangle<int> cComp, cCab, cRoom, cGuide, compMeter, drawer;
+
+    // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE and G2S7
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0, ledLv = 0;
     int shownModel = -1;
 

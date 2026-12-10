@@ -291,7 +291,8 @@ juce_add_plugin(RockAce
 target_sources(RockAce PRIVATE
     Source/rockace/RockAceProcessor.cpp
     Source/rockace/RockAceEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- M4ST3RS: the late-80s German half-rack valve preamps (Crunch / Cream / Metal / Bass) with a model selector
 juce_add_plugin(Masters
@@ -458,7 +459,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderPignose PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderRockAce PRODUCT_NAME "RenderRockAce")
-    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderRockAce PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderRockAce PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="R0CK 4CE")
     target_link_libraries(RenderRockAce PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

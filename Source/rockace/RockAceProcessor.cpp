@@ -107,6 +107,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -120,6 +121,7 @@ RockAceProcessor::RockAceProcessor()
     pModel = P ("model"); pDist = P ("dist"); pHeavy = P ("heavy"); pVol = P ("volume"); pSustain = P ("sustain"); pTone = P ("tone"); pComp = P ("comp");
     pCabType = P ("cabtype"); pChOn = P ("chorus"); pChRate = P ("chrate"); pChDepth = P ("chdepth"); pChMix = P ("chmix"); pChStereo = P ("chstereo"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int RockAceProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -198,12 +200,12 @@ void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     rBuf.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
+    inTap.allocate ((size_t) maxBlock, true);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void RockAceProcessor::loadImpulseResponse (const juce::File& file)
@@ -220,7 +222,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples * 2, true); rBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples * 2, true); rBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     sVol.setTargetValue ((float) decade::RockAcePreamp::audioTaper (pVol->load() / 10.0f));
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
@@ -276,6 +278,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -352,7 +355,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- room, fed with both sides
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -361,16 +364,17 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (mix > 0.0 || roomTail > 0) { room.process (0.5 * (m[i] + rr[i]), wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryL = m[i] * (1.0 - 0.35 * mix), dryR = rr[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryL + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryR + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryL + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryR + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
 }
 
 void RockAceProcessor::getStateInformation (juce::MemoryBlock& destData)
