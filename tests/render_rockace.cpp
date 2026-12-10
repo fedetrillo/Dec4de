@@ -38,6 +38,7 @@ int main (int argc, char** argv)
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
     auto riff = makeRiff (fs);
+    if (const char* g = std::getenv ("RIFFGAIN")) riff.applyGain ((float) std::atof (g));   // e.g. 0.25 = a quieter DI
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {
         { "01_ga_clean",        { {"model",0},{"dist",0},{"roomon",0} } },
@@ -70,6 +71,10 @@ int main (int argc, char** argv)
         { "29_x100_dist",       { {"model",4},{"dist",1},{"heavy",1},{"roomon",0} } },
         { "30_x100_cln1_chorus",{ {"model",4},{"dist",0},{"heavy",0},{"chorus",1},{"roomon",1} } },
         { "31_x100_cln2_chorus_pig", { {"model",4},{"dist",0},{"heavy",1},{"chorus",1},{"cabtype",2},{"roomon",1} } },
+        { "32_x100_dist_sus10", { {"model",4},{"dist",1},{"heavy",1},{"sustain",10},{"roomon",0} } },
+        { "33_x100_cln1_sus10", { {"model",4},{"dist",0},{"heavy",0},{"sustain",10},{"roomon",0} } },
+        { "34_ma_heavy_sus10",  { {"model",1},{"dist",1},{"heavy",1},{"sustain",10},{"roomon",0} } },
+        { "35_mock_classic_12", { {"model",2},{"heavy",0},{"cabtype",6},{"roomon",0} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 

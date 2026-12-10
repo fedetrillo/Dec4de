@@ -10,7 +10,7 @@ namespace
     // Fetman [EDGE, FULL][FAT, TIGHT]
     constexpr float kFetDb[2][2] { { 13.7f, 18.9f }, { 10.7f, 13.4f } };
     // X100 [CLN, DRIVE][1 / EDGE, 2 / DIST]
-    constexpr float kX100Db[2][2] { { 20.3f, 26.8f }, { 28.0f, 29.3f } };
+    constexpr float kX100Db[2][2] { { 16.3f, 24.3f }, { 30.4f, 30.4f } };
     // TONE fully up: level change of the distortion modes, taken back out [model]
     constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
     // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
@@ -26,10 +26,10 @@ namespace
             { "Metal Ace Clean",       { {"chorus",0},{"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
             { "Metal Ace Semi",        { {"chorus",0},{"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
             { "Metal Ace Heavy",       { {"chorus",0},{"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Classic",       { {"chorus",0},{"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Modern",        { {"chorus",0},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
-            { "Fetman Edge",           { {"chorus",0},{"model",3},{"dist",0},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Fetman Full Tight",     { {"chorus",0},{"model",3},{"dist",1},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
+            { "Mockman Classic",       { {"chorus",0},{"cabtype",6},{"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Mockman Modern",        { {"chorus",0},{"cabtype",6},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
+            { "Fetman Edge",           { {"chorus",0},{"cabtype",5},{"model",3},{"dist",0},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
+            { "Fetman Full Tight",     { {"chorus",0},{"cabtype",6},{"model",3},{"dist",1},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
             { "X100 Clean 1",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
             { "X100 Clean 2",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
             { "X100 Edge",             { {"chorus",0},{"model",4},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
@@ -133,6 +133,7 @@ void RockAceProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
     currentProgram = index;
+    if (auto* cabP = apvts.getParameter ("cabtype")) cabP->setValueNotifyingHost (0.0f);   // ORIG unless the preset names a cab
     for (auto& [id, value] : presets()[(size_t) index].values)
         if (auto* prm = apvts.getParameter (id))
             prm->setValueNotifyingHost (prm->convertTo0to1 (value));
@@ -257,7 +258,8 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
-    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    // the op-amp / LED clippers alias badly at 1x: always oversampled below 80 kHz (as in P1GNO1SE); HQ matters above
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
     updatePreamp (q);
     // each board / mode lands at about the same loudness for the same VOLUME (the real units differ by up to 25 dB)
     const int mdl = juce::jlimit (0, 4, (int) pModel->load());

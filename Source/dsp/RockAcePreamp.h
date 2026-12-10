@@ -111,9 +111,17 @@ public:
             }
             // detector floor through D117: R175 12k / R176 33k from -6 V (-1.6 V), R174 3k3 added except in DIST (-0.42 V)
             xBias = (p.dist && p.heavy) ? -1.6 : -0.423;
+            // SUSTAIN = VR101, the input trimmer in front of the Sustainor (factory B20K / B25K; the
+            // schematic notes a B100K works well): more resistance = less of the low end thrown away
+            // before IC101B, so more gain and compression. 5.75 = 25k, 10 = 100k.
             const double t = std::clamp (p.trim, 0.0, 1.0);
-            xComp = t < 0.575 ? 250e3 * sq ((0.575 - t) / 0.575) : 0.0;   // COMP mod pot (B250K) in series with R169
-            xDetGain = t > 0.575 ? 1.0 + 2.0 * (t - 0.575) / 0.425 : 1.0;
+            const double vr = std::max (100.0, 100e3 * std::pow (t, 2.5));
+            if (first || std::abs (vr - xVr) > 1.0 || m != applied.model)
+            {
+                xVr = vr;
+                xin.setResistance (rXVr, vr + 2.2e3);
+                xin.rebuild();
+            }
         }
         else if (m == fetman)
         {
@@ -403,14 +411,16 @@ private:
     }
 
     // ---------------- Rockman X100 (factory schematic, 100 board rev. 10, sheet 1 of 9, S. J. Root 2007)
-    //   in    CN102 -> R101 10k -> IC101A buffer -> C103 .001 -> IC101B + (VR101 10k + R102 2k2 to ground:
-    //         the 13 kHz pre-emphasis); DIST (SW101 A1-A2) adds C103A .015 / R177 1k / C137 .015 in parallel.
+    //   in    CN102 -> R101 10k -> IC101A buffer -> C103 .001 -> IC101B + (VR101 (B25K in the units, = SUSTAIN)
+    //         + R102 2k2 to ground: the pre-emphasis); DIST (SW101 A1-A2) adds C103A .015 / R177 1k / C137 .015 in parallel.
     //   IC101B the Sustainor: R104 160k feedback, R105 56k ground leg, C104 10u -> Q101 2N4339 to ground
     //         (no series resistor: idle gain ~ 300). Detector: TEST POINT 1 -> R169 390 -> D101 onto C106 .082,
     //         D113 + LED D114 clamp the drive, D117 from the R174 / R175 / R176 bias floors it (-1.6 V in DIST,
     //         -0.42 V otherwise: the clean modes compress less), gate = 6M8 / (6M8 + 5M1) of it.
-    //   DIST AMP R112A 560 / C108A .082, R112 3k3 / C108 .015, R113 33k + C109 .01 -> IC102B inverting,
-    //         R114 1M || C136 220p, R173 1k into two LEDs (D115 / D116) -> R168 22k / C134 .005 -> C133 .047
+    //   DIST AMP R112A 560 / C108A .082, R112 3k3 / C108 27n, R113 33k + C109 4n7 -> IC102B inverting,
+    //         R114 4M7 || C136 22p, R173 1k into two LEDs (D115 / D116) -> R168 30k / C134 6n8 -> C133 .047.
+    //         These are the values of Mark Davis's drawing of the V1 / V2 production units: the factory sheet's
+    //         R114 1M || C136 220p (C108 .015, C109 .01, R168 22k, C134 .005) leaves the LEDs barely clipping.
     //   CLEAN R111 18k || C107 .01 from TEST POINT 1
     //   EQ 1  (CLN1, EDGE, DIST) R115 2k7, R116 82k / R117 8k2 + C110 .033 -> IC103B (R118 100k, T R119 / R120
     //         100k + C112 .012, C111 .001) -> R121 47k -> IC103A (T R122 / R123 100k + C114 2n7, C113 82p)
@@ -426,7 +436,7 @@ private:
         k.addResistor ("j", "0", 1e6);
         k.addLinearAmp ("j", "0", "b", 1.0, 10.0);
         k.addCapacitor ("b", "p", 1e-9);
-        k.addResistor ("p", "0", 12.2e3);
+        rXVr = k.addResistor ("p", "0", 27.2e3);   // VR101 + R102 2k2
         k.addCapacitor ("b", "na", 15e-9);
         k.addResistor ("na", "0", 1e3);
         k.addCapacitor ("na", "ne", 15e-9);
@@ -444,16 +454,16 @@ private:
         k.addResistor ("u", "a", 560.0);
         k.addCapacitor ("a", "0", 82e-9);
         k.addResistor ("a", "c", 3.3e3);
-        k.addCapacitor ("c", "0", 15e-9);
+        k.addCapacitor ("c", "0", 27e-9);
         k.addResistor ("c", "d", 33e3);
-        k.addCapacitor ("d", "m1", 10e-9);
+        k.addCapacitor ("d", "m1", 4.7e-9);
         k.addOpAmp ("", "m1", "o1", kA, kSat, kRo);
-        k.addResistor ("o1", "m1", 1e6);
-        k.addCapacitor ("o1", "m1", 220e-12);
+        k.addResistor ("o1", "m1", 4.7e6);
+        k.addCapacitor ("o1", "m1", 22e-12);
         k.addResistor ("o1", "led", 1e3);
         k.addDiodePair ("led", "0", 1.4e-17, 2.0);            // red LEDs, ~1.7 V
-        k.addResistor ("led", "q", 22e3);
-        k.addCapacitor ("q", "0", 5e-9);
+        k.addResistor ("led", "q", 30e3);
+        k.addCapacitor ("q", "0", 6.8e-9);
         k.addCapacitor ("q", "bd", 47e-9);
         k.addResistor ("bd", "0", 100e6);
         // CLEAN
@@ -526,7 +536,8 @@ private:
     static constexpr double kX100Mixer = 0.014;                         // R202 / mixer / R259 / R210 on board 2
     CircuitStage xin, xout;
     int rXDistIn = 0, rXSelDist = 0, rXSelCln1 = 0, rXSelCln2 = 0, nXp = 0, nXMain = 0;
-    double xBias = -0.423, xComp = 0.0, xDetGain = 1.0;
+    double xBias = -0.423, xComp = 0.0, xDetGain = 1.0, xVr = 25e3;
+    int rXVr = 0;
 
     CircuitStage dist[kNumAceBoards], clean, mock, fet;
     int rFetEdge = 0, rFetTight = 0, rFetJ = 0, nFetOut = 0, nFetO1 = 0, fetCount = 0;
