@@ -7,7 +7,9 @@
 #include "dsp/Octaver.h"
 #include "dsp/Room.h"
 #include "dsp/Dynamics.h"
-#include "dsp/Limiter.h"
+#include "dsp/PignosePreamp.h"
+#include "dsp/MiniSpeaker.h"
+#include "ui/Advanced.h"
 
 class DecadeOctProcessor : public juce::AudioProcessor
 {
@@ -45,7 +47,11 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     enum Mode { modeNormal = 0, modeSaturation, modeFuzz };
-    enum Cab { cab6 = 0, cab8, cab10, cab12, cabIR };
+    // CAB, by size: the combo's own 8", the 2" and 5" from P1GNO1SE, the generic 6..12", IR
+    enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
+
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
 
     // metering for the UI (peak, linear)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f }, limitGR { 0.0f };
@@ -69,7 +75,10 @@ private:
     decade::Room room;
     decade::NoiseGate gate;
     decade::CabVoicing cab;
-    decade::Limiter limiter;
+    decade::DecadeSpeaker speaker;
+    decade::MiniSpeaker mini;
+    decade::PignoseSpeaker pig;
+    decade::PignoseLid lidFilter;
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };
     std::atomic<float> autoResultDb { 0.0f };
@@ -82,7 +91,7 @@ private:
     bool irLoaded = false;
 
     juce::AudioBuffer<float> mono;
-    juce::HeapBlock<float> postOct, cleanBuf, irBuf;
+    juce::HeapBlock<float> postOct, cleanBuf, irBuf, inTap;
     double sr = 48000.0, matchGain = 0.0;
     int currentProgram = 0;
     int roomTail = 0;
@@ -94,8 +103,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ, *pLowCut, *pHighCut;
-    decade::OutputFilter outFilter;
+                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLid, *pLimit, *pPowerAmp, *pHQ;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };

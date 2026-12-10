@@ -54,7 +54,8 @@ juce_add_plugin(DecadeOct
 target_sources(DecadeOct PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- C3NTURY: bass preamp (same fonts and UI kit)
 juce_add_plugin(Century
@@ -334,7 +335,8 @@ juce_add_plugin(G257
 target_sources(G257 PRIVATE
     Source/g257/G257Processor.cpp
     Source/g257/G257Editor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
@@ -393,7 +395,7 @@ target_link_libraries(Denoise
 option(DECADE_BUILD_TESTS "Build offline render test" OFF)
 if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTest PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
     target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -468,7 +470,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderMasters PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderG257 PRODUCT_NAME "RenderG257")
-    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderG257 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderG257 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="G2S7")
     target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

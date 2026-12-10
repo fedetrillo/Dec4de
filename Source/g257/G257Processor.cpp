@@ -89,43 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout G257Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "lowslope", 1 }, "Low Cut Slope", StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct" }, 1));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "highslope", 1 }, "High Cut Slope", StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct" }, 1));
-    // advanced mode: six-band dynamic EQ at the end of the chain
-    onoff ("eqon", "EQ", false);
-    db ("limgain", "Limiter Gain", 0.0f, 18.0f, 0.0f);
-    db ("limceil", "Limiter Ceiling", -12.0f, 0.0f, -0.3f);
-    {
-        NormalisableRange<float> rr (5.0f, 1000.0f, 1.0f); rr.setSkewForCentre (100.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "limrel", 1 }, "Limiter Release", rr, 80.0f,
-            AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
-    }
-    onoff ("limauto", "Limiter Auto Release", false);
-    onoff ("limsoft", "Limiter Soft Clip", false);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "limmode", 1 }, "Limiter Mode", StringArray { "Limiter", "Clipper" }, 0));
-    unit ("limsoftness", "Clipper Softness", 0.5f);
-    {
-        const float fDef[] { 90.0f, 250.0f, 600.0f, 1500.0f, 3500.0f, 9000.0f };
-        const int tDef[] { 0, 1, 1, 1, 1, 2 };
-        for (int b = 0; b < decade::DynamicEq::kBands; ++b)
-        {
-            const String n = "EQ " + String (b + 1) + " ";
-            p.push_back (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, "on"), 1 }, n + "On", true));
-            p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { bandId (b, "type"), 1 }, n + "Type", StringArray { "Low Shelf", "Peak", "High Shelf" }, tDef[b]));
-            NormalisableRange<float> fr (20.0f, 20000.0f, 1.0f); fr.setSkewForCentre (630.0f);
-            p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, "freq"), 1 }, n + "Freq", fr, fDef[b],
-                AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
-                { return v >= 1000.0f ? String (v / 1000.0f, 2) + " kHz" : String (roundToInt (v)) + " Hz"; })));
-            auto dbp = [&] (const char* what, const String& name, float lo, float hi, float def)
-            {
-                p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, what), 1 }, n + name, NormalisableRange<float> (lo, hi, 0.1f), def,
-                    AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
-            };
-            dbp ("gain", "Gain", -18.0f, 18.0f, 0.0f);
-            NormalisableRange<float> qr (0.3f, 8.0f, 0.01f); qr.setSkewForCentre (1.0f);
-            p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, "q"), 1 }, n + "Q", qr, 0.9f));
-        }
-    }
+    decade::Advanced::addParameters (p);   // slopes, EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -140,15 +104,8 @@ G257Processor::G257Processor()
     pEchoOn = P ("echoon"); pEchoTime = P ("echotime"); pEchoRep = P ("echorep"); pEchoMix = P ("echomix");
     pLid = P ("lid"); pCabOn = P ("cabon"); pCabType = P ("cabtype");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
-    pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
-    pEqOn = P ("eqon"); pLowSlope = P ("lowslope"); pHighSlope = P ("highslope"); pBoost = P ("boost");
-    pLimGain = P ("limgain"); pLimCeil = P ("limceil"); pLimRel = P ("limrel"); pLimAuto = P ("limauto"); pLimSoft = P ("limsoft");
-    pLimMode = P ("limmode"); pLimSoftness = P ("limsoftness");
-    for (int b = 0; b < decade::DynamicEq::kBands; ++b)
-    {
-        auto g = [&] (const char* w) { return apvts.getRawParameterValue (bandId (b, w)); };
-        pBand[b] = { g ("on"), g ("type"), g ("freq"), g ("gain"), g ("q") };
-    }
+    pLimit = P ("limiton"); pHQ = P ("hq"); pBoost = P ("boost");
+    adv.bind (apvts);
 }
 
 int G257Processor::getNumPrograms() { return (int) presets().size(); }
@@ -213,16 +170,14 @@ void G257Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = echoTail = 0;
-    cuts.prepare (sampleRate);
-    limiter.prepare (sampleRate);
+    adv.prepare (sampleRate);
     sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
     boost.prepare (sampleRate); boost.setBoostDb (pBoost->load()); boostWasOn = false;
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     preBuf.setSize (1, maxBlock);
-    eq.prepare (sampleRate);
 
-    setLatencySamples (latMax + convolution.getLatency() + limiter.latency());
+    setLatencySamples (latMax + convolution.getLatency() + adv.latency());
 }
 
 void G257Processor::loadImpulseResponse (const juce::File& file)
@@ -389,24 +344,8 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
-    {
-        decade::AdvLimiter::Params lp;
-        lp.gainDb = pLimGain->load(); lp.ceilingDb = pLimCeil->load(); lp.releaseMs = pLimRel->load();
-        lp.autoRelease = pLimAuto->load() > 0.5f; lp.softClip = pLimSoft->load() > 0.5f;
-        lp.clipper = pLimMode->load() > 0.5f; lp.softness = pLimSoftness->load();
-        limiter.set (lp);
-    }
-    cuts.set (pLowCut->load(), (int) pLowSlope->load(), pHighCut->load(), (int) pHighSlope->load());
-    eq.setEnabled (pEqOn->load() > 0.5f);
-    for (int b = 0; b < decade::DynamicEq::kBands; ++b)
-    {
-        decade::DynamicEq::Band bd;
-        bd.on = pBand[b].on->load() > 0.5f; bd.type = (int) pBand[b].type->load(); bd.freq = pBand[b].freq->load();
-        bd.gain = pBand[b].gain->load(); bd.q = pBand[b].q->load(); bd.range = 0.0;
-        eq.setBand (b, bd);
-    }
+    adv.update();
     const float* pre = preBuf.getReadPointer (0);
-    int sw = scope.write.load();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -415,20 +354,17 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * cuts.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * cuts.process (dryPart + 1.1 * mix * wr, 1));
-        eq.process (l, r);
-        limiter.process (l, r, limitOn);
-        scope.pre[(size_t) sw] = pre[i]; scope.post[(size_t) sw] = 0.5f * (l + r);
-        sw = (sw + 1) & (kScopeSize - 1);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, pre[i]);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
-    scope.write.store (sw);
+    adv.endBlock();
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
 }
 
 void G257Processor::getStateInformation (juce::MemoryBlock& destData)

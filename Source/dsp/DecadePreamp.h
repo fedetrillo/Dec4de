@@ -167,4 +167,26 @@ private:
     bool firstUpdate = true;
 };
 
+// The combo's own speaker (CAB "ORIG 8\""): the Decade's ceramic 8" in its small, partly open-backed
+// cabinet. Tighter low end than a bigger box with a little cabinet thump, a scooped low-mid, the
+// bright 8" cone break-up around 1.6 kHz with some fizz above it, then a fast roll-off.
+class DecadeSpeaker
+{
+public:
+    void prepare (double fs)
+    {
+        f[0].setHighPass (fs, 100.0, 0.9);
+        f[1].setPeak (fs, 145.0, 1.3, 2.5);      // cabinet thump
+        f[2].setPeak (fs, 450.0, 1.0, -2.5);     // low-mid scoop of the small open box
+        f[3].setPeak (fs, 1600.0, 1.2, 4.5);     // cone break-up
+        f[4].setPeak (fs, 3200.0, 2.0, 2.0);     // ceramic fizz
+        f[5].setLowPass (fs, 5200.0, 0.8);
+        reset();
+    }
+    void reset() { for (auto& b : f) b.reset(); }
+    inline double process (double x) { for (auto& b : f) x = b.process (x); return x; }
+private:
+    Biquad f[6];
+};
+
 } // namespace decade

@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "ui/Common.h"
+#include "ui/AdvancedPanel.h"
 
 // The square SATURATION / FUZZ buttons on the faceplate (click again = off).
 class ModeButtons : public juce::Component
@@ -15,6 +16,22 @@ public:
 private:
     juce::Rectangle<int> buttonRect (int i) const;
     juce::ParameterAttachment att;
+};
+
+// LID: a horizontal slider, left = a lid shut in front of the speaker, right = open.
+class LidSlider : public juce::Component
+{
+public:
+    LidSlider (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
+    ~LidSlider() override;
+    void resized() override { slider.setBounds (getLocalBounds()); }
+    juce::Slider slider;
+private:
+    struct Lnf : juce::LookAndFeel_V4
+    {
+        void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
+    } lnf;
+    juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
 class DecadeOctEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -53,13 +70,20 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, roomAtt, cabAtt;
     Segmented octPos, cabType;
     MiniKnob down2, down1, up, dry, fzDrive, fzTone, fzGate, fzBlend, fzVol, roomMix, roomSize, lowCut, highCut;
-    juce::TextButton irButton { "LOAD IR..." };
+    juce::TextButton irButton { "LOAD IR" };
+    LidSlider lid;
     std::unique_ptr<juce::FileChooser> chooser;
 
     // layout rects
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea;
     juce::Rectangle<int> secInput, secGain, secEq, secBrand, jackRect, ledRect;
-    juce::Rectangle<int> cOct, cFuzz, cRoom, cCab, irNameRect, cutDivider;
+    juce::Rectangle<int> cOct, cFuzz, cRoom, cCab, irNameRect, lidLabel, cutDivider, drawer;
+
+    // advanced drawer (ui/AdvancedPanel.h)
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0;
     juce::Rectangle<int> grRect;
 

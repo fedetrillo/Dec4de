@@ -47,7 +47,14 @@ public:
 
     inline void process (float& l, float& r, bool active = true)
     {
-        if (! active) { reduction = 0.0f; return; }
+        if (! active)
+        {   // off: still through the look-ahead delay, so the reported latency holds and switching is click-free
+            bufL[(size_t) pos] = l; bufR[(size_t) pos] = r; peaks[(size_t) pos] = 0.0f;
+            const int rd = (pos + 1) % (look + 1);
+            l = bufL[(size_t) rd]; r = bufR[(size_t) rd];
+            pos = rd; gain = 1.0f; reduction = 0.0f;
+            return;
+        }
         l *= pre; r *= pre;
         if (par.clipper)
         {   // clipper: no gain riding, every peak is cut at the ceiling (anti-aliased), through the

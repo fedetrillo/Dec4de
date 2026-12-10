@@ -10,8 +10,7 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
-#include "../dsp/DynamicEq.h"
-#include "../dsp/AdvLimiter.h"
+#include "../ui/Advanced.h"
 
 // G2S7: the Geloso G257 tube tape recorder played as a guitar amp (Micro jack, "Posizione Audio").
 // in -> INPUT -> gate -> BOOST -> 2x / 4x [ 12AX7 -> VOLUME -> 12AX7 -> (TAPE: record, oxide, wow, hiss, playback) -> EL95 -> transformer ]
@@ -55,12 +54,8 @@ public:
     // meters: eye = DM70 (EL95 grid swing, 0..1), tapeLevel = record level into the oxide (0 dB = 1)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, eye { 0.0f }, tapeLevel { 0.0f }, supply { 183.0f };
 
-    // advanced mode: the six-band dynamic EQ (read by the editor for its curve) and the analyser taps
-    decade::DynamicEq eq;
-    decade::CutFilters cuts;
-    static constexpr int kScopeSize = 16384;
-    struct Scope { std::array<float, kScopeSize> pre {}, post {}; std::atomic<int> write { 0 }; } scope;
-    static juce::String bandId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
@@ -94,7 +89,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> latPad { 256 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::AdvLimiter limiter;
     decade::PignoseBoost boost;
     bool boostWasOn = false;
     decade::OnePole dcBlock;
@@ -116,8 +110,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pTape, *pTapeRec, *pTapeWow, *pTapeHiss,
                        *pEchoOn, *pEchoTime, *pEchoRep, *pEchoMix, *pLid, *pCabOn, *pCabType,
-                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pEqOn, *pLowSlope, *pHighSlope, *pBoost, *pLimGain, *pLimCeil, *pLimRel, *pLimAuto, *pLimSoft, *pLimMode, *pLimSoftness;
-    struct BandP { std::atomic<float> *on, *type, *freq, *gain, *q; } pBand[decade::DynamicEq::kBands];
+                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pBoost;
     juce::AudioBuffer<float> preBuf;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Processor)
