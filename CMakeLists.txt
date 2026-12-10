@@ -226,7 +226,8 @@ juce_add_plugin(Ps41
 target_sources(Ps41 PRIVATE
     Source/ps41/Ps41Processor.cpp
     Source/ps41/Ps41Editor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ)
 juce_add_plugin(B115
@@ -441,7 +442,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPs41 PRODUCT_NAME "RenderPs41")
-    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPs41 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPs41 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="PS4-1")
     target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

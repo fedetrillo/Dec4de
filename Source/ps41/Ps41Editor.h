@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Ps41Processor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Black bakelite pointer knob on brushed aluminium (the C1TY 120B front), no printed scale.
 class Ps41Knob : public juce::Component
@@ -61,6 +62,11 @@ private:
 
     juce::Rectangle<int> topBar, stage, panel, leftArea, brandRect, knobArea, lampArea, logoSlot, inMeter, outMeter, grRect;
     juce::Rectangle<int> cRoom;
+    // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, B1-15R...
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Ps41Editor)

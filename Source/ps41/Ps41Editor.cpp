@@ -169,6 +169,7 @@ void Ps41Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, f
 
 namespace
 {
+    constexpr int kBaseH = 406, kDrawerH = 438;   // same drawer as DIC4DE / B1-15R
     const char* kKnobLabels[Ps41Processor::kNumKnobs] { "PRE-AMP", "BUZZ", "PUNCH", "CRUNCH", "DRIVE", "LOW", "HIGH", "LEVEL" };
     const char* kKnobTips[Ps41Processor::kNumKnobs] {
         "Pre-Amp: gain of the first op-amp stage, soft-clipped by its feedback diodes",
@@ -187,7 +188,8 @@ Ps41Editor::Ps41Editor (Ps41Processor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle)
+      roomAtt (p.apvts, "roomon", roomToggle),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -228,13 +230,26 @@ Ps41Editor::Ps41Editor (Ps41Processor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1320, 406);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 Ps41Editor::~Ps41Editor() { setLookAndFeel (nullptr); }
+
+void Ps41Editor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void Ps41Editor::setParam (const char* id, float v)
 {
@@ -438,8 +453,11 @@ void Ps41Editor::resized()
     presetBox.setBounds (pa.reduced (4, 0));
 
     auto sg = stage.reduced (18, 16);
-    cRoom = sg.removeFromRight (150);
-    sg.removeFromRight (14);
+    advButton.setBounds (sg.removeFromRight (40));
+    sg.removeFromRight (10);
+    cRoom = sg.removeFromRight (140);
+    sg.removeFromRight (12);
+    advPanel.setBounds (getLocalBounds().withTop (kBaseH));
     panel = sg;
     brushed = makeBrushed (panel.getWidth(), panel.getHeight());
     auto pp = panel.reduced (16, 14);

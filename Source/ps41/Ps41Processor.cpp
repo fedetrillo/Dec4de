@@ -71,6 +71,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Ps41Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -85,6 +86,7 @@ Ps41Processor::Ps41Processor()
     for (int i = 0; i < kNumKnobs; ++i) pKnob[i] = P (kKnobIds[i]);
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int Ps41Processor::getNumPrograms() { return (int) presets().size(); }
@@ -147,12 +149,12 @@ void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
+    inTap.allocate ((size_t) maxBlock, true);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
 void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -161,7 +163,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
     for (int i = 0; i < kNumKnobs; ++i) sKnob[i].setTargetValue (pKnob[i]->load() / 10.0f);
     sBypass.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -211,6 +213,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -245,7 +248,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     // ---- room + output filter + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -254,16 +257,17 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
 }
 
 void Ps41Processor::getStateInformation (juce::MemoryBlock& destData)
