@@ -271,8 +271,10 @@ G257Editor::G257Editor (G257Processor& p)
     analyzer.onSelect = [this] (int b) { selectBand (b); };
     eqToggle.setButtonText ("EQ");
     eqToggle.setTooltip ("Six-band EQ at the very end, before the limiter. Drag a point: frequency / gain. Wheel or shift-drag: Q. Double-click: 0 dB");
-    advButton.setTooltip ("Advanced: spectrum analyser, six-band dynamic EQ and the output filters");
+    advButton.setTooltip ("Advanced: spectrum analyser, six-band EQ with the output filters, limiter / clipper");
+    advButton.setButtonText ("ADVANCED");
     advButton.onClick = [this] { setAdvanced (! advOpen); };
+    advButton.setLookAndFeel (&tabLnf);
     addAndMakeVisible (advButton);
     for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
                                                             &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel, &limSoftness, &limMode }) addChildComponent (c);
@@ -352,7 +354,26 @@ G257Editor::G257Editor (G257Processor& p)
     startTimerHz (30);
 }
 
-G257Editor::~G257Editor() { for (auto* b : bandOn) b->setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
+G257Editor::~G257Editor() { for (auto* b : bandOn) b->setLookAndFeel (nullptr); advButton.setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
+
+void G257Editor::TabLnf::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = b.getToggleState();
+    g.setColour (on ? ui::accent : ui::card); g.fillRoundedRectangle (r, 8.0f);
+    g.setColour (on ? ui::accent.brighter (0.2f) : ui::cardEdge); g.drawRoundedRectangle (r, 8.0f, 1.0f);
+    if (over || down) { g.setColour (Colours::white.withAlpha (down ? 0.12f : 0.06f)); g.fillRoundedRectangle (r, 8.0f); }
+}
+void G257Editor::TabLnf::drawButtonText (Graphics& g, TextButton& b, bool, bool)
+{
+    // the word runs bottom to top
+    auto r = b.getLocalBounds().toFloat();
+    Graphics::ScopedSaveState ss (g);
+    g.addTransform (AffineTransform::rotation (-MathConstants<float>::halfPi, r.getCentreX(), r.getCentreY()));
+    auto t = Rectangle<float> (r.getHeight(), r.getWidth()).withCentre (r.getCentre());
+    g.setColour (b.getToggleState() ? Colour (0xff0d0e10) : ui::text);
+    drawTracked (g, "ADVANCED", t, ui::Fonts::get().interBold (12.0f), 0.3f, Justification::centred);
+}
 
 void G257Editor::BandLnf::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
 {
@@ -381,14 +402,14 @@ void G257Editor::setAdvanced (bool open)
 {
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
-    advButton.setButtonText (String (CharPointer_UTF8 (open ? "ADVANCED  \xe2\x96\xb4" : "ADVANCED  \xe2\x96\xbe")));
+    advButton.setToggleState (open, dontSendNotification);
     for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
                                                             &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel, &limSoftness, &limMode }) c->setVisible (open);
     updateLimiterMode();
     for (auto* c : bandOn) c->setVisible (open);
     for (auto* c : bandType) c->setVisible (open);
     for (auto* c : bandKnobs) c->setVisible (open);
-    setSize (1440, open ? 1210 : 772);
+    setSize (1440, open ? 1168 : 730);
 }
 
 void G257Editor::selectBand (int b)
@@ -734,16 +755,19 @@ void G257Editor::resized()
 
     // ---- control strip: TAPE | ECHO | CAB | ROOM
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 170).reduced (14, 10);
-    advBar = Rectangle<int> (0, stage.getBottom() + 170, getWidth(), 42);
-    advButton.setBounds (advBar.withSizeKeepingCentre (220, 28));
-    drawer = getLocalBounds().withTop (advBar.getBottom());
+    advButton.setBounds (s.removeFromRight (40));      // vertical ADVANCED tab at the right end of the strip
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (stage.getBottom() + 170);
     {
         auto d = drawer.reduced (14, 10);
         cLim = d.removeFromRight (270); d.removeFromRight (10);
         cBand = d.removeFromBottom (180); d.removeFromBottom (10);
         cGraph = d;
-        analyzer.setBounds (cGraph.reduced (6));
-        eqToggle.setBounds (advBar.withSizeKeepingCentre (220, 28).translated (-200, 0).withWidth (90));
+        {
+            auto gh = cGraph.reduced (16, 8);
+            eqToggle.setBounds (gh.removeFromTop (28).withWidth (84));
+            analyzer.setBounds (cGraph.withTrimmedTop (34).reduced (6, 2));
+        }
         auto bb = cBand.reduced (10, 8);
         const int cutW = 116;
         cols[0] = bb.removeFromLeft (cutW);

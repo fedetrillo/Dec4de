@@ -162,6 +162,11 @@ private:
     bool advOpen = false;
     void setAdvanced (bool open);
     void updateLimiterMode();
+    struct TabLnf : DecadeLookAndFeel
+    {
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+        void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
+    } tabLnf;
     struct BandLnf : DecadeLookAndFeel
     {
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
