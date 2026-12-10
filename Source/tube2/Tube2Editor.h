@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Tube2Processor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 class Tube2Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -48,6 +49,11 @@ private:
     juce::Rectangle<int> topBar, stage, body, controlPlate, brandRect, valveRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> groupRect[4], headRect[4], ledRect[3];
     juce::Rectangle<int> cRoom, cCab, irNameRect;
+    // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, B1-15R...
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0;
     int shownCh = -1;
 

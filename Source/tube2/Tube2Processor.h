@@ -6,12 +6,13 @@
 #include "../dsp/Dynamics.h"
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 
 // TUB3 II: a three-channel desktop valve preamp.
 // in -> INPUT -> gate -> 2x (CLEAN / CRUNCH / LEAD op-amp channel -> 12AX7 x2 on 280 V -> TMB tone stack
 //    -> LEAD voicing -> channel volume -> MASTER)
 //    -> OUT: POWER AMP (dry line out) or MIXER (SIM: the built-in speaker emulation, 8/10/12 voicings, IR)
-//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
 class Tube2Processor : public juce::AudioProcessor
 {
 public:
@@ -47,6 +48,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -73,11 +75,9 @@ private:
     decade::Tube2SpeakerSim sim;
     decade::CabVoicing cab;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;

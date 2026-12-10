@@ -82,6 +82,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Tube2Processor::createLayout
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -95,6 +96,7 @@ Tube2Processor::Tube2Processor()
     for (int k = 0; k < kNumKnobs; ++k) pKnob[k] = P (kKnobIds[k]);
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int Tube2Processor::getNumPrograms() { return (int) presets().size(); }
@@ -178,17 +180,17 @@ void Tube2Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     cab.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
 
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
     convolution.prepare (spec);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void Tube2Processor::loadImpulseResponse (const juce::File& file)
@@ -205,7 +207,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     for (int k = 0; k < kNumKnobs; ++k) sKnob[k].setTargetValue (pKnob[k]->load() / 10.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
@@ -264,6 +266,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -314,9 +317,9 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
-    // ---- room + output filter + output + limiter ----
+    // ---- room + output filter + output + ADVANCED (EQ, limiter / clipper) ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -325,16 +328,17 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
 }
 
 void Tube2Processor::getStateInformation (juce::MemoryBlock& destData)

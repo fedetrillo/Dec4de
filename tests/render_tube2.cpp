@@ -64,6 +64,9 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (irWav), fs, 2, 24, {}, 0));
         w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
     }
+    if (const char* user = std::getenv ("IRFILE")) irWav = juce::File (user);
+    scenes.push_back ({ "15_lead_dry",  { {"channel",2},{"gain3",7},{"cabon",0},{"roomon",0},{"limiton",0} } });
+    scenes.push_back ({ "16_lead_userIR", { {"channel",2},{"gain3",7},{"cabtype",4},{"roomon",0},{"limiton",0} } });
     scenes.push_back ({ "13_lead_sim",  { {"channel",2},{"gain3",7},{"cabtype",0},{"roomon",0} } });
     scenes.push_back ({ "14_lead_simIR", { {"channel",2},{"gain3",7},{"cabtype",4},{"roomon",0} } });
 
@@ -104,6 +107,17 @@ int main (int argc, char** argv)
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    {   // the ADVANCED drawer open, after some audio for the analyser
+        Tube2Processor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (4); proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi;
+        for (int s = 0; s + block <= riff.getNumSamples(); s += block)
+        {   juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
     return 0;

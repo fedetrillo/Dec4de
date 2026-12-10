@@ -4,6 +4,7 @@ using namespace juce;
 
 namespace
 {
+    constexpr int kBaseH = 494, kDrawerH = 438;   // same drawer as DIC4DE
     const Colour amber     (0xffffa23a);
     const Colour amberDark (0xffa4500e);
     const Colour chanCol[3] { Colour (0xff4fc36b), Colour (0xffffb43a), Colour (0xffff4a2e) };   // green / amber / red LEDs
@@ -22,7 +23,8 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
       master (p.apvts, "master", "MASTER", capBlack),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "SIM", "8\"", "10\"", "12\"", "IR" })
+      cabType (p.apvts, "cabtype", { "SIM", "8\"", "10\"", "12\"", "IR" }),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -80,13 +82,26 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1320, 494);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 Tube2Editor::~Tube2Editor() { setLookAndFeel (nullptr); }
+
+void Tube2Editor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void Tube2Editor::refreshPresetBox()
 {
@@ -247,7 +262,7 @@ void Tube2Editor::paint (Graphics& g)
     paintBody (g);
 
     // strip
-    g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
+    g.setColour (Colour (0xff111214)); g.fillRect (Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
@@ -330,7 +345,10 @@ void Tube2Editor::resized()
     }
 
     // ---- control strip
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    advPanel.setBounds (getLocalBounds().withTop (kBaseH));
     cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
     cCab = s;
     constexpr int kH = 100;
