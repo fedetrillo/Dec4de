@@ -9,7 +9,7 @@
 //           BASS 220k, MIDDLE 10k) -> ECC83 (100k, 1k5 bypassed) -> 15n / 470k -> MASTER 100k (BRIGHT: 100p + 10k
 //           across the 470k, or to ground when off) -> EL84 single-ended, 220R unbypassed cathode, screen fed through 47k / 15u (starved
 //           screen: it sags when the valve works) -> output transformer -> 10R load.
-//   CREAM   NE5532 x7.8 (1k5 / 220) -> NE5532 inverting x8.3 (39k / 4k7) -> 4n7 / 22k and 2n2 / 220k
+//   CREAM   NE5532 x7.8 (1k5 / 220) -> NE5532 inverting x8.3 (39k / 4k7) -> 4n7 / 2k2 and 2n2 / 220k
 //           bass cut, 10k / 2n2 treble cut -> ECC83 (100k, 1k5 bypassed) -> 47n -> GAIN 500k ->
 //           ECC83 (100k with 220p, 1k5 bypassed) -> 2n2 / 470k -> ECC82 (100k, 1k5 bypassed) ->
 //           10n / 2k7 / 1n -> MASTER 100k -> ECC82 as the power valve (1k5 unbypassed) -> transformer.
@@ -364,20 +364,20 @@ private:
         };
         // CRUNCH: preamp plates on about 285 V (22k dropper)
         cV1a.configure (tri (city::ECC83, 285.0, 100e3, 1.5e3, 47e3, 22e-9, 1e6, 30000.0, -40.0, 12.0));
-        cV1b.configure (tri (city::ECC83, 285.0, 100e3, 1.5e3, 60e3, 1e-6, 470e3, 22000.0, -40.0, 12.0));
+        cV1b.configure (tri (city::ECC83, 285.0, 100e3, 1.5e3, 60e3, 47e-9, 470e3, 22000.0, -40.0, 12.0));
         masters::SingleEndedStage::Config pc;
         pc.pentode = true; pc.A = 330.0; pc.Rk = 220.0; pc.RL = 5000.0; pc.Lp = 10.0; pc.Rgrid = 30e3; pc.Cc = 1e-3; pc.Rleak = 100e3;   // the coupling is in masterC
         cPow.configure (pc);
         // CREAM: 2n2 / 220k into V1a, 10k / 2n2 + Miller ahead of the grid
         rV1a.configure (tri (city::ECC83, 320.0, 100e3, 1.5e3, 25e3, 2.2e-9, 220e3, 3600.0, -40.0, 12.0));
-        rV1b.configure (tri (city::ECC83, 320.0, 100e3, 1.5e3, 60e3, 47e-9, 500e3, 20000.0, -40.0, 12.0));
+        rV1b.configure (tri (city::ECC83, 320.0, 100e3, 1.5e3, 60e3, 4.7e-9, 500e3, 20000.0, -40.0, 12.0));
         rV2a.configure (tri (masters::ECC82, 330.0, 100e3, 1.5e3, 60e3, 2.2e-9, 470e3, 40000.0, -40.0, 12.0));
         masters::SingleEndedStage::Config pr;
         pr.pentode = false; pr.A = 335.0; pr.Rk = 1.5e3; pr.RL = 5000.0; pr.Lp = 10.0; pr.Rgrid = 35e3; pr.Cc = 10e-9; pr.Rleak = 100e3;
         rPow.configure (pr);
         // METAL: 470k grid stopper on V1a, padded V1b, everything on 310-330 V
         mV1a.configure (tri (city::ECC83, 310.0, 82e3, 1.5e3, 470e3, 15e-9, 1e6, 2900.0, -40.0, 12.0));
-        mV1b.configure (tri (city::ECC83, 310.0, 100e3, 820.0, 59e3, 6.8e-9, 538e3, 25000.0, -40.0, 12.0));
+        mV1b.configure (tri (city::ECC83, 310.0, 270e3, 820.0, 59e3, 6.8e-9, 538e3, 25000.0, -40.0, 12.0));
         mV2a.configure (tri (city::ECC83, 330.0, 100e3, 1.5e3, 51e3, 47e-9, 1e6, 25000.0, -40.0, 12.0));
         mV2b.configure (tri (city::ECC83, 330.0, 100e3, 1.5e3, 11e3, 47e-9, 1e6, 40000.0, -40.0, 12.0));
         // BASS: V2a on grid-leak bias (10M, 10R cathode), V2b 100k / 1k; plates on 270 V
@@ -436,9 +436,9 @@ private:
             k.addOpAmp ("p2", "m2", "o2", kA, kSat, kRo);
             k.addResistor ("o2", "m2", 39e3);
             k.addCapacitor ("o2", "m2", 100e-12);
-            // C6 4n7 in series, R10 22k to ground (the 2n2 / 220k and 10k / 2n2 follow in the valve stage)
+            // C6 4n7 in series, R10 2k2 to ground (a treble-booster high-pass) (the 2n2 / 220k and 10k / 2n2 follow in the valve stage)
             k.addCapacitor ("o2", "J", 4.7e-9);
-            k.addResistor ("J", "0", 22e3);
+            k.addResistor ("J", "0", 2.2e3);               // R10 2,2K (the comma reads as "22K" on the scan)
             k.addResistor ("J", "g", 10e3);
             k.addResistor ("g", "0", 220e3);
             fOut[m] = k.node ("J");
@@ -467,13 +467,15 @@ private:
             k.addCapacitor ("o1", "m1", 1e-9);
             k.addResistor ("m1", "x", 470.0);
             k.addCapacitor ("x", "0", 47e-6);
-            // MID: 4n7 straight, VR6 + 15n beside it, into 4k7; then 16k || 3n3 into 4k7
+            // MID: C36 4n7 + R52 16k in one branch, VR6 + C31 15n + C28 3n3 in the other, both into
+            // R55 4k7. R51 (4k7 to ground between the branches) and the link to it are dashed on the
+            // drawing: not fitted.
             k.addCapacitor ("o1", "n", 4.7e-9);
-            fMid = k.addResistor ("o1", "r", 50e3);
-            k.addCapacitor ("r", "n", 15e-9);
-            k.addResistor ("n", "0", 4.7e3);
             k.addResistor ("n", "b", 16e3);
-            k.addCapacitor ("n", "b", 3.3e-9);
+            fMid = k.addResistor ("o1", "r", 50e3);
+            k.addCapacitor ("r", "q", 15e-9);
+            k.addCapacitor ("q", "b", 3.3e-9);
+            k.addResistor ("q", "0", 10e6);
             k.addResistor ("b", "0", 4.7e3);
             k.addLinearAmp ("b", "0", "f", 1.0, 50.0);              // IC6b as a follower (10k / 220p feedback)
             k.addCapacitor ("f", "gt", 15e-9);

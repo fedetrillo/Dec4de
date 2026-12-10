@@ -9,21 +9,21 @@ namespace
     constexpr double kOutToFS = 0.25;
     // level match per model [crunch, cream, metal, bass] with the unit's own output (ORIG) and with the
     // plain valve output (cab off / speakers / IR)
-    constexpr float kOrigDb[4]   { 8.0f, 0.0f, 7.0f, 1.0f };
-    constexpr float kDirectDb[4] { 8.0f, -5.0f, 9.0f, 1.0f };
-    constexpr float kBassPreDb = 11.0f;   // PRE output level against POST
+    constexpr float kOrigDb[4]   { 6.0f, -3.0f, -5.0f, -0.5f };
+    constexpr float kDirectDb[4] { 1.7f, -8.0f, -5.0f, -0.5f };
+    constexpr float kBassPreDb = 16.0f;   // PRE output level against POST
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Crunch Blues",          { {"model",0},{"gain",4},{"bass",5},{"mid",6},{"treble",6},{"master",6},{"bright",0},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
-            { "Crunch Cranked",        { {"model",0},{"gain",7.5f},{"bass",5},{"mid",7},{"treble",6.5f},{"master",9},{"bright",1},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
+            { "Crunch Blues",          { {"model",0},{"gain",4},{"bass",5},{"mid",6},{"treble",6},{"master",7},{"bright",0},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
+            { "Crunch Cranked",        { {"model",0},{"gain",7.5f},{"bass",5},{"mid",7},{"treble",6.5f},{"master",7.5f},{"bright",1},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
             { "Crunch Clean Push",     { {"model",0},{"gain",2},{"bass",5},{"mid",5},{"treble",6},{"master",10},{"bright",1},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
             { "Cream Machine",         { {"model",1},{"gain",5},{"master",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.18f} } },
-            { "Cream Full",            { {"model",1},{"gain",9},{"master",9},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
-            { "Metal Rhythm",          { {"model",2},{"gain",7},{"mid",4},{"bass",6},{"treble",6},{"master",5},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
-            { "Metal Lead",            { {"model",2},{"gain",9},{"mid",7},{"bass",5},{"treble",6},{"master",7},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.22f} } },
+            { "Cream Full",            { {"model",1},{"gain",8},{"master",7},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
+            { "Metal Rhythm",          { {"model",2},{"gain",7},{"mid",4},{"bass",6},{"treble",6},{"master",8},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
+            { "Metal Lead",            { {"model",2},{"gain",9},{"mid",7},{"bass",5},{"treble",6},{"master",9},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.22f} } },
             { "Bass Warm",             { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"cabon",1},{"bcabtype",0},{"roomon",0} } },
             { "Bass Growl",            { {"model",3},{"gain",8},{"treble",6},{"master",6},{"midboost",1},{"post",1},{"cabon",1},{"bcabtype",2},{"roomon",0} } },
             { "Bass Pick Bright",      { {"model",3},{"gain",6},{"treble",6},{"master",6},{"treboost",1},{"post",1},{"cabon",1},{"bcabtype",1},{"roomon",0} } },
@@ -264,7 +264,8 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
-    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    // Below 80 kHz the circuit always runs oversampled: at 1x the valve tables alias (harsh, grainy top end)
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
     updatePreamp (q);
 
     float inPeak = 0.0f, drv = 0.0f;

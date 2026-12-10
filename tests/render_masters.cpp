@@ -40,20 +40,20 @@ int main (int argc, char** argv)
     auto riff = makeRiff (fs);
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {
-        { "01_crunch_blues",    { {"model",0},{"gain",4},{"bass",5},{"mid",6},{"treble",6},{"master",6},{"roomon",0} } },
-        { "02_crunch_cranked",  { {"model",0},{"gain",7.5f},{"mid",7},{"treble",6.5f},{"master",9},{"bright",1},{"roomon",0} } },
+        { "01_crunch_blues",    { {"model",0},{"gain",4},{"bass",5},{"mid",6},{"treble",6},{"master",7},{"roomon",0} } },
+        { "02_crunch_cranked",  { {"model",0},{"gain",7.5f},{"mid",7},{"treble",6.5f},{"master",7.5f},{"bright",1},{"roomon",0} } },
         { "03_crunch_clean",    { {"model",0},{"gain",2},{"master",10},{"bright",1},{"roomon",0} } },
         { "04_cream",           { {"model",1},{"gain",5},{"master",6},{"roomon",0} } },
-        { "05_cream_full",      { {"model",1},{"gain",9},{"master",9},{"roomon",0} } },
-        { "06_metal_rhythm",    { {"model",2},{"gain",7},{"mid",4},{"bass",6},{"treble",6},{"master",5},{"roomon",0} } },
-        { "07_metal_lead",      { {"model",2},{"gain",9},{"mid",7},{"master",7},{"roomon",0} } },
+        { "05_cream_full",      { {"model",1},{"gain",8},{"master",7},{"roomon",0} } },
+        { "06_metal_rhythm",    { {"model",2},{"gain",7},{"mid",4},{"bass",6},{"treble",6},{"master",8},{"roomon",0} } },
+        { "07_metal_lead",      { {"model",2},{"gain",9},{"mid",7},{"master",9},{"roomon",0} } },
         { "08_bass_post",       { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"roomon",0} } },
         { "09_bass_growl",      { {"model",3},{"gain",8},{"treble",6},{"midboost",1},{"post",1},{"roomon",0} } },
         { "10_bass_pre",        { {"model",3},{"gain",4},{"treble",5},{"post",0},{"roomon",0} } },
         { "11_crunch_direct",   { {"model",0},{"gain",4},{"mid",6},{"treble",6},{"master",6},{"cabon",0},{"roomon",0} } },
         { "12_cream_direct",    { {"model",1},{"gain",5},{"master",6},{"cabon",0},{"roomon",0} } },
-        { "13_metal_direct",    { {"model",2},{"gain",7},{"master",5},{"cabon",0},{"roomon",0} } },
-        { "14_crunch_12in",     { {"model",0},{"gain",6},{"mid",6},{"treble",6},{"master",8},{"cabtype",6},{"roomon",1},{"roommix",0.2f} } },
+        { "13_metal_direct",    { {"model",2},{"gain",7},{"master",8},{"cabon",0},{"roomon",0} } },
+        { "14_crunch_12in",     { {"model",0},{"gain",6},{"mid",6},{"treble",6},{"master",7},{"cabtype",6},{"roomon",1},{"roommix",0.2f} } },
         { "15_bass_4x10",       { {"model",3},{"gain",6},{"treble",6},{"treboost",1},{"bcabtype",2},{"roomon",0} } },
         { "16_bass_cab_off",    { {"model",3},{"gain",4},{"treble",5},{"master",6},{"post",1},{"cabon",0},{"roomon",0} } },
     };

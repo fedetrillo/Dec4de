@@ -92,7 +92,7 @@ MastersEditor::MastersEditor (MastersProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
+    hqToggle.setTooltip ("At 44.1 / 48 kHz the circuit always runs oversampled. HQ also oversamples at 88.2 kHz and up. Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("Cab off = no speaker emulation at all (for an external cab sim)");
