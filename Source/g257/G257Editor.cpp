@@ -176,7 +176,8 @@ G257Editor::G257Editor (G257Processor& p)
       cabType (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       lid (p.apvts, "lid"),
       analyzer (p), eqAtt (p.apvts, "eqon", eqToggle),
-      lowCut2 (p.apvts, "lowcut", "LOW CUT"), highCut2 (p.apvts, "highcut", "HIGH CUT")
+      lowCut2 (p.apvts, "lowcut", "LOW CUT"), highCut2 (p.apvts, "highcut", "HIGH CUT"),
+      lowSlope (p.apvts, "lowslope", { "6", "12", "18", "24" }), highSlope (p.apvts, "highslope", { "6", "12", "18", "24" })
 {
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
@@ -200,7 +201,7 @@ G257Editor::G257Editor (G257Processor& p)
     advButton.setTooltip ("Advanced: spectrum analyser, six-band dynamic EQ and the output filters");
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
-    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2 }) addChildComponent (c);
+    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope }) addChildComponent (c);
 
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -284,7 +285,7 @@ void G257Editor::setAdvanced (bool open)
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setButtonText (String (CharPointer_UTF8 (open ? "ADVANCED  \xe2\x96\xb4" : "ADVANCED  \xe2\x96\xbe")));
-    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2 }) c->setVisible (open);
+    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope }) c->setVisible (open);
     for (auto* b : bandBtns) b->setVisible (open);
     selectBand (analyzer.selected);
     setSize (1440, open ? 1180 : 772);
@@ -522,6 +523,9 @@ void G257Editor::paint (Graphics& g)
         g.setColour (Colour (0xff0f1012)); g.fillRect (drawer);
         g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (drawer.getY(), 0, (float) getWidth());
         for (auto c : { cGraph, cBand, cFilters }) paintCard (g, c, {}, true, false);
+        g.setColour (ui::textFaint);
+        g.setFont (ui::Fonts::get().interMed (11.0f));
+        g.drawText ("SLOPE  dB/oct", slopeLabel, Justification::centred);
         g.setColour (G257Analyzer::bandColour (analyzer.selected));
         g.fillRoundedRectangle (cBand.toFloat().withWidth (4.0f).reduced (0.0f, 10.0f), 2.0f);
     }
@@ -619,7 +623,13 @@ void G257Editor::resized()
         auto f = cFilters.reduced (16, 14);
         eqToggle.setBounds (f.removeFromTop (28).withWidth (170));
         f.removeFromTop (20);
-        layoutRow (f.removeFromTop (110), { &lowCut2, &highCut2 }, 76, 100);
+        auto colL = f.removeFromLeft (f.getWidth() / 2).reduced (4, 0), colR = f.reduced (4, 0);
+        lowCut2.setBounds (colL.removeFromTop (100).withSizeKeepingCentre (76, 100));
+        highCut2.setBounds (colR.removeFromTop (100).withSizeKeepingCentre (76, 100));
+        colL.removeFromTop (8); colR.removeFromTop (8);
+        lowSlope.setBounds (colL.removeFromTop (26));
+        highSlope.setBounds (colR.removeFromTop (26));
+        slopeLabel = Rectangle<int> (cFilters.getX(), lowSlope.getBottom() + 4, cFilters.getWidth(), 16);
         auto bb = cBand.reduced (20, 12);
         auto top = bb.removeFromTop (30);
         for (auto* b : bandBtns) { b->setBounds (top.removeFromLeft (38).reduced (2, 0)); }
@@ -691,6 +701,11 @@ RangedAudioParameter* G257Analyzer::bp (int b, const char* what) const { return 
 
 Point<float> G257Analyzer::nodePos (int b) const
 {
+    if (b >= DynamicEq::kBands)
+    {
+        auto* prm = proc.apvts.getParameter (b == DynamicEq::kBands ? "lowcut" : "highcut");
+        return { xForFreq (prm->convertFrom0to1 (prm->getValue())), yForEq (0.0) };
+    }
     const double f = bp (b, "freq")->convertFrom0to1 (bp (b, "freq")->getValue());
     const double g = bp (b, "gain")->convertFrom0to1 (bp (b, "gain")->getValue());
     return { xForFreq (f), yForEq (g) };
@@ -790,8 +805,41 @@ void G257Analyzer::paint (Graphics& g)
         return p;
     };
     const float a = eqOn ? 1.0f : 0.35f;
-    g.setColour (Colour (0xffff9d3d).withAlpha (0.9f * a)); g.strokePath (eqPath (true), PathStrokeType (1.6f));
-    g.setColour (Colours::white.withAlpha (0.9f * a)); g.strokePath (eqPath (false), PathStrokeType (2.2f));
+    // each band's own shape, filled in its colour (from the 0 dB line)
+    if (eqOn)
+        for (int b = 0; b < DynamicEq::kBands; ++b)
+        {
+            if (bp (b, "on")->getValue() < 0.5f) continue;
+            Path p; const float y0 = yForEq (0.0);
+            p.startNewSubPath (plot.getX(), y0);
+            for (float x = plot.getX(); x <= plot.getRight(); x += 2.0f) p.lineTo (x, yForEq (proc.eq.bandResponseDb (b, freqForX (x), true)));
+            p.lineTo (plot.getRight(), y0); p.closeSubPath();
+            const Colour c = bandColour (b);
+            g.setColour (c.withAlpha (b == selected ? 0.42f : 0.26f)); g.fillPath (p);
+            g.setColour (c.withAlpha (b == selected ? 0.95f : 0.6f)); g.strokePath (p, PathStrokeType (1.2f));
+        }
+    // the cut filters, shaded grey
+    {
+        Path p; const float y0 = yForEq (0.0);
+        p.startNewSubPath (plot.getX(), y0);
+        for (float x = plot.getX(); x <= plot.getRight(); x += 2.0f) p.lineTo (x, jmin (plot.getBottom() + 4.0f, yForEq (proc.cuts.responseDb (freqForX (x)))));
+        p.lineTo (plot.getRight(), y0); p.closeSubPath();
+        g.setColour (Colours::white.withAlpha (0.05f)); g.fillPath (p);
+    }
+    // the sum: EQ (when on) + cuts
+    auto total = [&] (bool dyn)
+    {
+        Path p;
+        for (float x = plot.getX(); x <= plot.getRight(); x += 2.0f)
+        {
+            const double f = freqForX (x);
+            const float y = jmin (plot.getBottom() + 4.0f, yForEq ((eqOn ? proc.eq.responseDb (f, dyn) : 0.0) + proc.cuts.responseDb (f)));
+            if (x == plot.getX()) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        return p;
+    };
+    if (eqOn) { g.setColour (Colour (0xffff9d3d).withAlpha (0.9f)); g.strokePath (total (true), PathStrokeType (1.6f)); }
+    g.setColour (Colours::white.withAlpha (0.95f)); g.strokePath (total (false), PathStrokeType (2.4f));
 
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
@@ -807,6 +855,15 @@ void G257Analyzer::paint (Graphics& g)
         g.setColour (Colour (0xff101113)); g.setFont (F.interBold (12.0f));
         g.drawText (String (b + 1), Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), Justification::centred);
     }
+    for (int k = 0; k < 2; ++k)
+    {
+        const int idx = DynamicEq::kBands + k;
+        const auto c = nodePos (idx);
+        auto r = Rectangle<float> (30.0f, 20.0f).withCentre ({ jlimit (plot.getX() + 15.0f, plot.getRight() - 15.0f, c.x), c.y });
+        g.setColour (Colour (0xffd9dcdf).withAlpha (dragging == idx ? 1.0f : 0.85f)); g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (Colour (0xff101113)); g.setFont (F.interBold (11.0f));
+        g.drawText (k == 0 ? "LC" : "HC", r, Justification::centred);
+    }
     // legend
     g.setFont (F.interMed (11.5f));
     g.setColour (Colour (0xff8a8f96)); g.drawText ("IN", Rectangle<float> (plot.getRight() - 120.0f, plot.getY() + 6.0f, 40.0f, 14.0f), Justification::centredRight);
@@ -817,12 +874,19 @@ void G257Analyzer::mouseDown (const MouseEvent& e)
 {
     dragging = -1;
     float best = 22.0f;
-    for (int b = 0; b < DynamicEq::kBands; ++b)
+    for (int b = 0; b < DynamicEq::kBands + 2; ++b)
     {
-        const float d = nodePos (b).getDistanceFrom (e.position);
+        auto p = nodePos (b);
+        if (b >= DynamicEq::kBands) p.x = jlimit (plot.getX() + 15.0f, plot.getRight() - 15.0f, p.x);
+        const float d = p.getDistanceFrom (e.position);
         if (d < best) { best = d; dragging = b; }
     }
-    if (dragging >= 0)
+    if (dragging >= DynamicEq::kBands)
+    {
+        proc.apvts.getParameter (dragging == DynamicEq::kBands ? "lowcut" : "highcut")->beginChangeGesture();
+        repaint();
+    }
+    else if (dragging >= 0)
     {
         selected = dragging;
         if (onSelect) onSelect (selected);
@@ -833,6 +897,13 @@ void G257Analyzer::mouseDown (const MouseEvent& e)
 void G257Analyzer::mouseDrag (const MouseEvent& e)
 {
     if (dragging < 0) return;
+    if (dragging >= DynamicEq::kBands)
+    {
+        auto* c = proc.apvts.getParameter (dragging == DynamicEq::kBands ? "lowcut" : "highcut");
+        c->setValueNotifyingHost (c->convertTo0to1 ((float) freqForX (e.position.x)));
+        repaint();
+        return;
+    }
     auto* f = bp (dragging, "freq"); auto* gn = bp (dragging, "gain");
     f->setValueNotifyingHost (f->convertTo0to1 ((float) freqForX (e.position.x)));
     const double db = jlimit (-18.0, 18.0, (plot.getCentreY() - e.position.y) / (plot.getHeight() * 0.5) * kEqRange);
@@ -841,7 +912,8 @@ void G257Analyzer::mouseDrag (const MouseEvent& e)
 }
 void G257Analyzer::mouseUp (const MouseEvent&)
 {
-    if (dragging >= 0) { bp (dragging, "freq")->endChangeGesture(); bp (dragging, "gain")->endChangeGesture(); }
+    if (dragging >= DynamicEq::kBands) proc.apvts.getParameter (dragging == DynamicEq::kBands ? "lowcut" : "highcut")->endChangeGesture();
+    else if (dragging >= 0) { bp (dragging, "freq")->endChangeGesture(); bp (dragging, "gain")->endChangeGesture(); }
     dragging = -1;
 }
 void G257Analyzer::mouseDoubleClick (const MouseEvent&)

@@ -56,6 +56,7 @@ public:
 
     // advanced mode: the six-band dynamic EQ (read by the editor for its curve) and the analyser taps
     decade::DynamicEq eq;
+    decade::CutFilters cuts;
     static constexpr int kScopeSize = 16384;
     struct Scope { std::array<float, kScopeSize> pre {}, post {}; std::atomic<int> write { 0 }; } scope;
     static juce::String bandId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }
@@ -92,7 +93,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> latPad { 256 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
     decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0, echoTail = 0, padSamples[2] { 0, 0 }, latMax = 0;
@@ -113,7 +113,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pTape, *pTapeRec, *pTapeWow, *pTapeHiss,
                        *pEchoOn, *pEchoTime, *pEchoRep, *pEchoMix, *pLid, *pCabOn, *pCabType,
-                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pEqOn;
+                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pEqOn, *pLowSlope, *pHighSlope;
     struct BandP { std::atomic<float> *on, *type, *freq, *gain, *q, *thr, *range; } pBand[decade::DynamicEq::kBands];
     juce::AudioBuffer<float> preBuf;
 

@@ -88,6 +88,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout G257Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "lowslope", 1 }, "Low Cut Slope", StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct" }, 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "highslope", 1 }, "High Cut Slope", StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct" }, 1));
     // advanced mode: six-band dynamic EQ at the end of the chain
     onoff ("eqon", "Adv EQ", false);
     {
@@ -129,7 +131,7 @@ G257Processor::G257Processor()
     pLid = P ("lid"); pCabOn = P ("cabon"); pCabType = P ("cabtype");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
-    pEqOn = P ("eqon");
+    pEqOn = P ("eqon"); pLowSlope = P ("lowslope"); pHighSlope = P ("highslope");
     for (int b = 0; b < decade::DynamicEq::kBands; ++b)
     {
         auto g = [&] (const char* w) { return apvts.getRawParameterValue (bandId (b, w)); };
@@ -199,7 +201,7 @@ void G257Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = echoTail = 0;
-    outFilter.prepare (sampleRate);
+    cuts.prepare (sampleRate);
     limiter.prepare (sampleRate, -0.3);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
@@ -365,7 +367,7 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    cuts.set (pLowCut->load(), (int) pLowSlope->load(), pHighCut->load(), (int) pHighSlope->load());
     eq.setEnabled (pEqOn->load() > 0.5f);
     for (int b = 0; b < decade::DynamicEq::kBands; ++b)
     {
@@ -384,8 +386,8 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
+        float l = (float) (g * cuts.process (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * cuts.process (dryPart + 1.1 * mix * wr, 1));
         eq.process (l, r);
         limiter.process (l, r, limitOn);
         scope.pre[(size_t) sw] = pre[i]; scope.post[(size_t) sw] = 0.5f * (l + r);

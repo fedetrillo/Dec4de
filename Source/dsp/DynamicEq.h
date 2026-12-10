@@ -82,6 +82,23 @@ public:
         return db;
     }
 
+    // one band's own response at f (dB), static gain plus its current dynamic move
+    double bandResponseDb (int i, double f, bool withDynamics) const
+    {
+        const auto& b = bands[(size_t) i];
+        Biquad q; coeffs (q, b, b.gain + (withDynamics ? st[(size_t) i].dynShown.load() : 0.0));
+        return magDb (q, f);
+    }
+
+    static double magDb (const Biquad& q, double f, double fs)
+    {
+        const double w = 2.0 * kPi * f / fs;
+        const double c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
+        const double nr = q.b0 + q.b1 * c1 + q.b2 * c2, ni = -(q.b1 * s1 + q.b2 * s2);
+        const double dr = 1.0 + q.a1 * c1 + q.a2 * c2, di = -(q.a1 * s1 + q.a2 * s2);
+        return 10.0 * std::log10 (std::max (1e-30, nr * nr + ni * ni) / std::max (1e-30, dr * dr + di * di));
+    }
+
 private:
     struct State
     {
@@ -124,14 +141,7 @@ private:
         s.det.b0 = al / a0; s.det.b1 = 0.0; s.det.b2 = -al / a0; s.det.a1 = -2.0 * std::cos (w) / a0; s.det.a2 = (1.0 - al) / a0;
     }
 
-    double magDb (const Biquad& q, double f) const
-    {
-        const double w = 2.0 * kPi * f / fs;
-        const double c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
-        const double nr = q.b0 + q.b1 * c1 + q.b2 * c2, ni = -(q.b1 * s1 + q.b2 * s2);
-        const double dr = 1.0 + q.a1 * c1 + q.a2 * c2, di = -(q.a1 * s1 + q.a2 * s2);
-        return 10.0 * std::log10 ((nr * nr + ni * ni) / std::max (1e-30, dr * dr + di * di));
-    }
+    double magDb (const Biquad& q, double f) const { return magDb (q, f, fs); }
 
     double fs = 48000.0, att = 0.0, rel = 0.0;
     int counter = 0;
@@ -139,6 +149,72 @@ private:
     std::array<Band, kBands> bands;
     struct StateEx : State { double lastF = -1, lastG = 1e9, lastQ = -1; int lastT = -1; bool lastOn = false; };
     std::array<StateEx, kBands> st;
+};
+
+// LOW CUT / HIGH CUT with a selectable slope: 6, 12, 18 or 24 dB/oct (Butterworth), stereo.
+// Off at their extremes (low cut <= 20 Hz, high cut >= 19.5 kHz).
+class CutFilters
+{
+public:
+    void prepare (double sampleRate) { fs = sampleRate; lcHz = hcHz = -1; lcS = hcS = -1; reset(); }
+    void reset() { for (auto& c : hp) for (auto& b : c) b.reset(); for (auto& c : lp) for (auto& b : c) b.reset(); }
+
+    // slope index: 0 = 6, 1 = 12, 2 = 18, 3 = 24 dB/oct
+    void set (double lowCutHz, int lowSlope, double highCutHz, int highSlope)
+    {
+        hpOn = lowCutHz > 20.5;
+        lpOn = highCutHz < 19500.0;
+        if (std::abs (lowCutHz - lcHz) > 0.05 || lowSlope != lcS) { lcHz = lowCutHz; lcS = lowSlope; design (hpC, nHp, lowCutHz, lowSlope, true); }
+        if (std::abs (highCutHz - hcHz) > 0.5 || highSlope != hcS) { hcHz = highCutHz; hcS = highSlope; design (lpC, nLp, std::min (highCutHz, 0.45 * fs), highSlope, false); }
+    }
+
+    inline double process (double x, int ch)
+    {
+        if (hpOn) for (int k = 0; k < nHp; ++k) x = hp[ch][k].process (x);
+        if (lpOn) for (int k = 0; k < nLp; ++k) x = lp[ch][k].process (x);
+        return x;
+    }
+
+    double responseDb (double f) const
+    {
+        double db = 0.0;
+        if (hpOn) for (int k = 0; k < nHp; ++k) db += DynamicEq::magDb (hpC[k], f, fs);
+        if (lpOn) for (int k = 0; k < nLp; ++k) db += DynamicEq::magDb (lpC[k], f, fs);
+        return db;
+    }
+
+private:
+    void design (Biquad* c, int& n, double f, int slope, bool high)
+    {
+        f = std::clamp (f, 10.0, 0.45 * fs);
+        const int order = std::clamp (slope, 0, 3) + 1;
+        n = 0;
+        if (order % 2 == 1)
+        {   // first-order section (bilinear)
+            const double K = std::tan (kPi * f / fs);
+            Biquad& b = c[n++];
+            const double a0 = K + 1.0;
+            if (high) { b.b0 = 1.0 / a0; b.b1 = -1.0 / a0; } else { b.b0 = K / a0; b.b1 = K / a0; }
+            b.b2 = 0.0; b.a1 = (K - 1.0) / a0; b.a2 = 0.0;
+        }
+        const double q2[] { 0.7071 }, q3[] { 1.0 }, q4[] { 0.5412, 1.3066 };
+        const double* qs = order == 2 ? q2 : order == 3 ? q3 : q4;
+        const int pairs = order / 2;
+        for (int k = 0; k < pairs; ++k)
+        {
+            Biquad& b = c[n++];
+            if (high) b.setHighPass (fs, f, qs[k]); else b.setLowPass (fs, f, qs[k]);
+        }
+        auto& dst = high ? hp : lp;
+        for (auto& chn : dst) for (int k = 0; k < n; ++k)
+        { chn[k].b0 = c[k].b0; chn[k].b1 = c[k].b1; chn[k].b2 = c[k].b2; chn[k].a1 = c[k].a1; chn[k].a2 = c[k].a2; }
+    }
+
+    double fs = 48000, lcHz = -1, hcHz = -1;
+    int lcS = -1, hcS = -1, nHp = 0, nLp = 0;
+    bool hpOn = false, lpOn = false;
+    Biquad hpC[2], lpC[2];
+    Biquad hp[2][2], lp[2][2];
 };
 
 } // namespace decade

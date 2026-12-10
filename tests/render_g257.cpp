@@ -95,7 +95,7 @@ int main (int argc, char** argv)
     }
     {   // advanced drawer open, after some audio so the analyser has something to show
         G257Processor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (2); 
-        for (auto kv : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",2.5f},{"eq2gain",-3},{"eq3gain",-4},{"eq3q",1.6f},{"eq4gain",2},{"eq5range",-8},{"eq5thr",-42},{"eq6gain",-5},{"eq6freq",7000} })
+        for (auto kv : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",2.5f},{"eq2gain",-3},{"eq3gain",-4},{"eq3q",1.6f},{"eq4gain",2},{"eq5range",-8},{"eq5thr",-42},{"eq6gain",-5},{"eq6freq",7000},{"lowcut",80},{"lowslope",3},{"highcut",11000},{"highslope",1} })
             setP (proc, kv.first, kv.second);
         proc.prepareToPlay (fs, block);
         juce::MidiBuffer midi;

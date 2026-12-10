@@ -78,7 +78,7 @@ private:
     double freqForX (float x) const;
     float yForEq (double db) const;
     float yForSpec (double db) const;
-    juce::Point<float> nodePos (int b) const;
+    juce::Point<float> nodePos (int b) const;      // 0..5 bands, 6 = LOW CUT, 7 = HIGH CUT
     juce::RangedAudioParameter* bp (int b, const char* what) const;
     G257Processor& proc;
     static constexpr int kOrder = 12, kN = 1 << kOrder;
@@ -146,6 +146,7 @@ private:
     juce::ToggleButton eqToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
     MiniKnob lowCut2, highCut2;
+    Segmented lowSlope, highSlope;
     juce::OwnedArray<juce::TextButton> bandBtns;
     juce::OwnedArray<juce::ToggleButton> bandOn;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> bandOnAtt;
@@ -154,7 +155,7 @@ private:
 
     juce::Rectangle<int> topBar, stage, caseRect, deck, eyeRect, reelL, reelR, badge, grille, scaleRect,
                          logoSlot, inMeter, outMeter, grRect, cTape, cEcho, cCab, cRoom, irNameRect, lidLabel,
-                         advBar, drawer, cGraph, cBand, cFilters;
+                         advBar, drawer, cGraph, cBand, cFilters, slopeLabel;
     float inLv = 0, outLv = 0, grLv = 0, eyeLv = 0, reelAngle = 0, reelSpeed = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Editor)
