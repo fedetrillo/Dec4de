@@ -10,6 +10,7 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
+#include "../dsp/DynamicEq.h"
 
 // G2S7: the Geloso G257 tube tape recorder played as a guitar amp (Micro jack, "Posizione Audio").
 // in -> INPUT -> gate -> 2x / 4x [ 12AX7 -> VOLUME -> 12AX7 -> (TAPE: record, oxide, wow, hiss, playback) -> EL95 -> transformer ]
@@ -52,6 +53,12 @@ public:
 
     // meters: eye = DM70 (EL95 grid swing, 0..1), tapeLevel = record level into the oxide (0 dB = 1)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, eye { 0.0f }, tapeLevel { 0.0f }, supply { 183.0f };
+
+    // advanced mode: the six-band dynamic EQ (read by the editor for its curve) and the analyser taps
+    decade::DynamicEq eq;
+    static constexpr int kScopeSize = 16384;
+    struct Scope { std::array<float, kScopeSize> pre {}, post {}; std::atomic<int> write { 0 }; } scope;
+    static juce::String bandId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
@@ -106,7 +113,9 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pTape, *pTapeRec, *pTapeWow, *pTapeHiss,
                        *pEchoOn, *pEchoTime, *pEchoRep, *pEchoMix, *pLid, *pCabOn, *pCabType,
-                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
+                       *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut, *pEqOn;
+    struct BandP { std::atomic<float> *on, *type, *freq, *gain, *q, *thr, *range; } pBand[decade::DynamicEq::kBands];
+    juce::AudioBuffer<float> preBuf;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Processor)
 };

@@ -55,6 +55,41 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
+// Advanced mode: real-time spectrum (input in grey, output in colour) with the six dynamic EQ
+// bands drawn on top as draggable nodes (drag = freq / gain, wheel = Q, double-click = 0 dB).
+class G257Analyzer : public juce::Component, private juce::Timer
+{
+public:
+    explicit G257Analyzer (G257Processor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void updateSpectrum();
+    int selected = 0;
+    std::function<void (int)> onSelect;
+    static juce::Colour bandColour (int b);
+private:
+    void timerCallback() override { updateSpectrum(); repaint(); }
+    float xForFreq (double f) const;
+    double freqForX (float x) const;
+    float yForEq (double db) const;
+    float yForSpec (double db) const;
+    juce::Point<float> nodePos (int b) const;
+    juce::RangedAudioParameter* bp (int b, const char* what) const;
+    G257Processor& proc;
+    static constexpr int kOrder = 12, kN = 1 << kOrder;
+    juce::dsp::FFT fft { kOrder };
+    juce::dsp::WindowingFunction<float> window { (size_t) kN, juce::dsp::WindowingFunction<float>::hann };
+    std::vector<float> work, specPre, specPost;   // per column, dB
+    juce::Rectangle<float> plot;
+    int dragging = -1;
+    bool primed = false;
+};
+
 class G257Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -102,8 +137,24 @@ private:
     G257Slide lid;
     std::unique_ptr<juce::FileChooser> chooser;
 
+    // advanced drawer
+    juce::TextButton advButton;
+    bool advOpen = false;
+    void setAdvanced (bool open);
+    void selectBand (int b);
+    G257Analyzer analyzer;
+    juce::ToggleButton eqToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
+    MiniKnob lowCut2, highCut2;
+    juce::OwnedArray<juce::TextButton> bandBtns;
+    juce::OwnedArray<juce::ToggleButton> bandOn;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> bandOnAtt;
+    juce::OwnedArray<Segmented> bandType;
+    juce::OwnedArray<MiniKnob> bandKnobs;   // 5 per band: FREQ GAIN Q THRESH RANGE
+
     juce::Rectangle<int> topBar, stage, caseRect, deck, eyeRect, reelL, reelR, badge, grille, scaleRect,
-                         logoSlot, inMeter, outMeter, grRect, cTape, cEcho, cCab, cRoom, irNameRect, lidLabel;
+                         logoSlot, inMeter, outMeter, grRect, cTape, cEcho, cCab, cRoom, irNameRect, lidLabel,
+                         advBar, drawer, cGraph, cBand, cFilters;
     float inLv = 0, outLv = 0, grLv = 0, eyeLv = 0, reelAngle = 0, reelSpeed = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Editor)

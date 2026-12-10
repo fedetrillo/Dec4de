@@ -48,7 +48,7 @@ namespace g257
     {
     public:
         static constexpr double kRk = 220.0, kCk = 25e-6, kCc = 25e-9, kRleak = 220e3, kRgrid = 42e3;
-        static constexpr double kRL = 10e3, kLp = 6.0, kRdc = 380.0;    // reflected load, primary inductance, winding
+        static constexpr double kRL = 10e3, kLp = 10.0, kRdc = 380.0;    // reflected load, primary inductance, winding
         static constexpr double kN = 50.0;                              // 10k : 4 ohm
         static constexpr double kRsrc = 320.0, kC1 = 16e-6, kR2 = 150.0, kC2 = 16e-6, kIpre = 1.2e-3;
 
