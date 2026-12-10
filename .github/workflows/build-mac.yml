@@ -41,7 +41,7 @@ jobs:
             changed=$(git diff --name-only HEAD~1 HEAD)
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
@@ -49,22 +49,23 @@ jobs:
               Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;
               Source/city/*) cty=1 ;;
-              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1 ;;
               Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
               Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
               Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
               Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
               Source/pignose/*) pig=1 ;;
-              Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1 ;;
-              Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1 ;;
+              Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1 ;;
+              Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
+              Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) g57=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h) dic=1 ;;
               Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
               Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -81,6 +82,7 @@ jobs:
           [ $pig = 1 ] && targets="$targets Pignose_AU Pignose_VST3" && packs="$packs Pignose:P1GNO1SE:Pg01"
           [ $rka = 1 ] && targets="$targets RockAce_AU RockAce_VST3" && packs="$packs RockAce:R0CK_4CE:Ra01"
           [ $mst = 1 ] && targets="$targets Masters_AU Masters_VST3" && packs="$packs Masters:M4ST3RS:Ms01"
+          [ $g57 = 1 ] && targets="$targets G257_AU G257_VST3" && packs="$packs G257:G2S7:G257"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
