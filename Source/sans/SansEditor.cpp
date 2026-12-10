@@ -4,6 +4,7 @@ using namespace juce;
 
 namespace
 {
+    constexpr int kBaseH = 694, kDrawerH = 438;   // same drawer as DIC4DE
     const Colour yellow    (0xfff5c518);
     const Colour yellowDim (0xffb08c10);
     const Colour capBlack  (0xff2b2c2f);
@@ -47,7 +48,8 @@ SansEditor::SansEditor (SansProcessor& p)
       presence (p.apvts, "presence", "PRESENCE", capBlack), drive (p.apvts, "drive", "DRIVE", capBlack),
       high (p.apvts, "high", "HIGH", capBlack), level (p.apvts, "level", "LEVEL", capBlack),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle)
+      roomAtt (p.apvts, "roomon", roomToggle),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -102,13 +104,26 @@ SansEditor::SansEditor (SansProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1320, 694);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 SansEditor::~SansEditor() { setLookAndFeel (nullptr); }
+
+void SansEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void SansEditor::refreshPresetBox()
 {
@@ -233,7 +248,7 @@ void SansEditor::paint (Graphics& g)
     paintBody (g);
 
     // strip
-    g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
+    g.setColour (Colour (0xff111214)); g.fillRect (Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cGuide, "VOICING SWITCHES", true, false);
@@ -342,7 +357,11 @@ void SansEditor::resized()
     }
 
     // ---- control strip
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kBaseH);
+    advPanel.setBounds (drawer);
     cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
     cGuide = s;
     constexpr int kH = 100;

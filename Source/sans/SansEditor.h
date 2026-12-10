@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "SansProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // One switch of the eight-way voicing bank: a lever that sits up when on.
 class DipLever : public juce::Button
@@ -52,6 +53,12 @@ private:
 
     juce::Rectangle<int> topBar, stage, body, brandRect, selRect, knobL, knobR, dipRect, dipBank[2], ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> cRoom, cGuide;
+    // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, R0CK 4CE, B1-15R...
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    juce::Rectangle<int> drawer;
+    void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SansEditor)

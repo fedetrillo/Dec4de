@@ -7,11 +7,12 @@
 #include "../dsp/Filters.h"
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
 //    -> op-amp clipper -> speaker filters -> HIGH -> LEVEL, eight voicing DIP switches)
-//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
 class SansProcessor : public juce::AudioProcessor
 {
 public:
@@ -44,6 +45,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -63,8 +65,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
@@ -76,6 +76,7 @@ private:
     std::atomic<bool> autoReady { false };
 
     juce::AudioBuffer<float> mono;
+    juce::HeapBlock<float> inTap;
     double sr = 48000.0;
     int currentProgram = 0;
 
