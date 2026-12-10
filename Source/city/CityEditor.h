@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "CityProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Black bakelite pointer knob, as on the 70s head: no printed scale, just a dot at zero.
 class CityKnob : public juce::Component
@@ -66,6 +67,14 @@ private:
     juce::Rectangle<int> topBar, stage, clothRect, panel, jackArea, brandRect, knobArea, bypassArea, logoSlot, inMeter, outMeter, grRect;
     juce::Rectangle<int> cRat, cPower, cRoom, cCab, irNameRect, guitarLabel, bassLabel;
     float inLv = 0, outLv = 0, grLv = 0;
+
+    // advanced drawer (ui/AdvancedPanel.h): vertical ADVANCED tab right of the strip, drawer under the window
+    static constexpr int kBaseW = 1230, kBaseH = 610, kDrawerH = 438;
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    juce::Rectangle<int> drawer;
+    bool advOpen = false;
+    void setAdvanced (bool open);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CityEditor)
 };

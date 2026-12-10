@@ -174,7 +174,8 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
       down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "DRIVE"), fzGate (p.apvts, "fuzzgate", "GATE"), fzStab (p.apvts, "fuzzstab", "STAB"), fzMix (p.apvts, "fuzzmix", "MIX"),
       squeeze (p.apvts, "squeeze", "SQUEEZE"), attack (p.apvts, "attack", "ATTACK"),
-      blend (p.apvts, "blend", "BLEND"), xover (p.apvts, "dicut", "HIGH CUT")
+      blend (p.apvts, "blend", "BLEND"), xover (p.apvts, "dicut", "HIGH CUT"),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
 
@@ -244,7 +245,11 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1180, 530);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     curve.refresh();
@@ -252,6 +257,15 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
 }
 
 CenturyEditor::~CenturyEditor() { setLookAndFeel (nullptr); }
+
+void CenturyEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (kBaseW, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void CenturyEditor::refreshPresetBox()
 {
@@ -458,7 +472,11 @@ void CenturyEditor::resized()
     ledRect = Rectangle<int> (9, 9).withCentre ({ secBrand.getX() + 26, secBrand.getY() + 26 });
 
     // ---- deck in signal order: DI BLEND (split) | COMP | OCTAVE | FUZZ | (amp) | CAB  (switch + selector on top, knobs below)
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kBaseH);
+    advPanel.setBounds (drawer);
     cBlend = s.removeFromLeft (164); s.removeFromLeft (10);
     cComp = s.removeFromLeft (228); s.removeFromLeft (10);
     cOct = s.removeFromLeft (232); s.removeFromLeft (10);

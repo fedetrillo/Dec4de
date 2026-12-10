@@ -4,8 +4,8 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/CityAmp.h"
 #include "../dsp/Dynamics.h"
-#include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 #include "../dsp/BassTools.h"
 #include "../dsp/Rat.h"
 
@@ -46,6 +46,9 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
+
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
     enum Cab { cab1x12 = 0, cab2x12, cab4x12, cab4x12V30, cab1x15, cab2x10, cab4x10, cab8x10, cabIR };
@@ -62,11 +65,9 @@ private:
     decade::GuitarCab12 gcab;
     decade::BassCabVoicing bcab;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf, dryBuf;
+    juce::HeapBlock<float> irBuf, dryBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;

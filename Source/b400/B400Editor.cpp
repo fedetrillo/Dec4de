@@ -116,7 +116,8 @@ B400Editor::B400Editor (B400Processor& p)
       vol2 (p.apvts, "vol2", "VOLUME", capChrome), treble (p.apvts, "treble", "TREBLE", capChrome),
       middle (p.apvts, "middle", "MIDDLE", capChrome), bass (p.apvts, "bass", "BASS", capChrome),
       cabType (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }),
-      cabAtt (p.apvts, "cabon", cabToggle), strip (p.apvts)
+      cabAtt (p.apvts, "cabon", cabToggle), strip (p.apvts),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -166,13 +167,26 @@ B400Editor::B400Editor (B400Processor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1180, 536);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 B400Editor::~B400Editor() { setLookAndFeel (nullptr); }
+
+void B400Editor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (kBaseW, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void B400Editor::refreshPresetBox()
 {
@@ -266,7 +280,9 @@ void B400Editor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r;
+    stage = r.removeFromTop (kBaseH - 86);
+    drawer = r;
+    advPanel.setBounds (drawer);
     if (tolex.getWidth() != stage.getWidth() || tolex.getHeight() != stage.getHeight())
         tolex = makeTolex (stage.getWidth(), stage.getHeight());
 
@@ -308,6 +324,9 @@ void B400Editor::resized()
 
     // ---- faceplate, laid out like the original: boxes on top, inputs strip below
     panel = stage.reduced (18, 14);
+    // ADVANCED tab: right of the faceplate, level with the inputs strip and the cab
+    advButton.setBounds (panel.removeFromRight (40).removeFromBottom (170));
+    panel.removeFromRight (10);
     auto pnl = panel.reduced (10, 10);
     auto stripArea = pnl.removeFromBottom (40);
     pnl.removeFromBottom (10);

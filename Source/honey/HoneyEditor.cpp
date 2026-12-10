@@ -18,7 +18,8 @@ HoneyEditor::HoneyEditor (HoneyProcessor& p)
       drive (p.apvts, "drive", "OVERDRIVE", capCream), tone (p.apvts, "tone", "TONE", capCream), volume (p.apvts, "volume", "VOLUME", capCream),
       battery (p.apvts, "battery", "BATTERY"), roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "2\" MINI", "6\"", "8\"", "10\"", "12\"", "IR" })
+      cabType (p.apvts, "cabtype", { "2\" MINI", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -77,13 +78,26 @@ HoneyEditor::HoneyEditor (HoneyProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1180, 470);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 HoneyEditor::~HoneyEditor() { setLookAndFeel (nullptr); }
+
+void HoneyEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (kBaseW, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void HoneyEditor::refreshPresetBox()
 {
@@ -276,7 +290,11 @@ void HoneyEditor::resized()
     }
 
     // ---- control strip
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kBaseH);
+    advPanel.setBounds (drawer);
     cBatt = s.removeFromLeft (300); s.removeFromLeft (10);
     cRoom = s.removeFromLeft (220); s.removeFromLeft (10);
     cCab = s;

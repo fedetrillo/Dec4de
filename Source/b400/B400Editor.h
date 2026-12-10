@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "B400Processor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Bottom strip of the panel: "1 (o) INPUTS (o) 2" for each channel, 400 SERIES, FOOTSWITCH jack.
 // Click a jack to plug into it (that channel, HIGH = 1 / LOW = 2); shift-click the other
@@ -60,6 +61,14 @@ private:
     juce::Rectangle<int> topBar, stage, panel, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> boxLeft, boxDist, boxEq, boxNorm, boxBrand, eqTitle, normTitle, ledRect, wordRect;
     float inLv = 0, outLv = 0, grLv = 0;
+
+    // advanced drawer (ui/AdvancedPanel.h): vertical ADVANCED tab right of the strip, drawer under the window
+    static constexpr int kBaseW = 1230, kBaseH = 536, kDrawerH = 438;
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    juce::Rectangle<int> drawer;
+    bool advOpen = false;
+    void setAdvanced (bool open);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Editor)
 };

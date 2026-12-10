@@ -59,7 +59,7 @@ jobs:
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
               Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1 ;;
-              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1 ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; cen=1; b4=1; hon=1; cty=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de

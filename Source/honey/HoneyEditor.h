@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "HoneyProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 class HoneyEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -46,6 +47,14 @@ private:
     juce::Rectangle<int> topBar, stage, body, controlPlate, brandRect, ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> cBatt, cRoom, cCab, gaugeRect, irNameRect;
     float inLv = 0, outLv = 0, grLv = 0, sagLv = 0;
+
+    // advanced drawer (ui/AdvancedPanel.h): vertical ADVANCED tab right of the strip, drawer under the window
+    static constexpr int kBaseW = 1230, kBaseH = 470, kDrawerH = 438;
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    juce::Rectangle<int> drawer;
+    bool advOpen = false;
+    void setAdvanced (bool open);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoneyEditor)
 };

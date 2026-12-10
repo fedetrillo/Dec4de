@@ -84,6 +84,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
             juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? juce::String ("OFF") : juce::String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
 
     return { p.begin(), p.end() };
 }
@@ -97,7 +98,8 @@ B400Processor::B400Processor()
     pIn = P ("input"); pInJack = P ("injack"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pChannel = P ("channel"); pVol1 = P ("vol1"); pHarm = P ("harm"); pLevel = P ("level"); pHarmOn = P ("harmon"); pSlope = P ("slope");
     pVol2 = P ("vol2"); pMid = P ("middle"); pBass = P ("bass"); pTreble = P ("treble");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pHQ = P ("hq");
+    adv.bind (apvts);
     for (int k = 0; k < 6; ++k) pBand[k] = P (kBandIds[k]);
 }
 
@@ -163,12 +165,12 @@ void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
-    outFilter.prepare (sampleRate);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
+    inTap.allocate ((size_t) maxBlock, true);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
 void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -177,7 +179,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
     sVol1.setTargetValue (pVol1->load() / 10.0f);
     sHarm.setTargetValue (pHarm->load() / 10.0f);
@@ -250,6 +252,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -274,21 +277,22 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     inLevel.store (inPeak);
 
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         const float g = sCabGain.getNextValue();
-        const float y = (float) outFilter.process (g * (float) cab.process (m[i]) + (1.0f - g) * m[i], 0);
+        const float y = (float) adv.cut (g * (float) cab.process (m[i]) + (1.0f - g) * m[i], 0);
         float l = sOutGain.getNextValue() * y, r = l;
-        limiter.process (l, r, limitOn);
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = l;
         peak = juce::jmax (peak, std::abs (l));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
 }
 
 void B400Processor::getStateInformation (juce::MemoryBlock& destData)

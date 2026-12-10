@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "CenturyProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // HIGH GAIN / LOW GAIN input jacks: click a jack to plug into it.
 class InputJacks : public juce::Component
@@ -84,6 +85,14 @@ private:
     juce::Rectangle<int> secInput, secGain, secEq, secPost, secBrand, ledRect, outJacks;
     juce::Rectangle<int> cOct, cFuzz, cComp, cBlend, cCab, irNameRect, grLabel;
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0;
+
+    // advanced drawer (ui/AdvancedPanel.h): vertical ADVANCED tab right of the strip, drawer under the window
+    static constexpr int kBaseW = 1230, kBaseH = 530, kDrawerH = 438;
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    juce::Rectangle<int> drawer;
+    bool advOpen = false;
+    void setAdvanced (bool open);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyEditor)
 };

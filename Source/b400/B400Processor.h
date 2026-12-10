@@ -5,8 +5,8 @@
 #include "../dsp/Bass400Preamp.h"
 #include "../dsp/BassTools.h"
 #include "../dsp/Dynamics.h"
-#include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 
 // B4SS 400: the 1970s Peavey Bass 400 head, nothing added.
 // in -> INPUT -> gate -> 4x (CHANNEL 1 and/or CHANNEL 2 circuits -> passive mix -> power amp) -> [cab] -> OUTPUT -> limiter
@@ -42,6 +42,9 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
+
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -58,7 +61,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
@@ -69,6 +71,7 @@ private:
     std::atomic<bool> autoReady { false };
 
     juce::AudioBuffer<float> mono;
+    juce::HeapBlock<float> inTap;
     double sr = 48000.0;
     int currentProgram = 0;
 
@@ -78,8 +81,7 @@ private:
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pInJack, *pOut, *pGateOn, *pGateThr, *pChannel, *pVol1, *pHarm, *pLevel, *pHarmOn, *pSlope,
-                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit, *pHQ, *pLowCut, *pHighCut;
-    decade::OutputFilter outFilter;
+                       *pVol2, *pMid, *pBass, *pTreble, *pCabOn, *pCabType, *pLimit, *pHQ;
     std::atomic<float>* pBand[6];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Processor)

@@ -7,8 +7,8 @@
 #include "../dsp/Octaver.h"
 #include "../dsp/Fuzz.h"
 #include "../dsp/Dynamics.h"
-#include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
@@ -50,6 +50,9 @@ public:
 
     enum Cab { cab1x15 = 0, cab2x10, cab4x10, cab8x10, cabIR };
 
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
+
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -70,7 +73,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     decade::EnvelopeFollower envClean, envAmp;
     juce::dsp::Oversampling<float> oversampler { 2, kOversampleOrder,   // ch0 amp, ch1 parallel fuzz
@@ -88,7 +90,7 @@ private:
     std::atomic<bool> autoReady { false };
 
     juce::AudioBuffer<float> mono;
-    juce::HeapBlock<float> postOct, cleanBuf, diBuf, irBuf, fzPar, fzChunk;
+    juce::HeapBlock<float> postOct, cleanBuf, diBuf, irBuf, fzPar, fzChunk, inTap;
     double sr = 48000.0, matchGain = 0.0;
     int currentProgram = 0;
 
@@ -100,7 +102,6 @@ private:
                        *pCompOn, *pSqueeze, *pAttack, *pOctOn, *pOctPos, *pDry, *pUp, *pD1,
                        *pFzOn, *pFzRoute, *pFzDrive, *pFzGate, *pFzStab, *pFzMix,
                        *pBlendOn, *pBlend, *pXover, *pCabOn, *pCabType, *pLimit, *pPowerAmp, *pHQ, *pLowCut, *pHighCut;
-    decade::OutputFilter outFilter;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CenturyProcessor)
 };

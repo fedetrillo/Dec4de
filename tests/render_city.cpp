@@ -1,5 +1,6 @@
 // Offline render: synthesised plucked-string riff through the full plugin chain.
 #include "../Source/city/CityProcessor.h"
+#include "../Source/ui/AdvancedPanel.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
 
@@ -90,6 +91,26 @@ int main (int argc, char** argv)
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    {   // GUI snapshot with the ADVANCED drawer open while the riff plays (EQ, cut slopes, clipper)
+        CityProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block);
+        for (auto [id, v] : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",3},{"eq2gain",-4},{"eq3gain",4},{"eq3freq",800},
+                                                                      {"eq5gain",-3},{"eq6gain",-5},{"eq6freq",7000},{"lowcut",40},{"lowslope",3},{"highcut",9000},
+                                                                      {"limmode",1},{"limgain",4} })
+            setP (proc, id, v);
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi;
+        for (int s = 0; s + block <= juce::jmin (riff.getNumSamples(), (int) (fs * 3.0)); s += block)
+        { juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        for (auto* c : ed->getChildren())
+            if (auto* pnl = dynamic_cast<AdvancedPanel*> (c))
+                for (auto* a : pnl->getChildren())
+                    if (auto* an = dynamic_cast<AdvancedAnalyzer*> (a)) { for (int k = 0; k < 40; ++k) an->updateSpectrum(); }
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
     return 0;

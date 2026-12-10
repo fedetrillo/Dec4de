@@ -138,7 +138,8 @@ juce_add_plugin(City
 target_sources(City PRIVATE
     Source/city/CityProcessor.cpp
     Source/city/CityEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- HON3Y: 9 V battery mini amp
 juce_add_plugin(Honey
@@ -160,7 +161,8 @@ juce_add_plugin(Honey
 target_sources(Honey PRIVATE
     Source/honey/HoneyProcessor.cpp
     Source/honey/HoneyEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- TUB3 II: three-channel desktop valve preamp
 juce_add_plugin(Tube2
@@ -341,12 +343,14 @@ target_sources(G257 PRIVATE
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 target_sources(Century PRIVATE
     Source/century/CenturyProcessor.cpp
     Source/century/CenturyEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Anton-Regular.ttf
@@ -401,7 +405,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
-    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB400 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB400 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B4SS 400")
     target_link_libraries(RenderB400 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -411,18 +415,18 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(DenoiseTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Denoise" JucePlugin_Build_Standalone=0 ZURRA_HAS_LOGO=0)
     target_link_libraries(DenoiseTest PRIVATE DenoiseData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCity PRODUCT_NAME "RenderCity")
-    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCity PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCity PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C1TY 120")
     target_link_libraries(RenderCity PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderHoney PRODUCT_NAME "RenderHoney")
-    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderHoney PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderHoney PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="HON3Y")
     target_link_libraries(RenderHoney PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
-    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCentury PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCentury PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C3NTURY")
     target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

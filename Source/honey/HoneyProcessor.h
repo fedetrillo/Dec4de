@@ -4,8 +4,8 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/HoneyPreamp.h"
 #include "../dsp/Dynamics.h"
-#include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 #include "../dsp/MiniSpeaker.h"
 
 // HON3Y: a 9 V battery practice amp.
@@ -46,6 +46,9 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
+
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, batterySag { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
@@ -65,11 +68,9 @@ private:
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;

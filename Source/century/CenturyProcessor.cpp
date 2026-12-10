@@ -114,6 +114,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
             juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? juce::String ("OFF") : juce::String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
 
     onoff ("compon", "Comp", true);
     pct ("squeeze", "Squeeze", 0.45f);
@@ -165,6 +166,7 @@ CenturyProcessor::CenturyProcessor()
     pFzOn = P ("fuzzon"); pFzRoute = P ("fuzzroute"); pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzStab = P ("fuzzstab"); pFzMix = P ("fuzzmix");
     pBlendOn = P ("blendon"); pBlend = P ("blend"); pXover = P ("dicut");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int CenturyProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -213,8 +215,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     octaver.setTone (900.0);
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
-    outFilter.prepare (sampleRate);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 12.0); dcBlock.reset();
     envClean.prepare (sampleRate, 5.0, 150.0);
     envAmp.prepare (sampleRate, 5.0, 150.0);
@@ -234,6 +235,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     fzChunk.allocate ((size_t) kChunk, true);
     diBuf.allocate ((size_t) maxBlock, true);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
     cleanBuf.allocate ((size_t) kChunk, true);
 
     for (auto* s : { &sPre, &sSat, &sLow, &sMid, &sFreq, &sHigh, &sPost }) s->reset (sampleRate, 0.05);
@@ -256,7 +258,7 @@ void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sBlend.setCurrentAndTargetValue (pBlendOn->load() > 0.5f ? pBlend->load() : 0.0f);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void CenturyProcessor::loadImpulseResponse (const juce::File& file)
@@ -279,7 +281,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         postOct.allocate ((size_t) numSamples, true);
         fzPar.allocate ((size_t) numSamples, true);
         diBuf.allocate ((size_t) numSamples, true);
-        irBuf.allocate ((size_t) numSamples, true);
+        irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true);
     }
 
     // ---- targets ----
@@ -370,6 +372,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             double clean = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (clean));
+            inTap[start + i] = (float) clean;
             if (gateOn) clean = gate.process (clean);
             diBuf[start + i] = (float) clean;   // DI split first: untouched clean signal (no comp / octaves / fuzz / amp)
             if (compOn) { clean = comp.process (clean); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
@@ -466,7 +469,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- DI blend + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -475,16 +478,17 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double dRaw = diDelay.popSample (0);
         const double di = diFull ? dRaw : xover.process (dRaw);
         const double b = sBlend.getNextValue();
-        const double y = outFilter.process ((1.0 - b) * m[i] + b * kDiGain * di, 0);
+        const double y = adv.cut ((1.0 - b) * m[i] + b * kDiGain * di, 0);
         float l = (float) (sOutGain.getNextValue() * y), r = l;
-        limiter.process (l, r, limitOn);
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = l;
         peak = juce::jmax (peak, std::abs (l));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
 }
 
 void CenturyProcessor::getStateInformation (juce::MemoryBlock& destData)

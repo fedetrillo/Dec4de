@@ -221,7 +221,8 @@ CityEditor::CityEditor (CityProcessor& p)
       cabGuitar (p.apvts, "cabtype", { "1x12", "2x12", "4x12", "4x12 V30" }, 0),
       cabBass (p.apvts, "cabtype", { "1x15", "2x10", "4x10", "8x10" }, 4),
       cabIr (p.apvts, "cabtype", { "IR" }, 8),
-      ratMode (p.apvts, "ratmode", { "RAT2", "TURBO", "DIRTY" })
+      ratMode (p.apvts, "ratmode", { "RAT2", "TURBO", "DIRTY" }),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -269,13 +270,26 @@ CityEditor::CityEditor (CityProcessor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
 
-    setSize (1180, 610);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 CityEditor::~CityEditor() { setLookAndFeel (nullptr); }
+
+void CityEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (kBaseW, open ? kBaseH + kDrawerH : kBaseH);
+}
 
 void CityEditor::setParam (const char* id, float v)
 {
@@ -537,7 +551,11 @@ void CityEditor::resized()
         k->setBounds (knobArea.removeFromLeft (w).withHeight (knobArea.getHeight()));
     }
 
-    auto st = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    auto st = Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (st.removeFromRight (40));
+    st.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kBaseH);
+    advPanel.setBounds (drawer);
     cRat = st.removeFromLeft (330); st.removeFromLeft (10);
     cPower = st.removeFromLeft (120); st.removeFromLeft (10);
     cRoom = st.removeFromLeft (210); st.removeFromLeft (10);
