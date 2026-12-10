@@ -48,8 +48,9 @@ namespace g257
     {
     public:
         static constexpr double kRk = 220.0, kCk = 25e-6, kCc = 25e-9, kRleak = 220e3, kRgrid = 42e3;
-        static constexpr double kRL = 10e3, kLp = 10.0, kRdc = 380.0;    // reflected load, primary inductance, winding
+        static constexpr double kRL = 10e3, kLp = 20.0, kRdc = 380.0;    // reflected load, primary inductance, winding
         static constexpr double kN = 50.0;                              // 10k : 4 ohm
+        static constexpr double kCp = 5e-9;                             // the 5n / 3 kV across the primary (about 3 kHz with the load)
         static constexpr double kRsrc = 320.0, kC1 = 16e-6, kR2 = 150.0, kC2 = 16e-6, kIpre = 1.2e-3;
 
         void prepare (double fs)
@@ -68,7 +69,7 @@ namespace g257
             ipq = ip; vkq = vk; v1q = v1; v2q = v2; ig2q = ig2;
             reset();
         }
-        void reset() { ip = ipq; vk = vkq; v1 = v1q; v2 = v2q; ig2 = ig2q; iL = 0.0; vc = 0.0; vgPrev = 0.0; leak.reset(); grid = 0.0; }
+        void reset() { ip = ipq; vk = vkq; v1 = v1q; v2 = v2q; ig2 = ig2q; iL = 0.0; vL = 0.0; vc = 0.0; vgPrev = 0.0; leak.reset(); grid = 0.0; }
 
         // grid drive (volts at the second triode's plate) -> volts on the speaker
         inline double process (double x)
@@ -94,7 +95,8 @@ namespace g257
             vc += dt / kCc * ((x - vc) / kRleak + igrid);
 
             solve (vg, false);
-            const double vL = kRL * (ip - ipq - iL);
+            // primary node: load, primary inductance and the 5n plate cap
+            vL += dt / kCp * ((ip - ipq) - vL / kRL - iL);
             iL += dt * vL / kLp;
             // cathode cap and the supply
             vk += dt / kCk * (ip + ig2 + igrid - vk / kRk);
@@ -119,7 +121,7 @@ namespace g257
             {
                 auto f = [&] (double Ii, double& sc)
                 {
-                    const double vp = dc ? A : A - kRL * (Ii - ipq - iL);
+                    const double vp = dc ? A : A - vL - kRp * (Ii - ip);
                     double ia; el95 (vg - vk, v2 - vk, vp - vk, ia, sc);
                     return Ii - ia;
                 };
@@ -130,12 +132,14 @@ namespace g257
                 I = std::max (0.0, I - dI);
                 if (std::abs (dI) < 1e-9) break;
             }
-            double sc; double ia; const double vp = dc ? A : A - kRL * (I - ipq - iL);
+            double sc; double ia; const double vp = dc ? A : A - vL - kRp * (I - ip);
             el95 (vg - vk, v2 - vk, vp - vk, ia, sc);
             ip = I; ig2 = sc;
         }
 
         city::OnePoleTPT leak;
+        double vL = 0.0;
+        static constexpr double kRp = 2000.0;   // short-term plate load inside one step (the cap holds the plate)
         double dt = 1.0 / 96000.0, ip = 0.02, ig2 = 0.004, vk = 5.0, v1 = 196.0, v2 = 183.0, iL = 0.0, vc = 0.0, vgPrev = 0.0, grid = 0.0;
         double ipq = 0.02, vkq = 5.0, v1q = 196.0, v2q = 183.0, ig2q = 0.004;
     };
@@ -181,8 +185,8 @@ class G257Speaker
 public:
     void prepare (double fs)
     {
-        f[0].setHighPass (fs, 165.0, 0.85);
-        f[1].setPeak (fs, 320.0, 1.6, 3.5);      // cone resonance in the case
+        f[0].setHighPass (fs, 115.0, 0.95);
+        f[1].setPeak (fs, 230.0, 1.3, 4.5);      // cone resonance in the case
         f[2].setPeak (fs, 750.0, 1.2, -2.0);
         f[3].setPeak (fs, 2300.0, 1.4, 4.5);     // paper cone break-up
         f[4].setPeak (fs, 4200.0, 2.5, -3.0);    // louvres
