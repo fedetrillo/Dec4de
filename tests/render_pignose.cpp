@@ -54,8 +54,8 @@ int main (int argc, char** argv)
         { "16_si_boost",       { {"version",1},{"volume",7},{"boost",24} } },
         { "14_12in_lid_shut",  { {"version",0},{"volume",7},{"cabtype",5},{"lid",1} } },
         { "11_ge_cab_12in",    { {"version",0},{"volume",7},{"cabtype",5} } },
-        { "12_eq_pre_mid",     { {"version",0},{"volume",6},{"eqon",1},{"eqpos",0},{"eqmid",9},{"eqfreq",5.5f},{"eqq",4},{"eqlow",3} } },
-        { "13_eq_post_scoop",  { {"version",1},{"volume",6},{"eqon",1},{"eqpos",1},{"eqmid",1.5f},{"eqfreq",5},{"eqq",3},{"eqhigh",6.5f} } },
+        { "12_ge_fuzz",        { {"version",0},{"volume",5},{"fuzzon",1},{"fuzzdrive",0.7f} } },
+        { "13_si_fuzz_blend",  { {"version",1},{"volume",4},{"fuzzon",1},{"fuzzdrive",0.85f},{"fuzzblend",0.6f},{"fuzzgate",0.3f},{"eqon",1},{"eq3gain",-4} } },
     };
     for (auto& sc : scenes)
     {
@@ -93,6 +93,14 @@ int main (int argc, char** argv)
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    {   // GUI snapshot with the ADVANCED drawer open
+        PignoseProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (1); proc.prepareToPlay (fs, block);
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_adv.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
     return 0;

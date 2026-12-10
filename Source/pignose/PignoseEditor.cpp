@@ -177,6 +177,8 @@ void PigToggle::paint (Graphics& g)
 }
 
 // ---------------------------------------------------------------------------------------------- editor
+namespace { constexpr int kClosedH = 694, kOpenH = 694 + 438; }
+
 PignoseEditor::PignoseEditor (PignoseProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
@@ -186,11 +188,12 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
-      eqLow (p.apvts, "eqlow", "LOW"), eqMid (p.apvts, "eqmid", "MID"), eqFreq (p.apvts, "eqfreq", "FREQ"),
-      eqQ (p.apvts, "eqq", "Q"), eqHigh (p.apvts, "eqhigh", "HIGH"), eqLevel (p.apvts, "eqlevel", "LEVEL"),
-      eqAtt (p.apvts, "eqon", eqToggle), eqPos (p.apvts, "eqpos", { "PRE", "POST" }),
+      fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
+      fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
+      fzAtt (p.apvts, "fuzzon", fzToggle),
       cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "ORIG 5\"", "2\"", "6\"", "8\"", "10\"", "12\"", "IR" })
+      cabType (p.apvts, "cabtype", { "ORIG 5\"", "2\"", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -198,8 +201,8 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. At 44.1 / 48 kHz the circuit is always oversampled (the silicon output stage needs it), so HQ only changes anything at 88.2 kHz and up.");
     roomToggle.setButtonText ("ROOM");
-    eqToggle.setButtonText ("PQ EQ");
-    eqToggle.setTooltip ("The Ibanez PQ-L parametric EQ circuit: LOW and HI shelves, MID +-15 dB swept 80 Hz - 6 kHz by FREQ, Q from wide to narrow. 5 = flat");
+    fzToggle.setButtonText ("FUZZ");
+    fzToggle.setTooltip ("The DIC4DE fuzz (four-transistor muff circuit) as a pedal in front of the amp, before BOOST");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("Off = PREAMP OUT: the output transformer's secondary through 33k, straight to the DAW with no speaker");
     irButton.onClick = [this]
@@ -228,8 +231,11 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &volume, &battery, &lid, &boostKnob, &version, &roomMix, &roomSize, &roomToggle,
-             &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel, &eqToggle, &eqPos, &cabToggle, &cabType, &irButton })
+             &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &fzToggle, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
 
     prevBtn.getProperties().set ("flat", true);
     nextBtn.getProperties().set ("flat", true);
@@ -253,13 +259,23 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (1440, 694);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
 }
 
 PignoseEditor::~PignoseEditor() { setLookAndFeel (nullptr); }
+
+void PignoseEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1440, open ? kOpenH : kClosedH);
+}
 
 void PignoseEditor::refreshPresetBox()
 {
@@ -294,8 +310,8 @@ void PignoseEditor::timerCallback()
     const bool cabOn = cabToggle.getToggleState();
     lid.setAlpha (cabOn ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabOn ? 1.0f : 0.45f);
-    for (auto* c : { (Component*) &eqLow, (Component*) &eqMid, (Component*) &eqFreq, (Component*) &eqQ, (Component*) &eqHigh, (Component*) &eqLevel, (Component*) &eqPos })
-        c->setAlpha (eqToggle.getToggleState() ? 1.0f : 0.45f);
+    for (auto* c : { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol })
+        c->setAlpha (fzToggle.getToggleState() ? 1.0f : 0.45f);
 }
 
 void PignoseEditor::paintCase (Graphics& g)
@@ -403,8 +419,8 @@ void PignoseEditor::paint (Graphics& g)
     // strip
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
+    paintCard (g, cFuzz, {}, true, false);
     paintCard (g, cRoom, {}, true, false);
-    paintCard (g, cEq, {}, true, false);
     paintCard (g, cCab, {}, true, false);
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
@@ -479,14 +495,18 @@ void PignoseEditor::resized()
     boostKnob.setBounds (row.removeFromLeft (w).withSizeKeepingCentre (jmin (w, 150), 150).translated (0, -14));
     version.setBounds (row.withSizeKeepingCentre (jmin (w, 140), 130).translated (0, -14));
 
-    // ---- control strip: ROOM | PQ EQ | CAB
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
-    cRoom = s.removeFromLeft (230); s.removeFromLeft (10);
-    cEq = s.removeFromLeft (640); s.removeFromLeft (10);
+    // ---- control strip: FUZZ | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (stage.getBottom() + (kClosedH - stage.getBottom()));
+    advPanel.setBounds (drawer);
+    cFuzz = s.removeFromLeft (430); s.removeFromLeft (10);
+    cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
     constexpr int kH = 100;
+    layoutRow (layoutCardHeader (cFuzz, &fzToggle, 84, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 70, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
-    layoutRow (layoutCardHeader (cEq, &eqToggle, 96, &eqPos, 150), { &eqLow, &eqMid, &eqFreq, &eqQ, &eqHigh, &eqLevel }, 76, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);
     cabType.setBounds (cb.removeFromTop (30));

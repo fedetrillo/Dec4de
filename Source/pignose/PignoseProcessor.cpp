@@ -7,6 +7,15 @@ namespace
     constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
     constexpr double kSpeakerToFS = 0.11;   // about 6 V peak on the 8 ohm tap flat out -> -3.5 dBFS before the box
     constexpr double kPreampToFS = 0.08;    // PREAMP OUT: the 16 ohm tap through 33k, about 9 V peak flat out
+    // the DIC4DE muff's output level vs SUSTAIN (measured on the circuit); FUZZ VOLUME 0 dB = level-matched with the clean signal
+    inline double muffMakeup (double sustain)
+    {
+        static const double db[11] = { -5.0, 0.7, 6.3, 10.1, 12.6, 14.2, 15.2, 15.7, 15.9, 16.0, 16.3 };
+        const double x = juce::jlimit (0.0, 1.0, sustain) * 10.0;
+        const int i = juce::jmin (9, (int) x);
+        const double g = db[i] + (db[i + 1] - db[i]) * (x - i);
+        return std::pow (10.0, -g / 20.0);
+    }
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()
@@ -61,21 +70,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
                                                          StringArray { "Original 5\"", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
-    onoff ("eqon", "EQ", false);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "eqpos", 1 }, "EQ Position", StringArray { "Pre", "Post" }, 1));
-    knob ("eqlow", "EQ Low", 5.0f);
-    knob ("eqmid", "EQ Mid", 5.0f);
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eqfreq", 1 }, "EQ Freq", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
-        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
-        { const double f = decade::ParaEq::centreHz (v / 10.0); return f >= 1000.0 ? String (f / 1000.0, 2) + " kHz" : String (roundToInt (f)) + " Hz"; })));
-    knob ("eqq", "EQ Q", 5.0f);
-    knob ("eqhigh", "EQ High", 5.0f);
-    db ("eqlevel", "EQ Level", -12.0f, 12.0f, 0.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.25f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
+    onoff ("fuzzon", "Fuzz", false);
+    unit ("fuzzdrive", "Fuzz Sustain", 0.6f);
+    unit ("fuzztone", "Fuzz Tone", 0.5f);
+    unit ("fuzzgate", "Fuzz Gate", 0.0f);
+    unit ("fuzzblend", "Fuzz Blend", 1.0f);
+    db ("fuzzvol", "Fuzz Volume", -24.0f, 12.0f, 0.0f);
     onoff ("hq", "HQ", false);
     {
         NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
@@ -87,6 +92,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -98,10 +104,11 @@ PignoseProcessor::PignoseProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pBoost = P ("boost"); pVolume = P ("volume"); pBattery = P ("battery"); pVersion = P ("version"); pLid = P ("lid");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pEqOn = P ("eqon"); pEqPos = P ("eqpos");
-    pEqLow = P ("eqlow"); pEqMid = P ("eqmid"); pEqFreq = P ("eqfreq"); pEqQ = P ("eqq"); pEqHigh = P ("eqhigh"); pEqLevel = P ("eqlevel");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype");
+    pFzOn = P ("fuzzon"); pFzDrive = P ("fuzzdrive"); pFzTone = P ("fuzztone"); pFzGate = P ("fuzzgate"); pFzBlend = P ("fuzzblend"); pFzVol = P ("fuzzvol");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int PignoseProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -148,10 +155,18 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sVolume.reset (sampleRate, 0.05); sVolume.setCurrentAndTargetValue (pVolume->load() / 10.0f);
     sBattery.reset (sampleRate, 0.3); sBattery.setCurrentAndTargetValue (pBattery->load() / 10.0f);
     sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
-    boost.prepare (sampleRate); boost.setBoostDb (pBoost->load());
-    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker, &sCabGain, &sEqGain }) s->reset (sampleRate, 0.03);
+    for (int q = 0; q < 2; ++q)
+    {
+        const double f = q == 1 ? osRate : sampleRate;
+        boost[q].prepare (f); boost[q].setBoostDb (pBoost->load());
+        fuzz[q].setParams ({ pFzDrive->load(), pFzTone->load(), pFzGate->load() });
+        fuzz[q].prepare (f);
+    }
+    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sSpeaker, &sCabGain, &sFzGain, &sFzBlend, &sFzLevel }) s->reset (sampleRate, 0.03);
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-    sEqGain.setCurrentAndTargetValue (pEqOn->load() > 0.5f ? 1.0f : 0.0f);
+    sFzGain.setCurrentAndTargetValue (pFzOn->load() > 0.5f ? 1.0f : 0.0f);
+    sFzBlend.setCurrentAndTargetValue (pFzBlend->load());
+    sFzLevel.setCurrentAndTargetValue ((float) (muffMakeup (pFzDrive->load()) * juce::Decibels::decibelsToGain (pFzVol->load())));
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
@@ -168,9 +183,8 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lidFilter.setLid (pLid->load() / 10.0);
     mini.prepare (sampleRate);
     cab.prepare (sampleRate);
-    eq.prepare (sampleRate);
-    updateEq();
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
@@ -179,12 +193,11 @@ void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void PignoseProcessor::loadImpulseResponse (const juce::File& file)
@@ -195,26 +208,18 @@ void PignoseProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void PignoseProcessor::updateEq()
-{
-    decade::ParaEq::Params e;
-    e.low = pEqLow->load() / 10.0; e.mid = pEqMid->load() / 10.0; e.freq = pEqFreq->load() / 10.0; e.q = pEqQ->load() / 10.0;
-    e.high = pEqHigh->load() / 10.0; e.level = pEqLevel->load();
-    eq.set (e);
-}
-
 void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-    sEqGain.setTargetValue (pEqOn->load() > 0.5f ? 1.0f : 0.0f);
-    updateEq();
-    const bool eqPost = pEqPos->load() > 0.5f;
+    sFzGain.setTargetValue (pFzOn->load() > 0.5f ? 1.0f : 0.0f);
+    sFzBlend.setTargetValue (pFzBlend->load());
+    sFzLevel.setTargetValue ((float) (muffMakeup (pFzDrive->load()) * juce::Decibels::decibelsToGain (pFzVol->load())));
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
     if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
     sVolume.setTargetValue (pVolume->load() / 10.0f);
@@ -269,16 +274,20 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         sBoost.skip (juce::jmax (0, n - 1));
         const double boostDb = sBoost.getNextValue();
         const bool boostOn = boostDb > 0.05 || boostWasOn;
-        if (boostOn) boost.setBoostDb (boostDb);
-        if (boostDb <= 0.05 && boostWasOn) boost.reset();
+        if (boostOn) boost[q].setBoostDb (boostDb);
+        if (boostDb <= 0.05 && boostWasOn) boost[q].reset();
         boostWasOn = boostDb > 0.05;
+        sFzGain.skip (juce::jmax (0, n - 1)); sFzBlend.skip (juce::jmax (0, n - 1)); sFzLevel.skip (juce::jmax (0, n - 1));
+        const double fzOn = sFzGain.getNextValue();
+        const double fzWet = fzOn * sFzBlend.getNextValue(), fzLevel = sFzLevel.getNextValue();
+        const bool fuzzRun = fzOn > 0.0 || sFzGain.isSmoothing();
+        if (fuzzRun) fuzz[q].setParams ({ pFzDrive->load(), pFzTone->load(), pFzGate->load() });
         for (int i = 0; i < n; ++i)
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
-            if (boostOn) v = boost.process (v);
-            if (! eqPost) { const double e = sEqGain.getNextValue(); if (e > 0.0) v = e * eq.process (v) + (1.0 - e) * v; }
             x[i] = (float) v;
         }
         // version cross-fade: gains move once per chunk
@@ -294,7 +303,9 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         for (int i = 0; i < un; ++i)
         {
             const float t = (float) (i + 1) / (float) un;
-            const double in = u[i] * kVoltsPerFS;
+            double in = u[i] * kVoltsPerFS;
+            if (fuzzRun) in = (1.0 - fzWet) * in + fzWet * fzLevel * fuzz[q].process (in);   // FUZZ, BLEND clean / fuzz
+            if (boostOn) in = boost[q].process (in);                                           // BOOST
             double y = 0.0;
             for (int v = 0; v < 2; ++v)
             {
@@ -310,9 +321,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             const double sec = dcBlock.highPass (x[i]);
             const float s = sSpeaker.getNextValue();
-            double v = sec * (s * decade::PignoseAmp::kTapRatio * kSpeakerToFS + (1.0f - s) * decade::PignoseAmp::kPreampOut * kPreampToFS);
-            if (eqPost) { const double e = sEqGain.getNextValue(); if (e > 0.0) v = e * eq.process (v) + (1.0 - e) * v; }
-            x[i] = (float) v;
+            x[i] = (float) (sec * (s * decade::PignoseAmp::kTapRatio * kSpeakerToFS + (1.0f - s) * decade::PignoseAmp::kPreampOut * kPreampToFS));
         }
     }
     inLevel.store (inPeak);
@@ -342,7 +351,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -351,16 +360,17 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
 }
 
 void PignoseProcessor::getStateInformation (juce::MemoryBlock& destData)

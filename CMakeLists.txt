@@ -270,6 +270,7 @@ juce_add_plugin(Pignose
 target_sources(Pignose PRIVATE
     Source/pignose/PignoseProcessor.cpp
     Source/pignose/PignoseEditor.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 juce_add_plugin(RockAce
@@ -452,7 +453,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderB115 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPignose PRODUCT_NAME "RenderPignose")
-    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPignose PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPignose PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="P1GNO1SE")
     target_link_libraries(RenderPignose PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

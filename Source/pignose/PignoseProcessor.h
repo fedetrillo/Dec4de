@@ -5,15 +5,16 @@
 #include "../dsp/PignosePreamp.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
-#include "../dsp/Limiter.h"
+#include "../dsp/BigMuff.h"
+#include "../ui/Advanced.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
-#include "../dsp/ParaEq.h"
 
 // P1GNO1SE: a 70s battery practice amp, whole circuit (preamp, driver transformer, class B push-pull,
 // output transformer, global feedback), in its two versions: GE (germanium PNP) and SI (silicon NPN).
-// in -> INPUT -> gate -> [PQ EQ pre] -> 2x (circuit[GE | SI], cross-faded on a switch) -> SPEAKER tap or PREAMP OUT
-//    -> [PQ EQ post] -> CAB (original 5" box + LID / 2" mini / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+// in -> INPUT -> gate -> 2x ([FUZZ: the DIC4DE muff] -> [BOOST] -> circuit[GE | SI], cross-faded on a switch)
+//    -> SPEAKER tap (CAB on) or PREAMP OUT (CAB off) -> CAB (original 5" box + LID / 2" mini / 6 / 8 / 10 / 12 / IR)
+//    -> ROOM -> ADVANCED (LOW/HIGH CUT with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
 class PignoseProcessor : public juce::AudioProcessor
 {
 public:
@@ -48,6 +49,7 @@ public:
     enum Cab { cabOriginal = 0, cabMini, cab6, cab8, cab10, cab12, cabIR };
 
     juce::AudioProcessorValueTreeState apvts;
+    decade::Advanced adv;   // ADVANCED drawer (ui/Advanced.h)
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, supply { 9.0f };
@@ -65,24 +67,21 @@ private:
     decade::PignoseAmp amp[2][2];   // [quality][version]
     decade::PignoseSpeaker speaker;
     decade::PignoseLid lidFilter;
-    decade::PignoseBoost boost;
+    decade::PignoseBoost boost[2];   // [quality]
     bool boostWasOn = false;
+    decade::BigMuff fuzz[2];         // [quality]
     decade::MiniSpeaker mini;
     decade::CabVoicing cab;
-    decade::ParaEq eq;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
-    void updateEq();
     float verGain[2] { 1.0f, 0.0f };
     int activeVer = 0;
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
@@ -97,11 +96,11 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sBoost, sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sEqGain;
+    juce::SmoothedValue<float> sBoost, sVolume, sBattery, sInGain, sOutGain, sRoomMix, sRoomGain, sSpeaker, sCabGain, sFzGain, sFzBlend, sFzLevel;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pVolume, *pBattery, *pVersion, *pLid,
-                       *pCabOn, *pCabType, *pEqOn, *pEqPos, *pEqLow, *pEqMid, *pEqFreq, *pEqQ, *pEqHigh, *pEqLevel,
+                       *pCabOn, *pCabType, *pFzOn, *pFzDrive, *pFzTone, *pFzGate, *pFzBlend, *pFzVol,
                        *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ, *pLowCut, *pHighCut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PignoseProcessor)

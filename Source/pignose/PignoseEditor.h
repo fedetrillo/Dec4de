@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PignoseProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Knurled black skirt, chrome ring, black cap with machined rings and a white dot (the B1-15R knob).
 class PigKnob : public juce::Component
@@ -73,11 +74,10 @@ private:
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
 
-    // PQ parametric EQ
-    MiniKnob eqLow, eqMid, eqFreq, eqQ, eqHigh, eqLevel;
-    juce::ToggleButton eqToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
-    Segmented eqPos;
+    // FUZZ: the DIC4DE muff in front of the amp
+    MiniKnob fzDrive, fzTone, fzGate, fzBlend, fzVol;
+    juce::ToggleButton fzToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment fzAtt;
 
     // cabinet
     juce::ToggleButton cabToggle;
@@ -86,7 +86,13 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, stage, caseRect, panel, grille, brandRect, ledRect, logoSlot, inMeter, outMeter, grRect, cRoom, cEq, cCab, irNameRect;
+    juce::Rectangle<int> topBar, stage, caseRect, panel, grille, brandRect, ledRect, logoSlot, inMeter, outMeter, grRect, cRoom, cFuzz, cCab, irNameRect, drawer;
+    // advanced drawer (ui/AdvancedPanel.h)
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
+
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0, vcc = 9.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PignoseEditor)
