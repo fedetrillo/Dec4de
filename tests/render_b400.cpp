@@ -50,6 +50,9 @@ int main (int argc, char** argv)
         { "07_hot",             { {"channel",2},{"input",18},{"vol1",10},{"vol2",10},{"harm",10},{"level",10} } },
         { "08_lowjack_nocab",   { {"channel",1},{"injack",1},{"cabon",0} } },
         { "09_hq_both",         { {"hq",1},{"channel",2} } },
+        // played softer (INPUT -12 dB): with the valve-style sag the level drops less than 12 dB
+        { "10_ch2_soft",        { {"channel",1},{"input",-12} } },
+        { "11_ch1_harm_soft",   { {"channel",0},{"harm",9},{"level",8},{"input",-12} } },
     };
 
     for (auto& sc : scenes)

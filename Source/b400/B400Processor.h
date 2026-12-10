@@ -9,7 +9,7 @@
 #include "../ui/Advanced.h"
 
 // B4SS 400: the 1970s Peavey Bass 400 head, nothing added.
-// in -> INPUT -> gate -> 4x (CHANNEL 1 and/or CHANNEL 2 circuits -> passive mix -> power amp) -> [cab] -> OUTPUT -> limiter
+// in -> INPUT -> gate -> 4x (CHANNEL 1 and/or CHANNEL 2 circuits -> passive mix -> valve-style sag -> power amp) -> [cab] -> OUTPUT -> limiter
 class B400Processor : public juce::AudioProcessor
 {
 public:
@@ -58,6 +58,7 @@ private:
     // circuits at the plain rate [0] (ECO) and oversampled [1] (HQ / offline render)
     decade::Bass400Ch1 ch1s[2];
     decade::Bass400Ch2 ch2s[2];
+    decade::Bass400Sag sags[2];
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;

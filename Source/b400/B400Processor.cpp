@@ -5,6 +5,8 @@ namespace
 {
     constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
     constexpr double kPowerToFS = 0.5;      // full power-amp output = -6 dBFS
+    constexpr double kDrive = 1.6 / 3.0;   // channels -> power amp: the 10k mixing network, plus 4 dB more gain than the original (Fede)
+    constexpr double kSagMakeup = 1.6;   // after the valve-style sag: about +2 dB louder at the default settings
     constexpr const char* kBandIds[6] = { "eq100", "eq300", "eq600", "eq1k2", "eq2k5", "eq5k" };
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
@@ -160,6 +162,7 @@ void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int k = 0; k < 2; ++k) { ch1s[k].setParams (p1); ch1s[k].prepare (k == 1 ? osRate : sampleRate); }
     decade::Bass400Ch2::Params p2 { sVol2.getCurrentValue(), sMid.getCurrentValue(), sBass.getCurrentValue(), sTreble.getCurrentValue(), p1.lowJack };
     for (int k = 0; k < 2; ++k) { ch2s[k].setParams (p2); ch2s[k].prepare (k == 1 ? osRate : sampleRate); }
+    for (int k = 0; k < 2; ++k) sags[k].prepare (k == 1 ? osRate : sampleRate);
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));   // ECO keeps the HQ latency
 
@@ -230,6 +233,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     auto& ch1 = ch1s[q];
     auto& ch2 = ch2s[q];
+    auto& sag = sags[q];
     float inPeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
     {
@@ -268,7 +272,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             // only the channels in use are simulated; both outputs meet through 10k resistors
             if (g1 > 1.0e-4) y += g1 * ch1.process (vin);
             if (g2 > 1.0e-4) y += g2 * ch2.process (vin);
-            u[i] = (float) (kPowerToFS * decade::bass400PowerAmp (y / 3.0));
+            u[i] = (float) (kPowerToFS * decade::bass400PowerAmp (kSagMakeup * sag.process (y * kDrive)));
         }
         if (q == 1) oversampler.processSamplesDown (block);
         else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
