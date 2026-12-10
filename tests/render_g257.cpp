@@ -53,6 +53,8 @@ int main (int argc, char** argv)
         { "11_fuzz_cab_off",   { {"volume",100},{"cabon",0},{"roomon",0} } },
         { "12_crunch_boost12", { {"volume",60},{"boost",12},{"roomon",0} } },
         { "13_fuzz_boost24",   { {"volume",100},{"boost",24},{"roomon",0} } },
+        { "15_fuzz_clipper",   { {"volume",100},{"boost",12},{"limmode",1},{"limgain",6},{"limsoftness",0.3f},{"roomon",0} } },
+        { "16_fuzz_limiter",   { {"volume",100},{"boost",12},{"limmode",0},{"limgain",6},{"roomon",0} } },
         { "14_fuzz_boost24_tape", { {"volume",100},{"boost",24},{"tape",1},{"taperec",7},{"roomon",1} } },
     };
 
@@ -98,7 +100,7 @@ int main (int argc, char** argv)
     }
     {   // advanced drawer open, after some audio so the analyser has something to show
         G257Processor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (2); setP (proc, "boost", 12); 
-        for (auto kv : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",2.5f},{"eq2gain",-3},{"eq3gain",-4},{"eq3q",1.6f},{"eq4gain",2},{"eq5gain",-3},{"limsoft",1},{"limgain",4},{"eq6gain",-5},{"eq6freq",7000},{"lowcut",80},{"lowslope",3},{"highcut",11000},{"highslope",1} })
+        for (auto kv : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",2.5f},{"eq2gain",-3},{"eq3gain",-4},{"eq3q",1.6f},{"eq4gain",2},{"eq4on",0},{"eq5gain",-3},{"limmode",1},{"limgain",4},{"eq6gain",-5},{"eq6freq",7000},{"lowcut",80},{"lowslope",3},{"highcut",11000},{"highslope",1} })
             setP (proc, kv.first, kv.second);
         proc.prepareToPlay (fs, block);
         juce::MidiBuffer midi;

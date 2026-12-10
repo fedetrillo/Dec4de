@@ -161,6 +161,11 @@ private:
     juce::TextButton advButton;
     bool advOpen = false;
     void setAdvanced (bool open);
+    void updateLimiterMode();
+    struct BandLnf : DecadeLookAndFeel
+    {
+        void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+    } bandLnf;
     void selectBand (int b);
     G257Analyzer analyzer;
     juce::ToggleButton eqToggle;
@@ -174,7 +179,8 @@ private:
     // advanced limiter
     juce::ToggleButton limToggle2, limAuto, limSoft;
     juce::AudioProcessorValueTreeState::ButtonAttachment limAtt2, limAutoAtt, limSoftAtt;
-    MiniKnob limGain, limCeil, limRel;
+    MiniKnob limGain, limCeil, limRel, limSoftness;
+    Segmented limMode;
     G257Knob boostKnob;
     std::array<juce::Rectangle<int>, 8> cols;   // LC, bands 1..6, HC
     juce::Rectangle<int> cLim, grBig, headRect;

@@ -102,6 +102,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout G257Processor::createLayout(
     }
     onoff ("limauto", "Limiter Auto Release", false);
     onoff ("limsoft", "Limiter Soft Clip", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "limmode", 1 }, "Limiter Mode", StringArray { "Limiter", "Clipper" }, 0));
+    unit ("limsoftness", "Clipper Softness", 0.5f);
     {
         const float fDef[] { 90.0f, 250.0f, 600.0f, 1500.0f, 3500.0f, 9000.0f };
         const int tDef[] { 0, 1, 1, 1, 1, 2 };
@@ -141,6 +143,7 @@ G257Processor::G257Processor()
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
     pEqOn = P ("eqon"); pLowSlope = P ("lowslope"); pHighSlope = P ("highslope"); pBoost = P ("boost");
     pLimGain = P ("limgain"); pLimCeil = P ("limceil"); pLimRel = P ("limrel"); pLimAuto = P ("limauto"); pLimSoft = P ("limsoft");
+    pLimMode = P ("limmode"); pLimSoftness = P ("limsoftness");
     for (int b = 0; b < decade::DynamicEq::kBands; ++b)
     {
         auto g = [&] (const char* w) { return apvts.getRawParameterValue (bandId (b, w)); };
@@ -390,6 +393,7 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         decade::AdvLimiter::Params lp;
         lp.gainDb = pLimGain->load(); lp.ceilingDb = pLimCeil->load(); lp.releaseMs = pLimRel->load();
         lp.autoRelease = pLimAuto->load() > 0.5f; lp.softClip = pLimSoft->load() > 0.5f;
+        lp.clipper = pLimMode->load() > 0.5f; lp.softness = pLimSoftness->load();
         limiter.set (lp);
     }
     cuts.set (pLowCut->load(), (int) pLowSlope->load(), pHighCut->load(), (int) pHighSlope->load());

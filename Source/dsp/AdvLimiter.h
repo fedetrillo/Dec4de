@@ -13,7 +13,7 @@ namespace decade
 class AdvLimiter
 {
 public:
-    struct Params { double gainDb = 0.0, ceilingDb = -0.3, releaseMs = 80.0; bool autoRelease = false, softClip = false; };
+    struct Params { double gainDb = 0.0, ceilingDb = -0.3, releaseMs = 80.0, softness = 0.5; bool autoRelease = false, softClip = false, clipper = false; };
 
     void prepare (double sampleRate)
     {
@@ -30,7 +30,7 @@ public:
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
         std::fill (peaks.begin(), peaks.end(), 0.0f);
-        pos = 0; gain = 1.0f; reduction = 0.0f; slowEnv = 1.0f;
+        pos = 0; gain = 1.0f; reduction = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
     }
     int latency() const { return look; }
 
@@ -49,6 +49,22 @@ public:
     {
         if (! active) { reduction = 0.0f; return; }
         l *= pre; r *= pre;
+        if (par.clipper)
+        {   // clipper: no gain riding, every peak is cut at the ceiling (anti-aliased), through the
+            // same look-ahead delay so the latency does not move between modes
+            const float inPk = std::max (std::abs (l), std::abs (r));
+            l = (float) clip (l, 0); r = (float) clip (r, 1);
+            const float outPk = std::max (std::abs (l), std::abs (r));
+            bufL[(size_t) pos] = l; bufR[(size_t) pos] = r; peaks[(size_t) pos] = 0.0f;
+            const int rd = (pos + 1) % (look + 1);
+            l = std::clamp (bufL[(size_t) rd], -ceiling, ceiling);
+            r = std::clamp (bufR[(size_t) rd], -ceiling, ceiling);
+            const float red = inPk > outPk && inPk > 1e-6f ? 1.0f - outPk / inPk : 0.0f;
+            reduction = std::max (red, reduction * 0.9995f);
+            gain = 1.0f;
+            pos = rd;
+            return;
+        }
         if (par.softClip)
         {   // rounds off everything above about -6 dB under the ceiling, unity below
             auto sc = [this] (float x)
@@ -82,6 +98,27 @@ public:
     float gainReduction() const { return reduction; }
 
 private:
+    // soft-knee clip, normalised to a ceiling of 1: SOFTNESS 0 = hard clip, 1 = tanh. First-order
+    // antiderivative anti-aliasing (ADAA) keeps the clipped edges from folding back as noise.
+    static inline double fHard (double x) { return std::clamp (x, -1.0, 1.0); }
+    static inline double FHard (double x) { const double a = std::abs (x); return a <= 1.0 ? 0.5 * x * x : a - 0.5; }
+    static inline double fSoft (double x) { return std::tanh (x); }
+    static inline double FSoft (double x) { const double a = std::abs (x); return a > 18.0 ? a - 0.6931471805599453 : std::log (std::cosh (x)); }
+    inline double shape (double x) const { const double s = par.softness; return (1.0 - s) * fHard (x) + s * fSoft (x); }
+    inline double antider (double x) const { const double s = par.softness; return (1.0 - s) * FHard (x) + s * FSoft (x); }
+    inline double clip (double x, int ch)
+    {
+        const double c = ceiling, u = x / c;
+        const double Fu = antider (u);
+        double y;
+        const double d = u - xPrev[ch];
+        if (std::abs (d) < 1e-5) y = shape (0.5 * (u + xPrev[ch]));
+        else y = (Fu - fPrev[ch]) / d;
+        xPrev[ch] = u; fPrev[ch] = Fu;
+        return y * c;
+    }
+    double xPrev[2] { 0.0, 0.0 }, fPrev[2] { 0.0, 0.0 };
+
     double fs = 48000;
     Params par;
     int look = 72, pos = 0;

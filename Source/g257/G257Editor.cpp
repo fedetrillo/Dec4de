@@ -243,11 +243,14 @@ G257Editor::G257Editor (G257Processor& p)
       lowSlope (p.apvts, "lowslope", { "6", "12", "18", "24" }), highSlope (p.apvts, "highslope", { "6", "12", "18", "24" }),
       limAtt2 (p.apvts, "limiton", limToggle2), limAutoAtt (p.apvts, "limauto", limAuto), limSoftAtt (p.apvts, "limsoft", limSoft),
       limGain (p.apvts, "limgain", "GAIN"), limCeil (p.apvts, "limceil", "CEILING"), limRel (p.apvts, "limrel", "RELEASE"),
+      limSoftness (p.apvts, "limsoftness", "SOFTNESS"), limMode (p.apvts, "limmode", { "LIMITER", "CLIPPER" }),
       boostKnob (p.apvts, "boost", "BOOST")
 {
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
         auto* on = bandOn.add (new ToggleButton (String (b + 1)));
+        on->getProperties().set ("bandNumber", b);
+        on->setLookAndFeel (&bandLnf);
         bandOnAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (p.apvts, G257Processor::bandId (b, "on"), *on));
         on->onClick = [this, b] { selectBand (b); };
         addChildComponent (on);
@@ -257,7 +260,7 @@ G257Editor::G257Editor (G257Processor& p)
         for (int k = 0; k < 3; ++k)
             addChildComponent (bandKnobs.add (new MiniKnob (p.apvts, G257Processor::bandId (b, ids[k]), names[k])));
     }
-    limToggle2.setButtonText ("LIMITER");
+    limToggle2.setButtonText ("ON");
     limAuto.setButtonText ("AUTO REL");
     limAuto.setTooltip ("Auto release: fast on short peaks, slower when the limiter is working all the time");
     limSoft.setButtonText ("SOFT CLIP");
@@ -272,7 +275,7 @@ G257Editor::G257Editor (G257Processor& p)
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
     for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
-                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel }) addChildComponent (c);
+                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel, &limSoftness, &limMode }) addChildComponent (c);
 
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -349,7 +352,30 @@ G257Editor::G257Editor (G257Processor& p)
     startTimerHz (30);
 }
 
-G257Editor::~G257Editor() { setLookAndFeel (nullptr); }
+G257Editor::~G257Editor() { for (auto* b : bandOn) b->setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
+
+void G257Editor::BandLnf::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
+{
+    // the band number in its colour: filled when the band is on, an outline when it is off
+    const auto r = b.getLocalBounds().toFloat().reduced (1.0f);
+    const Colour c = G257Analyzer::bandColour ((int) b.getProperties()["bandNumber"]);
+    const bool on = b.getToggleState();
+    if (on) { g.setColour (c); g.fillEllipse (r); }
+    else { g.setColour (c.withAlpha (0.12f)); g.fillEllipse (r); g.setColour (c.withAlpha (0.7f)); g.drawEllipse (r.reduced (1.0f), 1.5f); }
+    if (over) { g.setColour (Colours::white.withAlpha (0.12f)); g.fillEllipse (r); }
+    g.setColour (on ? Colour (0xff101113) : c.withAlpha (0.8f));
+    g.setFont (ui::Fonts::get().interBold (13.0f));
+    g.drawText (b.getButtonText(), r, Justification::centred);
+}
+
+void G257Editor::updateLimiterMode()
+{
+    const bool clipper = proc.apvts.getRawParameterValue ("limmode")->load() > 0.5f;
+    limRel.setVisible (advOpen && ! clipper);
+    limSoftness.setVisible (advOpen && clipper);
+    limAuto.setEnabled (! clipper); limSoft.setEnabled (! clipper);
+    limAuto.setAlpha (clipper ? 0.35f : 1.0f); limSoft.setAlpha (clipper ? 0.35f : 1.0f);
+}
 
 void G257Editor::setAdvanced (bool open)
 {
@@ -357,7 +383,8 @@ void G257Editor::setAdvanced (bool open)
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setButtonText (String (CharPointer_UTF8 (open ? "ADVANCED  \xe2\x96\xb4" : "ADVANCED  \xe2\x96\xbe")));
     for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
-                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel }) c->setVisible (open);
+                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel, &limSoftness, &limMode }) c->setVisible (open);
+    updateLimiterMode();
     for (auto* c : bandOn) c->setVisible (open);
     for (auto* c : bandType) c->setVisible (open);
     for (auto* c : bandKnobs) c->setVisible (open);
@@ -402,6 +429,14 @@ void G257Editor::timerCallback()
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
 
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
+    if (advOpen) updateLimiterMode();
+    if (advOpen)
+        for (int i = 0; i < bandOn.size(); ++i)
+        {
+            const float a = bandOn[i]->getToggleState() ? 1.0f : 0.4f;
+            bandType[i]->setAlpha (a);
+            for (int k = 0; k < 3; ++k) bandKnobs[i * 3 + k]->setAlpha (a);
+        }
     for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &tapeRec, (Component*) &tapeWow, (Component*) &tapeHiss }) c->setAlpha (tapeToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &echoTime, (Component*) &echoRep, (Component*) &echoMix }) c->setAlpha (echoToggle.getToggleState() ? 1.0f : 0.45f);
@@ -609,7 +644,7 @@ void G257Editor::paint (Graphics& g)
             g.setColour (Colour (0xffff9d3d));
             g.fillRoundedRectangle (grBig.toFloat().withWidth (jlimit (0.0f, 1.0f, grDb / 12.0f) * (float) grBig.getWidth()), 3.0f);
             g.setColour (ui::textDim); g.setFont (F.interMed (11.0f));
-            g.drawText ("GR " + String (grDb, 1) + " dB", grBig.translated (0, 14).withHeight (14), Justification::centredLeft);
+            g.drawText (String (proc.apvts.getRawParameterValue ("limmode")->load() > 0.5f ? "CLIP " : "GR ") + String (grDb, 1) + " dB", grBig.translated (0, 14).withHeight (14), Justification::centredLeft);
         }
     }
     const String ir = proc.getIrName();
@@ -729,18 +764,24 @@ void G257Editor::resized()
             auto c = cols[(size_t) i + 1].reduced (8, 0);
             c.removeFromTop (12);
             auto top = c.removeFromTop (26);
-            bandOn[i]->setBounds (top.removeFromLeft (54));
+            bandOn[i]->setBounds (top.removeFromLeft (30).withSizeKeepingCentre (26, 26));
             top.removeFromLeft (4);
             bandType[i]->setBounds (top);
             c.removeFromTop (10);
             layoutRow (c, { bandKnobs[i * 3], bandKnobs[i * 3 + 1], bandKnobs[i * 3 + 2] }, 62, jmin (c.getHeight(), 100));
         }
         auto l = cLim.reduced (16, 14);
-        limToggle2.setBounds (l.removeFromTop (28).withWidth (120));
+        {
+            auto h = l.removeFromTop (28);
+            limToggle2.setBounds (h.removeFromLeft (78));
+            h.removeFromLeft (6);
+            limMode.setBounds (h);
+        }
         l.removeFromTop (8);
         grBig = l.removeFromTop (8);
         l.removeFromTop (30);
         layoutRow (l.removeFromTop (100), { &limGain, &limCeil, &limRel }, 76, 100);
+        limSoftness.setBounds (limRel.getBounds());
         l.removeFromTop (16);
         limAuto.setBounds (l.removeFromTop (28).withWidth (150));
         l.removeFromTop (8);
