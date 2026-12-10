@@ -131,6 +131,69 @@ void G257Key::paint (Graphics& g)
     if (down) { g.setColour (Colours::white.withAlpha (0.8f)); g.fillRoundedRectangle (Rectangle<float> (cap.getWidth() * 0.4f, 3.0f).withCentre (cap.getCentre()), 1.5f); }
 }
 
+// ---------------------------------------------------------------------------------------------- G257Knob
+void G257Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
+{
+    const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
+    const auto c = area.getCentre();
+    const float R = jmin (area.getWidth(), area.getHeight()) * 0.5f;
+    const float ang = a0 + pos * (a1 - a0);
+    auto disc = Rectangle<float> (R * 2.0f, R * 2.0f).withCentre (c);
+    g.setColour (Colours::black.withAlpha (0.25f)); g.fillEllipse (disc.translated (2.0f, 5.0f));
+    // fluted skirt
+    Path skirt;
+    const int fl = 24;
+    for (int i = 0; i < fl * 2; ++i)
+    {
+        const float a = (float) i * MathConstants<float>::pi / (float) fl + ang;
+        const float rr = R * (i % 2 == 0 ? 1.0f : 0.93f);
+        const Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
+        if (i == 0) skirt.startNewSubPath (pt); else skirt.lineTo (pt);
+    }
+    skirt.closeSubPath();
+    g.setGradientFill (ColourGradient (Colour (0xfff6f0e2), c.x - R, c.y - R, Colour (0xffbdb197), c.x + R, c.y + R, false));
+    g.fillPath (skirt);
+    g.setColour (Colour (0xff9c917a)); g.strokePath (skirt, PathStrokeType (1.0f));
+    auto cap = disc.reduced (R * 0.16f);
+    g.setGradientFill (ColourGradient (Colour (0xfffbf7ee), cap.getX(), cap.getY(), Colour (0xffd5cab2), cap.getRight(), cap.getBottom(), false));
+    g.fillEllipse (cap);
+    g.setColour (Colour (0xffa99f86)); g.drawEllipse (cap, 1.0f);
+    // red index line
+    const auto p0 = c.getPointOnCircumference (R * 0.25f, ang), p1 = c.getPointOnCircumference (R * 0.80f, ang);
+    g.setColour (Colour (0xffd8261c)); g.drawLine (p0.x, p0.y, p1.x, p1.y, 4.0f);
+}
+
+G257Knob::G257Knob (AudioProcessorValueTreeState& s, const String& id, const String& l)
+    : label (l), param (s.getParameter (id)), att (s, id, slider)
+{
+    slider.setSliderStyle (Slider::RotaryVerticalDrag);
+    slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    slider.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    slider.setLookAndFeel (&lnf);
+    slider.setDoubleClickReturnValue (true, (double) param->convertFrom0to1 (param->getDefaultValue()));
+    slider.onValueChange = [this] { repaint(); };
+    addAndMakeVisible (slider);
+}
+G257Knob::~G257Knob() { slider.setLookAndFeel (nullptr); }
+void G257Knob::resized()
+{
+    // label to the left, value to the right, the knob as big as the height allows
+    auto r = getLocalBounds();
+    const int d = jmin (r.getHeight(), r.getWidth() - 180);
+    slider.setBounds (r.withSizeKeepingCentre (d, d));
+}
+void G257Knob::paint (Graphics& g)
+{
+    auto& F = ui::Fonts::get();
+    auto b = getLocalBounds().toFloat();
+    auto k = slider.getBounds().toFloat();
+    g.setColour (creamInk);
+    g.setFont (F.anton (30.0f));
+    g.drawText (label, b.withRight (k.getX() - 8.0f), Justification::centredRight);
+    g.setFont (F.anton (24.0f));
+    g.drawText (param->getCurrentValueAsText(), b.withLeft (k.getRight() + 8.0f), Justification::centredLeft);
+}
+
 // ---------------------------------------------------------------------------------------------- G257Slide
 void G257Slide::Lnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
 {
@@ -177,31 +240,39 @@ G257Editor::G257Editor (G257Processor& p)
       lid (p.apvts, "lid"),
       analyzer (p), eqAtt (p.apvts, "eqon", eqToggle),
       lowCut2 (p.apvts, "lowcut", "LOW CUT"), highCut2 (p.apvts, "highcut", "HIGH CUT"),
-      lowSlope (p.apvts, "lowslope", { "6", "12", "18", "24" }), highSlope (p.apvts, "highslope", { "6", "12", "18", "24" })
+      lowSlope (p.apvts, "lowslope", { "6", "12", "18", "24" }), highSlope (p.apvts, "highslope", { "6", "12", "18", "24" }),
+      limAtt2 (p.apvts, "limiton", limToggle2), limAutoAtt (p.apvts, "limauto", limAuto), limSoftAtt (p.apvts, "limsoft", limSoft),
+      limGain (p.apvts, "limgain", "GAIN"), limCeil (p.apvts, "limceil", "CEILING"), limRel (p.apvts, "limrel", "RELEASE"),
+      boostKnob (p.apvts, "boost", "BOOST")
 {
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
-        auto* btn = bandBtns.add (new TextButton (String (b + 1)));
-        btn->setClickingTogglesState (false);
-        btn->onClick = [this, b] { selectBand (b); };
-        addChildComponent (btn);
-        auto* on = bandOn.add (new ToggleButton ("ON"));
+        auto* on = bandOn.add (new ToggleButton (String (b + 1)));
         bandOnAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (p.apvts, G257Processor::bandId (b, "on"), *on));
+        on->onClick = [this, b] { selectBand (b); };
         addChildComponent (on);
-        addChildComponent (bandType.add (new Segmented (p.apvts, G257Processor::bandId (b, "type"), { "LOW SHELF", "PEAK", "HIGH SHELF" })));
-        const char* ids[] { "freq", "gain", "q", "thr", "range" };
-        const char* names[] { "FREQ", "GAIN", "Q", "THRESHOLD", "RANGE" };
-        for (int k = 0; k < 5; ++k)
+        addChildComponent (bandType.add (new Segmented (p.apvts, G257Processor::bandId (b, "type"), { "LS", "PK", "HS" })));
+        const char* ids[] { "freq", "gain", "q" };
+        const char* names[] { "FREQ", "GAIN", "Q" };
+        for (int k = 0; k < 3; ++k)
             addChildComponent (bandKnobs.add (new MiniKnob (p.apvts, G257Processor::bandId (b, ids[k]), names[k])));
-        bandKnobs.getLast()->slider.setTooltip ("Range: how far the band moves when its region goes over THRESHOLD (0 = a static EQ band, minus = tame it, plus = lift it)");
     }
+    limToggle2.setButtonText ("LIMITER");
+    limAuto.setButtonText ("AUTO REL");
+    limAuto.setTooltip ("Auto release: fast on short peaks, slower when the limiter is working all the time");
+    limSoft.setButtonText ("SOFT CLIP");
+    limSoft.setTooltip ("Rounds the peaks off ahead of the limiter (a little saturation, less pumping)");
+    limGain.slider.setTooltip ("Gain into the limiter: push it for loudness");
+    boostKnob.slider.setTooltip ("Boost: a one-transistor booster pedal in front of the Micro jack (LPB-1 circuit, from P1GNO1SE), up to +24 dB. Drives the first 12AX7 into clipping too: more saturation and sustain");
+    addAndMakeVisible (boostKnob);
     analyzer.onSelect = [this] (int b) { selectBand (b); };
-    eqToggle.setButtonText ("DYNAMIC EQ");
-    eqToggle.setTooltip ("Six-band dynamic EQ at the very end, before OUTPUT and the limiter");
+    eqToggle.setButtonText ("EQ");
+    eqToggle.setTooltip ("Six-band EQ at the very end, before the limiter. Drag a point: frequency / gain. Wheel or shift-drag: Q. Double-click: 0 dB");
     advButton.setTooltip ("Advanced: spectrum analyser, six-band dynamic EQ and the output filters");
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
-    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope }) addChildComponent (c);
+    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
+                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel }) addChildComponent (c);
 
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -285,25 +356,19 @@ void G257Editor::setAdvanced (bool open)
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setButtonText (String (CharPointer_UTF8 (open ? "ADVANCED  \xe2\x96\xb4" : "ADVANCED  \xe2\x96\xbe")));
-    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope }) c->setVisible (open);
-    for (auto* b : bandBtns) b->setVisible (open);
-    selectBand (analyzer.selected);
-    setSize (1440, open ? 1180 : 772);
+    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut2, &highCut2, &lowSlope, &highSlope,
+                                                            &limToggle2, &limAuto, &limSoft, &limGain, &limCeil, &limRel }) c->setVisible (open);
+    for (auto* c : bandOn) c->setVisible (open);
+    for (auto* c : bandType) c->setVisible (open);
+    for (auto* c : bandKnobs) c->setVisible (open);
+    setSize (1440, open ? 1210 : 772);
 }
 
 void G257Editor::selectBand (int b)
 {
     analyzer.selected = b;
-    for (int i = 0; i < bandBtns.size(); ++i)
-    {
-        const bool sel = i == b;
-        bandBtns[i]->getProperties().set ("active", sel);
-        bandBtns[i]->repaint();
-        bandOn[i]->setVisible (advOpen && sel);
-        bandType[i]->setVisible (advOpen && sel);
-        for (int k = 0; k < 5; ++k) bandKnobs[i * 5 + k]->setVisible (advOpen && sel);
-    }
     analyzer.repaint();
+    repaint (cBand);
 }
 
 void G257Editor::refreshPresetBox()
@@ -422,8 +487,7 @@ void G257Editor::paintCase (Graphics& g)
 
     // head cover between the reels
     {
-        auto hc = Rectangle<float> (badge.toFloat().getWidth() * 0.62f, dk.getHeight() * 0.42f)
-                    .withCentre ({ dk.getCentreX(), dk.getBottom() - dk.getHeight() * 0.21f - 10.0f });
+        auto hc = headRect.toFloat();
         g.setColour (Colours::black.withAlpha (0.12f)); g.fillRoundedRectangle (hc.translated (0, 4), 14.0f);
         g.setGradientFill (ColourGradient (creamHi, 0, hc.getY(), creamLo.darker (0.05f), 0, hc.getBottom(), false));
         g.fillRoundedRectangle (hc, 14.0f);
@@ -522,12 +586,31 @@ void G257Editor::paint (Graphics& g)
     {
         g.setColour (Colour (0xff0f1012)); g.fillRect (drawer);
         g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (drawer.getY(), 0, (float) getWidth());
-        for (auto c : { cGraph, cBand, cFilters }) paintCard (g, c, {}, true, false);
-        g.setColour (ui::textFaint);
-        g.setFont (ui::Fonts::get().interMed (11.0f));
-        g.drawText ("SLOPE  dB/oct", slopeLabel, Justification::centred);
-        g.setColour (G257Analyzer::bandColour (analyzer.selected));
-        g.fillRoundedRectangle (cBand.toFloat().withWidth (4.0f).reduced (0.0f, 10.0f), 2.0f);
+        for (auto c : { cGraph, cBand, cLim }) paintCard (g, c, {}, true, false);
+        // band columns: colour strip on top, the selected one lit
+        for (int k = 0; k < 8; ++k)
+        {
+            auto col = cols[(size_t) k].toFloat();
+            const bool band = k >= 1 && k <= 6;
+            const Colour c = band ? G257Analyzer::bandColour (k - 1) : Colour (0xffd9dcdf);
+            if (band && analyzer.selected == k - 1) { g.setColour (c.withAlpha (0.08f)); g.fillRoundedRectangle (col, 6.0f); }
+            g.setColour (c.withAlpha (0.9f)); g.fillRoundedRectangle (col.withHeight (4.0f).reduced (6.0f, 0.0f), 2.0f);
+            if (! band)
+            {
+                g.setFont (F.interMed (10.5f)); g.setColour (ui::textFaint);
+                g.drawText ("dB/oct", col.withTop (col.getBottom() - 16.0f), Justification::centred);
+            }
+            if (k > 0) { g.setColour (Colours::white.withAlpha (0.05f)); g.drawVerticalLine ((int) col.getX() - 1, col.getY() + 10.0f, col.getBottom() - 6.0f); }
+        }
+        // limiter gain reduction
+        {
+            g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (grBig.toFloat(), 3.0f);
+            const float grDb = -Decibels::gainToDecibels (1.0f - jlimit (0.0f, 0.99f, grLv));
+            g.setColour (Colour (0xffff9d3d));
+            g.fillRoundedRectangle (grBig.toFloat().withWidth (jlimit (0.0f, 1.0f, grDb / 12.0f) * (float) grBig.getWidth()), 3.0f);
+            g.setColour (ui::textDim); g.setFont (F.interMed (11.0f));
+            g.drawText ("GR " + String (grDb, 1) + " dB", grBig.translated (0, 14).withHeight (14), Justification::centredLeft);
+        }
     }
     const String ir = proc.getIrName();
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
@@ -607,7 +690,12 @@ void G257Editor::resized()
     const int rd = d.getHeight();
     reelL = d.removeFromLeft (rd + 40).withSizeKeepingCentre (rd, rd);
     reelR = d.removeFromRight (rd + 40).withSizeKeepingCentre (rd, rd);
-    badge = d.withHeight (88).withSizeKeepingCentre (jmin (d.getWidth(), 300), 88).withY (d.getY());
+    {
+        const int hw = 330, hh = deck.getHeight() - 92;
+        headRect = Rectangle<int> (hw, hh).withCentre ({ deck.getCentreX(), deck.getBottom() - hh / 2 - 10 });
+        boostKnob.setBounds (headRect.reduced (10, 6));
+    }
+    badge = d.withHeight (70).withSizeKeepingCentre (jmin (d.getWidth(), 300), 70).withY (d.getY() - 4);
 
     // ---- control strip: TAPE | ECHO | CAB | ROOM
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 170).reduced (14, 10);
@@ -616,34 +704,47 @@ void G257Editor::resized()
     drawer = getLocalBounds().withTop (advBar.getBottom());
     {
         auto d = drawer.reduced (14, 10);
-        cFilters = d.removeFromRight (230); d.removeFromRight (10);
-        cBand = d.removeFromBottom (150); d.removeFromBottom (10);
+        cLim = d.removeFromRight (270); d.removeFromRight (10);
+        cBand = d.removeFromBottom (180); d.removeFromBottom (10);
         cGraph = d;
         analyzer.setBounds (cGraph.reduced (6));
-        auto f = cFilters.reduced (16, 14);
-        eqToggle.setBounds (f.removeFromTop (28).withWidth (170));
-        f.removeFromTop (20);
-        auto colL = f.removeFromLeft (f.getWidth() / 2).reduced (4, 0), colR = f.reduced (4, 0);
-        lowCut2.setBounds (colL.removeFromTop (100).withSizeKeepingCentre (76, 100));
-        highCut2.setBounds (colR.removeFromTop (100).withSizeKeepingCentre (76, 100));
-        colL.removeFromTop (8); colR.removeFromTop (8);
-        lowSlope.setBounds (colL.removeFromTop (26));
-        highSlope.setBounds (colR.removeFromTop (26));
-        slopeLabel = Rectangle<int> (cFilters.getX(), lowSlope.getBottom() + 4, cFilters.getWidth(), 16);
-        auto bb = cBand.reduced (20, 12);
-        auto top = bb.removeFromTop (30);
-        for (auto* b : bandBtns) { b->setBounds (top.removeFromLeft (38).reduced (2, 0)); }
-        top.removeFromLeft (16);
-        for (int i = 0; i < bandOn.size(); ++i)
+        eqToggle.setBounds (advBar.withSizeKeepingCentre (220, 28).translated (-200, 0).withWidth (90));
+        auto bb = cBand.reduced (10, 8);
+        const int cutW = 116;
+        cols[0] = bb.removeFromLeft (cutW);
+        cols[7] = bb.removeFromRight (cutW);
+        const int bw = bb.getWidth() / DynamicEq::kBands;
+        for (int i = 0; i < DynamicEq::kBands; ++i) cols[(size_t) i + 1] = bb.removeFromLeft (bw);
+        for (int k : { 0, 7 })
         {
-            auto t2 = top;
-            bandOn[i]->setBounds (t2.removeFromLeft (70));
-            t2.removeFromLeft (10);
-            bandType[i]->setBounds (t2.removeFromLeft (360));
+            auto c = cols[(size_t) k].reduced (8, 0);
+            c.removeFromTop (30);
+            auto sl = c.removeFromBottom (18); juce::ignoreUnused (sl);
+            (k == 0 ? lowSlope : highSlope).setBounds (c.removeFromBottom (24));
+            c.removeFromBottom (4);
+            (k == 0 ? lowCut2 : highCut2).setBounds (c.withSizeKeepingCentre (jmin (c.getWidth(), 76), c.getHeight()));
         }
-        bb.removeFromTop (12);
-        for (int i = 0; i < bandOn.size(); ++i)
-            layoutRow (bb, { bandKnobs[i * 5], bandKnobs[i * 5 + 1], bandKnobs[i * 5 + 2], bandKnobs[i * 5 + 3], bandKnobs[i * 5 + 4] }, 86, 92);
+        for (int i = 0; i < DynamicEq::kBands; ++i)
+        {
+            auto c = cols[(size_t) i + 1].reduced (8, 0);
+            c.removeFromTop (12);
+            auto top = c.removeFromTop (26);
+            bandOn[i]->setBounds (top.removeFromLeft (54));
+            top.removeFromLeft (4);
+            bandType[i]->setBounds (top);
+            c.removeFromTop (10);
+            layoutRow (c, { bandKnobs[i * 3], bandKnobs[i * 3 + 1], bandKnobs[i * 3 + 2] }, 62, jmin (c.getHeight(), 100));
+        }
+        auto l = cLim.reduced (16, 14);
+        limToggle2.setBounds (l.removeFromTop (28).withWidth (120));
+        l.removeFromTop (8);
+        grBig = l.removeFromTop (8);
+        l.removeFromTop (30);
+        layoutRow (l.removeFromTop (100), { &limGain, &limCeil, &limRel }, 76, 100);
+        l.removeFromTop (16);
+        limAuto.setBounds (l.removeFromTop (28).withWidth (150));
+        l.removeFromTop (8);
+        limSoft.setBounds (l.removeFromTop (28).withWidth (150));
     }
     cTape = s.removeFromLeft (300); s.removeFromLeft (10);
     cEcho = s.removeFromLeft (300); s.removeFromLeft (10);
@@ -838,7 +939,6 @@ void G257Analyzer::paint (Graphics& g)
         }
         return p;
     };
-    if (eqOn) { g.setColour (Colour (0xffff9d3d).withAlpha (0.9f)); g.strokePath (total (true), PathStrokeType (1.6f)); }
     g.setColour (Colours::white.withAlpha (0.95f)); g.strokePath (total (false), PathStrokeType (2.4f));
 
     for (int b = 0; b < DynamicEq::kBands; ++b)
@@ -848,9 +948,6 @@ void G257Analyzer::paint (Graphics& g)
         const float r = b == selected ? 13.0f : 10.0f;
         const Colour col = bandColour (b).withAlpha (on && eqOn ? 1.0f : 0.4f);
         if (b == selected) { g.setColour (col.withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (r * 2.0f + 10.0f, r * 2.0f + 10.0f).withCentre (c)); }
-        // dynamic movement shown as a short bar from the node
-        const double dyn = proc.eq.dynamicDb (b);
-        if (std::abs (dyn) > 0.05) { g.setColour (Colour (0xffff9d3d)); g.drawLine (c.x, c.y, c.x, yForEq (bp (b, "gain")->convertFrom0to1 (bp (b, "gain")->getValue()) + dyn), 3.0f); }
         g.setColour (col); g.fillEllipse (Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
         g.setColour (Colour (0xff101113)); g.setFont (F.interBold (12.0f));
         g.drawText (String (b + 1), Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), Justification::centred);
@@ -890,7 +987,8 @@ void G257Analyzer::mouseDown (const MouseEvent& e)
     {
         selected = dragging;
         if (onSelect) onSelect (selected);
-        bp (dragging, "freq")->beginChangeGesture(); bp (dragging, "gain")->beginChangeGesture();
+        bp (dragging, "freq")->beginChangeGesture(); bp (dragging, "gain")->beginChangeGesture(); bp (dragging, "q")->beginChangeGesture();
+        lastY = e.position.y;
         repaint();
     }
 }
@@ -904,6 +1002,15 @@ void G257Analyzer::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    if (e.mods.isShiftDown())
+    {
+        auto* q = bp (dragging, "q");
+        q->setValueNotifyingHost (jlimit (0.0f, 1.0f, q->getValue() - (float) e.getDistanceFromDragStartY() * 0.0f - (e.position.y - lastY) * 0.004f));
+        lastY = e.position.y;
+        repaint();
+        return;
+    }
+    lastY = e.position.y;
     auto* f = bp (dragging, "freq"); auto* gn = bp (dragging, "gain");
     f->setValueNotifyingHost (f->convertTo0to1 ((float) freqForX (e.position.x)));
     const double db = jlimit (-18.0, 18.0, (plot.getCentreY() - e.position.y) / (plot.getHeight() * 0.5) * kEqRange);
@@ -913,7 +1020,7 @@ void G257Analyzer::mouseDrag (const MouseEvent& e)
 void G257Analyzer::mouseUp (const MouseEvent&)
 {
     if (dragging >= DynamicEq::kBands) proc.apvts.getParameter (dragging == DynamicEq::kBands ? "lowcut" : "highcut")->endChangeGesture();
-    else if (dragging >= 0) { bp (dragging, "freq")->endChangeGesture(); bp (dragging, "gain")->endChangeGesture(); }
+    else if (dragging >= 0) { bp (dragging, "freq")->endChangeGesture(); bp (dragging, "gain")->endChangeGesture(); bp (dragging, "q")->endChangeGesture(); }
     dragging = -1;
 }
 void G257Analyzer::mouseDoubleClick (const MouseEvent&)

@@ -40,6 +40,25 @@ private:
     juce::ParameterAttachment att;
 };
 
+// Cream bakelite knob for the deck (BOOST), label above, value below.
+class G257Knob : public juce::Component
+{
+public:
+    G257Knob (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::String& label);
+    ~G257Knob() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    juce::Slider slider;
+private:
+    struct Lnf : juce::LookAndFeel_V4
+    {
+        void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    } lnf;
+    juce::String label;
+    juce::RangedAudioParameter* param;
+    juce::AudioProcessorValueTreeState::SliderAttachment att;
+};
+
 class G257Slide : public juce::Component
 {
 public:
@@ -87,6 +106,7 @@ private:
     std::vector<float> work, specPre, specPost;   // per column, dB
     juce::Rectangle<float> plot;
     int dragging = -1;
+    float lastY = 0.0f;
     bool primed = false;
 };
 
@@ -147,15 +167,21 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
     MiniKnob lowCut2, highCut2;
     Segmented lowSlope, highSlope;
-    juce::OwnedArray<juce::TextButton> bandBtns;
     juce::OwnedArray<juce::ToggleButton> bandOn;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> bandOnAtt;
     juce::OwnedArray<Segmented> bandType;
-    juce::OwnedArray<MiniKnob> bandKnobs;   // 5 per band: FREQ GAIN Q THRESH RANGE
+    juce::OwnedArray<MiniKnob> bandKnobs;   // 3 per band: FREQ GAIN Q
+    // advanced limiter
+    juce::ToggleButton limToggle2, limAuto, limSoft;
+    juce::AudioProcessorValueTreeState::ButtonAttachment limAtt2, limAutoAtt, limSoftAtt;
+    MiniKnob limGain, limCeil, limRel;
+    G257Knob boostKnob;
+    std::array<juce::Rectangle<int>, 8> cols;   // LC, bands 1..6, HC
+    juce::Rectangle<int> cLim, grBig, headRect;
 
     juce::Rectangle<int> topBar, stage, caseRect, deck, eyeRect, reelL, reelR, badge, grille, scaleRect,
                          logoSlot, inMeter, outMeter, grRect, cTape, cEcho, cCab, cRoom, irNameRect, lidLabel,
-                         advBar, drawer, cGraph, cBand, cFilters, slopeLabel;
+                         advBar, drawer, cGraph, cBand;
     float inLv = 0, outLv = 0, grLv = 0, eyeLv = 0, reelAngle = 0, reelSpeed = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Editor)
