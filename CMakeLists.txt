@@ -313,7 +313,8 @@ juce_add_plugin(Masters
 target_sources(Masters PRIVATE
     Source/masters/MastersProcessor.cpp
     Source/masters/MastersEditor.cpp
-    Source/ui/Common.cpp)
+    Source/ui/Common.cpp
+    Source/ui/AdvancedPanel.cpp)
 
 # ---- G2S7: the Geloso G257 tube tape recorder as a guitar amp (Micro jack, Posizione Audio), tape mode and tape echo
 juce_add_plugin(G257
@@ -464,7 +465,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderRockAce PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMasters PRODUCT_NAME "RenderMasters")
-    target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderMasters PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderMasters PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4ST3RS")
     target_link_libraries(RenderMasters PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

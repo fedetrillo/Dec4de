@@ -99,6 +99,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MastersProcessor::createLayo
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -113,6 +114,7 @@ MastersProcessor::MastersProcessor()
     pTrebBoost = P ("treboost"); pMidBoost = P ("midboost"); pBassBoost = P ("bassboost"); pPost = P ("post");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pBassCabType = P ("bcabtype"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int MastersProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -188,14 +190,14 @@ void MastersProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     cab.prepare (sampleRate);
     bassCab.prepare (sampleRate);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void MastersProcessor::loadImpulseResponse (const juce::File& file)
@@ -212,7 +214,7 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     const int mdl = juce::jlimit (0, 3, (int) pModel->load());
     const bool bassM = mdl == decade::MastersPreamp::bass;
@@ -274,6 +276,7 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -322,7 +325,7 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- room
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -331,16 +334,17 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dry = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dry + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dry + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dry + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dry + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
 }
 
 void MastersProcessor::getStateInformation (juce::MemoryBlock& destData)

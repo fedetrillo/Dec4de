@@ -152,7 +152,8 @@ void AdvancedPanel::paint (Graphics& g)
 void AdvancedPanel::resized()
 {
     auto d = getLocalBounds().reduced (14, 10);
-    cLim = d.removeFromRight (270); d.removeFromRight (10);
+    const bool narrow = getWidth() < 1400;   // M4ST3RS is 1320 wide: give the band columns the room
+    cLim = d.removeFromRight (narrow ? 240 : 270); d.removeFromRight (10);
     cBand = d.removeFromBottom (180); d.removeFromBottom (10);
     cGraph = d;
     {
@@ -161,7 +162,7 @@ void AdvancedPanel::resized()
         analyzer.setBounds (cGraph.withTrimmedTop (34).reduced (6, 2));
     }
     auto bb = cBand.reduced (10, 8);
-    const int cutW = 116;
+    const int cutW = narrow ? 100 : 116;
     cols[0] = bb.removeFromLeft (cutW);
     cols[7] = bb.removeFromRight (cutW);
     const int bw = bb.getWidth() / DynamicEq::kBands;

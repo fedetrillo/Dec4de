@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "MastersProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // Red square push switch (latching), as on the units.
 class RackPush : public juce::Button
@@ -42,6 +43,7 @@ private:
     void paintUnit (juce::Graphics&);
     void paintValves (juce::Graphics&);
     void refreshPresetBox();
+    void setAdvanced (bool open);
     void layoutPanel();
     juce::Colour accent() const;
 
@@ -76,6 +78,13 @@ private:
     juce::Rectangle<int> inMeter, outMeter, presetArea, grRect, cCab, cRoom, cInfo;
     float inLv = 0, outLv = 0, grLv = 0, drvLv = 0;
     int shownModel = -1;
+
+    // ADVANCED drawer (ui/AdvancedPanel.h)
+    AdvancedTab advButton;
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    juce::Rectangle<int> drawer;
+    static constexpr int kClosedH = 640, kDrawerH = 438;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MastersEditor)
 };

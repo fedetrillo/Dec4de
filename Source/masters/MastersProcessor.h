@@ -6,6 +6,7 @@
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Limiter.h"
+#include "../ui/Advanced.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/PignosePreamp.h"
@@ -15,7 +16,7 @@
 // Bass Master) with a model selector.
 // in -> INPUT -> gate -> 2x (NE5532 input stage -> valves -> power valve and transformer, or the
 //    valve line out) -> CAB (ORIG = the unit's own speaker simulator, DIRECT, or the P1GNO1SE
-//    speakers: 2", 5" pig box, 6-12", IR) + LID -> ROOM -> LOW / HIGH CUT -> OUTPUT -> limiter
+//    speakers: 2", 5" pig box, 6-12", IR) + LID -> ROOM -> LOW / HIGH CUT -> OUTPUT -> ADVANCED EQ -> limiter / clipper
 class MastersProcessor : public juce::AudioProcessor
 {
 public:
@@ -55,6 +56,8 @@ public:
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
+    decade::Advanced adv;   // ADVANCED drawer (ui/Advanced.h)
+
     static const juce::StringArray& modelNames();
     // guitar models: the unit's own speaker simulator or a speaker; Bass Master: bass cabinets
     enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
@@ -74,8 +77,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
     decade::PignoseSpeaker pigBox;
@@ -84,7 +85,7 @@ private:
     decade::CabVoicing cab;
     decade::BassCabVoicing bassCab;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,

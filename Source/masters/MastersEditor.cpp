@@ -85,7 +85,8 @@ MastersEditor::MastersEditor (MastersProcessor& p)
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"), lid (p.apvts, "lid"),
       cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       bassCabSel (p.apvts, "bcabtype", { "1x15", "2x10", "4x10", "8x10", "IR" }),
-      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle)
+      roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
@@ -129,7 +130,7 @@ MastersEditor::MastersEditor (MastersProcessor& p)
                 proc.loadImpulseResponse (f);
                 const bool bassM = proc.isBassModel();
                 if (auto* prm = proc.apvts.getParameter (bassM ? "bcabtype" : "cabtype"))
-                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (bassM ? MastersProcessor::bcabIR : MastersProcessor::cabIR)));
+                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) (bassM ? (int) MastersProcessor::bcabIR : (int) MastersProcessor::cabIR)));
                 if (auto* on = proc.apvts.getParameter ("cabon")) on->setValueNotifyingHost (1.0f);
                 repaint();
             });
@@ -158,7 +159,10 @@ MastersEditor::MastersEditor (MastersProcessor& p)
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
     shownModel = (int) proc.apvts.getRawParameterValue ("model")->load();
-    setSize (1320, 640);
+    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    addAndMakeVisible (advButton);
+    addChildComponent (advPanel);
+    setAdvanced ((bool) proc.apvts.state.getProperty ("advOpen", false));
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (30);
@@ -440,6 +444,15 @@ void MastersEditor::paint (Graphics& g)
     paintCard (g, cRoom, {}, true, false);
 }
 
+void MastersEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advButton.setToggleState (open, dontSendNotification);
+    advPanel.setVisible (open);
+    setSize (1320, open ? kClosedH + kDrawerH : kClosedH);
+}
+
 void MastersEditor::layoutPanel()
 {
     const int m = shownModel;
@@ -557,8 +570,12 @@ void MastersEditor::resized()
     modelSel.setBounds (Rectangle<int> (panel.getRight() - 30 - 360, panel.getY() + 22, 360, 32));
     layoutPanel();
 
-    // ---- control strip
-    auto s = getLocalBounds().withTop (stage.getBottom()).reduced (14, 10);
+    // ---- control strip: INSIDE | CAB | ROOM | ADVANCED tab, the drawer under it
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
+    advButton.setBounds (s.removeFromRight (40));
+    s.removeFromRight (10);
+    drawer = getLocalBounds().withTop (kClosedH);
+    advPanel.setBounds (drawer);
     cInfo = s.removeFromLeft (360); s.removeFromLeft (10);
     cRoom = s.removeFromRight (250); s.removeFromRight (10);
     cCab = s;
