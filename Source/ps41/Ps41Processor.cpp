@@ -3,8 +3,8 @@
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.16;     // the clipped TLC2272 stages give about 3.7 V at U4b: LEVEL at noon = -4.6 dBFS
+    constexpr double kVoltsPerFS = 0.25;  // 0 dBFS in = 0.25 V at the jack (matched to the PSA-1 plugin)
+    constexpr double kOutToFS = 0.32;     // same 1 kHz gain as the PSA-1 plugin at default settings
 
     // knob order: PRE-AMP BUZZ PUNCH CRUNCH DRIVE LOW HIGH LEVEL (0..10)
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
