@@ -38,6 +38,12 @@ int main (int argc, char** argv)
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
     auto riff = makeRiff (fs);
+    if (const char* inw = std::getenv ("INWAV"))   // render a given file (mono, 48 kHz) instead of the riff
+    {
+        juce::AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (juce::File (inw)));
+        if (rd) { riff.setSize (1, (int) rd->lengthInSamples); rd->read (&riff, 0, (int) rd->lengthInSamples, 0, true, false); }
+    }
     if (const char* g = std::getenv ("RIFFGAIN")) riff.applyGain ((float) std::atof (g));   // e.g. 0.25 = a quieter DI
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {

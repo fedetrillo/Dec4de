@@ -10,11 +10,11 @@ namespace
     // Fetman [EDGE, FULL][FAT, TIGHT]
     constexpr float kFetDb[2][2] { { 13.7f, 18.9f }, { 10.7f, 13.4f } };
     // X100 [CLN, DRIVE][1 / EDGE, 2 / DIST]
-    constexpr float kX100Db[2][2] { { 16.3f, 24.3f }, { 30.4f, 30.4f } };
+    constexpr float kX100Db[2][2] { { 31.5f, 28.6f }, { 40.3f, 36.3f } };
     // TONE fully up: level change of the distortion modes, taken back out [model]
     constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
     // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
-    constexpr float kMakeupDb[3][3] { { 17.5f, 11.5f, 10.1f }, { 17.5f, 22.4f, 19.7f }, { 0.0f, 8.4f, 8.2f } };
+    constexpr float kMakeupDb[3][3] { { 15.8f, 11.2f, 14.4f }, { 15.8f, 22.0f, 22.0f }, { 0.0f, 8.4f, 8.2f } };
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()

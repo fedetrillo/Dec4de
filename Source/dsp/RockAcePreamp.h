@@ -76,6 +76,11 @@ public:
         // C31 100p across R22 160k: 9.9 kHz, prewarped
         g11 = std::tan (kPi * 1.0 / (2.0 * kPi * 1e6 * 2.7e-9) / fs);
         gF = std::tan (kPi * std::min (1.0 / (2.0 * kPi * 160e3 * 100e-12), 0.45 * fs) / fs);
+        // detector weighting matched to the reference X100 recordings: lows below 100 Hz count
+        // 20 dB more (it limits bass notes as hard as 1 kHz ones) and the whole drive is halved
+        scA = 1.0 - std::exp (-2.0 * kPi * 100.0 / fs);
+        scG = std::pow (10.0, 20.0 / 20.0) - 1.0;
+        scK = 0.5;
         first = true;
         setParams (current);
         reset();
@@ -89,7 +94,7 @@ public:
         fet.reset(); fetCount = 0;
         xin.reset(); xout.reset();
         s11 = s12 = sCc = sF = 0.0;
-        det = 0.0; rj = rjOn;
+        det = 0.0; rj = rjOn; scLp = 0.0;
     }
 
     void setParams (const Params& p)
@@ -105,12 +110,15 @@ public:
                 xin.setResistance (rXDistIn, distMode ? kOn : kOff);       // A1-A2: the .015 network joins C103
                 xin.rebuild();
                 xout.setResistance (rXSelDist, p.dist ? kOn : kOff);       // B1/B2/B3: DIST AMP OUT -> EQ 1
+                xout.setResistance (rXC109Dist, distMode ? kOn : kOff);    // EDGE: less low end into the LEDs
                 xout.setResistance (rXSelCln1, cln1 ? kOn : kOff);         // B3-B4: R111 || C107 -> EQ 1
                 xout.setResistance (rXSelCln2, cln2 ? kOn : kOff);         // B4-B5: R111 || C107 -> EQ 2
                 xout.rebuild();
             }
-            // detector floor through D117: R175 12k / R176 33k from -6 V (-1.6 V), R174 3k3 added except in DIST (-0.42 V)
-            xBias = (p.dist && p.heavy) ? -1.6 : -0.423;
+            // detector floor through D117: R175 12k / R176 33k from -6 V (-1.6 V). The redraw notes -0.42 V
+            // outside DIST (R174 3k3 added), but the reference X100 limits just as hard in every mode
+            // (about 22 dB at 1 kHz), and -0.42 V caps the clean modes near 7 dB, so -1.6 V everywhere.
+            xBias = -1.6;
             // SUSTAIN = VR101, the input trimmer in front of the Sustainor (factory B20K / B25K; the
             // schematic notes a B100K works well): more resistance = less of the low end thrown away
             // before IC101B, so more gain and compression. 5.75 = 25k, 10 = 100k.
@@ -152,8 +160,11 @@ public:
             dist[m].setResistance (s.c8short, p.heavy ? kOn : kOff);
             dist[m].rebuild();
         }
-        // input high-pass: X to bias unless DIST + HVY
-        const double rIn = (p.dist && p.heavy) ? 2.4e3 + 27e3 : 2.4e3;
+        // input high-pass C12 4n7 into R12 2k4. The trace reads as R11 27k joining it in DIST + HVY (more lows
+        // into the clipper), but the reference X100 recordings cut the lows before the LEDs just as hard in
+        // its DIST mode, and with 2k4 in every mode both Ace HEAVY curves land on it (within 1-2 dB below
+        // 300 Hz; with 27k the Metal Ace HEAVY had its lows 30 dB up, the "descafeinado" sound).
+        const double rIn = 2.4e3;
         g12 = std::tan (kPi * std::min (1.0 / (2.0 * kPi * rIn * 4.7e-9), 0.45 * fs) / fs);
         detGain = 0.5 * (1.0 + 20e3 * std::clamp (p.trim, 0.0, 1.0) / 12e3);
         applied = p; applied.model = m; first = false;
@@ -184,7 +195,11 @@ public:
         y = y / std::sqrt (std::sqrt (1.0 + sq (sq (y / kU2Sat))));      // TL072 into its rails (~ +-3.3 V on 9 V)
 
         // ---- detector: D5 pulls C27 down to the negative peaks through R23; 10M || 10M bleed
-        const double vq = y > -2.2 ? y : -2.2 - 0.25 * std::tanh ((-2.2 - y) / 0.25);   // D4 + LED1 clamp
+        // weighted like the X100's (see prepare): lows below 100 Hz count 26 dB more, the drive x0.6,
+        // so bass notes are limited too instead of booming through the clean mode
+        scLp += scA * (y - scLp);
+        const double ys = 0.6 * (y + kAceScG * scLp);
+        const double vq = ys > -2.2 ? ys : -2.2 - 0.25 * std::tanh ((-2.2 - ys) / 0.25);   // D4 + LED1 clamp
         const double vd = det - vq - 0.55;
         const double id = vd > 0.0 && applied.comp ? vd / 440.0 : 0.0;
         det += T * (-id - det / 5.0e6) / 560e-9;
@@ -222,6 +237,7 @@ private:
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr double kOn = 0.1, kOff = 1.0e10;
     static constexpr double kU2Sat = 3.3;
+    static constexpr double kAceScG = 18.95;   // 10^(26/20) - 1
     static constexpr double kVp = -1.3, rjOn = 1.3 / (2.0 * 1.6e-3);   // 2N4340: Vp -1.3 V, Idss 1.6 mA -> ~400R
     static double sq (double v) { return v * v; }
 
@@ -415,16 +431,20 @@ private:
     //         + R102 2k2 to ground: the pre-emphasis); DIST (SW101 A1-A2) adds C103A .015 / R177 1k / C137 .015 in parallel.
     //   IC101B the Sustainor: R104 160k feedback, R105 56k ground leg, C104 10u -> Q101 2N4339 to ground
     //         (no series resistor: idle gain ~ 300). Detector: TEST POINT 1 -> R169 390 -> D101 onto C106 .082,
-    //         D113 + LED D114 clamp the drive, D117 from the R174 / R175 / R176 bias floors it (-1.6 V in DIST,
-    //         -0.42 V otherwise: the clean modes compress less), gate = 6M8 / (6M8 + 5M1) of it.
+    //         D113 + LED D114 clamp the drive, D117 from the R174 / R175 / R176 bias floors it (-1.6 V; the
+    //         redraw gives -0.42 V outside DIST, see setParams), gate = 6M8 / (6M8 + 5M1) of it.
     //   DIST AMP R112A 560 / C108A .082, R112 3k3 / C108 27n, R113 33k + C109 4n7 -> IC102B inverting,
     //         R114 4M7 || C136 22p, R173 1k into two LEDs (D115 / D116) -> R168 30k / C134 6n8 -> C133 .047.
-    //         These are the values of Mark Davis's drawing of the V1 / V2 production units: the factory sheet's
-    //         R114 1M || C136 220p (C108 .015, C109 .01, R168 22k, C134 .005) leaves the LEDs barely clipping.
+    //         Those are Mark Davis's drawing of the V1 / V2 units (the factory sheet: R114 1M || C136 220p,
+    //         C108 .015, C109 .01, R168 22k, C134 .005). Both clipped too much bass, so the model is tuned to
+    //         recordings of a reference X100 (2026-12-11): C109 1n8 in DIST, 470p in EDGE (it keeps bass
+    //         notes clean), R114 2M2, C134 10n. Harmonics at 1 kHz now within 2-5 dB of the reference.
     //   CLEAN R111 18k || C107 .01 from TEST POINT 1
     //   EQ 1  (CLN1, EDGE, DIST) R115 2k7, R116 82k / R117 8k2 + C110 .033 -> IC103B (R118 100k, T R119 / R120
     //         100k + C112 .012, C111 .001) -> R121 47k -> IC103A (T R122 / R123 100k + C114 2n7, C113 82p)
-    //         -> multiple-feedback low-pass R125 13k / C115 .047 / R126 13k / R127 3k9 / C116 .001 (3.3 kHz)
+    //         -> multiple-feedback low-pass R125 13k / C115 .047 / R126 13k / R127 3k9 / C116 .001 (3.3 kHz).
+    //         With those, Q 2.4: a peak that made 3 kHz 7 dB louder than in the reference. Tuned to it:
+    //         C112 .015, C114 2n2, C115 18n, C116 2n2 (3.5 kHz, Q 1).
     //   EQ 2  (CLN2) R130 120k -> IC104B, R131 100k + R132 560k || C117 4n7 (bass shelf)
     //   both through 2k2 (R128 / R129) to MAIN SIG -> board 2: R202 120k into the mixer, R259 2k2 / R210 2k2
     //         -> LM386 (gain 20). The mixer drops the signal about 37 dB before the power amp.
@@ -456,14 +476,16 @@ private:
         k.addResistor ("a", "c", 3.3e3);
         k.addCapacitor ("c", "0", 27e-9);
         k.addResistor ("c", "d", 33e3);
-        k.addCapacitor ("d", "m1", 4.7e-9);
+        k.addCapacitor ("d", "m1", 470e-12);
+        rXC109Dist = k.addResistor ("d", "dx", kOff);
+        k.addCapacitor ("dx", "m1", 1.8e-9 - 470e-12);
         k.addOpAmp ("", "m1", "o1", kA, kSat, kRo);
-        k.addResistor ("o1", "m1", 4.7e6);
+        k.addResistor ("o1", "m1", 2.2e6);
         k.addCapacitor ("o1", "m1", 22e-12);
         k.addResistor ("o1", "led", 1e3);
         k.addDiodePair ("led", "0", 1.4e-17, 2.0);            // red LEDs, ~1.7 V
         k.addResistor ("led", "q", 30e3);
-        k.addCapacitor ("q", "0", 6.8e-9);
+        k.addCapacitor ("q", "0", 10e-9);
         k.addCapacitor ("q", "bd", 47e-9);
         k.addResistor ("bd", "0", 100e6);
         // CLEAN
@@ -483,18 +505,18 @@ private:
         k.addCapacitor ("m2", "o2", 1e-9);
         k.addResistor ("m2", "t2", 100e3);
         k.addResistor ("t2", "o2", 100e3);
-        k.addCapacitor ("t2", "0", 12e-9);
+        k.addCapacitor ("t2", "0", 15e-9);
         k.addResistor ("o2", "m3", 47e3);
         k.addLinearAmp ("0", "m3", "o3", kA, 10.0);
         k.addResistor ("m3", "t3", 100e3);
         k.addResistor ("t3", "o3", 100e3);
-        k.addCapacitor ("t3", "0", 2.7e-9);
+        k.addCapacitor ("t3", "0", 2.2e-9);
         k.addCapacitor ("m3", "o3", 82e-12);
         k.addResistor ("o3", "k", 13e3);
-        k.addCapacitor ("k", "0", 47e-9);
+        k.addCapacitor ("k", "0", 18e-9);
         k.addResistor ("k", "o4", 13e3);
         k.addResistor ("k", "m4", 3.9e3);
-        k.addCapacitor ("m4", "o4", 1e-9);
+        k.addCapacitor ("m4", "o4", 2.2e-9);
         k.addLinearAmp ("0", "m4", "o4", kA, 10.0);
         // EQ 2
         k.addResistor ("e2", "m5", 120e3);
@@ -520,7 +542,8 @@ private:
         double y = x + 160e3 * (x - vc) / rg;
         y = y / std::sqrt (std::sqrt (1.0 + sq (sq (y / 4.5))));
         // detector: TEST POINT 1 -> (COMP) + R169 -> D101 onto C106; D113 + LED D114 clamp the drive
-        const double yd = xDetGain * y;
+        scLp += scA * (y - scLp);
+        const double yd = xDetGain * scK * (y + scG * scLp);
         const double vq = yd > -2.2 ? yd : -2.2 - 0.25 * std::tanh ((-2.2 - yd) / 0.25);
         const double vd = det - vq - 0.55;
         const double id = vd > 0.0 && applied.comp ? vd / (440.0 + xComp) : 0.0;
@@ -535,8 +558,9 @@ private:
     static constexpr double kXVp = -1.0, kXrjOn = 1.0 / (2.0 * 1.0e-3);   // 2N4339: Vp about -1 V (the note), Idss 1 mA
     static constexpr double kX100Mixer = 0.014;                         // R202 / mixer / R259 / R210 on board 2
     CircuitStage xin, xout;
-    int rXDistIn = 0, rXSelDist = 0, rXSelCln1 = 0, rXSelCln2 = 0, nXp = 0, nXMain = 0;
+    int rXDistIn = 0, rXC109Dist = 0, rXSelDist = 0, rXSelCln1 = 0, rXSelCln2 = 0, nXp = 0, nXMain = 0;
     double xBias = -0.423, xComp = 0.0, xDetGain = 1.0, xVr = 25e3;
+    double scLp = 0.0, scA = 0.0, scG = 0.0, scK = 1.0;
     int rXVr = 0;
 
     CircuitStage dist[kNumAceBoards], clean, mock, fet;
