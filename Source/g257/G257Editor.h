@@ -4,6 +4,21 @@
 #include "G257Processor.h"
 #include "../ui/Common.h"
 
+// The front is a Blender render (Resources/g257): one plate at 2x plus filmstrips cut out of the same
+// camera, pixel for pixel, for whatever moves. Render pixel (x, y) sits at editor (x / 2, kTop + y / 2).
+namespace g257ui
+{
+    constexpr float kTop = 95.06f;
+    inline juce::Rectangle<float> rr (int x0, int y0, int x1, int y1)
+    {
+        return { (float) x0 * 0.5f, kTop + (float) y0 * 0.5f, (float) (x1 - x0) * 0.5f, (float) (y1 - y0) * 0.5f };
+    }
+    enum Sprite { plate, reel0, reel1, knob, eye, keys };
+    const juce::Image& image (Sprite);
+    // draws frame f of a vertical filmstrip (frames stacked top to bottom) into dest
+    void drawFrame (juce::Graphics&, Sprite, int frames, int f, juce::Rectangle<float> dest);
+}
+
 // The chrome VOLUME scale along the front of the case (0..100), dragged sideways.
 class G257Scale : public juce::Component, public juce::SettableTooltipClient
 {
@@ -16,7 +31,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 private:
-    juce::Rectangle<float> track() const;
+    float trackX0() const, trackX1() const;
     void setFromX (float x);
     juce::RangedAudioParameter* param;
     float value = 40.0f;
@@ -54,6 +69,7 @@ private:
     {
         void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     } lnf;
+    juce::Rectangle<int> valueArea;
     juce::String label;
     juce::RangedAudioParameter* param;
     juce::AudioProcessorValueTreeState::SliderAttachment att;
@@ -122,8 +138,6 @@ public:
 private:
     void timerCallback() override;
     void paintCase (juce::Graphics&);
-    void paintReel (juce::Graphics&, juce::Rectangle<float>, float angle, float fill);
-    void paintEye (juce::Graphics&, juce::Rectangle<float>);
     void refreshPresetBox();
 
     G257Processor& proc;

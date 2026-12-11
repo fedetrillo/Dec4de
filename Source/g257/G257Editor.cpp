@@ -1,14 +1,34 @@
 #include "G257Editor.h"
+#include "G257Images.h"
 
 using namespace juce;
 using namespace decade;
 
-namespace
+
+// ---------------------------------------------------------------------------------------------- sprites
+namespace g257ui
 {
-    const Colour creamHi  (0xfff1eadb);
-    const Colour creamLo  (0xffd9cfb8);
-    const Colour creamInk (0xff3a352c);    // dark print on the cream plastic
-    const Colour deckC    (0xffe4dbc6);
+    const Image& image (Sprite s)
+    {
+        static const Image imgs[] = {
+            ImageCache::getFromMemory (G257Images::plate_jpg, G257Images::plate_jpgSize),
+            ImageCache::getFromMemory (G257Images::reel0_jpg, G257Images::reel0_jpgSize),
+            ImageCache::getFromMemory (G257Images::reel1_jpg, G257Images::reel1_jpgSize),
+            ImageCache::getFromMemory (G257Images::knob_jpg,  G257Images::knob_jpgSize),
+            ImageCache::getFromMemory (G257Images::eye_jpg,   G257Images::eye_jpgSize),
+            ImageCache::getFromMemory (G257Images::keys_jpg,  G257Images::keys_jpgSize) };
+        return imgs[(int) s];
+    }
+    void drawFrame (Graphics& g, Sprite s, int frames, int f, Rectangle<float> dest)
+    {
+        const auto& img = image (s);
+        const int h = img.getHeight() / frames;
+        f = jlimit (0, frames - 1, f);
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImageTransformed (img.getClippedImage ({ 0, f * h, img.getWidth(), h }),
+                                AffineTransform::scale (dest.getWidth() / (float) img.getWidth(), dest.getHeight() / (float) h)
+                                    .translated (dest.getX(), dest.getY()));
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- G257Scale
@@ -21,16 +41,13 @@ G257Scale::G257Scale (AudioProcessorValueTreeState& s, const String& id)
     setMouseCursor (MouseCursor::LeftEdgeResizeCursor);
 }
 
-Rectangle<float> G257Scale::track() const
-{
-    auto b = getLocalBounds().toFloat();
-    return b.withTrimmedLeft (190.0f).withTrimmedRight (170.0f).reduced (18.0f, 0.0f);
-}
+// positions measured on the render (its 0 and 100 ticks), relative to this component (editor 47, 431)
+float G257Scale::trackX0() const { return 352.0f * 0.72f - 47.0f; }
+float G257Scale::trackX1() const { return 1675.0f * 0.72f - 47.0f; }
 
 void G257Scale::setFromX (float x)
 {
-    auto t = track();
-    att.setValueAsPartOfGesture (jlimit (0.0f, 100.0f, (x - t.getX()) / t.getWidth() * 100.0f));
+    att.setValueAsPartOfGesture (jlimit (0.0f, 100.0f, (x - trackX0()) / (trackX1() - trackX0()) * 100.0f));
 }
 void G257Scale::mouseDown (const MouseEvent& e) { att.beginGesture(); setFromX ((float) e.x); }
 void G257Scale::mouseDrag (const MouseEvent& e) { setFromX ((float) e.x); }
@@ -43,53 +60,26 @@ void G257Scale::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
 
 void G257Scale::paint (Graphics& g)
 {
+    // the chrome strip, ticks and slot are in the render: only the needle and the read-out move
     auto& F = ui::Fonts::get();
-    auto b = getLocalBounds().toFloat();
-    // chrome strip
-    ColourGradient cg (Colour (0xfff7f8f9), 0, b.getY(), Colour (0xff8d9298), 0, b.getBottom(), false);
-    cg.addColour (0.18, Colour (0xffdfe2e5));
-    cg.addColour (0.5, Colour (0xffb4b9be));
-    cg.addColour (0.62, Colour (0xffeef0f2));
-    g.setGradientFill (cg); g.fillRoundedRectangle (b, 8.0f);
-    g.setColour (Colour (0xff6b7075)); g.drawRoundedRectangle (b.reduced (0.5f), 8.0f, 1.0f);
-    // brushed lines
-    for (float y = b.getY() + 3.0f; y < b.getBottom() - 3.0f; y += 2.0f)
-    {
-        g.setColour (Colours::black.withAlpha (0.025f + 0.02f * std::sin (y * 1.7f)));
-        g.drawHorizontalLine ((int) y, b.getX() + 4.0f, b.getRight() - 4.0f);
-    }
+    const float xv = trackX0() + (trackX1() - trackX0()) * value / 100.0f;
+    const float slotT = 690.0f * 0.72f - 431.0f, slotB = 708.0f * 0.72f - 431.0f;
+    g.setColour (Colour (0xffd8261c).withAlpha (0.10f));
+    g.fillRect (Rectangle<float> (trackX0(), slotT + 2.0f, xv - trackX0(), slotB - slotT - 4.0f));
+    auto nd = Rectangle<float> (10.0f, 22.0f).withCentre ({ xv, (slotT + slotB) * 0.5f });
+    g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (nd.translated (2.0f, 2.5f).expanded (1.0f), 2.0f);
+    g.setGradientFill (ColourGradient (Colour (0xffef4a3a), nd.getX(), nd.getY(), Colour (0xff8e140e), nd.getRight(), nd.getBottom(), false));
+    g.fillRoundedRectangle (nd, 2.0f);
+    g.setColour (Colours::white.withAlpha (0.35f)); g.drawVerticalLine ((int) nd.getX() + 2, nd.getY() + 2.0f, nd.getBottom() - 2.0f);
 
-    const Colour ink (0xff15171a);
-    g.setColour (ink);
-    drawTracked (g, "VOLUME", b.withWidth (190.0f).reduced (22.0f, 0.0f), F.anton (34.0f), 0.08f, Justification::centredLeft);
-
-    auto t = track();
-    const float yNum = b.getY() + b.getHeight() * 0.34f;
-    const float yTick = b.getY() + b.getHeight() * 0.58f;
-    g.setFont (F.anton (30.0f));
-    for (int i = 0; i <= 100; i += 2)
-    {
-        const float x = t.getX() + t.getWidth() * (float) i / 100.0f;
-        const bool major = i % 10 == 0;
-        g.setColour (ink.withAlpha (major ? 0.95f : 0.55f));
-        g.fillRect (Rectangle<float> (major ? 2.2f : 1.2f, major ? 12.0f : 7.0f).withCentre ({ x, yTick - (major ? 0.0f : 2.5f) }));
-        if (major)
-            g.drawText (String (i), Rectangle<float> (70.0f, 34.0f).withCentre ({ x, yNum }), Justification::centred);
-    }
-    // the indicator band: black up to the value, red needle at the end
-    auto band = Rectangle<float> (t.getX(), yTick + 10.0f, t.getWidth(), 14.0f);
-    g.setColour (Colour (0xff3c3f43)); g.fillRect (band);
-    g.setColour (Colours::white.withAlpha (0.5f)); g.drawHorizontalLine ((int) band.getBottom(), band.getX(), band.getRight());
-    const float xv = t.getX() + t.getWidth() * value / 100.0f;
-    g.setColour (Colour (0xff0b0b0c)); g.fillRect (band.withRight (xv));
-    g.setColour (Colour (0xffd8261c)); g.fillRect (Rectangle<float> (7.0f, band.getHeight() + 14.0f).withCentre ({ xv, band.getCentreY() - 3.0f }));
-
-    // read-out at the right end (where the real one has its power switch)
-    auto ro = b.withLeft (b.getRight() - 170.0f).reduced (24.0f, 16.0f);
-    g.setColour (Colour (0xff15171a)); g.fillRoundedRectangle (ro, 6.0f);
-    g.setColour (Colour (0xfff2ece0));
-    g.setFont (F.anton (40.0f));
-    g.drawText (String (roundToInt (value)), ro, Justification::centred);
+    auto ro = Rectangle<float> (1735.0f * 0.72f - 47.0f, 620.0f * 0.72f - 431.0f, 165.0f * 0.72f, 88.0f * 0.72f);
+    const String txt (roundToInt (value));
+    g.setFont (F.anton (44.0f));
+    g.setColour (Colour (0xffffe9c8).withAlpha (0.18f));
+    for (auto d : { Point<float> (-1.5f, 0), Point<float> (1.5f, 0), Point<float> (0, -1.5f), Point<float> (0, 1.5f) })
+        g.drawText (txt, ro.translated (d.x, d.y), Justification::centred);
+    g.setColour (Colour (0xfff6efe2));
+    g.drawText (txt, ro, Justification::centred);
 }
 
 // ---------------------------------------------------------------------------------------------- G257Key
@@ -109,58 +99,16 @@ void G257Key::mouseDown (const MouseEvent&)
 
 void G257Key::paint (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    auto b = getLocalBounds().toFloat();
-    const bool down = isDown();
-    // legend to the left of the key, the key at the right
-    auto key = b.removeFromRight (96.0f).reduced (4.0f, 3.0f);
-    g.setColour (down ? creamInk : creamInk.withAlpha (0.45f));
-    g.setFont (F.anton (30.0f));
-    g.drawText (legend, b.withTrimmedRight (16.0f), Justification::centredRight);
-
-    // the slot in the case
-    g.setColour (Colour (0xff2a2622)); g.fillRoundedRectangle (key.expanded (3.0f), 6.0f);
-    auto cap = key.reduced (2.0f).translated (0.0f, down ? 2.0f : -1.0f).withTrimmedBottom (down ? 2.0f : 0.0f);
-    const Colour c = down ? colour.darker (0.1f) : colour;
-    g.setGradientFill (ColourGradient (c.brighter (0.35f), cap.getX(), cap.getY(), c.darker (0.35f), cap.getX(), cap.getBottom(), false));
-    g.fillRoundedRectangle (cap, 5.0f);
-    g.setColour (Colours::white.withAlpha (down ? 0.15f : 0.45f));
-    g.drawHorizontalLine ((int) cap.getY() + 3, cap.getX() + 6.0f, cap.getRight() - 6.0f);
-    if (! down) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (cap.withTop (cap.getBottom() - 4.0f).reduced (3.0f, 0.0f)); }
-    // a small lamp line on the latched key
-    if (down) { g.setColour (Colours::white.withAlpha (0.8f)); g.fillRoundedRectangle (Rectangle<float> (cap.getWidth() * 0.4f, 3.0f).withCentre (cap.getCentre()), 1.5f); }
+    // legend printed on the case (render); the key itself: frame 2*mode (up) or 2*mode + 1 (latched)
+    const auto pos = getPosition().toFloat();
+    const auto k = g257ui::rr (2596, 46 + 150 * mode, 2796, 184 + 150 * mode).translated (-pos.x, -pos.y);
+    g257ui::drawFrame (g, g257ui::keys, 6, mode * 2 + (isDown() ? 1 : 0), k);
 }
 
 // ---------------------------------------------------------------------------------------------- G257Knob
-void G257Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
+void G257Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider&)
 {
-    const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
-    const auto c = area.getCentre();
-    const float R = jmin (area.getWidth(), area.getHeight()) * 0.5f;
-    const float ang = a0 + pos * (a1 - a0);
-    auto disc = Rectangle<float> (R * 2.0f, R * 2.0f).withCentre (c);
-    g.setColour (Colours::black.withAlpha (0.25f)); g.fillEllipse (disc.translated (2.0f, 5.0f));
-    // fluted skirt
-    Path skirt;
-    const int fl = 24;
-    for (int i = 0; i < fl * 2; ++i)
-    {
-        const float a = (float) i * MathConstants<float>::pi / (float) fl + ang;
-        const float rr = R * (i % 2 == 0 ? 1.0f : 0.93f);
-        const Point<float> pt (c.x + rr * std::sin (a), c.y - rr * std::cos (a));
-        if (i == 0) skirt.startNewSubPath (pt); else skirt.lineTo (pt);
-    }
-    skirt.closeSubPath();
-    g.setGradientFill (ColourGradient (Colour (0xfff6f0e2), c.x - R, c.y - R, Colour (0xffbdb197), c.x + R, c.y + R, false));
-    g.fillPath (skirt);
-    g.setColour (Colour (0xff9c917a)); g.strokePath (skirt, PathStrokeType (1.0f));
-    auto cap = disc.reduced (R * 0.16f);
-    g.setGradientFill (ColourGradient (Colour (0xfffbf7ee), cap.getX(), cap.getY(), Colour (0xffd5cab2), cap.getRight(), cap.getBottom(), false));
-    g.fillEllipse (cap);
-    g.setColour (Colour (0xffa99f86)); g.drawEllipse (cap, 1.0f);
-    // red index line
-    const auto p0 = c.getPointOnCircumference (R * 0.25f, ang), p1 = c.getPointOnCircumference (R * 0.80f, ang);
-    g.setColour (Colour (0xffd8261c)); g.drawLine (p0.x, p0.y, p1.x, p1.y, 4.0f);
+    g257ui::drawFrame (g, g257ui::knob, 64, roundToInt (pos * 63.0f), Rectangle<int> (x, y, w, h).toFloat());
 }
 
 G257Knob::G257Knob (AudioProcessorValueTreeState& s, const String& id, const String& l)
@@ -177,21 +125,17 @@ G257Knob::G257Knob (AudioProcessorValueTreeState& s, const String& id, const Str
 G257Knob::~G257Knob() { slider.setLookAndFeel (nullptr); }
 void G257Knob::resized()
 {
-    // label to the left, value to the right, the knob as big as the height allows
-    auto r = getLocalBounds();
-    const int d = jmin (r.getHeight(), r.getWidth() - 180);
-    slider.setBounds (r.withSizeKeepingCentre (d, d));
+    // the knob where the render has it; the label is printed on the head cover, the value goes right of it
+    const auto pos = getPosition();
+    slider.setBounds (g257ui::rr (978, 222, 1210, 454).getSmallestIntegerContainer().translated (-pos.x, -pos.y));
+    valueArea = Rectangle<int> (roundToInt (845.0f * 0.72f) - pos.x, slider.getY(), 90, slider.getHeight());
 }
 void G257Knob::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
-    auto b = getLocalBounds().toFloat();
-    auto k = slider.getBounds().toFloat();
-    g.setColour (creamInk);
-    g.setFont (F.anton (30.0f));
-    g.drawText (label, b.withRight (k.getX() - 8.0f), Justification::centredRight);
-    g.setFont (F.anton (24.0f));
-    g.drawText (param->getCurrentValueAsText(), b.withLeft (k.getRight() + 8.0f), Justification::centredLeft);
+    g.setColour (Colour (0xff141210));
+    g.setFont (F.anton (17.0f));
+    g.drawText (param->getCurrentValueAsText(), valueArea, Justification::centredLeft);
 }
 
 // ---------------------------------------------------------------------------------------------- G257Slide
@@ -434,7 +378,7 @@ void G257Editor::timerCallback()
     eyeLv = jmax (proc.eye.load(), eyeLv * 0.88f);
     const bool tapeOn = proc.apvts.getRawParameterValue ("tape")->load() > 0.5f;
     reelSpeed += ((tapeOn ? 1.0f : 0.0f) - reelSpeed) * 0.12f;
-    if (reelSpeed > 0.001f) { reelAngle += reelSpeed * 0.11f; repaint (deck); }
+    if (reelSpeed > 0.001f) { reelAngle += reelSpeed * 0.11f; repaint (reelL); repaint (reelR); }
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     repaint (eyeRect.expanded (6));
 
@@ -465,152 +409,23 @@ void G257Editor::timerCallback()
     for (auto* c : { (Component*) &cabType, (Component*) &irButton, (Component*) &lid }) c->setAlpha (cabOn ? 1.0f : 0.45f);
 }
 
-void G257Editor::paintReel (Graphics& g, Rectangle<float> r, float angle, float fill)
-{
-    const auto c = r.getCentre();
-    const float R = r.getWidth() * 0.5f;
-    // clear plastic flange
-    g.setColour (Colours::black.withAlpha (0.18f)); g.fillEllipse (r.translated (3.0f, 5.0f));
-    g.setColour (Colour (0xffcfd3d4).withAlpha (0.55f)); g.fillEllipse (r);
-    g.setColour (Colour (0xff8c9293)); g.drawEllipse (r.reduced (1.0f), 2.0f);
-    // tape pack: oxide brown-red
-    const float rp = R * fill;
-    auto pack = Rectangle<float> (rp * 2.0f, rp * 2.0f).withCentre (c);
-    g.setGradientFill (ColourGradient (Colour (0xff6a2a2e), c.x, c.y, Colour (0xff3b1518), c.x + rp, c.y + rp, true));
-    g.fillEllipse (pack);
-    for (float rr = R * 0.30f; rr < rp; rr += 3.0f)
-    {
-        g.setColour (Colours::black.withAlpha (0.06f));
-        g.drawEllipse (Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c), 0.8f);
-    }
-    // flange windows (three wide cut-outs show the pack, the plastic between them catches the light)
-    for (int k = 0; k < 3; ++k)
-    {
-        const float a = angle + (float) k * MathConstants<float>::twoPi / 3.0f;
-        Path spoke;
-        spoke.addRectangle (-R * 0.07f, -R * 0.96f, R * 0.14f, R * 0.66f);
-        spoke.applyTransform (AffineTransform::rotation (a).translated (c.x, c.y));
-        g.setColour (Colours::white.withAlpha (0.35f)); g.fillPath (spoke);
-        g.setColour (Colour (0xff8c9293).withAlpha (0.7f)); g.strokePath (spoke, PathStrokeType (1.0f));
-    }
-    // hub
-    const float rh = R * 0.30f;
-    auto hub = Rectangle<float> (rh * 2.0f, rh * 2.0f).withCentre (c);
-    g.setGradientFill (ColourGradient (Colour (0xfff4f4f2), hub.getX(), hub.getY(), Colour (0xffb7b9b6), hub.getRight(), hub.getBottom(), false));
-    g.fillEllipse (hub);
-    g.setColour (Colour (0xff7c8082)); g.drawEllipse (hub, 1.2f);
-    for (int k = 0; k < 3; ++k)
-    {
-        const float a = angle + (float) k * MathConstants<float>::twoPi / 3.0f;
-        const auto p = c.getPointOnCircumference (rh * 0.62f, a);
-        g.setColour (Colour (0xff595d60)); g.fillEllipse (Rectangle<float> (rh * 0.34f, rh * 0.34f).withCentre (p));
-    }
-    g.setColour (Colour (0xff2c2e30)); g.fillEllipse (Rectangle<float> (rh * 0.42f, rh * 0.42f).withCentre (c));
-}
-
-void G257Editor::paintEye (Graphics& g, Rectangle<float> r)
-{
-    // the DM70 window: a dark slot with the green fluorescent bar, longer the harder the EL95 grid is driven
-    g.setColour (Colour (0xff2a2622)); g.fillRoundedRectangle (r.expanded (4.0f), 10.0f);
-    g.setGradientFill (ColourGradient (Colour (0xff0c1210), r.getCentreX(), r.getY(), Colour (0xff040605), r.getCentreX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 8.0f);
-    const float lv = jlimit (0.0f, 1.0f, eyeLv);
-    const float len = r.getHeight() * (0.18f + 0.72f * lv);
-    auto bar = Rectangle<float> (r.getWidth() * 0.42f, len).withCentre ({ r.getCentreX(), r.getBottom() - 10.0f - len * 0.5f });
-    const Colour green (0xff3dfca0);
-    g.setColour (green.withAlpha (0.18f)); g.fillRoundedRectangle (bar.expanded (8.0f, 6.0f), 10.0f);
-    g.setGradientFill (ColourGradient (green.withAlpha (0.95f), bar.getCentreX(), bar.getY(), Colour (0xff169a5c), bar.getCentreX(), bar.getBottom(), false));
-    g.fillRoundedRectangle (bar, bar.getWidth() * 0.5f);
-    g.setColour (Colours::white.withAlpha (0.08f));
-    g.fillRoundedRectangle (r.withWidth (r.getWidth() * 0.3f).reduced (3.0f, 6.0f), 4.0f);
-}
-
 void G257Editor::paintCase (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    auto cr = caseRect.toFloat();
-    g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (cr.translated (0, 8).expanded (2), 26.0f);
-    g.setGradientFill (ColourGradient (creamHi, 0, cr.getY(), creamLo, 0, cr.getBottom(), false));
-    g.fillRoundedRectangle (cr, 24.0f);
-    g.setColour (Colours::white.withAlpha (0.6f)); g.drawRoundedRectangle (cr.reduced (2.0f), 22.0f, 1.5f);
-    g.setColour (Colour (0xffa99f86)); g.drawRoundedRectangle (cr, 24.0f, 1.2f);
-
-    // deck: the recessed tray with the reels
-    auto dk = deck.toFloat();
-    g.setColour (deckC.darker (0.06f)); g.fillRoundedRectangle (dk, 18.0f);
-    g.setColour (Colours::black.withAlpha (0.12f)); g.drawRoundedRectangle (dk.reduced (1.0f), 18.0f, 2.0f);
-    g.setColour (Colours::white.withAlpha (0.5f)); g.drawHorizontalLine ((int) dk.getBottom() - 1, dk.getX() + 20.0f, dk.getRight() - 20.0f);
-
-    // head cover between the reels
-    {
-        auto hc = headRect.toFloat();
-        g.setColour (Colours::black.withAlpha (0.12f)); g.fillRoundedRectangle (hc.translated (0, 4), 14.0f);
-        g.setGradientFill (ColourGradient (creamHi, 0, hc.getY(), creamLo.darker (0.05f), 0, hc.getBottom(), false));
-        g.fillRoundedRectangle (hc, 14.0f);
-        g.setColour (Colour (0xffb2a88f)); g.drawRoundedRectangle (hc, 14.0f, 1.0f);
-    }
-
-    {   // the tape: off the left pack, round the head cover, onto the right pack
-        auto L = reelL.toFloat(), R = reelR.toFloat();
-        const float yb = dk.getBottom() - 6.0f;
-        Path tp;
-        tp.startNewSubPath (L.getCentreX() - L.getWidth() * 0.06f, L.getCentreY() + L.getHeight() * 0.30f);
-        tp.lineTo (L.getRight() - 8.0f, yb);
-        tp.lineTo (R.getX() + 8.0f, yb);
-        tp.lineTo (R.getCentreX() + R.getWidth() * 0.06f, R.getCentreY() + R.getHeight() * 0.25f);
-        g.setColour (Colour (0xff4a1d20)); g.strokePath (tp, PathStrokeType (3.0f));
-    }
-    const float full = 0.62f + 0.06f * std::sin (reelAngle * 0.01f);
-    paintReel (g, reelL.toFloat(), reelAngle, full);
-    paintReel (g, reelR.toFloat(), reelAngle * 1.12f, 0.52f);
-
-    // nameplate: dark enamel shield with a chrome rim
-    {
-        auto bd = badge.toFloat();
-        Path p;
-        p.startNewSubPath (bd.getX() + 22.0f, bd.getY());
-        p.lineTo (bd.getRight() - 22.0f, bd.getY());
-        p.lineTo (bd.getRight(), bd.getCentreY());
-        p.lineTo (bd.getRight() - 22.0f, bd.getBottom());
-        p.lineTo (bd.getX() + 22.0f, bd.getBottom());
-        p.lineTo (bd.getX(), bd.getCentreY());
-        p.closeSubPath();
-        g.setColour (Colours::black.withAlpha (0.25f)); g.fillPath (p, AffineTransform::translation (0, 3));
-        g.setGradientFill (ColourGradient (Colour (0xffe9ecee), bd.getX(), bd.getY(), Colour (0xff7d8287), bd.getRight(), bd.getBottom(), false));
-        g.fillPath (p);
-        Path in (p);
-        in.applyTransform (AffineTransform::scale (0.95f, 0.86f, bd.getCentreX(), bd.getCentreY()));
-        g.setGradientFill (ColourGradient (Colour (0xff4a5058), 0, bd.getY(), Colour (0xff23272c), 0, bd.getBottom(), false));
-        g.fillPath (in);
-        g.setColour (Colour (0xfff2f2f0));
-        g.setFont (F.anton (44.0f));
-        g.drawText ("G2S7", bd.withTrimmedBottom (bd.getHeight() * 0.28f), Justification::centredBottom);
-        drawTracked (g, "REGISTRATORE A NASTRO", bd.withTrimmedTop (bd.getHeight() * 0.68f).withTrimmedBottom (8.0f), F.narrow (12.5f), 0.22f, Justification::centred);
-    }
-
-    paintEye (g, eyeRect.toFloat());
-
-    // louvred grille over the speaker
-    {
-        auto gr = grille.toFloat();
-        g.setColour (Colours::black.withAlpha (0.10f)); g.fillRoundedRectangle (gr.translated (0, 3), 10.0f);
-        g.setGradientFill (ColourGradient (creamHi, 0, gr.getY(), creamLo, 0, gr.getBottom(), false));
-        g.fillRoundedRectangle (gr, 10.0f);
-        g.setColour (Colour (0xffb2a88f)); g.drawRoundedRectangle (gr, 10.0f, 1.2f);
-        auto holes = gr.reduced (16.0f, 10.0f);
-        const int rows = 6;
-        const float rh = holes.getHeight() / (float) rows;
-        for (int rIdx = 0; rIdx < rows; ++rIdx)
-        {
-            const float y = holes.getY() + rh * ((float) rIdx + 0.5f);
-            for (float x = holes.getX(); x < holes.getRight() - 10.0f; x += 15.0f)
-            {
-                auto h = Rectangle<float> (10.0f, rh * 0.48f).withCentre ({ x + 5.0f, y });
-                g.setColour (Colour (0xff2b2620)); g.fillRoundedRectangle (h, 1.5f);
-                g.setColour (Colours::white.withAlpha (0.5f)); g.drawHorizontalLine ((int) h.getBottom(), h.getX(), h.getRight());
-            }
-        }
-    }
+    // the Blender plate (2880 x 910 at 2x) across the stage, then whatever moves on top of it
+    const auto& pl = g257ui::image (g257ui::plate);
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.drawImageTransformed (pl, AffineTransform::scale (0.5f).translated (0.0f, g257ui::kTop));
+    // the stage is a few pixels taller than the render: stretch its first and last rows over the gaps
+    const float bottom = g257ui::kTop + (float) pl.getHeight() * 0.5f;
+    g.drawImageTransformed (pl.getClippedImage ({ 0, 0, pl.getWidth(), 1 }),
+                            AffineTransform::scale (0.5f, g257ui::kTop - (float) stage.getY() + 0.5f).translated (0.0f, (float) stage.getY()));
+    g.drawImageTransformed (pl.getClippedImage ({ 0, pl.getHeight() - 1, pl.getWidth(), 1 }),
+                            AffineTransform::scale (0.5f, (float) stage.getBottom() - bottom + 0.5f).translated (0.0f, bottom - 0.5f));
+    constexpr float third = MathConstants<float>::twoPi / 3.0f;   // three windows: the flange repeats every 120 degrees
+    auto frameFor = [] (float a) { const float m = std::fmod (a, third); return (int) ((m < 0 ? m + third : m) / third * 24.0f) % 24; };
+    g257ui::drawFrame (g, g257ui::reel0, 24, frameFor (reelAngle), g257ui::rr (284, 46, 723, 486));   // Blender cropped this one to 439 px
+    g257ui::drawFrame (g, g257ui::reel1, 24, frameFor (reelAngle * 1.12f), reelR.toFloat());
+    g257ui::drawFrame (g, g257ui::eye, 16, roundToInt (jlimit (0.0f, 1.0f, eyeLv) * 15.0f), eyeRect.toFloat());
 }
 
 void G257Editor::paint (Graphics& g)
@@ -722,36 +537,21 @@ void G257Editor::resized()
         presetBox.setBounds (pa.reduced (4, 0));
     }
 
-    // ---- the recorder seen from the front, flat: deck with the reels, keys at the right,
-    //      the louvred grille, then the chrome VOLUME scale along the bottom edge
-    caseRect = stage.reduced (24, 16);
-    auto in = caseRect.reduced (22, 18);
-    scaleRect = in.removeFromBottom (96);
+    // ---- the recorder: Blender render, every rectangle below is measured on it
+    caseRect = stage;
+    reelL   = g257ui::rr (284, 46, 724, 486).getSmallestIntegerContainer();
+    reelR   = g257ui::rr (1608, 46, 2048, 486).getSmallestIntegerContainer();
+    eyeRect = g257ui::rr (118, 102, 252, 432).getSmallestIntegerContainer();
+    deck    = reelL.getUnion (reelR);
+    scaleRect = { 47, 431, 1346, 95 };
     volume.setBounds (scaleRect);
-    in.removeFromBottom (12);
-    grille = in.removeFromBottom (70);
-    in.removeFromBottom (12);
-    auto keys = in.removeFromRight (330);
-    in.removeFromRight (16);
-    deck = in;
+    for (int k = 0; k < 3; ++k)
     {
-        const int kh = (keys.getHeight() - 2 * 10) / 3;
-        keyAudio.setBounds (keys.removeFromTop (kh)); keys.removeFromTop (10);
-        keyTape.setBounds (keys.removeFromTop (kh)); keys.removeFromTop (10);
-        keyEcho.setBounds (keys.removeFromTop (kh));
+        auto kr = g257ui::rr (2596, 46 + 150 * k, 2796, 184 + 150 * k).getSmallestIntegerContainer();
+        (k == 0 ? keyAudio : k == 1 ? keyTape : keyEcho).setBounds (kr.withLeft (1190));   // legend + key
     }
-    auto d = deck.reduced (20, 14);
-    eyeRect = d.removeFromLeft (52).withSizeKeepingCentre (52, jmin (d.getHeight() - 20, 150));
-    d.removeFromLeft (20);
-    const int rd = d.getHeight();
-    reelL = d.removeFromLeft (rd + 40).withSizeKeepingCentre (rd, rd);
-    reelR = d.removeFromRight (rd + 40).withSizeKeepingCentre (rd, rd);
-    {
-        const int hw = 330, hh = deck.getHeight() - 92;
-        headRect = Rectangle<int> (hw, hh).withCentre ({ deck.getCentreX(), deck.getBottom() - hh / 2 - 10 });
-        boostKnob.setBounds (headRect.reduced (10, 6));
-    }
-    badge = d.withHeight (70).withSizeKeepingCentre (jmin (d.getWidth(), 300), 70).withY (d.getY() - 4);
+    headRect = Rectangle<int> (430, 196, 280, 136);
+    boostKnob.setBounds (headRect);
 
     // ---- control strip: TAPE | ECHO | CAB | ROOM
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 170).reduced (14, 10);

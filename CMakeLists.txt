@@ -354,6 +354,17 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# G2S7 front: rendered in Blender (plate + filmstrips for the reels, BOOST, magic eye and keys)
+juce_add_binary_data(G257Data HEADER_NAME G257Images.h NAMESPACE G257Images SOURCES
+    Resources/g257/plate.jpg
+    Resources/g257/reel0.jpg
+    Resources/g257/reel1.jpg
+    Resources/g257/knob.jpg
+    Resources/g257/eye.jpg
+    Resources/g257/keys.jpg)
+set_target_properties(G257Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(G257 PRIVATE G257Data)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -471,6 +482,6 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp)
     target_compile_options(RenderG257 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderG257 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="G2S7")
-    target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderG257 PRIVATE DecadeOctData G257Data juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()
