@@ -357,6 +357,39 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(RockAceImg HEADER_NAME RockAceImg.h NAMESPACE RockAceImg SOURCES
+    Resources/rockace/btn_down_fetman.jpg
+    Resources/rockace/btn_down_guitar.jpg
+    Resources/rockace/btn_down_metal.jpg
+    Resources/rockace/btn_down_mockman.jpg
+    Resources/rockace/btn_down_x100.jpg
+    Resources/rockace/btn_up_fetman.jpg
+    Resources/rockace/btn_up_guitar.jpg
+    Resources/rockace/btn_up_metal.jpg
+    Resources/rockace/btn_up_mockman.jpg
+    Resources/rockace/btn_up_x100.jpg
+    Resources/rockace/led_on_fetman.jpg
+    Resources/rockace/led_on_guitar.jpg
+    Resources/rockace/led_on_metal.jpg
+    Resources/rockace/led_on_mockman.jpg
+    Resources/rockace/led_on_x100.jpg
+    Resources/rockace/lid_strip_fetman.jpg
+    Resources/rockace/lid_strip_guitar.jpg
+    Resources/rockace/lid_strip_metal.jpg
+    Resources/rockace/lid_strip_mockman.jpg
+    Resources/rockace/lid_strip_x100.jpg
+    Resources/rockace/panel_fetman.jpg
+    Resources/rockace/panel_guitar.jpg
+    Resources/rockace/panel_metal.jpg
+    Resources/rockace/panel_mockman.jpg
+    Resources/rockace/panel_x100.jpg
+    Resources/rockace/volume_strip_fetman.jpg
+    Resources/rockace/volume_strip_guitar.jpg
+    Resources/rockace/volume_strip_metal.jpg
+    Resources/rockace/volume_strip_mockman.jpg
+    Resources/rockace/volume_strip_x100.jpg)
+set_target_properties(RockAceImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -376,6 +409,7 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+target_link_libraries(RockAce PRIVATE RockAceImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -462,7 +496,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderRockAce PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderRockAce PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="R0CK 4CE")
-    target_link_libraries(RenderRockAce PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderRockAce PRIVATE DecadeOctData RockAceImg juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMasters PRODUCT_NAME "RenderMasters")
     target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp)

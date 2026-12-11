@@ -1,4 +1,5 @@
 #include "RockAceEditor.h"
+#include "RockAceImg.h"
 
 using namespace juce;
 
@@ -11,11 +12,11 @@ namespace
     const Colour fetGold (0xffc49a2c);
     const Colour x100Silver (0xffaab0b8);
     const Colour ink (0xfff4f8fa);
-    const Colour capBlack (0xff1d1e20);
 }
 
 void AcePush::paintButton (Graphics& g, bool over, bool down)
 {
+    if (imageMode) return;
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     // black bezel
     g.setColour (Colour (0xff0a0a0b)); g.fillRoundedRectangle (r, 2.5f);
@@ -48,32 +49,6 @@ void AcePush::paintButton (Graphics& g, bool over, bool down)
     if (over) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 2.5f); }
 }
 
-void LidSlide::Lnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
-{
-    // a black slot with a ribbed black cap, the way a slide pot sits in a panel
-    auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
-    auto slot = r.withSizeKeepingCentre (r.getWidth() - 10.0f, 8.0f);
-    g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (slot, 3.0f);
-    g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (slot, 3.0f, 0.8f);
-    auto cap = Rectangle<float> (22.0f, r.getHeight() - 4.0f).withCentre ({ jlimit (slot.getX() + 6.0f, slot.getRight() - 6.0f, pos), r.getCentreY() });
-    g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (cap.translated (1.5f, 2.0f), 3.0f);
-    g.setGradientFill (ColourGradient (Colour (0xff3a3c40), cap.getX(), cap.getY(), Colour (0xff111213), cap.getX(), cap.getBottom(), false));
-    g.fillRoundedRectangle (cap, 3.0f);
-    g.setColour (Colours::black.withAlpha (0.7f));
-    for (int i = 1; i < 5; ++i) g.drawVerticalLine ((int) (cap.getX() + cap.getWidth() * (float) i / 5.0f), cap.getY() + 3.0f, cap.getBottom() - 3.0f);
-    g.setColour (Colours::white.withAlpha (0.85f));
-    g.drawVerticalLine ((int) cap.getCentreX(), cap.getY() + 2.0f, cap.getBottom() - 2.0f);
-}
-
-LidSlide::LidSlide (AudioProcessorValueTreeState& s, const String& id) : att (s, id, slider)
-{
-    slider.setSliderStyle (Slider::LinearHorizontal);
-    slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-    slider.setLookAndFeel (&lnf);
-    slider.setDoubleClickReturnValue (true, (double) s.getParameter (id)->convertFrom0to1 (s.getParameter (id)->getDefaultValue()));
-    addAndMakeVisible (slider);
-}
-LidSlide::~LidSlide() { slider.setLookAndFeel (nullptr); }
 
 RockAceEditor::RockAceEditor (RockAceProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -82,7 +57,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       modelSel (p.apvts, "model", { "GUITAR ACE", "METAL ACE", "MOCKMAN", "FETMAN", "X100" }),
       distAtt (p.apvts, "dist", distBtn), heavyAtt (p.apvts, "heavy", heavyBtn),
-      volume (p.apvts, "volume", {}, capBlack), lid (p.apvts, "lid"),
+      volAtt (p.apvts, "volume", volume), lidAtt (p.apvts, "lid", lid),
       sustain (p.apvts, "sustain", "SUSTAIN"), tone (p.apvts, "tone", "TONE"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       cabSel (p.apvts, "cabtype", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
@@ -105,12 +80,19 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     compToggle.setTooltip ("TJ1: the jumper that connects the compressor's detector. Off = no compression, the first stage stays at full gain (the way some players run it)");
     distBtn.setTooltip ("CLN (out) / DIST (in): clean path or the diode clipper");
     heavyBtn.setTooltip ("SEMI (out) / HVY (in): with DIST, HVY lets more mids into the compressor and takes the fuller filter into the clipper");
-    volume.slider.setTooltip ("Volume: the pot in front of the LM386 headphone amp (it distorts too when cranked)");
+    volume.setTooltip ("Volume: the pot in front of the LM386 headphone amp (it distorts too when cranked)");
     sustain.slider.setTooltip ("Sustain trim: the internal TP1 trimmer, the compressor's detector gain. Up = it squeezes earlier and harder");
 
-    volume.setGeometry (64, 44.0f, 11.0f, 14.0f);
-    volume.setScaleLabels ({ " ", " " });
-    volume.setInk (ink, ink);
+    volume.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    volume.setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    lid.setSliderStyle (Slider::LinearHorizontal);
+    for (auto* sl : { &volume, &lid })
+    {
+        sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+        auto* prm = p.apvts.getParameter (sl == &volume ? "volume" : "lid");
+        sl->setDoubleClickReturnValue (true, (double) prm->convertFrom0to1 (prm->getDefaultValue()));
+    }
+    distBtn.imageMode = heavyBtn.imageMode = true;
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -118,7 +100,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
              &sustain, &tone, &compToggle, &chorusToggle, &stereoToggle, &chRate, &chDepth, &chMix, &roomMix, &roomSize, &roomToggle, &cabSel, &irButton })
         addAndMakeVisible (c);
 
-    lid.slider.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut (muffled, boxy), right = open. Acts on every cab and the IR, not on ORIG");
+    lid.setTooltip ("Lid: a lid shut in front of the speaker (from P1GNO1SE). Left = shut (muffled, boxy), right = open. Acts on every cab and the IR, not on ORIG");
     tone.slider.setTooltip ("Tone (mod, not on the real units): 0 = stock. Up opens the filters after the diode clipper (resistors in series with C15, C22, C13): more harmonics, more fuzz. Distortion modes only");
     irButton.setTooltip ("Load a cabinet impulse response (.wav / .aif)");
     irButton.onClick = [this]
@@ -166,6 +148,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     shownModel = (int) proc.apvts.getRawParameterValue ("model")->load();
+    loadImages (shownModel);
     startTimerHz (30);
 }
 
@@ -204,7 +187,16 @@ void RockAceEditor::timerCallback()
     repaint (ledRect.expanded (12)); repaint (compMeter.expanded (4, 20));
 
     const int model = (int) proc.apvts.getRawParameterValue ("model")->load();
-    if (model != shownModel) { shownModel = model; repaint(); }
+    if (model != shownModel) { shownModel = model; loadImages (model); repaint(); }
+    {
+        const float v = (float) volume.getValue(), l = (float) lid.getValue(), la = lid.getAlpha();
+        const bool d = distBtn.getToggleState(), h = heavyBtn.getToggleState();
+        if (v != lastVol || l != lastLid || la != lastLed || d != lastDist || h != lastHeavy)
+        {
+            lastVol = v; lastLid = l; lastLed = la; lastDist = d; lastHeavy = h;
+            repaint (panelF.getSmallestIntegerContainer());
+        }
+    }
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -232,7 +224,6 @@ void RockAceEditor::paintUnit (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const Colour pc = panelColour();
-    const Colour pInk = shownModel == 4 ? Colour (0xff22252a) : shownModel == 3 ? Colour (0xff0d0d0e) : ink;   // dark legends on the silver X100 and the gold Fetman
     const bool mock = shownModel == 2, fetm = shownModel == 3, xh = shownModel == 4;
 
     // shadow + black ABS box
@@ -260,116 +251,75 @@ void RockAceEditor::paintUnit (Graphics& g)
         g.drawText ("MODEL", modelSel.getBounds().toFloat().translated (0, -18.0f).withHeight (14.0f), Justification::centred);
     }
 
-    // front panel: coloured plate in a black frame, split in cells
-    auto pf = panel.toFloat();
-    g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (pf.expanded (8.0f), 8.0f);
-    g.setGradientFill (ColourGradient (pc.brighter (0.12f), pf.getX(), pf.getY(), pc.darker (0.12f), pf.getX(), pf.getBottom(), false));
-    g.fillRect (pf);
-    g.setColour (Colour (0xff050505));
-    for (auto* c : { &cellSw, &cellVol, &cellLed, &cellLid })
-        g.fillRect (Rectangle<float> ((float) c->getX() - 3.0f, pf.getY(), 6.0f, pf.getHeight()));
-    for (auto* c : { &cellInput, &cellSw, &cellVol, &cellLed, &cellLid })
+    // front panel: the Blender render (Resources/rockace, 2x) with its moving parts on top
+    if (panelImg.isNull()) return;
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.setOpacity (1.0f);   // drawImage takes the current colour's alpha (the MODEL caption left it at 0.55)
+    g.drawImage (panelImg, panelF);
+    auto frame = [&] (const Image& strip, int frames, int fw, int fh, float pos01, Rectangle<float> dst)
     {
-        g.setColour (pInk.withAlpha (0.9f));
-        g.drawRect (c->toFloat().reduced (8.0f), 1.2f);
-    }
-
-    auto title = [&] (Rectangle<int> c, const String& t)
-    {
-        g.setColour (pInk);
-        g.drawFittedText (t, c.reduced (12).removeFromTop (40), Justification::centred, 2, 0.9f);
+        const int i = jlimit (0, frames - 1, roundToInt (pos01 * (float) (frames - 1)));
+        g.drawImage (strip.getClippedImage ({ 0, i * fh, fw, fh }), dst);
     };
-    g.setFont (F.narrow (16.0f));
-    title (cellInput, "GUITAR\nINPUT");
-    title (cellVol, "VOLUME");
-    title (cellLed, "SUSTAIN");
-    title (cellLid, "LID");
+    frame (volImg, 64, 299, 299, (float) volume.valueToProportionOfLength (volume.getValue()), volF);
     {
-        auto lb = lid.getBounds().toFloat();
-        g.setColour (pInk);
-        for (int i = 0; i <= 10; ++i)
-        {
-            const float xx = lb.getX() + 16.0f + (lb.getWidth() - 32.0f) * (float) i / 10.0f;
-            g.drawVerticalLine ((int) xx, lb.getBottom() + 2.0f, lb.getBottom() + (i % 5 == 0 ? 12.0f : 7.0f));
-        }
-        g.setFont (F.narrow (14.0f));
-        g.drawText ("SHUT", lb.withY (lb.getBottom() + 14.0f).withHeight (16.0f).removeFromLeft (60.0f), Justification::centredLeft);
-        g.drawText ("OPEN", lb.withY (lb.getBottom() + 14.0f).withHeight (16.0f).removeFromRight (60.0f), Justification::centredRight);
+        Graphics::ScopedSaveState ss (g);
+        g.setOpacity (lid.getAlpha());
+        frame (lidImg, 24, 549, 125, (float) lid.valueToProportionOfLength (lid.getValue()), lidF);
     }
-
-    // input jack
     {
-        const auto c = cellInput.toFloat().withTrimmedTop (36.0f).getCentre();
-        g.setColour (Colour (0xff0b0b0c)); g.fillEllipse (Rectangle<float> (74, 74).withCentre (c));
-        g.setGradientFill (ColourGradient (Colour (0xffe9ecef), c.x - 24, c.y - 24, Colour (0xff6c7075), c.x + 24, c.y + 24, false));
-        g.fillEllipse (Rectangle<float> (58, 58).withCentre (c));
-        g.setColour (Colour (0xff1a1a1b)); g.fillEllipse (Rectangle<float> (34, 34).withCentre (c));
-        g.setColour (Colour (0xff050505)); g.fillEllipse (Rectangle<float> (18, 18).withCentre (c));
+        Graphics::ScopedSaveState ss (g);
+        g.setOpacity (distBtn.getAlpha());
+        g.drawImage (distBtn.getToggleState() ? downImg : upImg, btnLF);
     }
-
-    // switch legends: CLN / DIST and SEMI / HVY with the out / in symbols
+    g.drawImage (heavyBtn.getToggleState() ? downImg : upImg, btnRF);
+    // LED1 on the compressor's detector: the lit render faded in on the peaks
+    if (const float lv = jlimit (0.0f, 1.0f, ledLv * 2.5f); lv > 0.02f)
     {
-        auto legend = [&] (Rectangle<float> r, const String& top, const String& bottom)
+        Graphics::ScopedSaveState ss (g);
+        g.setOpacity (lv);
+        g.drawImage (ledImg, ledF);
+    }
+}
+
+void RockAceEditor::loadImages (int m)
+{
+    if (m == imgModel) return;
+    imgModel = m;
+    static const char* names[] { "guitar", "metal", "mockman", "fetman", "x100" };
+    const String n (names[jlimit (0, 4, m)]);
+    auto get = [&] (const String& part)
+    {
+        int size = 0;
+        const auto res = (part + "_" + n + "_jpg");
+        if (auto* data = RockAceImg::getNamedResource (res.toRawUTF8(), size))
+            return ImageFileFormat::loadFrom (data, (size_t) size);   // not cached: only the shown model stays in memory
+        return Image();
+    };
+    // the parts were rendered on their own and their borders differ from the panel by a few levels:
+    // fade each frame's outer 12 px (at 2x) into the panel so no square shows around them
+    auto feather = [] (Image im, int fh)
+    {
+        if (im.isNull()) return im;
+        Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
+        Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
+        constexpr int kF = 12;
+        const int w = im.getWidth();
+        for (int y = 0; y < im.getHeight(); ++y)
         {
-            auto sym = [&] (Rectangle<float> s, bool in)
+            const int fy = y % fh, dy = jmin (fy, fh - 1 - fy);
+            for (int x = 0; x < w; ++x)
             {
-                Path p;   // button outline: tall when out, short when in
-                const float h = in ? s.getHeight() * 0.45f : s.getHeight();
-                p.startNewSubPath (s.getX(), s.getBottom());
-                p.lineTo (s.getX() + 3.0f, s.getBottom()); p.lineTo (s.getX() + 3.0f, s.getBottom() - h);
-                p.lineTo (s.getRight() - 3.0f, s.getBottom() - h); p.lineTo (s.getRight() - 3.0f, s.getBottom()); p.lineTo (s.getRight(), s.getBottom());
-                g.strokePath (p, PathStrokeType (1.3f));
-            };
-            g.setColour (pInk);
-            g.setFont (F.narrow (15.0f));
-            auto a = r.removeFromTop (r.getHeight() * 0.5f);
-            sym (a.removeFromLeft (20.0f).withSizeKeepingCentre (18.0f, 14.0f), false);
-            g.drawText (top, a.withTrimmedLeft (5.0f), Justification::centredLeft);
-            sym (r.removeFromLeft (20.0f).withSizeKeepingCentre (18.0f, 14.0f), true);
-            g.drawText (bottom, r.withTrimmedLeft (5.0f), Justification::centredLeft);
-        };
-        if (mock) g.setOpacity (0.4f);
-        legend (distBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), fetm ? "EDGE" : "CLN", fetm ? "FULL" : xh ? "DRIVE" : "DIST");
-        g.setOpacity (1.0f);
-        legend (heavyBtn.getBounds().toFloat().withY ((float) cellSw.getY() + 16.0f).withHeight (44.0f).expanded (8.0f, 0), mock ? "CLASSIC" : fetm ? "FAT" : xh ? "1 EDGE" : "SEMI", mock ? "MODERN" : fetm ? "TIGHT" : xh ? "2 DIST" : "HVY");
-        // the bracket: SEMI / HVY only acts on DIST
-        g.setColour (pInk.withAlpha (0.8f));
-        const float bx = (float) (distBtn.getRight() + heavyBtn.getX()) * 0.5f;
-        Path br;
-        br.startNewSubPath (bx + 4.0f, (float) cellSw.getY() + 24.0f);
-        br.quadraticTo (bx - 4.0f, (float) cellSw.getY() + 38.0f, bx + 4.0f, (float) cellSw.getY() + 52.0f);
-        g.strokePath (br, PathStrokeType (1.2f));
-    }
-
-    // volume: sunburst ticks and MIN / MAX
-    {
-        auto vb = volume.getBounds().toFloat();
-        const Point<float> c (vb.getCentreX(), vb.getY() + vb.getWidth() * 0.5f);
-        g.setColour (pInk);
-        for (int i = 0; i < 7; ++i)
-        {
-            const float a = MathConstants<float>::pi * (1.25f + 1.5f * (float) i / 6.0f);
-            g.drawLine (Line<float> (c.getPointOnCircumference (38.0f, a), c.getPointOnCircumference (48.0f, a)), 1.4f);
+                const int d = jmin (dy, jmin (x, w - 1 - x));
+                const float a = d >= kF ? 1.0f : (float) d / (float) kF;
+                dst.setPixelColour (x, y, src.getPixelColour (x, y).withMultipliedAlpha (a * a * (3.0f - 2.0f * a)));
+            }
         }
-        g.setFont (F.narrow (14.0f));
-        g.drawText ("MIN", Rectangle<float> (40, 16).withCentre (c.getPointOnCircumference (52.0f, MathConstants<float>::pi * 1.25f).translated (-14, 6)), Justification::centred);
-        g.drawText ("MAX", Rectangle<float> (40, 16).withCentre (c.getPointOnCircumference (52.0f, MathConstants<float>::pi * 2.75f).translated (14, 6)), Justification::centred);
-    }
-
-    // LED1: on the compressor's detector, lights on the peaks
-    {
-        auto led = ledRect.toFloat();
-        const float lv = jlimit (0.0f, 1.0f, ledLv * 2.5f);
-        const Colour c = Colour (0xffff3b22);
-        if (lv > 0.02f) { g.setColour (c.withAlpha (0.45f * lv)); g.fillEllipse (led.expanded (8.0f * lv)); }
-        g.setColour (Colour (0xff050505)); g.fillEllipse (led.expanded (3.0f));
-        g.setGradientFill (ColourGradient (c.darker (2.0f).interpolatedWith (c.brighter (0.5f), lv), led.getX() + 3, led.getY() + 3,
-                                           c.darker (3.0f).interpolatedWith (c, lv), led.getRight(), led.getBottom(), true));
-        g.fillEllipse (led);
-        g.setColour (pInk);
-        g.setFont (F.narrow (13.0f));
-        g.drawText ("COMP", led.withY (led.getBottom() + 10.0f).withHeight (16.0f).expanded (30.0f, 0), Justification::centred);
-    }
+        return out;
+    };
+    panelImg = get ("panel");
+    volImg = feather (get ("volume_strip"), 299); lidImg = feather (get ("lid_strip"), 125);
+    upImg = feather (get ("btn_up"), 122); downImg = feather (get ("btn_down"), 122); ledImg = feather (get ("led_on"), 66);
 }
 
 void RockAceEditor::paint (Graphics& g)
@@ -467,25 +417,19 @@ void RockAceEditor::resized()
     auto ub = unit.reduced (14, 18);
     lidArea = ub.removeFromTop (118);
     modelSel.setBounds (lidArea.reduced (30, 0).removeFromRight (540).withSizeKeepingCentre (540, 34).translated (0, 8));
-    ub.removeFromTop (22);
-    panel = ub.reduced (8, 6);
-    auto pc = panel;
-    const int w = pc.getWidth();
-    cellInput = pc.removeFromLeft (w * 16 / 100);
-    cellSw = pc.removeFromLeft (w * 26 / 100);
-    cellVol = pc.removeFromLeft (w * 18 / 100);
-    cellLed = pc.removeFromLeft (w * 13 / 100);
-    cellLid = pc;
-    lid.setBounds (cellLid.reduced (30, 0).withTrimmedTop (60).removeFromTop (34).translated (0, 16));
-    {
-        auto s = cellSw.reduced (20, 14);
-        s.removeFromTop (54);
-        const int half = s.getWidth() / 2;
-        distBtn.setBounds (s.removeFromLeft (half).withSizeKeepingCentre (50, 50).translated (0, 6));
-        heavyBtn.setBounds (s.withSizeKeepingCentre (50, 50).translated (0, 6));
-    }
-    volume.setBounds (cellVol.withTrimmedTop (44).withSizeKeepingCentre (64, 70).translated (0, -6));
-    ledRect = Rectangle<int> (16, 16).withCentre (cellLed.withTrimmedTop (40).getCentre().translated (0, -8));
+    // the rendered panel strip: 2522 x 349 at 2x, at (59, 535) of the 2x window; its parts at their 2x offsets
+    panelF = { 29.5f, 267.5f, 1261.0f, 174.5f };
+    auto part = [this] (float x, float y, float w, float h) { return Rectangle<float> (x, y, w, h) * 0.5f + panelF.getPosition(); };
+    volF = part (1125, 43, 299, 299);
+    lidF = part (1862, 124, 549, 125);
+    btnLF = part (543, 162, 122, 122);
+    btnRF = part (816, 162, 122, 122);
+    ledF = part (1610, 152, 66, 66);
+    volume.setBounds (volF.toNearestInt());
+    lid.setBounds (lidF.toNearestInt());
+    distBtn.setBounds (btnLF.toNearestInt());
+    heavyBtn.setBounds (btnRF.toNearestInt());
+    ledRect = ledF.toNearestInt();
 
     // ---- control strip
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 640 - stage.getBottom()).reduced (14, 10);

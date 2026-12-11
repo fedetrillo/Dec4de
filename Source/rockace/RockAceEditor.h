@@ -11,22 +11,15 @@ class AcePush : public juce::Button
 public:
     AcePush() : juce::Button ("push") { setClickingTogglesState (true); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    bool imageMode = false;   // the editor draws the rendered cap; this only takes the clicks
 };
 
-// Slide pot (LID), drawn like a panel slider.
-class LidSlide : public juce::Component
+// Invisible slider over a rendered film strip: the editor draws the frame, this takes the drags.
+class FilmSlider : public juce::Slider
 {
 public:
-    LidSlide (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
-    ~LidSlide() override;
-    void resized() override { slider.setBounds (getLocalBounds()); }
-    juce::Slider slider;
-private:
-    struct Lnf : juce::LookAndFeel_V4
-    {
-        void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
-    } lnf;
-    juce::AudioProcessorValueTreeState::SliderAttachment att;
+    using juce::Slider::Slider;
+    void paint (juce::Graphics&) override {}
 };
 
 class RockAceEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -61,8 +54,16 @@ private:
     Segmented modelSel;
     AcePush distBtn, heavyBtn;
     juce::AudioProcessorValueTreeState::ButtonAttachment distAtt, heavyAtt;
-    FaceKnob volume;
-    LidSlide lid;
+    FilmSlider volume, lid;
+    juce::AudioProcessorValueTreeState::SliderAttachment volAtt, lidAtt;
+
+    // front panel rendered in Blender (Resources/rockace, 2x): panel, VOLUME and LID strips, push caps, LED
+    juce::Image panelImg, volImg, lidImg, upImg, downImg, ledImg;
+    int imgModel = -1;
+    void loadImages (int model);
+    juce::Rectangle<float> panelF, volF, lidF, btnLF, btnRF, ledF;
+    float lastVol = -1.0f, lastLid = -1.0f, lastLed = -1.0f;
+    bool lastDist = false, lastHeavy = false;
 
     // strip
     MiniKnob sustain, tone, roomMix, roomSize, chRate, chDepth, chMix;
