@@ -41,15 +41,16 @@ jobs:
             changed=$(git diff --name-only HEAD~1 HEAD)
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; tk4=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
               Source/century/*) cen=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
-              Source/denoise/*|Resources/denoise/*) den=1 ;;
+              Source/denoise/*) den=1 ;;
+              Resources/denoise/*) den=1; tk4=1 ;;
               Source/city/*) cty=1 ;;
-              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; tk4=1 ;;
               Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
               Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
               Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
@@ -58,15 +59,17 @@ jobs:
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
-              Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1 ;;
-              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; cen=1; b4=1; hon=1; cty=1 ;;
+              Source/g257/*|Source/dsp/G257Amp.h) g57=1 ;;
+              Source/dsp/Tape.h) g57=1; tk4=1 ;;
+              Source/tk46/*|Source/dsp/Tk46.h) tk4=1 ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; cen=1; b4=1; hon=1; cty=1; tk4=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
               Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
               Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; tk4=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -84,6 +87,7 @@ jobs:
           [ $rka = 1 ] && targets="$targets RockAce_AU RockAce_VST3" && packs="$packs RockAce:R0CK_4CE:Ra01"
           [ $mst = 1 ] && targets="$targets Masters_AU Masters_VST3" && packs="$packs Masters:M4ST3RS:Ms01"
           [ $g57 = 1 ] && targets="$targets G257_AU G257_VST3" && packs="$packs G257:G2S7:G257"
+          [ $tk4 = 1 ] && targets="$targets Tk46_AU Tk46_VST3" && packs="$packs Tk46:TK4G:Tk46"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
