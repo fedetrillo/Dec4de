@@ -3,21 +3,21 @@
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.7;      // full clip (about 2 V at IC2d) at LEVEL 6 = about -9 dBFS; LEVEL 10 leaves the clean voicings room
+    constexpr double kVoltsPerFS = 0.25;  // 0 dBFS in = 0.25 V at the jack (the reference the PSA-1 plugin uses: drive starts to bite around -18 dBFS)
+    constexpr double kOutToFS = 2.0;      // full clip (about 2 V at IC2d) at LEVEL 4 = about -10 dBFS; LEVEL 10 leaves the clean voicings room
 
     // DIP order: 1 mid boost 1, 2 mid boost 2, 3 low drive, 4 clean amp, 5 bright, 6 vintage tubes, 7 speaker edge, 8 close miking
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Studio Clean",   { {"inputsel",1},{"presence",4},{"drive",6},{"high",6},{"level",10},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",1},{"gateon",0} } },
-            { "Glass Clean",    { {"inputsel",1},{"presence",6},{"drive",6.5f},{"high",7},{"level",10},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",0} } },
-            { "Plexi Crunch",   { {"inputsel",1},{"presence",6},{"drive",5},{"high",5},{"level",7},{"dip1",1},{"dip2",0},{"dip3",0},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",0},{"dip8",0},{"gateon",0} } },
-            { "Tweed Blues",    { {"inputsel",1},{"presence",4},{"drive",6},{"high",4},{"level",7},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",0},{"gateon",0} } },
-            { "Singing Lead",   { {"inputsel",0},{"presence",5},{"drive",8},{"high",5},{"level",6},{"dip1",0},{"dip2",1},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-62} } },
-            { "Scooped Hi-Gain",{ {"inputsel",0},{"presence",8},{"drive",10},{"high",7},{"level",6},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-58} } },
-            { "Bass DI",        { {"inputsel",2},{"presence",3},{"drive",6},{"high",5},{"level",10},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",1},{"dip5",0},{"dip6",0},{"dip7",0},{"dip8",1},{"gateon",0} } },
+            { "Studio Clean",   { {"inputsel",1},{"presence",4},{"drive",9},{"high",6},{"level",9.8f},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",1},{"gateon",0} } },
+            { "Glass Clean",    { {"inputsel",1},{"presence",6},{"drive",6.5f},{"high",7},{"level",8.1f},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",0} } },
+            { "Plexi Crunch",   { {"inputsel",1},{"presence",6},{"drive",5},{"high",5},{"level",5.3f},{"dip1",1},{"dip2",0},{"dip3",0},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",0},{"dip8",0},{"gateon",0} } },
+            { "Tweed Blues",    { {"inputsel",1},{"presence",4},{"drive",6},{"high",4},{"level",5.5f},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",0},{"gateon",0} } },
+            { "Singing Lead",   { {"inputsel",0},{"presence",5},{"drive",8},{"high",5},{"level",4.0f},{"dip1",0},{"dip2",1},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-62} } },
+            { "Scooped Hi-Gain",{ {"inputsel",0},{"presence",8},{"drive",10},{"high",7},{"level",3.4f},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-58} } },
+            { "Bass DI",        { {"inputsel",2},{"presence",3},{"drive",9.5f},{"high",5},{"level",10},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",1},{"dip5",0},{"dip6",0},{"dip7",0},{"dip8",1},{"gateon",0} } },
         };
         return p;
     }
