@@ -4,7 +4,7 @@
 namespace
 {
     constexpr double kVoltsPerFS = 0.25;  // 0 dBFS in = 0.25 V at the jack (matched to the PSA-1 plugin)
-    constexpr double kOutToFS = 0.32;     // same 1 kHz gain as the PSA-1 plugin at default settings
+    constexpr double kOutToFS = 0.23;     // same 1 kHz gain as the PSA-1 plugin at default settings (checked against the plugin in Pro Tools)
 
     // knob order: PRE-AMP BUZZ PUNCH CRUNCH DRIVE LOW HIGH LEVEL (0..10)
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
