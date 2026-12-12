@@ -7,10 +7,11 @@
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
 #include "../dsp/MiniSpeaker.h"
+#include "../dsp/PignosePreamp.h"   // PignoseSpeaker: the 5" cab
 
 // HON3Y: a 9 V battery practice amp.
 // in -> INPUT -> gate -> 2x (TL072 OVERDRIVE -> diodes + TONE -> VOLUME -> TL072 -> TDA7052 on the battery)
-//    -> CAB (2" mini / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> CAB (2" mini / 5" pig / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
 class HoneyProcessor : public juce::AudioProcessor
 {
 public:
@@ -55,7 +56,7 @@ public:
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
-    enum Cab { cabMini = 0, cab6, cab8, cab10, cab12, cabIR };
+    enum Cab { cabMini = 0, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
 private:
     static constexpr int kOversampleOrder = 1; // 2x
@@ -66,6 +67,7 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::MiniSpeaker mini;
+    decade::PignoseSpeaker pig;
     decade::CabVoicing cab;
     decade::Room room;
     decade::OnePole dcBlock;

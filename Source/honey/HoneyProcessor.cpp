@@ -15,8 +15,8 @@ namespace
             { "Honey Crunch",    { {"drive",6.5f},{"tone",5},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",0} } },
             { "Dying Battery",   { {"drive",7.5f},{"tone",4},{"volume",8},{"battery",2},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-62} } },
             { "Full Fuzz",       { {"drive",10},{"tone",6.5f},{"volume",7},{"battery",8},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",1},{"gatethr",-60} } },
-            { "Big Box 12",      { {"drive",7.5f},{"tone",5.5f},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",4},{"roomon",1},{"roommix",0.2f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
-            { "Lo-Fi 8",         { {"drive",5},{"tone",3},{"volume",7},{"battery",5},{"cabon",1},{"cabtype",2},{"roomon",0},{"gateon",0} } },
+            { "Big Box 12",      { {"drive",7.5f},{"tone",5.5f},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",5},{"roomon",1},{"roommix",0.2f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
+            { "Lo-Fi 8",         { {"drive",5},{"tone",3},{"volume",7},{"battery",5},{"cabon",1},{"cabtype",3},{"roomon",0},{"gateon",0} } },
         };
         return p;
     }
@@ -56,7 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HoneyProcessor::createLayout
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (6.8f + 0.24f * v, 1) + " V"; })));
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
-                                                         StringArray { "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+                                                         StringArray { "2\" Mini", "5\" Pig", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.3f);
@@ -146,6 +146,7 @@ void HoneyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     gate.prepare (sampleRate);
     mini.prepare (sampleRate);
+    pig.prepare (sampleRate);
     cab.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
@@ -266,7 +267,7 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < numSamples; ++i)
         {
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
-            const float c = (float) (cabType == cabMini ? mini.process (m[i]) : cab.process (m[i]));
+            const float c = (float) (cabType == cabMini ? mini.process (m[i]) : cabType == cabPig ? pig.process (m[i]) : cab.process (m[i]));
             m[i] = g * c + (1.0f - g) * m[i];
         }
     }

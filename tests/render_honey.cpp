@@ -48,7 +48,8 @@ int main (int argc, char** argv)
         { "05_dying_battery",   { {"drive",7.5f},{"volume",8},{"battery",1} } },
         { "06_tone0",           { {"drive",6},{"tone",0} } },
         { "07_tone10",          { {"drive",6},{"tone",10} } },
-        { "08_cab12_room",      { {"drive",6},{"cabtype",4},{"roommix",0.3f} } },
+        { "08_cab12_room",      { {"drive",6},{"cabtype",5},{"roommix",0.3f} } },
+        { "09_cab5_pig",        { {"drive",6},{"cabtype",1},{"roommix",0.2f} } },
         { "09_nocab",           { {"drive",6},{"cabon",0},{"roomon",0} } },
         { "10_hq_full",         { {"hq",1},{"drive",10},{"volume",8} } },
     };

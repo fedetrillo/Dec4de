@@ -19,7 +19,7 @@ HoneyEditor::HoneyEditor (HoneyProcessor& p)
       drive (p.apvts, "drive", "OVERDRIVE", capCream), tone (p.apvts, "tone", "TONE", capCream), volume (p.apvts, "volume", "VOLUME", capCream),
       battery (p.apvts, "battery", "BATTERY"), roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "2\" MINI", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      cabType (p.apvts, "cabtype", { "2\" MINI", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
@@ -33,7 +33,7 @@ HoneyEditor::HoneyEditor (HoneyProcessor& p)
 
     for (auto* k : { &drive, &tone, &volume })
     {
-        k->setGeometry (80, 50.0f, 12.0f, 15.0f);
+        k->setGeometry (100, 64.0f, 13.0f, 15.5f);   // big rendered knob (the scale is printed on the panel)
         k->setVintage (true);
     }
     {   // rendered panel and knobs (scale and labels are printed on the panel)
