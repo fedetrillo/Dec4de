@@ -1,4 +1,5 @@
 #include "SansEditor.h"
+#include "SansImg.h"
 
 using namespace juce;
 
@@ -6,9 +7,6 @@ namespace
 {
     constexpr int kBaseH = 694, kDrawerH = 438;   // same drawer as DIC4DE
     const Colour yellow    (0xfff5c518);
-    const Colour yellowDim (0xffb08c10);
-    const Colour capBlack  (0xff2b2c2f);
-    const char* dipLabel[8] { "MID\nBOOST 1", "MID\nBOOST 2", "LOW\nDRIVE", "CLEAN\nAMP", "BRIGHT", "VINTAGE\nTUBES", "SPEAKER\nEDGE", "CLOSE\nMIKING" };
     const char* dipTip[8] {
         "Mid Boost 1: a second ground leg (10n) on the presence stage, more low-mid gain",
         "Mid Boost 2: 22n + 1k ground leg on the presence stage, a stronger, fuller mid push",
@@ -22,6 +20,7 @@ namespace
 
 void DipLever::paintButton (Graphics& g, bool over, bool)
 {
+    if (imageMode) return;
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     // slot
     g.setColour (Colour (0xff0b0c0d)); g.fillRoundedRectangle (r, 3.0f);
@@ -45,8 +44,8 @@ SansEditor::SansEditor (SansProcessor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       inputSel (p.apvts, "inputsel", { "LEAD", "NORM", "BASS" }),
-      presence (p.apvts, "presence", "PRESENCE", capBlack), drive (p.apvts, "drive", "DRIVE", capBlack),
-      high (p.apvts, "high", "HIGH", capBlack), level (p.apvts, "level", "LEVEL", capBlack),
+      presAtt (p.apvts, "presence", presence), driveAtt (p.apvts, "drive", drive),
+      highAtt (p.apvts, "high", high), levelAtt (p.apvts, "level", level),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
       advPanel (p.apvts, p.adv, p.limitGR)
@@ -57,21 +56,39 @@ SansEditor::SansEditor (SansProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
     roomToggle.setButtonText ("ROOM");
-    presence.slider.setTooltip ("Presence Drive: gain and treble of the first stage (100k rheostat in its ground leg)");
-    drive.slider.setTooltip ("Amp Drive: how hard the second op-amp stage is pushed into its rails");
-    high.slider.setTooltip ("High: treble of the output stage (0 = dark, 10 = flat)");
-    level.slider.setTooltip ("Level: the pedal's output pot");
+    presence.setTooltip ("Presence Drive: gain and treble of the first stage (100k rheostat in its ground leg)");
+    drive.setTooltip ("Amp Drive: how hard the second op-amp stage is pushed into its rails");
+    high.setTooltip ("High: treble of the output stage (0 = dark, 10 = flat)");
+    level.setTooltip ("Level: the pedal's output pot");
 
-    for (auto* k : { &presence, &drive, &high, &level })
+    for (auto [sl, id] : { std::pair<Slider*, const char*> { &presence, "presence" }, { &drive, "drive" }, { &high, "high" }, { &level, "level" } })
     {
-        k->setGeometry (106, 63.0f, 14.0f, 18.0f);
-        k->setInk (yellow, yellow);
+        sl->setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+        sl->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+        sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+        sl->setMouseDragSensitivity (220);
+        auto* prm = p.apvts.getParameter (id);
+        sl->setDoubleClickReturnValue (true, (double) prm->convertFrom0to1 (prm->getDefaultValue()));
+    }
+    {
+        auto get = [] (const char* res)
+        {
+            int size = 0;
+            if (auto* data = SansImg::getNamedResource (res, size))
+                return ImageFileFormat::loadFrom (data, (size_t) size);
+            return Image();
+        };
+        panelImg = get ("panel_jpg");
+        panelOnImg = get ("panel_on_jpg");
+        const char* strips[4] { "knob_level_jpg", "knob_high_jpg", "knob_presence_jpg", "knob_drive_jpg" };
+        for (int i = 0; i < 4; ++i) knobImg[i] = get (strips[i]);
     }
 
     for (int i = 0; i < 8; ++i)
     {
         dipAtt[i] = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, SansProcessor::kDipIds[i], dips[i]);
         dips[i].setTooltip (dipTip[i]);
+        dips[i].imageMode = true;
         dips[i].onStateChange = [this] { repaint (dipRect); repaint (cGuide); };
         addAndMakeVisible (dips[i]);
     }
@@ -140,6 +157,11 @@ void SansEditor::timerCallback()
     driveLv = jmax (proc.drive.load(), driveLv * 0.8f);
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     repaint (ledRect.expanded (10));
+    {
+        Slider* ks[4] { &level, &high, &presence, &drive };
+        for (int i = 0; i < 4; ++i)
+            if (const float v = (float) ks[i]->getValue(); v != lastKnob[i]) { lastKnob[i] = v; repaint (knobF[i].getSmallestIntegerContainer()); }
+    }
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -159,70 +181,40 @@ void SansEditor::timerCallback()
 
 void SansEditor::paintBody (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
     auto pf = body.toFloat();
-
-    // faceplate: family build (black panel, silver frame), yellow silkscreen
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff1b1b1c), pf.getX(), pf.getY(), Colour (0xff0f0f10), pf.getX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
+    if (panelImg.isNull()) return;
 
-    // brand
-    auto br = brandRect.toFloat();
-    paintBrand (g, br.withHeight (54.0f), "S4NS CL4SSIC", 40.0f);
-    g.setColour (yellow);
-    drawTracked (g, "ANALOG AMP SIMULATOR", br.withTrimmedTop (58.0f).withHeight (16.0f), F.narrow (12.5f), 0.22f, Justification::centred);
-    drawTracked (g, "INPUT", selRect.toFloat().withY ((float) selRect.getY() - 20.0f).withHeight (16.0f), F.narrow (13.0f), 0.24f, Justification::centred);
+    // the faceplate rendered in Blender (frame = body expanded by 4, rounded like the chassis)
+    Graphics::ScopedSaveState ss (g);
+    { Path clip; clip.addRoundedRectangle (panelF, 9.0f); g.reduceClipRegion (clip); }
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.setOpacity (1.0f);
+    g.drawImage (panelImg, panelF);
 
-    // drive LED: lights as the clipper's output nears its rails
+    // a switch that is on: its lever up and its legend lit, cut from the second render
+    auto fromOn = [&] (Rectangle<float> r)   // r in editor px
     {
-        auto led = ledRect.toFloat();
-        const float lv = jlimit (0.0f, 1.0f, (driveLv - 0.45f) * 2.2f);
-        const Colour c = Colour (0xffff4a2e);
-        if (lv > 0.02f) { g.setColour (c.withAlpha (0.4f * lv)); g.fillEllipse (led.expanded (6.0f * lv)); }
-        g.setGradientFill (ColourGradient (c.darker (2.2f).interpolatedWith (c.brighter (0.4f), lv), led.getX() + 2, led.getY() + 2,
-                                           c.darker (3.0f).interpolatedWith (c, lv), led.getRight(), led.getBottom(), true));
-        g.fillEllipse (led);
-        g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.0f);
-        g.setColour (yellow);
-        g.setFont (F.narrow (11.5f));
-        g.drawText ("DRIVE", led.withWidth (60.0f).translated (led.getWidth() + 6.0f, 0).withSizeKeepingCentre (60.0f, 14.0f), Justification::centredLeft);
-    }
-
-    // knob pairs
-    g.setColour (yellow.withAlpha (0.35f));
-    g.drawRoundedRectangle (knobL.toFloat(), 6.0f, 1.0f);
-    g.drawRoundedRectangle (knobR.toFloat(), 6.0f, 1.0f);
-
-    // DIP bank in the middle: two rows of four
-    auto dr = dipRect.toFloat();
-    g.setColour (yellow.withAlpha (0.35f));
-    g.drawRoundedRectangle (dr, 6.0f, 1.0f);
-    for (auto& bk : dipBank)
-    {
-        auto bank = bk.toFloat().expanded (10.0f, 6.0f);
-        g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (bank, 4.0f);
-        g.setColour (yellowDim.withAlpha (0.7f)); g.drawRoundedRectangle (bank, 4.0f, 1.0f);
-        g.setColour (yellow);
-        g.setFont (F.interBold (9.5f));
-        g.drawText ("ON", Rectangle<float> (bank.getX() - 26.0f, bank.getY(), 22.0f, 12.0f), Justification::centredRight);
-    }
+        const auto src = ((r - panelF.getPosition()) * 2.0f).getSmallestIntegerContainer();
+        g.drawImage (panelOnImg, r.getX(), r.getY(), r.getWidth(), r.getHeight(), src.getX(), src.getY(), src.getWidth(), src.getHeight());
+    };
     for (int i = 0; i < 8; ++i)
-    {
-        auto d = dips[i].getBounds().toFloat();
-        g.setColour (yellow);
-        g.setFont (F.interBold (11.0f));
-        g.drawText (String (i + 1), d.withY (d.getBottom() + 7.0f).withHeight (13.0f), Justification::centred);
-        g.setColour (dips[i].getToggleState() ? yellow : yellow.withAlpha (0.6f));
-        g.setFont (F.narrow (11.0f));
-        g.drawFittedText (dipLabel[i], d.withY (d.getBottom() + 20.0f).withHeight (26.0f).expanded (22.0f, 0).toNearestInt(),
-                          Justification::centredTop, 2, 0.8f);
-    }
+        if (dips[i].getToggleState())
+        {
+            auto d = dips[i].getBounds().toFloat();
+            fromOn (d.expanded (8.0f, 4.0f));                                             // lever and its slot
+            fromOn (d.withY (d.getBottom() + 19.0f).withHeight (30.0f).expanded (24.0f, 0)); // legend
+        }
 
-    g.setColour (yellow.withAlpha (0.8f));
-    g.fillRect (Rectangle<float> (pf.getX() + 16.0f, pf.getBottom() - 10.0f, pf.getWidth() - 32.0f, 1.5f));
+    // knobs: the film strip frame for the current position
+    Slider* ks[4] { &level, &high, &presence, &drive };
+    for (int i = 0; i < 4; ++i)
+    {
+        if (knobImg[i].isNull()) continue;
+        const int fs = knobImg[i].getWidth(), frames = knobImg[i].getHeight() / fs;
+        const int f = jlimit (0, frames - 1, roundToInt ((float) ks[i]->valueToProportionOfLength (ks[i]->getValue()) * (float) (frames - 1)));
+        g.drawImage (knobImg[i], knobF[i].getX(), knobF[i].getY(), knobF[i].getWidth(), knobF[i].getHeight(), 0, f * fs, fs, fs);
+    }
 }
 
 void SansEditor::paint (Graphics& g)
@@ -246,6 +238,18 @@ void SansEditor::paint (Graphics& g)
 
     g.drawImageAt (tolex, stage.getX(), stage.getY());
     paintBody (g);
+
+    // drive LED (live): lights as the clipper's output nears its rails; its DRIVE legend is on the faceplate
+    {
+        auto led = ledRect.toFloat();
+        const float lv = jlimit (0.0f, 1.0f, (driveLv - 0.45f) * 2.2f);
+        const Colour c = Colour (0xffff4a2e);
+        if (lv > 0.02f) { g.setColour (c.withAlpha (0.4f * lv)); g.fillEllipse (led.expanded (6.0f * lv)); }
+        g.setGradientFill (ColourGradient (c.darker (2.2f).interpolatedWith (c.brighter (0.4f), lv), led.getX() + 2, led.getY() + 2,
+                                           c.darker (3.0f).interpolatedWith (c, lv), led.getRight(), led.getBottom(), true));
+        g.fillEllipse (led);
+        g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.0f);
+    }
 
     // strip
     g.setColour (Colour (0xff111214)); g.fillRect (Rectangle<int> (0, stage.getBottom(), getWidth(), kBaseH - stage.getBottom()));
@@ -326,7 +330,7 @@ void SansEditor::resized()
     knobL = bb.removeFromLeft (colW);
     knobR = bb.removeFromRight (colW);
     bb.reduce (24, 0);
-    auto placeColumn = [] (Rectangle<int> r, FaceKnob& a, FaceKnob& b)
+    auto placeColumn = [] (Rectangle<int> r, Component& a, Component& b)
     {
         auto k = r.reduced (4, 2);
         const int h = k.getHeight() / 2;
@@ -335,6 +339,17 @@ void SansEditor::resized()
     };
     placeColumn (knobL, level, high);
     placeColumn (knobR, presence, drive);
+    // knobs: 106 px, centred where the old face knobs were; film strip frames are 132 x 132 around them
+    {
+        Slider* ks[4] { &level, &high, &presence, &drive };
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto c = ks[i]->getBounds().getPosition() + Point<int> (86, 86);
+            knobF[i] = Rectangle<float> (132.0f, 132.0f).withCentre (c.toFloat());
+            ks[i]->setBounds (Rectangle<int> (106, 106).withCentre (c));
+        }
+    }
+    panelF = body.toFloat().expanded (4.0f);
 
     auto mid = bb;
     brandRect = mid.removeFromTop (78).withSizeKeepingCentre (420, 78);

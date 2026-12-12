@@ -357,6 +357,15 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(SansImg HEADER_NAME SansImg.h NAMESPACE SansImg SOURCES
+    Resources/sans/panel.jpg
+    Resources/sans/panel_on.jpg
+    Resources/sans/knob_level.jpg
+    Resources/sans/knob_high.jpg
+    Resources/sans/knob_presence.jpg
+    Resources/sans/knob_drive.jpg)
+set_target_properties(SansImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -376,6 +385,7 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+target_link_libraries(Sans PRIVATE SansImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -438,13 +448,13 @@ if(DECADE_BUILD_TESTS)
     target_sources(ProcessSans PRIVATE tests/process_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(ProcessSans PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(ProcessSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
-    target_link_libraries(ProcessSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(ProcessSans PRIVATE DecadeOctData SansImg juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
     target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderSans PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
-    target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSans PRIVATE DecadeOctData SansImg juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPs41 PRODUCT_NAME "RenderPs41")
     target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp)

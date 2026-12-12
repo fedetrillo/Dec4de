@@ -11,6 +11,15 @@ class DipLever : public juce::Button
 public:
     DipLever() : juce::Button ("dip") { setClickingTogglesState (true); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    bool imageMode = false;   // the editor draws the rendered lever; this only takes the clicks
+};
+
+// Invisible slider over a rendered film strip: the editor draws the frame, this takes the drags.
+class FilmSlider : public juce::Slider
+{
+public:
+    using juce::Slider::Slider;
+    void paint (juce::Graphics&) override {}
 };
 
 class SansEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -42,7 +51,8 @@ private:
 
     // body
     Segmented inputSel;
-    FaceKnob presence, drive, high, level;
+    FilmSlider presence, drive, high, level;
+    juce::AudioProcessorValueTreeState::SliderAttachment presAtt, driveAtt, highAtt, levelAtt;
     DipLever dips[8];
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> dipAtt[8];
 
@@ -53,6 +63,11 @@ private:
 
     juce::Rectangle<int> topBar, stage, body, brandRect, selRect, knobL, knobR, dipRect, dipBank[2], ledRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> cRoom, cGuide;
+    // the faceplate rendered in Blender (Resources/sans, 2x): levers off + dim legends, the same with levers on + bright legends,
+    // and one 64-frame film strip per knob
+    juce::Image panelImg, panelOnImg, knobImg[4];
+    juce::Rectangle<float> panelF, knobF[4];
+    float lastKnob[4] { -1, -1, -1, -1 };
     // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, R0CK 4CE, B1-15R...
     AdvancedTab advButton;
     AdvancedPanel advPanel;
