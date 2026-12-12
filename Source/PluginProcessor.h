@@ -48,6 +48,9 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     enum Mode { modeNormal = 0, modeSaturation, modeFuzz };
+    // VOICING: MOD = our own voicing (as before); ORIGINAL = matched to captures of a stock amp
+    // (+0.6 dB into the circuit, the fitted ORIG 8" speaker)
+    enum Voicing { voicingMod = 0, voicingOriginal };
     // CAB, by size: the combo's own 8", the 2" and 5" from P1GNO1SE, the generic 6..12", IR
     enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
@@ -78,6 +81,7 @@ private:
     decade::NoiseGate gate;
     decade::CabVoicing cab;
     decade::DecadeSpeaker speaker;
+    decade::DecadeSpeakerStock stockSpeaker;   // ORIGINAL voicing
     decade::MiniSpeaker mini;
     decade::PignoseSpeaker pig;
     decade::PignoseLid lidFilter;
@@ -105,7 +109,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLid, *pLimit, *pPowerAmp, *pHQ;
+                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLid, *pLimit, *pPowerAmp, *pHQ, *pVoicing;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };

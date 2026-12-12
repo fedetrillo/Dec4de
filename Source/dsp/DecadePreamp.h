@@ -189,4 +189,28 @@ private:
     Biquad f[6];
 };
 
+// The combo's 8" for the ORIGINAL voicing: fitted to the tonal balance of captures of a stock
+// Decade (2026-12-12): a tight low end that falls fast under 100 Hz, more 600 Hz - 2 kHz, and an
+// earlier top roll-off than our own DecadeSpeaker (the MOD voicing).
+class DecadeSpeakerStock
+{
+public:
+    void prepare (double fs)
+    {
+        f[0].setHighPass (fs, 262.2, 0.61);
+        f[1].setHighPass (fs, 51.7, 3.00);
+        f[2].setLowPass (fs, 4297, 0.85);
+        f[3].setPeak (fs, 135, 1.30, 12.96);
+        f[4].setPeak (fs, 723, 1.70, 3.30);
+        f[5].setPeak (fs, 1739, 1.67, 4.54);
+        f[6].setPeak (fs, 4386, 2.00, 3.85);
+        f[7].setPeak (fs, 5319, 8.00, -6.70);
+        reset();
+    }
+    void reset() { for (auto& b : f) b.reset(); }
+    inline double process (double x) { for (auto& b : f) x = b.process (x); return x; }
+private:
+    Biquad f[8];
+};
+
 } // namespace decade

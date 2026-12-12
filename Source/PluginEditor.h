@@ -69,7 +69,7 @@ private:
     // strip
     juce::ToggleButton octToggle, roomToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment octAtt, roomAtt, cabAtt;
-    Segmented octPos, cabType;
+    Segmented octPos, cabType, voicing;
     MiniKnob down2, down1, up, dry, fzDrive, fzTone, fzGate, fzBlend, fzVol, roomMix, roomSize, lowCut, highCut;
     juce::TextButton irButton { "LOAD IR" };
     LidSlider lid;

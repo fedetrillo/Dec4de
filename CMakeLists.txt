@@ -441,6 +441,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
     target_link_libraries(RenderTest PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(ProcessDic4de PRODUCT_NAME "ProcessDic4de")
+    target_sources(ProcessDic4de PRIVATE tests/process_dic4de.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(ProcessDic4de PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(ProcessDic4de PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
+    target_link_libraries(ProcessDic4de PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
     target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB400 PRIVATE -fno-math-errno -ffp-contract=fast)

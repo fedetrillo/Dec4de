@@ -7,6 +7,7 @@ namespace
 {
     // circuit conventions (as in LiveSPICE): 0 dBFS in = 1 V, 0 dBFS out = 0.3 V
     constexpr double kVoltsPerFS_in = 1.0;
+    constexpr double kStockInGain = 1.07;    // ORIGINAL voicing: +0.6 dB into the circuit (matched at 1 kHz)
     constexpr double kVoltsPerFS_out = 0.3;
     // Decade 10 W power amp: rails reached with ~0.11 V peak from the preamp (POST around 7 played hard)
     constexpr double kPowerAmpClipV = 0.11;
@@ -86,6 +87,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DecadeOctProcessor::createLa
     onoff ("limiton", "Limiter", true);
     onoff ("poweramp", "Power Amp", true);
     onoff ("hq", "HQ", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "voicing", 1 }, "Voicing", StringArray { "Mod", "Original" }, 0));
     {   // final LOW CUT / HIGH CUT (12 dB/oct), OFF at the extremes
         juce::NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
         p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
@@ -140,7 +142,7 @@ DecadeOctProcessor::DecadeOctProcessor()
     pTrack = P ("track"); pOctTone = P ("octtone");
     pFzDrive = P ("fuzzdrive"); pFzGate = P ("fuzzgate"); pFzTone = P ("fuzztone"); pFzBlend = P ("fuzzblend"); pFzVol = P ("fuzzvol");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
-    pCabOn = P ("cabon"); pCabType = P ("cabmodel"); pLid = P ("lid"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq");
+    pCabOn = P ("cabon"); pCabType = P ("cabmodel"); pLid = P ("lid"); pLimit = P ("limiton"); pPowerAmp = P ("poweramp"); pHQ = P ("hq"); pVoicing = P ("voicing");
     adv.bind (apvts);
 }
 
@@ -191,6 +193,7 @@ void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
     speaker.prepare (sampleRate);
+    stockSpeaker.prepare (sampleRate);
     mini.prepare (sampleRate);
     pig.prepare (sampleRate);
     lidFilter.prepare (sampleRate);
@@ -280,6 +283,7 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     octaver.setTone (pOctTone->load());
     room.setSize (pRoomSize->load());
     const int mode = (int) pMode->load();
+    const bool stock = (int) pVoicing->load() == voicingOriginal;
     const bool octPost = pOctPos->load() > 0.5f;
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
     if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
@@ -356,9 +360,10 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         sFzBlend.skip (n - 1); sFzLevel.skip (n - 1);
         const double fzWet = sFzBlend.getNextValue(), fzLevel = sFzLevel.getNextValue();
         const bool powerAmpOn = pPowerAmp->load() > 0.5f;
+        const double inScale = kVoltsPerFS_in * (stock ? kStockInGain : 1.0);
         for (size_t i = 0; i < up.getNumSamples(); ++i)
         {
-            double vin = u[i] * kVoltsPerFS_in;
+            double vin = u[i] * inScale;
             if (useFuzz) vin = (1.0 - fzWet) * vin + fzWet * fzLevel * fuzz.process (vin);   // BLEND clean / fuzz
             double vo = preamp.process (vin);
             if (powerAmpOn) vo = decade::solidStatePowerAmp (vo, kPowerAmpClipV);
@@ -407,7 +412,7 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         for (int i = 0; i < numSamples; ++i)
         {
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
-            const double c = cabType == cabOriginal ? speaker.process (m[i])
+            const double c = cabType == cabOriginal ? (stock ? stockSpeaker.process (m[i]) : speaker.process (m[i]))
                            : cabType == cabMini ? mini.process (m[i])
                            : cabType == cabPig ? pig.process (m[i]) : cab.process (m[i]);
             m[i] = (float) (g * lidFilter.process (c) + (1.0f - g) * m[i]);

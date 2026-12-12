@@ -71,6 +71,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
       high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
       octAtt (p.apvts, "octon", octToggle), roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
       octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabmodel", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      voicing (p.apvts, "voicing", { "MOD", "ORIGINAL" }),
       down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
       fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
@@ -110,7 +111,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &pre, &post, &low, &mid, &high, &modeButtons,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
-             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &lowCut, &highCut, &irButton, &lid })
+             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &lowCut, &highCut, &irButton, &lid, &voicing })
         addAndMakeVisible (c);
 
     // presets
@@ -359,7 +360,7 @@ void DecadeOctEditor::resized()
     layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
 
-    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, &voicing, 190);
     cb.removeFromTop (12);
     cabType.setBounds (cb.removeFromTop (30));
     cb.removeFromTop (16);
