@@ -207,6 +207,28 @@ target_sources(Sans PRIVATE
     Source/ui/Common.cpp
     Source/ui/AdvancedPanel.cpp)
 
+# ---- RIFF'S HUG OP-4MP: the '77 op-amp muff as a pedal (pedal format: two bars + tuner)
+juce_add_plugin(RiffsHug
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.riffshug"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Rh01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "RIFFS HUG"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(RiffsHug PRIVATE
+    Source/riffshug/RiffsHugProcessor.cpp
+    Source/riffshug/RiffsHugEditor.cpp
+    Source/ui/Common.cpp)
+
 # ---- PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation
 juce_add_plugin(Ps41
     COMPANY_NAME "Zurra"
@@ -365,8 +387,16 @@ juce_add_binary_data(SansImg HEADER_NAME SansImg.h NAMESPACE SansImg SOURCES
     Resources/sans/knob_presence.jpg
     Resources/sans/knob_drive.jpg)
 set_target_properties(SansImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(RiffsHugImg HEADER_NAME RiffsHugImg.h NAMESPACE RiffsHugImg SOURCES
+    Resources/riffshug/panel.jpg
+    Resources/riffshug/toggle_off.jpg
+    Resources/riffshug/led_on.jpg
+    Resources/riffshug/knob_vol.jpg
+    Resources/riffshug/knob_sustain.jpg
+    Resources/riffshug/knob_tone.jpg)
+set_target_properties(RiffsHugImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 RiffsHug)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -386,6 +416,7 @@ target_link_libraries(${t}
         juce::juce_recommended_lto_flags)
 endforeach()
 target_link_libraries(Sans PRIVATE SansImg)
+target_link_libraries(RiffsHug PRIVATE RiffsHugImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -443,6 +474,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderTube2 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTube2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TUB3 II")
     target_link_libraries(RenderTube2 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderRiffsHug PRODUCT_NAME "RenderRiffsHug")
+    target_sources(RenderRiffsHug PRIVATE tests/render_riffshug.cpp Source/riffshug/RiffsHugProcessor.cpp Source/riffshug/RiffsHugEditor.cpp Source/ui/Common.cpp)
+    target_compile_options(RenderRiffsHug PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderRiffsHug PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="RIFFS HUG")
+    target_link_libraries(RenderRiffsHug PRIVATE DecadeOctData RiffsHugImg juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(ProcessSans PRODUCT_NAME "ProcessSans")
     target_sources(ProcessSans PRIVATE tests/process_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
