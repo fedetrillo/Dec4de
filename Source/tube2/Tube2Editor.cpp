@@ -1,4 +1,5 @@
 #include "Tube2Editor.h"
+#include "Tube2Img.h"
 
 using namespace juce;
 
@@ -8,8 +9,36 @@ namespace
     const Colour amber     (0xffffa23a);
     const Colour amberDark (0xffa4500e);
     const Colour chanCol[3] { Colour (0xff4fc36b), Colour (0xffffb43a), Colour (0xffff4a2e) };   // green / amber / red LEDs
-    const Colour capBlack  (0xff2b2c2f);
-    const char* groupName[4] { "CLEAN", "CRUNCH", "LEAD", "EQUALIZER" };
+    constexpr int kFrames = 64, kFrame = 132;   // knob film strip: 64 frames of 132 x 132 (66 px at 1x)
+
+    Image loadImg (const char* name)
+    {
+        int size = 0;
+        if (auto* data = Tube2Img::getNamedResource (name, size))
+            return ImageFileFormat::loadFrom (data, (size_t) size);
+        return {};
+    }
+    // the knob was rendered on its own and its border differs from the panel by a few levels:
+    // fade each frame's outer 12 px (at 2x) into the panel so no square shows around it
+    Image feather (const Image& im, int fh)
+    {
+        if (im.isNull()) return im;
+        Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
+        Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
+        constexpr int kF = 12;
+        const int w = im.getWidth();
+        for (int y = 0; y < im.getHeight(); ++y)
+        {
+            const int fy = y % fh, dy = jmin (fy, fh - 1 - fy);
+            for (int x = 0; x < w; ++x)
+            {
+                const int d = jmin (dy, jmin (x, w - 1 - x));
+                const float a = d >= kF ? 1.0f : (float) d / (float) kF;
+                dst.setPixelColour (x, y, src.getPixelColour (x, y).withMultipliedAlpha (a * a * (3.0f - 2.0f * a)));
+            }
+        }
+        return out;
+    }
 }
 
 Tube2Editor::Tube2Editor (Tube2Processor& p)
@@ -17,10 +46,10 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      vol1 (p.apvts, "vol1", "VOLUME", capBlack), gain2 (p.apvts, "gain2", "GAIN", capBlack), vol2 (p.apvts, "vol2", "VOLUME", capBlack),
-      gain3 (p.apvts, "gain3", "GAIN", capBlack), voice3 (p.apvts, "voice3", "VOICING", capBlack), vol3 (p.apvts, "vol3", "VOLUME", capBlack),
-      bass (p.apvts, "bass", "BASS", capBlack), mid (p.apvts, "mid", "MID", capBlack), treble (p.apvts, "treble", "TREBLE", capBlack),
-      master (p.apvts, "master", "MASTER", capBlack),
+      vol1 (p.apvts, "vol1"), gain2 (p.apvts, "gain2"), vol2 (p.apvts, "vol2"),
+      gain3 (p.apvts, "gain3"), voice3 (p.apvts, "voice3"), vol3 (p.apvts, "vol3"),
+      bass (p.apvts, "bass"), mid (p.apvts, "mid"), treble (p.apvts, "treble"),
+      master (p.apvts, "master"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
       cabType (p.apvts, "cabtype", { "SIM", "8\"", "10\"", "12\"", "IR" }),
@@ -34,10 +63,12 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("On: speaker emulation (SIM), a cab voicing or an IR. Off: the dry line out, for an amp + cab.");
-    voice3.slider.setTooltip ("Lead voicing: sweeps the bridged-T in front of the lead filter (mids forward at 0, scooped and brighter at 10)");
+    voice3.setTooltip ("Lead voicing: sweeps the bridged-T in front of the lead filter (mids forward at 0, scooped and brighter at 10)");
 
+    panelImg = loadImg ("panel_jpg");
+    knobImg = feather (loadImg ("knob_strip_jpg"), kFrame);
     for (auto* k : { &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master })
-        k->setGeometry (70, 43.0f, 11.0f, 14.0f);
+        k->onValueChange = [this, k] { repaint (k->getBounds()); };
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -138,9 +169,6 @@ void Tube2Editor::timerCallback()
     if (ch != shownCh)
     {
         shownCh = ch;
-        dim (ch == 0, { &vol1 });
-        dim (ch == 1, { &gain2, &vol2 });
-        dim (ch == 2, { &gain3, &voice3, &vol3 });
         repaint (body);
     }
 }
@@ -169,7 +197,6 @@ void Tube2Editor::paintValve (Graphics& g, Rectangle<float> r)
 {
     // a 12AX7 behind a window in the panel: glows warmer with the output level
     g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (r.expanded (5.0f), 8.0f);
-    g.setColour (ui::silver.withAlpha (0.6f)); g.drawRoundedRectangle (r.expanded (5.0f), 8.0f, 1.2f);
     const float lv = jlimit (0.0f, 1.0f, outLv * 2.5f);
     auto glass = r.reduced (r.getWidth() * 0.22f, 4.0f);
     const float glow = 0.55f + 0.45f * lv;
@@ -191,52 +218,42 @@ void Tube2Editor::paintValve (Graphics& g, Rectangle<float> r)
 
 void Tube2Editor::paintBody (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    auto pf = body.toFloat();
-
-    // faceplate: same build as the rest of the family (black panel, silver frame)
-    g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff1d1e21), pf.getX(), pf.getY(), Colour (0xff121315), pf.getX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
-
-    // brand + valve window
-    auto br = brandRect.toFloat();
-    paintBrand (g, br.withHeight (58.0f), "TUB3 II", 50.0f);
-    g.setColour (amber);
-    drawTracked (g, "3-CHANNEL VALVE PREAMP", br.withTrimmedTop (62.0f).withHeight (16.0f), F.narrow (12.0f), 0.22f, Justification::centred);
+    // front panel: the Blender render (brushed steel, printing, LED bezels), then the live parts
+    g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (panelF.translated (0, 6), 10.0f);
+    if (panelImg.isValid())
+    {
+        Graphics::ScopedSaveState ss (g);
+        Path clip; clip.addRoundedRectangle (panelF, 9.0f);
+        g.reduceClipRegion (clip);
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, panelF);
+    }
     paintValve (g, valveRect.toFloat());
 
-    // channel groups: silkscreen frame; the header of each channel is its selector (LED + name)
+    // channel LED: the lens of the active channel lights up
     const int ch = jlimit (0, 2, (int) proc.apvts.getRawParameterValue ("channel")->load());
-    for (int i = 0; i < 4; ++i)
     {
-        auto gr = groupRect[i].toFloat();
-        const bool on = i == 3 || i == ch;
-        g.setColour ((on ? ui::text : ui::textFaint).withAlpha (on ? 0.55f : 0.3f));
-        g.drawRoundedRectangle (gr, 6.0f, 1.0f);
-        auto head = headRect[i].toFloat();
-        if (i < 3)
-        {
-            const Colour c = chanCol[i];
-            g.setColour (on ? c.withAlpha (0.16f) : Colour (0xff1b1c1f));
-            g.fillRoundedRectangle (head, 5.0f);
-            g.setColour (on ? c.withAlpha (0.8f) : ui::textFaint.withAlpha (0.5f));
-            g.drawRoundedRectangle (head, 5.0f, 1.0f);
-            auto led = ledRect[i].toFloat();
-            if (on) { g.setColour (c.withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f)); }
-            g.setGradientFill (ColourGradient ((on ? c.brighter (0.4f) : c.darker (2.2f)), led.getX() + 2, led.getY() + 2,
-                                               (on ? c : c.darker (3.0f)), led.getRight(), led.getBottom(), true));
-            g.fillEllipse (led);
-            g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.0f);
-            head.removeFromLeft (22.0f);
-        }
-        g.setColour (on ? ui::text : ui::textDim);
-        drawTracked (g, groupName[i], head, F.narrow (15.0f), 0.24f, Justification::centred);
+        auto led = ledRect[ch].toFloat();
+        const Colour c = chanCol[ch];
+        g.setGradientFill (ColourGradient (c.withAlpha (0.45f), led.getCentreX(), led.getCentreY(),
+                                           c.withAlpha (0.0f), led.getCentreX() + 11.0f, led.getCentreY(), true));
+        g.fillEllipse (led.expanded (6.0f));
+        g.setGradientFill (ColourGradient (c.brighter (0.6f), led.getX() + 3, led.getY() + 3, c, led.getRight(), led.getBottom(), true));
+        g.fillEllipse (led);
     }
-    g.setColour (amber.withAlpha (0.8f));
-    g.fillRect (Rectangle<float> (pf.getX() + 16.0f, pf.getBottom() - 10.0f, pf.getWidth() - 32.0f, 1.5f));
+
+    // knobs: the film-strip frame for each value
+    if (knobImg.isValid())
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        for (auto* k : { &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master })
+        {
+            const int i = jlimit (0, kFrames - 1, roundToInt ((float) k->valueToProportionOfLength (k->getValue()) * (float) (kFrames - 1)));
+            g.drawImage (knobImg.getClippedImage ({ 0, i * kFrame, kFrame, kFrame }), k->getBounds().toFloat());
+        }
+    }
 }
 
 void Tube2Editor::paint (Graphics& g)
@@ -325,11 +342,12 @@ void Tube2Editor::resized()
     valveRect = left.reduced (0, 10).withSizeKeepingCentre (60, jmin (left.getHeight() - 20, 100));
     bb.removeFromLeft (16);
     controlPlate = bb;
+    panelF = body.toFloat().expanded (4.0f);   // the render covers body.expanded (4): 1292 x 220 (2584 x 440 at 2x)
 
     // groups: CLEAN (1 knob), CRUNCH (2), LEAD (3), EQ (4) -> 10 knob slots plus the gaps
     auto k = controlPlate;
     const int gap = 12, slot = (k.getWidth() - 3 * gap) / 10;
-    FaceKnob* groups[4][4] { { &vol1 }, { &gain2, &vol2 }, { &gain3, &voice3, &vol3 }, { &bass, &mid, &treble, &master } };
+    Tube2Knob* groups[4][4] { { &vol1 }, { &gain2, &vol2 }, { &gain3, &voice3, &vol3 }, { &bass, &mid, &treble, &master } };
     const int counts[4] { 1, 2, 3, 4 };
     for (int i = 0; i < 4; ++i)
     {
@@ -341,7 +359,10 @@ void Tube2Editor::resized()
         if (i < 3) ledRect[i] = Rectangle<int> (10, 10).withCentre ({ headRect[i].getX() + 15, headRect[i].getCentreY() });
         inner.removeFromTop (4);
         for (int j = 0; j < counts[i]; ++j)
-            groups[i][j]->setBounds (inner.removeFromLeft (slot).withSizeKeepingCentre (jmin (slot, 120), inner.getHeight()));
+        {
+            auto sl = inner.removeFromLeft (slot);
+            groups[i][j]->setBounds (Rectangle<int> (66, 66).withCentre ({ sl.getCentreX(), sl.getY() + jmin (slot, 120) / 2 }));
+        }
     }
 
     // ---- control strip

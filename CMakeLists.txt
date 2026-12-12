@@ -357,6 +357,11 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(Tube2Img HEADER_NAME Tube2Img.h NAMESPACE Tube2Img SOURCES
+    Resources/tube2/panel.jpg
+    Resources/tube2/knob_strip.jpg)
+set_target_properties(Tube2Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -376,6 +381,7 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+target_link_libraries(Tube2 PRIVATE Tube2Img)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -432,7 +438,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTube2 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTube2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TUB3 II")
-    target_link_libraries(RenderTube2 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTube2 PRIVATE DecadeOctData Tube2Img juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
     target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp)

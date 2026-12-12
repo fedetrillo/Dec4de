@@ -5,6 +5,25 @@
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
 
+// Invisible slider over the rendered knob film strip: the editor draws the frame, this takes the drags.
+class Tube2Knob : public juce::Slider
+{
+public:
+    Tube2Knob (juce::AudioProcessorValueTreeState& s, const juce::String& id)
+        : att (s, id, *this)
+    {
+        setSliderStyle (RotaryHorizontalVerticalDrag);
+        setTextBoxStyle (NoTextBox, false, 0, 0);
+        setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+        setMouseDragSensitivity (220);
+        if (auto* prm = s.getParameter (id))
+            setDoubleClickReturnValue (true, (double) prm->convertFrom0to1 (prm->getDefaultValue()));
+    }
+    void paint (juce::Graphics&) override {}
+private:
+    juce::AudioProcessorValueTreeState::SliderAttachment att;
+};
+
 class Tube2Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -35,8 +54,10 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
-    // body
-    FaceKnob vol1, gain2, vol2, gain3, voice3, vol3, bass, mid, treble, master;
+    // body: front panel rendered in Blender (Resources/tube2, 2x) with a knob film strip on top
+    Tube2Knob vol1, gain2, vol2, gain3, voice3, vol3, bass, mid, treble, master;
+    juce::Image panelImg, knobImg;
+    juce::Rectangle<float> panelF;
 
     // strip
     MiniKnob roomMix, roomSize;
