@@ -24,6 +24,12 @@ void AdvancedTab::Lnf::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 {
     // the word runs bottom to top
     auto r = b.getLocalBounds().toFloat();
+    if (r.getWidth() > r.getHeight())   // laid flat (B4SS 400): plain horizontal text
+    {
+        g.setColour (b.getToggleState() ? Colour (0xff0d0e10) : ui::text);
+        drawTracked (g, b.getButtonText(), r, ui::Fonts::get().interBold (12.0f), 0.3f, Justification::centred);
+        return;
+    }
     Graphics::ScopedSaveState ss (g);
     g.addTransform (AffineTransform::rotation (-MathConstants<float>::halfPi, r.getCentreX(), r.getCentreY()));
     auto t = Rectangle<float> (r.getHeight(), r.getWidth()).withCentre (r.getCentre());

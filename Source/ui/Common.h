@@ -78,8 +78,13 @@ public:
     void setVintage (bool b) { slider.getProperties().set ("vintage", b); slider.repaint(); }
     // printing colour for the scale and the label (dark ink on a light faceplate)
     void setInk (juce::Colour numbers, juce::Colour labelInk) { numInk = numbers; labInk = labelInk; repaint(); }
+    // rendered knob (Blender film strip, square cells stacked vertically, drawn at half size): the scale and the
+    // label are printed on the rendered panel, so only the knob frame is painted
+    void setFilmStrip (juce::Image strip, int frames);
     juce::Slider slider;
 private:
+    juce::Image film;
+    int filmFrames = 0;
     juce::Colour numInk { 0xffececec }, labInk { 0xffeeeeee };
     juce::StringArray scale;
     bool labelTop = false;
@@ -105,6 +110,9 @@ private:
 
 void drawTracked (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Font, float tracking, juce::Justification);
 juce::Image makeTolex (int w, int h);
+// a rendered film strip (JPEG, square cells stacked vertically) with each cell's edge faded out in a circle,
+// so the knob blends into the rendered panel behind it
+juce::Image loadRoundFilmStrip (const void* data, int size);
 void paintMeter (juce::Graphics&, juce::Rectangle<int>, float level);
 void paintCard (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, bool active, bool accentEdge);
 void paintBrand (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, float height);

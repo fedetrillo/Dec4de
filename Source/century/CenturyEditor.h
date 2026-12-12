@@ -5,7 +5,7 @@
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
 
-// HIGH GAIN / LOW GAIN input jacks: click a jack to plug into it.
+// HIGH GAIN / LOW GAIN input jacks (printed on the rendered panel): click a jack to plug into it; the plugged one gets a ring.
 class InputJacks : public juce::Component
 {
 public:
@@ -56,7 +56,7 @@ private:
 
     CenturyProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image tolex;
+    juce::Image tolex, panelImg;   // panelImg: the faceplate rendered in Blender (blender/bass-originales/c3ntury_front.py), 2x
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob;

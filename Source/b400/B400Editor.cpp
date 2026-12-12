@@ -1,4 +1,5 @@
 #include "B400Editor.h"
+#include "B400Img.h"
 
 using namespace juce;
 
@@ -9,33 +10,22 @@ namespace
     constexpr const char* kBandIds[6] = { "eq100", "eq300", "eq600", "eq1k2", "eq2k5", "eq5k" };
     constexpr const char* kBandLabels[6] = { "LO BASS", "HI BASS", "LO MID", "HI MID", "LO TREBLE", "HI TREBLE" };
 
-    void drawJack (Graphics& g, Rectangle<float> j, bool lit)
+    void drawLitRing (Graphics& g, Rectangle<float> j)
     {
-        g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (j.translated (0, 2.0f));
-        g.setGradientFill (ColourGradient (Colour (0xffeceef0), j.getX(), j.getY(), Colour (0xff6d7075), j.getRight(), j.getBottom(), false));
-        g.fillEllipse (j);
-        g.setColour (Colour (0xff8b8f94)); g.drawEllipse (j.reduced (j.getWidth() * 0.13f), 1.2f);
-        g.setColour (Colour (0xff030303)); g.fillEllipse (j.reduced (j.getWidth() * 0.28f));
-        if (lit)
-        {
-            g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (3.5f), 3.0f);
-            g.setColour (ui::accent); g.drawEllipse (j.expanded (2.0f), 1.5f);
-        }
+        g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (3.5f), 3.0f);
+        g.setColour (ui::accent); g.drawEllipse (j.expanded (2.0f), 1.5f);
     }
-
-    void drawBox (Graphics& g, Rectangle<int> r)
+    Image img (const char* name)
     {
-        auto f = r.toFloat();
-        g.setColour (Colour (0xff141517)); g.fillRoundedRectangle (f, 4.0f);
-        g.setColour (frame); g.drawRoundedRectangle (f.reduced (0.75f), 4.0f, 1.5f);
+        int n = 0;
+        if (auto* d = B400Img::getNamedResource (name, n)) return ImageCache::getFromMemory (d, n);
+        return {};
     }
-
-    void plate (Graphics& g, Rectangle<int> r, const String& t, float size)
+    Image filmStrip (const char* name)
     {
-        auto f = r.toFloat();
-        g.setColour (frame); g.drawRoundedRectangle (f.reduced (0.75f), 3.0f, 1.2f);
-        g.setColour (Colour (0xfff2f2f2));
-        drawTracked (g, t, f, ui::Fonts::get().narrow (size), 0.12f, Justification::centred);
+        int n = 0;
+        if (auto* d = B400Img::getNamedResource (name, n)) return loadRoundFilmStrip (d, n);
+        return {};
     }
 }
 
@@ -48,46 +38,18 @@ B400Strip::B400Strip (AudioProcessorValueTreeState& s)
     chAtt.sendInitialUpdate(); jackAtt.sendInitialUpdate(); footAtt.sendInitialUpdate();
     setTooltip ("Click a jack to plug in (1 = high, 2 = low). Shift-click the other channel to use both. FOOTSWITCH engages the harmonics.");
 }
-void B400Strip::setColumns (int a, int b, int c, int d, int e, int f, int g, int h)
-{
-    int v[8] { a, b, c, d, e, f, g, h };
-    std::copy (v, v + 8, cols);
-    repaint();
-}
 Rectangle<float> B400Strip::jack (int ch, int idx) const
 {
-    const float cy = getHeight() * 0.5f;
-    if (ch == 2) return Rectangle<float> (22.0f, 22.0f).withCentre ({ (float) (cols[6] + cols[7] - 40), cy });
-    const int x = ch == 0 ? cols[0] : cols[4], w = ch == 0 ? cols[1] : cols[5];
-    const float cx = (float) x + w * 0.5f + (idx == 0 ? -46.0f : 46.0f);
-    return Rectangle<float> (22.0f, 22.0f).withCentre ({ cx, cy });
+    // same places as in b4ss_front.py: rows at 274 / 344 / 414 of the window, the box starts at 226
+    const float cx = getWidth() * 0.5f;
+    if (ch == 2) return Rectangle<float> (22.0f, 22.0f).withCentre ({ cx, 188.0f });
+    return Rectangle<float> (22.0f, 22.0f).withCentre ({ cx + (idx == 0 ? -34.0f : 34.0f), ch == 0 ? 48.0f : 118.0f });
 }
 void B400Strip::paint (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    const float h = (float) getHeight();
-    auto text = [&] (const String& t, float cx, float size, float track, bool bold = false)
-    {
-        g.setColour (Colour (0xffe9e9e9));
-        drawTracked (g, t, Rectangle<float> (cx - 80.0f, 0, 160.0f, h), bold ? F.anton (size) : F.narrow (size), track, Justification::centred);
-    };
     for (int ch = 0; ch < 2; ++ch)
-    {
-        const int x = ch == 0 ? cols[0] : cols[4], w = ch == 0 ? cols[1] : cols[5];
-        const bool plugged = channel == 2 || channel == ch;
-        text ("INPUTS", (float) x + w * 0.5f, 11.0f, 0.12f);
-        for (int i = 0; i < 2; ++i)
-        {
-            auto j = jack (ch, i);
-            drawJack (g, j, plugged && jackSel == i);
-            g.setColour (Colour (0xffe9e9e9));
-            g.setFont (F.narrow (15.0f));
-            g.drawText (i == 0 ? "1" : "2", j.translated (i == 0 ? -24.0f : 24.0f, 0).withSizeKeepingCentre (14.0f, 18.0f), Justification::centred, false);
-        }
-    }
-    text ("400 SERIES", (float) cols[2] + cols[3] * 0.5f, 19.0f, 0.18f, true);
-    text ("FOOTSWITCH", (float) cols[6] + (cols[7] - 60) * 0.5f, 11.0f, 0.12f);
-    drawJack (g, jack (2, 0), foot);
+        if (channel == 2 || channel == ch) drawLitRing (g, jack (ch, jackSel));
+    if (foot) drawLitRing (g, jack (2, 0));
 }
 void B400Strip::mouseDown (const MouseEvent& e)
 {
@@ -138,6 +100,14 @@ B400Editor::B400Editor (B400Processor& p)
     for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass }) k->setGeometry (70, 44.0f, 11.5f, 14.0f);
     for (auto* k : { &level, &harm }) k->setGeometry (76, 46.0f, 12.0f, 15.0f);
     for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass, &level, &harm }) k->setVintage (true);
+    // rendered knobs (the scales and the labels are printed on the rendered panel)
+    panelImg = img ("panel_jpg");
+    {
+        auto kVol = filmStrip ("knob_vol_jpg"), kDist = filmStrip ("knob_dist_jpg"), kBand = filmStrip ("knob_band_jpg");
+        for (auto* k : { &vol1, &slope, &vol2, &treble, &middle, &bass }) k->setFilmStrip (kVol, 64);
+        for (auto* k : { &level, &harm }) k->setFilmStrip (kDist, 64);
+        for (auto& k : bands) k->setFilmStrip (kBand, 64);
+    }
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -227,31 +197,15 @@ void B400Editor::timerCallback()
 
 void B400Editor::paintPanel (Graphics& g)
 {
+    // the faceplate is one Blender render (panel.expanded (4): edge, trims, boxes, printing, jacks, lamp); knobs are film strips
     auto pf = panel.toFloat();
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setColour (Colour (0xff1b1c1e)); g.fillRoundedRectangle (pf, 6.0f);
-
-    for (auto r : { boxLeft, boxDist, boxEq, boxNorm, boxBrand }) drawBox (g, r);
-    // silver rail above the inputs strip
-    g.setColour (frame);
-    g.fillRect (Rectangle<float> (pf.getX() + 8.0f, (float) strip.getY() - 5.0f, pf.getWidth() - 16.0f, 2.0f));
-
-    auto& F = ui::Fonts::get();
-    plate (g, boxDist.reduced (16, 10).removeFromTop (30), "DISTORTION", 19.0f);
-    plate (g, eqTitle, "EQUALIZER", 17.0f);
-    plate (g, normTitle, "NORMAL", 17.0f);
-
-    // brand box
-    auto led = ledRect.toFloat();
-    g.setColour (Colour (0xffff3b26).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
-    g.setGradientFill (ColourGradient (Colour (0xffffb3a8), led.getX() + 2, led.getY() + 2, Colour (0xffd81e10), led.getRight(), led.getBottom(), true));
-    g.fillEllipse (led);
-    g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
-    paintBrand (g, wordRect.toFloat(), "B4SS", 50.0f);
-    g.setColour (ui::text);
-    drawTracked (g, "SOLID STATE BASS", wordRect.toFloat().translated (0, 52.0f).withHeight (14.0f), F.narrow (11.0f), 0.2f, Justification::centred);
+    Graphics::ScopedSaveState ss (g);
+    Path clip; clip.addRoundedRectangle (pf.expanded (4.0f), 9.0f);
+    g.reduceClipRegion (clip);
+    g.setOpacity (1.0f);
+    g.drawImage (panelImg, pf.expanded (4.0f));
+    paintBrand (g, Rectangle<float> (140.0f, 60.0f).withCentre ({ (float) boxBrand.getCentreX(), 176.0f }), "B4SS", 50.0f);
 }
 
 void B400Editor::paint (Graphics& g)
@@ -322,11 +276,8 @@ void B400Editor::resized()
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    // ---- faceplate, laid out like the original: boxes on top, inputs strip below
+    // ---- faceplate, laid out like the original: boxes on top; the bottom strip holds CAB and ADVANCED
     panel = stage.reduced (18, 14);
-    // ADVANCED tab: right of the faceplate, level with the inputs strip and the cab
-    advButton.setBounds (panel.removeFromRight (40).removeFromBottom (170));
-    panel.removeFromRight (10);
     auto pnl = panel.reduced (10, 10);
     auto stripArea = pnl.removeFromBottom (40);
     pnl.removeFromBottom (10);
@@ -336,7 +287,6 @@ void B400Editor::resized()
     boxEq    = pnl.removeFromLeft (338); pnl.removeFromLeft (gap);
     boxNorm  = pnl.removeFromLeft (232); pnl.removeFromLeft (gap);
     boxBrand = pnl;
-
     // VOLUME over SLOPE
     {
         auto b = boxLeft.reduced (8, 6);
@@ -355,7 +305,7 @@ void B400Editor::resized()
     {
         auto b = boxEq.reduced (8, 4);
         auto rowA = b.removeFromTop ((b.getHeight() - 26) / 2);
-        eqTitle = b.removeFromTop (26).withSizeKeepingCentre (150, 24);
+        b.removeFromTop (26);   // EQUALIZER plate
         auto rowB = b;
         for (int k = 0; k < 6; ++k)
         {
@@ -369,28 +319,17 @@ void B400Editor::resized()
     {
         auto b = boxNorm.reduced (8, 4);
         auto rowA = b.removeFromTop ((b.getHeight() - 26) / 2);
-        normTitle = b.removeFromTop (26).withSizeKeepingCentre (150, 24);
+        b.removeFromTop (26);   // NORMAL plate
         auto rowB = b;
         vol2.setBounds (rowA.removeFromLeft (rowA.getWidth() / 2).withSizeKeepingCentre (118, 130));
         treble.setBounds (rowA.withSizeKeepingCentre (118, 130));
         middle.setBounds (rowB.removeFromLeft (rowB.getWidth() / 2).withSizeKeepingCentre (118, 130));
         bass.setBounds (rowB.withSizeKeepingCentre (118, 130));
     }
-    // brand box: LED, wordmark, cab
-    {
-        auto b = boxBrand.reduced (14, 12);
-        ledRect = Rectangle<int> (10, 10).withCentre ({ b.getRight() - 8, b.getY() + 8 });
-        wordRect = b.withHeight (70).translated (0, 26);
-        auto cab = b.removeFromBottom (64);
-        cabToggle.setBounds (cab.removeFromTop (26).withWidth (84));
-        cab.removeFromTop (8);
-        cabType.setBounds (cab.removeFromTop (28));
-    }
-
-    strip.setBounds (stripArea);
-    const int ox = stripArea.getX();
-    strip.setColumns (boxLeft.getX() - ox, boxDist.getRight() - boxLeft.getX(),
-                      boxEq.getX() - ox, boxEq.getWidth(),
-                      boxNorm.getX() - ox, boxNorm.getWidth(),
-                      boxBrand.getX() - ox, boxBrand.getWidth());
+    // brand box: lamp, wordmark (rendered), then the input jacks
+    strip.setBounds (boxBrand.withTrimmedTop (116));
+    // bottom strip: CAB switch + cab selector on the left, ADVANCED under the brand box
+    cabToggle.setBounds (stripArea.getX() + 12, stripArea.getCentreY() - 12, 84, 24);
+    cabType.setBounds (stripArea.getX() + 104, stripArea.getCentreY() - 14, 230, 28);
+    advButton.setBounds (boxBrand.getX(), stripArea.getCentreY() - 15, boxBrand.getWidth(), 30);
 }

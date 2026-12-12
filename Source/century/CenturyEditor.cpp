@@ -1,4 +1,5 @@
 #include "CenturyEditor.h"
+#include "CenturyImg.h"
 
 using namespace juce;
 
@@ -8,18 +9,22 @@ namespace
     const Colour capChrome (0xffd2d5d9);
     const Colour capBlue   (0xff62acea);
 
-    void drawJack (Graphics& g, Rectangle<float> j, bool lit)
+    void drawLitRing (Graphics& g, Rectangle<float> j)
     {
-        g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (j.translated (0, 2.5f));
-        g.setGradientFill (ColourGradient (Colour (0xffeceef0), j.getX(), j.getY(), Colour (0xff6d7075), j.getRight(), j.getBottom(), false));
-        g.fillEllipse (j);
-        g.setColour (Colour (0xff8b8f94)); g.drawEllipse (j.reduced (j.getWidth() * 0.13f), 1.5f);
-        g.setColour (Colour (0xff030303)); g.fillEllipse (j.reduced (j.getWidth() * 0.27f));
-        if (lit)
-        {
-            g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (4.0f), 3.0f);
-            g.setColour (ui::accent); g.drawEllipse (j.expanded (2.5f), 1.5f);
-        }
+        g.setColour (ui::accent.withAlpha (0.35f)); g.drawEllipse (j.expanded (4.0f), 3.0f);
+        g.setColour (ui::accent); g.drawEllipse (j.expanded (2.5f), 1.5f);
+    }
+    Image img (const char* name)
+    {
+        int n = 0;
+        if (auto* d = CenturyImg::getNamedResource (name, n)) return ImageCache::getFromMemory (d, n);
+        return {};
+    }
+    Image strip (const char* name)
+    {
+        int n = 0;
+        if (auto* d = CenturyImg::getNamedResource (name, n)) return loadRoundFilmStrip (d, n);
+        return {};
     }
 }
 
@@ -36,14 +41,7 @@ Rectangle<float> InputJacks::jack (int i) const
 }
 void InputJacks::paint (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    auto box = getLocalBounds().toFloat().reduced (8.0f, 6.0f);
-    g.setColour (Colour (0xffbfc2c6)); g.drawRoundedRectangle (box, 3.0f, 1.0f);
-    g.setColour (ui::text);
-    drawTracked (g, "HIGH GAIN", Rectangle<float> (0, 14.0f, (float) getWidth(), 14.0f), F.narrow (12.0f), 0.04f, Justification::centred);
-    drawTracked (g, "INPUTS", Rectangle<float> (0, getHeight() * 0.5f - 8.0f, (float) getWidth(), 18.0f), F.narrow (15.0f), 0.06f, Justification::centred);
-    drawTracked (g, "LOW GAIN", Rectangle<float> (0, (float) getHeight() - 22.0f, (float) getWidth(), 14.0f), F.narrow (12.0f), 0.04f, Justification::centred);
-    for (int i = 0; i < 2; ++i) drawJack (g, jack (i), i == selected);
+    drawLitRing (g, jack (selected));
 }
 void InputJacks::mouseDown (const MouseEvent& e)
 {
@@ -199,6 +197,15 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
     for (auto* k : { &low, &paramid, &high }) k->setGeometry (64, 41.0f, 12.0f, 15.0f);
     freq.setGeometry (72, 45.0f, 12.0f, 15.0f);
     post.setGeometry (80, 49.0f, 13.0f, 17.0f);
+    // rendered knobs (the scale and the labels are printed on the rendered panel)
+    panelImg = img ("panel_jpg");
+    {
+        auto kSmall = strip ("knob_small_jpg"), kMid = strip ("knob_mid_jpg");
+        pre.setFilmStrip (kSmall, 64); sat.setFilmStrip (kSmall, 64);
+        for (auto* k : { &low, &paramid, &high }) k->setFilmStrip (kMid, 64);
+        freq.setFilmStrip (strip ("knob_freq_jpg"), 64);
+        post.setFilmStrip (strip ("knob_post_jpg"), 64);
+    }
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -306,54 +313,17 @@ void CenturyEditor::timerCallback()
 
 void CenturyEditor::paintPanel (Graphics& g)
 {
+    // the faceplate is one Blender render (panel.expanded (4): black edge, chrome trim, printing, jacks, lamp);
+    // the knobs are film strips and the EQ curve is drawn live into its dark window
     auto pf = panel.toFloat();
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff2c2d30), pf.getCentreX(), pf.getY(), Colour (0xff1d1e20), pf.getCentreX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
-
-    g.setColour (Colour (0xffbfc2c6));
-    for (auto x : { secGain.getX(), secEq.getX(), secPost.getX(), secBrand.getX() })
-        g.drawVerticalLine (x, pf.getY() + 4.0f, pf.getBottom() - 4.0f);
-
-    auto& F = ui::Fonts::get();
-    // EQUALIZATION bracket
-    {
-        auto r = secEq.toFloat().reduced (20.0f, 0).withY (pf.getY() + 10.0f).withHeight (20.0f);
-        auto f = F.narrow (16.5f).withExtraKerningFactor (0.04f);
-        const String t ("EQUALIZATION");
-        const float tw = GlyphArrangement::getStringWidth (f, t) + 16.0f, y = r.getCentreY() + 1.0f;
-        g.setColour (Colour (0xffe6e6e6));
-        Path p;
-        p.startNewSubPath (r.getX(), y + 7.0f); p.lineTo (r.getX(), y); p.lineTo (r.getCentreX() - tw * 0.5f, y);
-        p.startNewSubPath (r.getCentreX() + tw * 0.5f, y); p.lineTo (r.getRight(), y); p.lineTo (r.getRight(), y + 7.0f);
-        g.strokePath (p, PathStrokeType (1.5f));
-        g.setFont (f);
-        g.drawText (t, r.withSizeKeepingCentre (tw, 22.0f).translated (0, -1), Justification::centred, false);
-    }
-
-    // PRE OUT / AMP IN jacks under POST (decorative, like the panel)
-    for (int i = 0; i < 2; ++i)
-    {
-        auto j = Rectangle<float> (28.0f, 28.0f).withCentre ({ (float) outJacks.getCentreX() + (i == 0 ? -26.0f : 26.0f), (float) outJacks.getY() + 16.0f });
-        drawJack (g, j, false);
-        g.setColour (ui::text);
-        drawTracked (g, i == 0 ? "PRE OUT" : "AMP IN", Rectangle<float> (60.0f, 14.0f).withCentre ({ j.getCentreX(), j.getBottom() + 11.0f }),
-                     F.narrow (11.0f), 0.04f, Justification::centred);
-    }
-
-    // brand
+    Graphics::ScopedSaveState ss (g);
+    Path clip; clip.addRoundedRectangle (pf.expanded (4.0f), 9.0f);
+    g.reduceClipRegion (clip);
+    g.setOpacity (1.0f);
+    g.drawImage (panelImg, pf.expanded (4.0f));
     auto br = secBrand.toFloat();
-    auto led = ledRect.toFloat();
-    g.setColour (Colour (0xffff3b26).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
-    g.setGradientFill (ColourGradient (Colour (0xffffb3a8), led.getX() + 2, led.getY() + 2, Colour (0xffd81e10), led.getRight(), led.getBottom(), true));
-    g.fillEllipse (led);
-    g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
     paintBrand (g, br.withSizeKeepingCentre (br.getWidth(), 60.0f).translated (0, -12.0f), "C3NTURY", 54.0f);
-    g.setColour (ui::text);
-    drawTracked (g, "EXTENDED RANGE", br.withSizeKeepingCentre (br.getWidth(), 14.0f).translated (0, 30.0f), F.narrow (11.0f), 0.14f, Justification::centred);
-    drawTracked (g, "BASS PREAMP", br.withSizeKeepingCentre (br.getWidth(), 14.0f).translated (0, 45.0f), F.narrow (11.0f), 0.14f, Justification::centred);
 }
 
 void CenturyEditor::paint (Graphics& g)

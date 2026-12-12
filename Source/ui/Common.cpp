@@ -103,6 +103,8 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
     const auto c = bounds.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
 
+    if (s.getProperties()["film"]) return;   // the FaceKnob paints its rendered frame
+
     if (s.getProperties()["vintage"])
     {
         // ---- 70s knob: black fluted skirt, brushed-aluminium cap, painted pointer
@@ -265,8 +267,25 @@ void FaceKnob::resized()
     const int S = r.getWidth();
     slider.setBounds (Rectangle<int> (knobSize, knobSize).withCentre ({ S / 2, S / 2 + (labelTop ? roundToInt (labF * 1.3f) : 0) }));
 }
+void FaceKnob::setFilmStrip (Image strip, int frames)
+{
+    film = std::move (strip); filmFrames = frames;
+    slider.getProperties().set ("film", true);
+    slider.onValueChange = [this] { repaint(); };
+    repaint();
+}
 void FaceKnob::paint (Graphics& g)
 {
+    if (filmFrames > 0 && film.isValid())
+    {
+        const int cell = film.getWidth();
+        const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
+        const float half = (float) cell * 0.25f;
+        const auto c = slider.getBounds().toFloat().getCentre();
+        g.setOpacity (1.0f);
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        return;
+    }
     const float S = (float) getWidth();
     const float top = labelTop ? labF * 1.3f : 0.0f;
     const Point<float> c (S * 0.5f, top + S * 0.5f);
@@ -339,6 +358,27 @@ Image makeTolex (int w, int h)
     g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.05f), 0, 0, Colours::black.withAlpha (0.3f), 0, (float) h, false));
     g.fillAll();
     return img;
+}
+
+Image loadRoundFilmStrip (const void* data, int size)
+{
+    auto src = ImageCache::getFromMemory (data, size);
+    if (! src.isValid()) return {};
+    Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+    {
+        Graphics g (im); g.drawImageAt (src, 0, 0);
+    }
+    const int cell = im.getWidth();
+    const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.08f);
+    Image::BitmapData bd (im, Image::BitmapData::readWrite);
+    for (int y = 0; y < im.getHeight(); ++y)
+        for (int x = 0; x < cell; ++x)
+        {
+            const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+            const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+            if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+        }
+    return im;
 }
 
 // ============================================================ meters, cards, brand

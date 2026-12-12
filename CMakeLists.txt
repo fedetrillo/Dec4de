@@ -360,6 +360,21 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(CenturyImg HEADER_NAME CenturyImg.h NAMESPACE CenturyImg SOURCES
+    Resources/century/panel.jpg
+    Resources/century/knob_small.jpg
+    Resources/century/knob_mid.jpg
+    Resources/century/knob_freq.jpg
+    Resources/century/knob_post.jpg)
+set_target_properties(CenturyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(B400Img HEADER_NAME B400Img.h NAMESPACE B400Img SOURCES
+    Resources/b400/panel.jpg
+    Resources/b400/knob_vol.jpg
+    Resources/b400/knob_dist.jpg
+    Resources/b400/knob_band.jpg)
+set_target_properties(B400Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -379,6 +394,8 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+target_link_libraries(Century PRIVATE CenturyImg)
+target_link_libraries(Bass400 PRIVATE B400Img)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -408,7 +425,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB400 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB400 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B4SS 400")
-    target_link_libraries(RenderB400 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderB400 PRIVATE B400Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(DenoiseTest PRODUCT_NAME "DenoiseTest")
     target_sources(DenoiseTest PRIVATE tests/denoise/test_plugin.cpp Source/denoise/PluginProcessor.cpp Source/denoise/PluginEditor.cpp)
@@ -429,7 +446,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCentury PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCentury PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C3NTURY")
-    target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderCentury PRIVATE CenturyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderTube2 PRODUCT_NAME "RenderTube2")
     target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/ui/Common.cpp)
