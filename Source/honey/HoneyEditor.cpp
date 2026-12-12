@@ -1,4 +1,5 @@
 #include "HoneyEditor.h"
+#include "HoneyImg.h"
 
 using namespace juce;
 
@@ -34,6 +35,15 @@ HoneyEditor::HoneyEditor (HoneyProcessor& p)
     {
         k->setGeometry (80, 50.0f, 12.0f, 15.0f);
         k->setVintage (true);
+    }
+    {   // rendered panel and knobs (scale and labels are printed on the panel)
+        int n = 0;
+        if (auto* d = HoneyImg::getNamedResource ("panel_jpg", n)) panelImg = ImageCache::getFromMemory (d, n);
+        if (auto* d = HoneyImg::getNamedResource ("knob_jpg", n))
+        {
+            auto film = loadRoundFilmStrip (d, n);
+            for (auto* k : { &drive, &tone, &volume }) k->setFilmStrip (film, 64);
+        }
     }
 
     for (Component* c : std::initializer_list<Component*> {
@@ -137,25 +147,19 @@ void HoneyEditor::paintBody (Graphics& g)
     auto& F = ui::Fonts::get();
     auto pf = body.toFloat();
 
-    // faceplate: same build as the rest of the family (black panel, silver frame)
+    // faceplate: one Blender render (aqua front, chrome trim and pinstripe, printing, lamp bezel); knobs are film strips
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff1e1c1a), pf.getX(), pf.getY(), Colour (0xff141312), pf.getX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
-
-    // honey pinstripe under the controls and a silkscreen title
-    auto cp = controlPlate.toFloat();
-    g.setColour (honey.withAlpha (0.85f));
-    g.fillRect (Rectangle<float> (cp.getX(), cp.getBottom() + 2.0f, cp.getWidth(), 1.5f));
-    g.setColour (ui::hair);
-    g.drawVerticalLine (controlPlate.getRight() + 10, cp.getY() + 10.0f, cp.getBottom() - 10.0f);
+    {
+        Graphics::ScopedSaveState ss (g);
+        Path clip; clip.addRoundedRectangle (pf.expanded (4.0f), 9.0f);
+        g.reduceClipRegion (clip);
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, pf.expanded (4.0f));
+    }
 
     // brand
     auto br = brandRect.toFloat();
-    paintBrand (g, br.withHeight (62.0f), "HON3Y", 54.0f);
-    g.setColour (honey);
-    drawTracked (g, "BATTERY AMPLIFIER", br.withTrimmedTop (66.0f).withHeight (16.0f), F.narrow (12.0f), 0.26f, Justification::centred);
+    paintBrand (g, br.withHeight (62.0f), "HON3Y", 54.0f);   // BATTERY AMPLIFIER is printed on the panel
 
     // jewel lamp follows the battery
     const float batt = proc.apvts.getRawParameterValue ("battery")->load() / 10.0f;
@@ -166,9 +170,6 @@ void HoneyEditor::paintBody (Graphics& g)
                                        honeyDark.withMultipliedBrightness (glow), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
     g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.2f);
-    g.setColour (ui::textDim);
-    g.setFont (F.narrow (11.0f));
-    g.drawText ("9V", led.translated (0, 15.0f).withSizeKeepingCentre (60.0f, 14.0f), Justification::centred, false);
 }
 
 void HoneyEditor::paintBattery (Graphics& g)

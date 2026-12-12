@@ -375,6 +375,11 @@ juce_add_binary_data(B400Img HEADER_NAME B400Img.h NAMESPACE B400Img SOURCES
     Resources/b400/knob_band.jpg)
 set_target_properties(B400Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(HoneyImg HEADER_NAME HoneyImg.h NAMESPACE HoneyImg SOURCES
+    Resources/honey/panel.jpg
+    Resources/honey/knob.jpg)
+set_target_properties(HoneyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -396,6 +401,7 @@ target_link_libraries(${t}
 endforeach()
 target_link_libraries(Century PRIVATE CenturyImg)
 target_link_libraries(Bass400 PRIVATE B400Img)
+target_link_libraries(Honey PRIVATE HoneyImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -440,7 +446,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderHoney PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderHoney PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="HON3Y")
-    target_link_libraries(RenderHoney PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderHoney PRIVATE HoneyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
     target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

@@ -22,7 +22,7 @@ private:
 
     HoneyProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image tolex;
+    juce::Image tolex, panelImg;   // panelImg: the knob front rendered in Blender (blender/bass-originales/hon3y_front.py), 2x
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
