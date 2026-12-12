@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "G257Processor.h"
 #include "../ui/Common.h"
+#include "../ui/TunerKit.h"
 
 // The front is a Blender render (Resources/g257): one plate at 2x plus filmstrips cut out of the same
 // camera, pixel for pixel, for whatever moves. Render pixel (x, y) sits at editor (x / 2, kTop + y / 2).
@@ -210,6 +211,8 @@ private:
                          logoSlot, inMeter, outMeter, grRect, cTape, cEcho, cCab, cRoom, irNameRect, lidLabel,
                          advBar, drawer, cGraph, cBand;
     float inLv = 0, outLv = 0, grLv = 0, eyeLv = 0, reelAngle = 0, reelSpeed = 0;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the recorder
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (G257Editor)
 };

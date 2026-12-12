@@ -295,6 +295,7 @@ G257Editor::G257Editor (G257Processor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
+    tuner.attach (*this);
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
     selectBand (0);
@@ -539,7 +540,10 @@ void G257Editor::resized()
     hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
     t.removeFromRight (14);
     {
-        auto pa = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 36);
+        auto col = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 60);   // presets on top, the tuner strip under them
+        auto pa = col.removeFromTop (32);
+        tuner.mini.setBounds (col.removeFromBottom (22));
+        tuner.big.setBounds (stage);
         prevBtn.setBounds (pa.removeFromLeft (32));
         nextBtn.setBounds (pa.removeFromRight (32));
         presetBox.setBounds (pa.reduced (4, 0));

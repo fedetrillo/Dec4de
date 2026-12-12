@@ -12,6 +12,7 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/DynamicEq.h"
 #include "../dsp/AdvLimiter.h"
+#include "../ui/TunerKit.h"
 
 // G2S7: the Geloso G257 tube tape recorder played as a guitar amp (Micro jack, "Posizione Audio").
 // in -> INPUT -> gate -> BOOST -> 2x / 4x [ 12AX7 -> VOLUME -> 12AX7 -> (TAPE: record, oxide, wow, hiss, playback) -> EL95 -> transformer ]
@@ -53,6 +54,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     // meters: eye = DM70 (EL95 grid swing, 0..1), tapeLevel = record level into the oxide (0 dB = 1)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, eye { 0.0f }, tapeLevel { 0.0f }, supply { 183.0f };
 
     // advanced mode: the six-band dynamic EQ (read by the editor for its curve) and the analyser taps

@@ -177,6 +177,7 @@ bool G257Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void G257Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
+    tunerFeed.prepare (sampleRate);
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     os2.reset(); os2.initProcessing ((size_t) kChunk);
     os4.reset(); os4.initProcessing ((size_t) kChunk);
@@ -239,6 +240,7 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
+    tunerFeed.push (buffer, numIn);
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); preBuf.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
 
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -429,6 +431,7 @@ void G257Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
     limitGR.store (limiter.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void G257Processor::getStateInformation (juce::MemoryBlock& destData)
