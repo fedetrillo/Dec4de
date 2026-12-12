@@ -142,6 +142,7 @@ void Tube2Processor::updatePreamps (int q, int chunkLen)
 
 void Tube2Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -206,6 +207,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
@@ -339,6 +341,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     outLevel.store (peak);
     adv.endBlock();
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void Tube2Processor::getStateInformation (juce::MemoryBlock& destData)
