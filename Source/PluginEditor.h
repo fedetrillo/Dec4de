@@ -50,7 +50,7 @@ private:
 
     DecadeOctProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image tolex;
+    juce::Image tolex, panelImg;   // panelImg: the faceplate rendered in Blender (blender/bass-originales/dic4de_front.py), 2x
 
     // top bar
     MiniKnob inKnob, thrKnob, outKnob;

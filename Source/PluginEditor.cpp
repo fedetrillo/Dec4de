@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "DecadeImg.h"
 
 using namespace juce;
 
@@ -94,6 +95,16 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
+
+    {   // rendered faceplate and knobs (scales and labels are printed on the panel)
+        int n = 0;
+        if (auto* d = DecadeImg::getNamedResource ("panel_jpg", n)) panelImg = ImageCache::getFromMemory (d, n);
+        auto film = [] (const char* name) { int m = 0; auto* d = DecadeImg::getNamedResource (name, m); return d ? loadRoundFilmStrip (d, m) : Image(); };
+        pre.setFilmStrip (film ("knob_pre_jpg"), 64);
+        post.setFilmStrip (film ("knob_post_jpg"), 64);
+        auto eq = film ("knob_eq_jpg");
+        for (auto* k : { &low, &mid, &high }) k->setFilmStrip (eq, 64);
+    }
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -198,59 +209,19 @@ void DecadeOctEditor::timerCallback()
 
 void DecadeOctEditor::paintPanel (Graphics& g)
 {
+    // the faceplate is one Blender render (panel.expanded (4): edge, chrome trim, printing, jack, POWER lamp);
+    // the knobs are film strips, the SATURATION / FUZZ buttons and the brand are drawn live
     auto pf = panel.toFloat();
-    // panel body + silver frame
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff2c2d30), pf.getCentreX(), pf.getY(), Colour (0xff1d1e20), pf.getCentreX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
-
-    // section dividers
-    g.setColour (Colour (0xffbfc2c6));
-    for (auto x : { secGain.getX(), secEq.getX(), secBrand.getX() })
-        g.drawVerticalLine (x, pf.getY() + 4.0f, pf.getBottom() - 4.0f);
-
-    auto& F = ui::Fonts::get();
-    g.setColour (ui::text);
-    // INPUT
-    drawTracked (g, "INPUT", secInput.toFloat().withHeight (30.0f).translated (0, 12.0f), F.narrow (19.0f), 0.04f, Justification::centred);
-    auto jack = jackRect.toFloat();
-    g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (jack.translated (0, 3));
-    g.setGradientFill (ColourGradient (Colour (0xffeceef0), jack.getX(), jack.getY(), Colour (0xff6d7075), jack.getRight(), jack.getBottom(), false));
-    g.fillEllipse (jack);
-    g.setColour (Colour (0xff8b8f94)); g.drawEllipse (jack.reduced (6.0f), 2.0f);
-    g.setColour (Colour (0xff030303)); g.fillEllipse (jack.reduced (13.0f));
-
-    // brackets
-    auto bracket = [&] (Rectangle<int> sec, const String& t, int width)
     {
-        auto r = Rectangle<float> ((float) width, 22.0f).withCentre ({ (float) sec.getCentreX(), (float) panel.getY() + 22.0f });
-        auto f = F.narrow (16.5f).withExtraKerningFactor (0.04f);
-        const float tw = GlyphArrangement::getStringWidth (f, t) + 16.0f;
-        const float y = r.getCentreY() + 1.0f;
-        g.setColour (Colour (0xffe6e6e6));
-        Path p;
-        p.startNewSubPath (r.getX(), y + 7.0f); p.lineTo (r.getX(), y); p.lineTo (r.getCentreX() - tw * 0.5f, y);
-        p.startNewSubPath (r.getCentreX() + tw * 0.5f, y); p.lineTo (r.getRight(), y); p.lineTo (r.getRight(), y + 7.0f);
-        g.strokePath (p, PathStrokeType (1.5f));
-        g.setFont (f);
-        g.drawText (t, r.withSizeKeepingCentre (tw, 22.0f).translated (0, -1), Justification::centred, false);
-    };
-    bracket (secGain, "GAIN", secGain.getWidth() - 40);
-    bracket (secEq, "EQUALIZATION", secEq.getWidth() - 40);
-
-    // brand + power
+        Graphics::ScopedSaveState ss (g);
+        Path clip; clip.addRoundedRectangle (pf.expanded (4.0f), 9.0f);
+        g.reduceClipRegion (clip);
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, pf.expanded (4.0f));
+    }
     auto br = secBrand.toFloat();
-    auto word = br.withSizeKeepingCentre (br.getWidth(), 56.0f).translated (0, -14.0f);
-    paintBrand (g, word, "DIC4DE", 52.0f);
-    auto led = ledRect.toFloat();
-    g.setColour (Colour (0xff2fcf62).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
-    g.setGradientFill (ColourGradient (Colour (0xffd8ffe4), led.getX() + 3, led.getY() + 3, Colour (0xff2fcf62), led.getRight(), led.getBottom(), true));
-    g.fillEllipse (led);
-    g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.5f);
-    g.setColour (ui::text);
-    drawTracked (g, "POWER", Rectangle<float> (led.getRight() + 8.0f, led.getY() - 4.0f, 70.0f, 18.0f), F.narrow (14.0f), 0.04f, Justification::centredLeft);
+    paintBrand (g, br.withSizeKeepingCentre (br.getWidth(), 56.0f).translated (0, -14.0f), "DIC4DE", 52.0f);
 }
 
 void DecadeOctEditor::paint (Graphics& g)

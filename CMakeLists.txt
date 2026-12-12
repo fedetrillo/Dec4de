@@ -385,6 +385,13 @@ juce_add_binary_data(CityImg HEADER_NAME CityImg.h NAMESPACE CityImg SOURCES
     Resources/city/knob.jpg)
 set_target_properties(CityImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
+    Resources/decade/panel.jpg
+    Resources/decade/knob_pre.jpg
+    Resources/decade/knob_post.jpg
+    Resources/decade/knob_eq.jpg)
+set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -408,6 +415,7 @@ target_link_libraries(Century PRIVATE CenturyImg)
 target_link_libraries(Bass400 PRIVATE B400Img)
 target_link_libraries(Honey PRIVATE HoneyImg)
 target_link_libraries(City PRIVATE CityImg)
+target_link_libraries(DecadeOct PRIVATE DecadeImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -431,7 +439,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTest PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
-    target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTest PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
     target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
