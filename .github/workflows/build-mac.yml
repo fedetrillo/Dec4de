@@ -4,8 +4,10 @@
 # - La rama 'builds' conserva los zips de los plugins que no se han recompilado.
 name: build-mac
 on:
+  # every push to a work branch builds what it changed, without Claude having to launch it
   push:
-    branches: [main]
+    branches-ignore: [builds]
+    paths-ignore: ['tests/**', '**.md', '**.py', '**.sh']
   workflow_dispatch:
     inputs:
       all:
@@ -18,9 +20,9 @@ on:
         default: ""
 permissions:
   contents: write
-concurrency:
-  group: build-mac
-  cancel-in-progress: true
+# No concurrency group: a group only keeps one pending run and cancels the rest, so runs from
+# different branches (or pushes) would kill each other. Without it GitHub queues them itself when
+# no Mac is free, and the publish step below copes with several runs publishing at once.
 jobs:
   mac:
     runs-on: macos-15-intel
@@ -38,7 +40,13 @@ jobs:
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
             changed="EVERYTHING"
           else
-            changed=$(git diff --name-only HEAD~1 HEAD)
+            before="${{ github.event.before }}"
+            if [ "${{ github.event_name }}" = push ] && [ -n "$before" ] && [ "$before" != 0000000000000000000000000000000000000000 ] \
+               && git fetch -q --depth 1 origin "$before" 2>/dev/null; then
+              changed=$(git diff --name-only "$before" HEAD)
+            else
+              changed=$(git diff --name-only HEAD~1 HEAD)
+            fi
           fi
           echo "$changed"
           dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; tk4=0
@@ -94,6 +102,9 @@ jobs:
 
       - name: ccache
         if: steps.pick.outputs.targets != ''
+        # it sometimes hangs (an hour or more) installing / restoring: give up after 6 minutes and build without it
+        timeout-minutes: 6
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: mac-universal
@@ -103,13 +114,13 @@ jobs:
         if: steps.pick.outputs.targets != ''
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
       - name: Build
         if: steps.pick.outputs.targets != ''
         run: |
           cmake --build build --config Release -j4 --target ${{ steps.pick.outputs.targets }}
-          ccache -s
+          command -v ccache >/dev/null && ccache -s || true
 
       - name: Sign (ad-hoc), package and validate
         if: steps.pick.outputs.targets != ''
@@ -141,17 +152,32 @@ jobs:
         run: |
           url="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
           if git clone -q --depth 1 -b builds "$url" pub; then :; else mkdir pub && (cd pub && git init -q -b builds); fi
-          cp zips/*.zip pub/
           cd pub
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          touch VERSIONS.txt
-          for z in ../zips/*.zip; do
-            n=$(basename "$z")
-            grep -v "^$n " VERSIONS.txt > v.tmp || true
-            echo "$n ${GITHUB_SHA}" >> v.tmp
-            sort v.tmp > VERSIONS.txt; rm v.tmp
+          add_ours() {
+            cp ../zips/*.zip .
+            touch VERSIONS.txt
+            for z in ../zips/*.zip; do
+              n=$(basename "$z")
+              grep -v "^$n " VERSIONS.txt > v.tmp || true
+              echo "$n ${GITHUB_SHA}" >> v.tmp
+              sort v.tmp > VERSIONS.txt; rm v.tmp
+            done
+            echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
+            echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
+            git add -A && git commit -qm "Binaries for ${GITHUB_SHA} (${GITHUB_REF_NAME})"
+          }
+          add_ours
+          # other runs may be publishing at the same time: if 'builds' moved, put our zips on its new tip and retry
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+            if git push -q "$url" HEAD:builds; then break; fi
+            [ $try = 10 ] && { echo "No se pudo publicar en builds"; exit 1; }
+            sleep $((RANDOM % 20 + 5))
+            git fetch -q --depth 1 "$url" builds && git reset -q --hard FETCH_HEAD
+            add_ours
           done
+          published=$(git rev-parse HEAD)
           # Installer with every plugin in 'builds': one component package per plugin and format, wrapped by
           # productbuild in a distribution whose "Personalizar" screen lists each plugin with its AU and VST3
           # boxes (all ticked by default). Everything goes to /Library/Audio/Plug-Ins.
@@ -206,7 +232,8 @@ jobs:
           </installer-gui-script>
           XML
               productbuild --distribution "../pkgwork/dist-$id.xml" --package-path ../pkgwork/pkgs "../single/$base.pkg"
-              (cd .. && gh release upload latest-builds "single/$base.pkg" --clobber)
+              (cd .. && { gh release upload latest-builds "single/$base.pkg" --clobber \
+                         || { sleep 20; gh release upload latest-builds "single/$base.pkg" --clobber; }; })
               echo "Subido single/$base.pkg"
             fi
             choices="$choices<choice id=\"$id\" title=\"$title\"/>
@@ -231,9 +258,11 @@ jobs:
           # and kept out of the branch, which holds the zips.
           mv Zurra-Plugins.pkg ../Zurra-Plugins.pkg
           git rm -q --cached --ignore-unmatch Zurra-Plugins.pkg
-          echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
-          echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
-          git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
           cd ..
-          gh release upload latest-builds Zurra-Plugins.pkg --clobber
+          # the installer with every plugin only goes up if no later run has published since ours:
+          # that later run's installer has our zips too, and it will upload it itself
+          if [ "$(git ls-remote "$url" refs/heads/builds | cut -f1)" != "$published" ]; then
+            echo "Otra compilación publicó después: su Zurra-Plugins.pkg ya lleva estos plugins"; exit 0
+          fi
+          gh release upload latest-builds Zurra-Plugins.pkg --clobber || { sleep 20; gh release upload latest-builds Zurra-Plugins.pkg --clobber; }
           gh release edit latest-builds --notes "Instaladores del build ${GITHUB_SHA}: Zurra-Plugins.pkg con todos, y uno por plugin compilado en ese build. Se sustituyen en cada compilación."
