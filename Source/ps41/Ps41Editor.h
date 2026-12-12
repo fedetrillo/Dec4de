@@ -4,6 +4,7 @@
 #include "Ps41Processor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // Black pointer knob drawn from the Blender filmstrip; legends are on the rendered plate.
 class Ps41Knob : public juce::Component
@@ -67,6 +68,8 @@ private:
     bool advOpen = false;
     void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Ps41Editor)
 };

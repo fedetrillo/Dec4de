@@ -139,6 +139,7 @@ Ps41Editor::Ps41Editor (Ps41Processor& p)
     setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
+    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -295,7 +296,11 @@ void Ps41Editor::resized()
     t.removeFromRight (12);
     hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
     t.removeFromRight (14);
-    auto pa = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 36);
+    // presets on top, the tuner strip under them
+    auto tcol = t.withSizeKeepingCentre (jmin (320, t.getWidth()), 60);
+    auto pa = tcol.removeFromTop (32);
+    tuner.mini.setBounds (tcol.removeFromBottom (22));
+    tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (jmax (stage.getHeight(), 340)));
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
