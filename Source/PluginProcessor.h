@@ -10,6 +10,7 @@
 #include "dsp/PignosePreamp.h"
 #include "dsp/MiniSpeaker.h"
 #include "ui/Advanced.h"
+#include "ui/TunerKit.h"
 
 class DecadeOctProcessor : public juce::AudioProcessor
 {
@@ -54,6 +55,7 @@ public:
     decade::Advanced adv;
 
     // metering for the UI (peak, linear)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f }, limitGR { 0.0f };
 
     // AUTO input: listen to the raw input for a few seconds, then set INPUT so

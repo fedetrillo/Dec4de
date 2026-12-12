@@ -100,6 +100,7 @@ namespace
 
 void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -170,6 +171,7 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
+    tunerFeed.push (buffer, numIn);
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); dryBuf.allocate ((size_t) numSamples * 2, true); }
 
     sNorm.setTargetValue (pNorm->load() / 10.0f); sBrill.setTargetValue (pBrill->load() / 10.0f);
@@ -317,6 +319,7 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     adv.endBlock();
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 int CityProcessor::getNumPrograms() { return (int) presets().size(); }

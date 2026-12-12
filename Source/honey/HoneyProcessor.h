@@ -8,6 +8,7 @@
 #include "../ui/Advanced.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/PignosePreamp.h"   // PignoseSpeaker: the 5" cab
+#include "../ui/TunerKit.h"
 
 // HON3Y: a 9 V battery practice amp.
 // in -> INPUT -> gate -> 2x (TL072 OVERDRIVE -> diodes + TONE -> VOLUME -> TL072 -> TDA7052 on the battery)
@@ -50,6 +51,7 @@ public:
     // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
     decade::Advanced adv;
 
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, batterySag { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

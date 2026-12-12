@@ -156,6 +156,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
+    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -315,7 +316,11 @@ void DecadeOctEditor::resized()
         hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
     }
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 36);
+    // presets on top, the tuner strip under them
+    auto tcol = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 60);
+    presetArea = tcol.removeFromTop (32);
+    tuner.mini.setBounds (tcol.removeFromBottom (22));
+    tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (jmax (stage.getHeight(), 340)));
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

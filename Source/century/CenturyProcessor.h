@@ -9,6 +9,7 @@
 #include "../dsp/Dynamics.h"
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
@@ -53,6 +54,7 @@ public:
     // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
     decade::Advanced adv;
 
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

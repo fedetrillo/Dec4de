@@ -115,6 +115,7 @@ bool HoneyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void HoneyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -176,6 +177,7 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
@@ -294,6 +296,7 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     adv.endBlock();
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void HoneyProcessor::getStateInformation (juce::MemoryBlock& destData)

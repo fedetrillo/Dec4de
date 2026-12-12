@@ -170,6 +170,7 @@ bool DecadeOctProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 
 void DecadeOctProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
 
@@ -246,6 +247,7 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples())
     {
@@ -435,6 +437,7 @@ void DecadeOctProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     adv.endBlock();
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void DecadeOctProcessor::getStateInformation (juce::MemoryBlock& destData)

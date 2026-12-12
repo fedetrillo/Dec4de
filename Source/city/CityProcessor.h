@@ -8,6 +8,7 @@
 #include "../ui/Advanced.h"
 #include "../dsp/BassTools.h"
 #include "../dsp/Rat.h"
+#include "../ui/TunerKit.h"
 
 // C1TY 120: 70s British 120 W valve head (ECC83 x4, ECC81 long-tail pair, 6 x EL34).
 class CityProcessor : public juce::AudioProcessor
@@ -49,6 +50,7 @@ public:
     // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
     decade::Advanced adv;
 
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
     enum Cab { cab1x12 = 0, cab2x12, cab4x12, cab4x12V30, cab1x15, cab2x10, cab4x10, cab8x10, cabIR };

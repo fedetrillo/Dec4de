@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "ui/Common.h"
 #include "ui/AdvancedPanel.h"
+#include "ui/TunerKit.h"
 
 // The square SATURATION / FUZZ buttons on the faceplate (click again = off).
 class ModeButtons : public juce::Component
@@ -86,6 +87,8 @@ private:
     void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0;
     juce::Rectangle<int> grRect;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctEditor)
 };

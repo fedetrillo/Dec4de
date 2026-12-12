@@ -196,6 +196,7 @@ bool CenturyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
+    tunerFeed.prepare (sampleRate);
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
 
     oversampler.reset();
@@ -275,6 +276,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
+    tunerFeed.push (buffer, numIn);
     if (numSamples > mono.getNumSamples())
     {
         mono.setSize (1, numSamples);
@@ -489,6 +491,7 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     adv.endBlock();
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void CenturyProcessor::getStateInformation (juce::MemoryBlock& destData)

@@ -256,6 +256,7 @@ CenturyEditor::CenturyEditor (CenturyProcessor& p)
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    tuner.attach (*this);
     setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
@@ -405,7 +406,12 @@ void CenturyEditor::resized()
         hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
     }
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 36);
+    {   // presets on top, the tuner strip under them
+        auto col = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 60);
+        presetArea = col.removeFromTop (32);
+        tuner.mini.setBounds (col.removeFromBottom (22));
+        tuner.big.setBounds (0, topBar.getBottom(), kBaseW, kBaseH - topBar.getBottom());   // over faceplate and deck
+    }
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

@@ -4,6 +4,7 @@
 #include "B400Processor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // Input jacks in the brand box (printed on the rendered panel): DISTORTION 1 / 2, NORMAL 1 / 2, FOOTSWITCH.
 // Click a jack to plug into it (that channel, HIGH = 1 / LOW = 2); shift-click the other
@@ -67,6 +68,8 @@ private:
     juce::Rectangle<int> drawer;
     bool advOpen = false;
     void setAdvanced (bool open);
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (B400Editor)
 };

@@ -4,6 +4,7 @@
 #include "HoneyProcessor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 class HoneyEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -55,6 +56,8 @@ private:
     juce::Rectangle<int> drawer;
     bool advOpen = false;
     void setAdvanced (bool open);
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoneyEditor)
 };
