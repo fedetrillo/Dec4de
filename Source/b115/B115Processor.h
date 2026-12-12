@@ -10,6 +10,7 @@
 #include "../dsp/Room.h"
 #include "../dsp/Compressor.h"
 #include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ).
 // in -> INPUT -> gate -> COMPRESSOR -> 2x (V1b -> ULTRA LO -> GAIN -> V1a + ULTRA HI -> 4-band EQ around V2b -> VOLUME -> V2a)
@@ -52,6 +53,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, compGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

@@ -163,6 +163,7 @@ void B115Processor::updateComp()
 
 void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -212,6 +213,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
@@ -339,6 +341,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     outLevel.store (peak);
     adv.endBlock();
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void B115Processor::getStateInformation (juce::MemoryBlock& destData)
