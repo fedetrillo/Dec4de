@@ -4,6 +4,7 @@
 #include "SansProcessor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // One switch of the eight-way voicing bank: a lever that sits up when on.
 class DipLever : public juce::Button
@@ -75,6 +76,8 @@ private:
     juce::Rectangle<int> drawer;
     void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SansEditor)
 };

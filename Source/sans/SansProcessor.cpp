@@ -126,6 +126,7 @@ void SansProcessor::updatePreamp (int q, int chunkLen)
 
 void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -163,6 +164,7 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
@@ -259,6 +261,7 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     outLevel.store (peak);
     adv.endBlock();
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void SansProcessor::getStateInformation (juce::MemoryBlock& destData)

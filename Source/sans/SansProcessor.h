@@ -8,6 +8,7 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
@@ -46,6 +47,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

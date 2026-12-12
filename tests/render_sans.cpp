@@ -2,6 +2,7 @@
 #include "../Source/sans/SansProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
+#include "tuner_shots.h"
 
 static juce::AudioBuffer<float> makeRiff (double fs)
 {
@@ -97,5 +98,6 @@ int main (int argc, char** argv)
         auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
+    { SansProcessor proc; tunerShots (proc, fs, block, outDir); }
     return 0;
 }
