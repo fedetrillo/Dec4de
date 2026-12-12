@@ -357,6 +357,12 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SOURCES
+    Resources/pignose/panel.jpg
+    Resources/pignose/knob_big.jpg
+    Resources/pignose/knob_small.jpg)
+set_target_properties(PignoseImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -376,6 +382,8 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+
+target_link_libraries(Pignose PRIVATE PignoseImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -456,7 +464,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPignose PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPignose PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="P1GNO1SE")
-    target_link_libraries(RenderPignose PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderPignose PRIVATE PignoseImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderRockAce PRODUCT_NAME "RenderRockAce")
     target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp)

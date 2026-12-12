@@ -1,4 +1,5 @@
 #include "PignoseEditor.h"
+#include "PignoseImg.h"
 
 using namespace juce;
 
@@ -25,11 +26,36 @@ namespace
         }
         return img;
     }
+
+    // a rendered film strip (JPEG, square cells stacked vertically), each cell's edge faded out in a circle
+    // so the knob blends into the rendered panel behind it
+    Image loadRoundStrip (const char* name)
+    {
+        int n = 0;
+        auto* d = PignoseImg::getNamedResource (name, n);
+        if (d == nullptr) return {};
+        auto src = ImageCache::getFromMemory (d, n);
+        if (! src.isValid()) return {};
+        Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+        { Graphics g (im); g.drawImageAt (src, 0, 0); }
+        const int cell = im.getWidth();
+        const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.08f);
+        Image::BitmapData bd (im, Image::BitmapData::readWrite);
+        for (int y = 0; y < im.getHeight(); ++y)
+            for (int x = 0; x < cell; ++x)
+            {
+                const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+                const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+                if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+            }
+        return im;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- PigKnob
 void PigKnob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
 {
+    if (film) return;   // PigKnob paints its rendered frame
     const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
     const auto c = area.getCentre();
     const float R = jmin (area.getWidth(), area.getHeight()) * 0.5f;
@@ -105,10 +131,29 @@ void PigKnob::resized()
     slider.setBounds (r.withSizeKeepingCentre (d, d));
 }
 
+void PigKnob::setFilmStrip (Image strip, int frames)
+{
+    film = std::move (strip); filmFrames = frames;
+    lnf.film = film.isValid();
+    repaint();
+}
+
 void PigKnob::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     auto b = getLocalBounds().toFloat();
+    if (filmFrames > 0 && film.isValid())
+    {
+        const int cell = film.getWidth();
+        const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
+        const float half = (float) cell * 0.25f;
+        g.setOpacity (1.0f);
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (slider.getBounds().toFloat().getCentre()));
+        g.setFont (F.interMed (11.5f));
+        g.setColour (ink.withAlpha (0.75f));
+        g.drawText (String (slider.getValue(), 1), b.withTop (b.getBottom() - 18.0f), Justification::centred);
+        return;
+    }
     g.setColour (ink);
     drawTracked (g, label, b.withHeight (22.0f), F.narrow (big ? 17.0f : 14.0f), 0.22f, Justification::centred);
     g.setFont (F.interMed (11.5f));
@@ -185,7 +230,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       volume (p.apvts, "volume", "VOLUME", true), battery (p.apvts, "battery", "BATTERY", false), lid (p.apvts, "lid", "LID", false), boostKnob (p.apvts, "boost", "BOOST", false),
-      version (p.apvts, "version", { "GE", "SI" }, "CIRCUIT"),
+      version (p.apvts, "version", { "GE", "SI" }, {}),   // CIRCUIT is printed on the rendered panel
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
       fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
@@ -226,6 +271,13 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     boostKnob.ends = { "OFF", "+24" };
     boostKnob.slider.setTooltip ("Boost: a one-transistor silicon booster pedal in front of the amp (LPB-1 circuit), 0 = bypassed, up to +24 dB. Hits the amp harder and adds a little grit of its own");
     lid.ends = { "SHUT", "OPEN" };
+    {   // rendered amp front and knobs
+        int n = 0;
+        if (auto* d = PignoseImg::getNamedResource ("panel_jpg", n)) panelImg = ImageCache::getFromMemory (d, n);
+        volume.setFilmStrip (loadRoundStrip ("knob_big_jpg"), 64);
+        auto small = loadRoundStrip ("knob_small_jpg");
+        for (auto* k : { &battery, &lid, &boostKnob }) k->setFilmStrip (small, 64);
+    }
     version.setTooltip ("GE: the original all-germanium PNP circuit (A10k log volume, thermistor bias, 9 V pack). SI: the later silicon NPN circuit (2SC9014 / TIP41C, 50k linear volume, diode bias, 6 x AA)");
 
     for (Component* c : std::initializer_list<Component*> {
@@ -317,6 +369,27 @@ void PignoseEditor::timerCallback()
 void PignoseEditor::paintCase (Graphics& g)
 {
     auto& F = ui::Fonts::get();
+
+    if (panelImg.isValid())
+    {
+        // the whole amp front is one Blender render (covering, chrome corners, plate, printing, grille, pilot bezel);
+        // the knobs are film strips. Live on top: the lid's shadow, the brand, the pilot and the rocker
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, stage.toFloat());
+        auto gr = grille.toFloat().expanded (6.0f);
+        const float shut = 1.0f - (float) proc.apvts.getRawParameterValue ("lid")->load() / 10.0f;
+        if (shut > 0.0f)
+        {
+            Graphics::ScopedSaveState ss (g);
+            Path cl; cl.addEllipse (gr); g.reduceClipRegion (cl);
+            g.setColour (Colours::black.withAlpha (0.55f * shut));
+            g.fillRect (gr.withHeight (gr.getHeight() * (0.15f + 0.85f * shut)));
+        }
+        paintBrand (g, brandRect.toFloat().withHeight (50.0f), "P1GNO1SE", 38.0f);   // PORTABLE BATTERY AMPLIFIER is printed
+        paintPilot (g);
+        return;
+    }
+
     auto cr = caseRect.toFloat();
 
     // the case: pebbled leatherette, rounded corners, cream piping
@@ -376,6 +449,12 @@ void PignoseEditor::paintCase (Graphics& g)
     g.setColour (ink);
     drawTracked (g, "PORTABLE BATTERY AMPLIFIER", br.withTrimmedTop (54.0f).withHeight (16.0f), F.narrow (12.0f), 0.26f, Justification::centred);
 
+    paintPilot (g);
+}
+
+void PignoseEditor::paintPilot (Graphics& g)
+{
+    auto& F = ui::Fonts::get();
     // pilot: glows with the supply, flickers brighter as the output stage clips
     {
         auto led = ledRect.toFloat();

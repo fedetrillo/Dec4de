@@ -15,10 +15,15 @@ public:
     void resized() override;
     juce::Slider slider;
     juce::StringArray ends;   // texts printed at the two ends of the travel
+    // rendered knob (Blender film strip: square cells stacked vertically, 2x). The label, the dots and the end
+    // legends are then printed on the rendered panel, so only the frame and the value are painted
+    void setFilmStrip (juce::Image strip, int frames);
 private:
+    juce::Image film;
+    int filmFrames = 0;
     struct Lnf : juce::LookAndFeel_V4
     {
-        bool big = false;
+        bool big = false, film = false;
         void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     } lnf;
     juce::String label;
@@ -53,11 +58,12 @@ public:
 private:
     void timerCallback() override;
     void paintCase (juce::Graphics&);
+    void paintPilot (juce::Graphics&);
     void refreshPresetBox();
 
     PignoseProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image leather;
+    juce::Image leather, panelImg;   // panelImg: the amp front rendered in Blender (blender/p1gno1se/pig_front.py), stage at 2x
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
