@@ -149,6 +149,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
         setScaleFactor (sc);
     shownModel = (int) proc.apvts.getRawParameterValue ("model")->load();
     loadImages (shownModel);
+    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -406,7 +407,11 @@ void RockAceEditor::resized()
     t.removeFromRight (12);
     hqToggle.setBounds (t.removeFromRight (70).withSizeKeepingCentre (70, 24));
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 36);
+    // presets on top, the tuner strip under them
+    auto tcol = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 60);
+    presetArea = tcol.removeFromTop (32);
+    tuner.mini.setBounds (tcol.removeFromBottom (22));
+    tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (jmax (stage.getHeight(), 340)));
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));

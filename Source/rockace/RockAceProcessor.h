@@ -11,6 +11,7 @@
 #include "../dsp/BbdChorus.h"
 #include "../dsp/PignosePreamp.h"
 #include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // R0CK 4CE: the Rockman Ace headphone amps (Guitar Ace, Metal Ace) with a model selector.
 // in -> INPUT -> gate -> 2x (treble pre-emphasis -> Sustainor JFET compressor -> CLN path or
@@ -50,6 +51,7 @@ public:
 
     // compGR: compressor gain reduction in dB; led: U2a positive peaks (volts)
     decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f }, led { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

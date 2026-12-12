@@ -4,6 +4,7 @@
 #include "RockAceProcessor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // Square latching push switch of the Ace's front panel (in = pressed).
 class AcePush : public juce::Button
@@ -87,6 +88,8 @@ private:
     void setAdvanced (bool open);
     float inLv = 0, outLv = 0, grLv = 0, compLv = 0, ledLv = 0;
     int shownModel = -1;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RockAceEditor)
 };
