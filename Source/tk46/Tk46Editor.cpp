@@ -407,6 +407,7 @@ Tk46Editor::Tk46Editor (Tk46Processor& p)
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
     setScaleFactor ((float) proc.apvts.state.getProperty ("uiScale", 1.0f));
+    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -705,9 +706,11 @@ void Tk46Editor::resized()
 {
     inKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 322, 66 }).withY (12));
     outKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 1340, 66 }).withY (12));
-    prevBtn.setBounds (378, 32, 28, 42);
-    presetBox.setBounds (410, 30, 440, 46);
-    nextBtn.setBounds (854, 32, 28, 42);
+    prevBtn.setBounds (378, 22, 28, 36);
+    presetBox.setBounds (410, 22, 440, 36);   // presets on top, the tuner strip under them
+    nextBtn.setBounds (854, 22, 28, 36);
+    tuner.mini.setBounds (410, 64, 440, 22);
+    tuner.big.setBounds (0, 112, kW, kH - 112);
     advButton.setBounds (908, 32, 140, 41);
     limitToggle.setBounds (1176, 39, 58, 28);
     sizeBtn.setBounds (1408, 44, 18, 18);

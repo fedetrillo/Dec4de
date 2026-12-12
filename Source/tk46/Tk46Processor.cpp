@@ -178,6 +178,7 @@ bool Tk46Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void Tk46Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     os2.reset(); os2.initProcessing ((size_t) kChunk);
@@ -222,6 +223,7 @@ void Tk46Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > work.getNumSamples()) { work.setSize (2, numSamples); preBuf.setSize (1, numSamples); }
 
@@ -388,6 +390,7 @@ void Tk46Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     inLevel.store (inPeak);
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void Tk46Processor::getStateInformation (juce::MemoryBlock& destData)

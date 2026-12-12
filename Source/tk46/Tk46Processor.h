@@ -5,6 +5,7 @@
 #include "../dsp/Tk46.h"
 #include "../dsp/Filters.h"
 #include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // TK4G: the Grundig TK46 valve tape recorder as a stereo track processor.
 // in -> INPUT -> PREAMP (2x / 4x: EF86 -> record level -> ECC81 a / b, BOOST in front, BIAS, then TONE and LEVEL)
@@ -47,6 +48,7 @@ public:
 
     // meters for the editor: input / output peaks, record amp level (1 = the point where it starts to
     // clip, for the curve screen), echo time in use, host tempo (0 = none), sync lamp
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, recLevel { 0.0f },
                        echoMs { 375.0f }, hostBpm { 0.0f };
     std::atomic<bool> synced { false };
