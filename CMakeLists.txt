@@ -358,6 +358,13 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# PS4-1 front rendered in Blender (project-files blender/ps41_front.py + ps41_knob.py): plate + 128-frame knob strip
+juce_add_binary_data(Ps41Data HEADER_NAME Ps41Data.h NAMESPACE Ps41Data SOURCES
+    Resources/ps41/ps41_plate.jpg
+    Resources/ps41/ps41_knob_strip.png)
+set_target_properties(Ps41Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(Ps41 PRIVATE Ps41Data)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -445,7 +452,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPs41 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPs41 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="PS4-1")
-    target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderPs41 PRIVATE DecadeOctData Ps41Data juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB115 PRODUCT_NAME "RenderB115")
     target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

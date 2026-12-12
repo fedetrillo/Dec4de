@@ -5,7 +5,7 @@
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
 
-// Black bakelite pointer knob on brushed aluminium (the C1TY 120B front), no printed scale.
+// Black pointer knob drawn from the Blender filmstrip; legends are on the rendered plate.
 class Ps41Knob : public juce::Component
 {
 public:
@@ -44,7 +44,6 @@ private:
 
     Ps41Processor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image brushed;
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
