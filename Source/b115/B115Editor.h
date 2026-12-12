@@ -21,6 +21,8 @@ public:
 private:
     struct Lnf : juce::LookAndFeel_V4
     {
+        // film strip rendered in Blender (Resources/b115/knob_strip.jpg): 96 frames of 240 x 240 (2x), edge faded into the panel
+        static const juce::Image& strip();
         void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     } lnf;
     juce::String label;
@@ -47,6 +49,8 @@ private:
     B115Processor& proc;
     DecadeLookAndFeel lnf;
     juce::Image brushed, grille;
+    // front panel rendered in Blender (Resources/b115, 2x): the plate with its print, and the parts that change
+    juce::Image panelImg, rockLoOn, rockHiOn, jewelOff;
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;

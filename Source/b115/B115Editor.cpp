@@ -1,4 +1,5 @@
 #include "B115Editor.h"
+#include "B115Img.h"
 
 using namespace juce;
 
@@ -79,6 +80,44 @@ namespace
         g.setColour (Colour (0xff050505)); g.fillEllipse (Rectangle<float> (R * 0.82f, R * 0.82f).withCentre (c));
     }
 
+    Image loadRes (const char* name)
+    {
+        int size = 0;
+        if (auto* data = B115Img::getNamedResource (name, size))
+            return ImageFileFormat::loadFrom (data, (size_t) size);
+        return Image();
+    }
+
+    // the parts were rendered on their own: fade their borders into the panel. inner / outer = radii (2x px) for a round
+    // fade around each frame's centre, or a square fade of `outer` px from the edges when inner < 0
+    Image feather (Image im, int fh, float inner, float outer)
+    {
+        if (im.isNull()) return im;
+        Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
+        Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
+        const int w = im.getWidth();
+        for (int y = 0; y < im.getHeight(); ++y)
+        {
+            const int fy = y % fh;
+            for (int x = 0; x < w; ++x)
+            {
+                float a;
+                if (inner >= 0.0f)
+                {
+                    const float d = std::hypot ((float) x + 0.5f - (float) w * 0.5f, (float) fy + 0.5f - (float) fh * 0.5f);
+                    a = jlimit (0.0f, 1.0f, (outer - d) / (outer - inner));
+                }
+                else
+                {
+                    const int d = jmin (jmin (fy, fh - 1 - fy), jmin (x, w - 1 - x));
+                    a = jlimit (0.0f, 1.0f, (float) d / outer);
+                }
+                dst.setPixelColour (x, y, src.getPixelColour (x, y).withMultipliedAlpha (a * a * (3.0f - 2.0f * a)));
+            }
+        }
+        return out;
+    }
+
     void outlineBox (Graphics& g, Rectangle<float> r, float corner = 14.0f)
     {
         g.setColour (ink);
@@ -112,6 +151,18 @@ void B115Knob::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const auto k = slider.getBounds().toFloat();
+    if (Lnf::strip().isValid())
+    {
+        // scale, frequency and name are printed on the rendered panel: only the value while it is touched
+        if (hover || slider.isMouseButtonDown())
+        {
+            auto lab = getLocalBounds().toFloat().withTop (k.getBottom() - 2.0f);
+            g.setColour (inkSoft);
+            g.setFont (F.interMed (11.5f));
+            g.drawText (String (slider.getValue(), 1), lab.withTrimmedTop (26.0f).withHeight (14.0f), Justification::centredTop, false);
+        }
+        return;
+    }
     const auto c = k.getCentre();
     const float a0 = MathConstants<float>::pi * 1.25f, a1 = MathConstants<float>::pi * 2.75f;
     const float rTick = knobDiameter * 0.5f + 5.0f;
@@ -160,10 +211,25 @@ void B115Knob::paint (Graphics& g)
     }
 }
 
+const Image& B115Knob::Lnf::strip()
+{
+    static const Image img = feather (loadRes ("knob_strip_jpg"), 240, 92.0f, 99.0f);
+    return img;
+}
+
 void B115Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
 {
     const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (12.0f);
     const auto c = area.getCentre();
+    if (const auto& st = strip(); st.isValid())
+    {
+        constexpr int kFrames = 96, kF = 240;
+        const int i = jlimit (0, kFrames - 1, roundToInt (pos * (float) (kFrames - 1)));
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (st.getClippedImage ({ 0, i * kF, kF, kF }), Rectangle<float> (120.0f, 120.0f).withCentre (c));
+        return;
+    }
     const float R = area.getWidth() * 0.5f;
     const float ang = a0 + pos * (a1 - a0);
 
@@ -246,6 +312,10 @@ B115Editor::B115Editor (B115Processor& p)
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
+    panelImg = loadRes ("panel_jpg");
+    rockLoOn = feather (loadRes ("rocker_lo_on_jpg"), 84, -1.0f, 10.0f);
+    rockHiOn = feather (loadRes ("rocker_hi_on_jpg"), 84, -1.0f, 10.0f);
+    jewelOff = feather (loadRes ("jewel_off_jpg"), 112, 40.0f, 54.0f);
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
@@ -362,7 +432,7 @@ void B115Editor::timerCallback()
     repaint (compGrRect.expanded (2));
     dim (cabToggle.getToggleState(), { &cabType, &irButton });
     const bool byp = isOn ("bypass");
-    for (auto& k : knobs) k->setAlpha (byp ? 0.6f : 1.0f);
+    if (panelImg.isNull()) for (auto& k : knobs) k->setAlpha (byp ? 0.6f : 1.0f);
     static bool lastLo = false, lastHi = false, lastByp = false;
     if (isOn ("ultralo") != lastLo || isOn ("ultrahi") != lastHi || byp != lastByp)
     {
@@ -408,6 +478,19 @@ void B115Editor::paintRocker (Graphics& g, Rectangle<float> r, bool on, const St
 void B115Editor::paintFront (Graphics& g)
 {
     auto& F = ui::Fonts::get();
+
+    if (panelImg.isValid())
+    {
+        // rendered in Blender at 2x for the 1320 px editor: the panel strip (0, 82, 1320, 290), then the switched parts
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, Rectangle<float> (0.0f, 82.0f, 1320.0f, 290.0f));
+        if (isOn ("ultralo")) g.drawImage (rockLoOn, Rectangle<float> (48.0f, 42.0f).withCentre (rockerLo.getCentre()));
+        if (isOn ("ultrahi")) g.drawImage (rockHiOn, Rectangle<float> (48.0f, 42.0f).withCentre (rockerHi.getCentre()));
+        if (isOn ("bypass")) g.drawImage (jewelOff, Rectangle<float> (56.0f, 56.0f).withCentre (jewel.getCentre()));
+        g.drawImageAt (grille, grilleBand.getX(), grilleBand.getY());
+        return;
+    }
 
     // the aluminium control strip, framed by its chrome trim
     auto pf = panel.toFloat();
