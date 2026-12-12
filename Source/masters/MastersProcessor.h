@@ -11,6 +11,7 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/PignosePreamp.h"
 #include "../dsp/BassTools.h"
+#include "../ui/TunerKit.h"
 
 // M4ST3RS: the late-80s German half-rack valve preamps (Crunch Master, Cream Machine, Metal Master,
 // Bass Master) with a model selector.
@@ -50,6 +51,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     // drive: how hard the power valve (or the last triode) is pushed, 0..1, for the valve glow
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

@@ -159,6 +159,7 @@ void MastersProcessor::updatePreamp (int q)
 
 void MastersProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -213,6 +214,7 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
@@ -346,6 +348,7 @@ void MastersProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     outLevel.store (peak);
     adv.endBlock();
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void MastersProcessor::getStateInformation (juce::MemoryBlock& destData)

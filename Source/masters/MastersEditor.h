@@ -4,6 +4,7 @@
 #include "MastersProcessor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // Red square push switch (latching), as on the units.
 class RackPush : public juce::Button
@@ -107,6 +108,8 @@ private:
     bool advOpen = false;
     juce::Rectangle<int> drawer;
     static constexpr int kClosedH = 640, kDrawerH = 438;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MastersEditor)
 };
