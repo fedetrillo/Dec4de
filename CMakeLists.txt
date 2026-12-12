@@ -361,7 +361,9 @@ juce_add_binary_data(G257Data HEADER_NAME G257Images.h NAMESPACE G257Images SOUR
     Resources/g257/reel1.jpg
     Resources/g257/knob.jpg
     Resources/g257/eye.jpg
-    Resources/g257/keys.jpg)
+    Resources/g257/keyred.jpg
+    Resources/g257/keyyellow.jpg
+    Resources/g257/keygreen.jpg)
 set_target_properties(G257Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(G257 PRIVATE G257Data)
 

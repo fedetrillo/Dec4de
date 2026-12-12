@@ -13,10 +13,12 @@ namespace g257ui
     {
         return { (float) x0 * 0.5f, kTop + (float) y0 * 0.5f, (float) (x1 - x0) * 0.5f, (float) (y1 - y0) * 0.5f };
     }
-    enum Sprite { plate, reel0, reel1, knob, eye, keys };
+    inline juce::Point<float> rp (int x, int y) { return { (float) x * 0.5f, kTop + (float) y * 0.5f }; }
+    enum Sprite { plate, reel0, reel1, knob, eye, keyRed, keyYellow, keyGreen };
     const juce::Image& image (Sprite);
-    // draws frame f of a vertical filmstrip (frames stacked top to bottom) into dest
-    void drawFrame (juce::Graphics&, Sprite, int frames, int f, juce::Rectangle<float> dest);
+    // draws frame f of a vertical filmstrip (frames stacked top to bottom) at half size, top-left at 'at'
+    void drawFrame (juce::Graphics&, Sprite, int frames, int f, juce::Point<float> at);
+    juce::Rectangle<float> frameRect (Sprite, int frames, juce::Point<float> at);
 }
 
 // The chrome VOLUME scale along the front of the case (0..100), dragged sideways.

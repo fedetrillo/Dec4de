@@ -16,18 +16,23 @@ namespace g257ui
             ImageCache::getFromMemory (G257Images::reel1_jpg, G257Images::reel1_jpgSize),
             ImageCache::getFromMemory (G257Images::knob_jpg,  G257Images::knob_jpgSize),
             ImageCache::getFromMemory (G257Images::eye_jpg,   G257Images::eye_jpgSize),
-            ImageCache::getFromMemory (G257Images::keys_jpg,  G257Images::keys_jpgSize) };
+            ImageCache::getFromMemory (G257Images::keyred_jpg,    G257Images::keyred_jpgSize),
+            ImageCache::getFromMemory (G257Images::keyyellow_jpg, G257Images::keyyellow_jpgSize),
+            ImageCache::getFromMemory (G257Images::keygreen_jpg,  G257Images::keygreen_jpgSize) };
         return imgs[(int) s];
     }
-    void drawFrame (Graphics& g, Sprite s, int frames, int f, Rectangle<float> dest)
+    Rectangle<float> frameRect (Sprite s, int frames, Point<float> at)
+    {
+        const auto& img = image (s);
+        return { at.x, at.y, (float) img.getWidth() * 0.5f, (float) (img.getHeight() / frames) * 0.5f };
+    }
+    void drawFrame (Graphics& g, Sprite s, int frames, int f, Point<float> at)
     {
         const auto& img = image (s);
         const int h = img.getHeight() / frames;
         f = jlimit (0, frames - 1, f);
         g.setImageResamplingQuality (Graphics::highResamplingQuality);
-        g.drawImageTransformed (img.getClippedImage ({ 0, f * h, img.getWidth(), h }),
-                                AffineTransform::scale (dest.getWidth() / (float) img.getWidth(), dest.getHeight() / (float) h)
-                                    .translated (dest.getX(), dest.getY()));
+        g.drawImageTransformed (img.getClippedImage ({ 0, f * h, img.getWidth(), h }), AffineTransform::scale (0.5f).translated (at.x, at.y));
     }
 }
 
@@ -41,7 +46,7 @@ G257Scale::G257Scale (AudioProcessorValueTreeState& s, const String& id)
     setMouseCursor (MouseCursor::LeftEdgeResizeCursor);
 }
 
-// positions measured on the render (its 0 and 100 ticks), relative to this component (editor 47, 431)
+// positions measured on the render (its 0 and 100 ticks), relative to this component (editor 47, 492)
 float G257Scale::trackX0() const { return 352.0f * 0.72f - 47.0f; }
 float G257Scale::trackX1() const { return 1675.0f * 0.72f - 47.0f; }
 
@@ -63,18 +68,18 @@ void G257Scale::paint (Graphics& g)
     // the chrome strip, ticks and slot are in the render: only the needle and the read-out move
     auto& F = ui::Fonts::get();
     const float xv = trackX0() + (trackX1() - trackX0()) * value / 100.0f;
-    const float slotT = 690.0f * 0.72f - 431.0f, slotB = 708.0f * 0.72f - 431.0f;
+    const float slotT = 728.0f * 0.72f - 492.0f, slotB = 739.0f * 0.72f - 492.0f;
     g.setColour (Colour (0xffd8261c).withAlpha (0.10f));
     g.fillRect (Rectangle<float> (trackX0(), slotT + 2.0f, xv - trackX0(), slotB - slotT - 4.0f));
-    auto nd = Rectangle<float> (10.0f, 22.0f).withCentre ({ xv, (slotT + slotB) * 0.5f });
+    auto nd = Rectangle<float> (9.0f, 14.0f).withCentre ({ xv, (slotT + slotB) * 0.5f });
     g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (nd.translated (2.0f, 2.5f).expanded (1.0f), 2.0f);
     g.setGradientFill (ColourGradient (Colour (0xffef4a3a), nd.getX(), nd.getY(), Colour (0xff8e140e), nd.getRight(), nd.getBottom(), false));
     g.fillRoundedRectangle (nd, 2.0f);
     g.setColour (Colours::white.withAlpha (0.35f)); g.drawVerticalLine ((int) nd.getX() + 2, nd.getY() + 2.0f, nd.getBottom() - 2.0f);
 
-    auto ro = Rectangle<float> (1735.0f * 0.72f - 47.0f, 620.0f * 0.72f - 431.0f, 165.0f * 0.72f, 88.0f * 0.72f);
+    auto ro = Rectangle<float> (1745.0f * 0.72f - 47.0f, 692.0f * 0.72f - 492.0f, 145.0f * 0.72f, 48.0f * 0.72f);
     const String txt (roundToInt (value));
-    g.setFont (F.anton (44.0f));
+    g.setFont (F.anton (34.0f));
     g.setColour (Colour (0xffffe9c8).withAlpha (0.18f));
     for (auto d : { Point<float> (-1.5f, 0), Point<float> (1.5f, 0), Point<float> (0, -1.5f), Point<float> (0, 1.5f) })
         g.drawText (txt, ro.translated (d.x, d.y), Justification::centred);
@@ -99,16 +104,19 @@ void G257Key::mouseDown (const MouseEvent&)
 
 void G257Key::paint (Graphics& g)
 {
-    // legend printed on the case (render); the key itself: frame 2*mode (up) or 2*mode + 1 (latched)
+    // legend printed on the case (render); the key itself: frame 0 up, 1 latched
+    using namespace g257ui;
     const auto pos = getPosition().toFloat();
-    const auto k = g257ui::rr (2596, 46 + 150 * mode, 2796, 184 + 150 * mode).translated (-pos.x, -pos.y);
-    g257ui::drawFrame (g, g257ui::keys, 6, mode * 2 + (isDown() ? 1 : 0), k);
+    const Sprite sp = mode == 1 ? keyRed : mode == 2 ? keyYellow : keyGreen;
+    const Point<int> o = mode == 1 ? Point<int> (2390, 86) : mode == 2 ? Point<int> (2390, 204) : Point<int> (2390, 554);
+    drawFrame (g, sp, 2, isDown() ? 1 : 0, rp (o.x, o.y) - pos);
 }
 
 // ---------------------------------------------------------------------------------------------- G257Knob
 void G257Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider&)
 {
-    g257ui::drawFrame (g, g257ui::knob, 64, roundToInt (pos * 63.0f), Rectangle<int> (x, y, w, h).toFloat());
+    juce::ignoreUnused (w, h);
+    g257ui::drawFrame (g, g257ui::knob, 64, roundToInt (pos * 63.0f), Point<int> (x, y).toFloat());
 }
 
 G257Knob::G257Knob (AudioProcessorValueTreeState& s, const String& id, const String& l)
@@ -125,17 +133,17 @@ G257Knob::G257Knob (AudioProcessorValueTreeState& s, const String& id, const Str
 G257Knob::~G257Knob() { slider.setLookAndFeel (nullptr); }
 void G257Knob::resized()
 {
-    // the knob where the render has it; the label is printed on the head cover, the value goes right of it
-    const auto pos = getPosition();
-    slider.setBounds (g257ui::rr (978, 222, 1210, 454).getSmallestIntegerContainer().translated (-pos.x, -pos.y));
-    valueArea = Rectangle<int> (roundToInt (845.0f * 0.72f) - pos.x, slider.getY(), 90, slider.getHeight());
+    // the knob where the render has it; the label is printed above it, the value goes below
+    const auto pos = getPosition().toFloat();
+    slider.setBounds (g257ui::frameRect (g257ui::knob, 64, g257ui::rp (344, 240) - pos).toNearestInt());
+    valueArea = Rectangle<int> (0, roundToInt (520.0f * 0.72f - pos.y) - 12, getWidth(), 24);
 }
 void G257Knob::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     g.setColour (Colour (0xff141210));
-    g.setFont (F.anton (17.0f));
-    g.drawText (param->getCurrentValueAsText(), valueArea, Justification::centredLeft);
+    g.setFont (F.anton (19.0f));
+    g.drawText (param->getCurrentValueAsText(), valueArea, Justification::centred);
 }
 
 // ---------------------------------------------------------------------------------------------- G257Slide
@@ -422,10 +430,10 @@ void G257Editor::paintCase (Graphics& g)
     g.drawImageTransformed (pl.getClippedImage ({ 0, pl.getHeight() - 1, pl.getWidth(), 1 }),
                             AffineTransform::scale (0.5f, (float) stage.getBottom() - bottom + 0.5f).translated (0.0f, bottom - 0.5f));
     constexpr float third = MathConstants<float>::twoPi / 3.0f;   // three windows: the flange repeats every 120 degrees
-    auto frameFor = [] (float a) { const float m = std::fmod (a, third); return (int) ((m < 0 ? m + third : m) / third * 24.0f) % 24; };
-    g257ui::drawFrame (g, g257ui::reel0, 24, frameFor (reelAngle), g257ui::rr (284, 46, 723, 486));   // Blender cropped this one to 439 px
-    g257ui::drawFrame (g, g257ui::reel1, 24, frameFor (reelAngle * 1.12f), reelR.toFloat());
-    g257ui::drawFrame (g, g257ui::eye, 16, roundToInt (jlimit (0.0f, 1.0f, eyeLv) * 15.0f), eyeRect.toFloat());
+    auto frameFor = [] (float a) { const float m = std::fmod (a, third); return (int) ((m < 0 ? m + third : m) / third * 16.0f) % 16; };
+    g257ui::drawFrame (g, g257ui::reel0, 16, frameFor (reelAngle), g257ui::rp (708, 50));
+    g257ui::drawFrame (g, g257ui::reel1, 16, frameFor (reelAngle * 1.12f), g257ui::rp (1485, 50));
+    g257ui::drawFrame (g, g257ui::eye, 16, roundToInt (jlimit (0.0f, 1.0f, eyeLv) * 15.0f), g257ui::rp (160, 128));
 }
 
 void G257Editor::paint (Graphics& g)
@@ -539,18 +547,16 @@ void G257Editor::resized()
 
     // ---- the recorder: Blender render, every rectangle below is measured on it
     caseRect = stage;
-    reelL   = g257ui::rr (284, 46, 724, 486).getSmallestIntegerContainer();
-    reelR   = g257ui::rr (1608, 46, 2048, 486).getSmallestIntegerContainer();
-    eyeRect = g257ui::rr (118, 102, 252, 432).getSmallestIntegerContainer();
+    reelL   = g257ui::frameRect (g257ui::reel0, 16, g257ui::rp (708, 50)).getSmallestIntegerContainer();
+    reelR   = g257ui::frameRect (g257ui::reel1, 16, g257ui::rp (1485, 50)).getSmallestIntegerContainer();
+    eyeRect = g257ui::frameRect (g257ui::eye, 16, g257ui::rp (160, 128)).getSmallestIntegerContainer();
     deck    = reelL.getUnion (reelR);
-    scaleRect = { 47, 431, 1346, 95 };
+    scaleRect = { 47, 492, 1346, 47 };
     volume.setBounds (scaleRect);
-    for (int k = 0; k < 3; ++k)
-    {
-        auto kr = g257ui::rr (2596, 46 + 150 * k, 2796, 184 + 150 * k).getSmallestIntegerContainer();
-        (k == 0 ? keyAudio : k == 1 ? keyTape : keyEcho).setBounds (kr.withLeft (1190));   // legend + key
-    }
-    headRect = Rectangle<int> (430, 196, 280, 136);
+    keyTape.setBounds  (g257ui::frameRect (g257ui::keyRed,    2, g257ui::rp (2390, 86)).getSmallestIntegerContainer().withRight (1312));
+    keyEcho.setBounds  (g257ui::frameRect (g257ui::keyYellow, 2, g257ui::rp (2390, 204)).getSmallestIntegerContainer().withRight (1312));
+    keyAudio.setBounds (g257ui::frameRect (g257ui::keyGreen,  2, g257ui::rp (2390, 554)).getSmallestIntegerContainer().withRight (1312));
+    headRect = Rectangle<int> (150, 200, 190, 200);
     boostKnob.setBounds (headRect);
 
     // ---- control strip: TAPE | ECHO | CAB | ROOM
