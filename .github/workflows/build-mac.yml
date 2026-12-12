@@ -90,6 +90,9 @@ jobs:
 
       - name: ccache
         if: steps.pick.outputs.targets != ''
+        # it sometimes hangs (an hour or more) installing / restoring: give up after 6 minutes and build without it
+        timeout-minutes: 6
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: mac-universal
@@ -99,13 +102,13 @@ jobs:
         if: steps.pick.outputs.targets != ''
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
       - name: Build
         if: steps.pick.outputs.targets != ''
         run: |
           cmake --build build --config Release -j4 --target ${{ steps.pick.outputs.targets }}
-          ccache -s
+          command -v ccache >/dev/null && ccache -s || true
 
       - name: Sign (ad-hoc), package and validate
         if: steps.pick.outputs.targets != ''
