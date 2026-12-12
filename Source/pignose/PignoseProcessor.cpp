@@ -146,6 +146,7 @@ void PignoseProcessor::updateAmps (int q, int chunkLen)
 
 void PignoseProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -213,6 +214,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
     if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
@@ -371,6 +373,7 @@ void PignoseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     adv.endBlock();
     outLevel.store (peak);
     limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void PignoseProcessor::getStateInformation (juce::MemoryBlock& destData)

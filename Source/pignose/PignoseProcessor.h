@@ -9,6 +9,7 @@
 #include "../ui/Advanced.h"
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
+#include "../ui/TunerKit.h"
 
 // P1GNO1SE: a 70s battery practice amp, whole circuit (preamp, driver transformer, class B push-pull,
 // output transformer, global feedback), in its two versions: GE (germanium PNP) and SI (silicon NPN).
@@ -52,6 +53,7 @@ public:
     decade::Advanced adv;   // ADVANCED drawer (ui/Advanced.h)
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, supply { 9.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

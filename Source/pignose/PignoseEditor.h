@@ -4,6 +4,7 @@
 #include "PignoseProcessor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
+#include "../ui/TunerKit.h"
 
 // Knurled black skirt, chrome ring, black cap with machined rings and a white dot (the B1-15R knob).
 class PigKnob : public juce::Component
@@ -100,6 +101,8 @@ private:
     void setAdvanced (bool open);
 
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0, vcc = 9.0f;
+
+    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PignoseEditor)
 };
