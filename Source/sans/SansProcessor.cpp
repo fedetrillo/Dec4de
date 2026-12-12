@@ -4,6 +4,8 @@
 namespace
 {
     constexpr double kVoltsPerFS = 0.25;  // 0 dBFS in = 0.25 V at the jack (the reference the PSA-1 plugin uses: drive starts to bite around -18 dBFS)
+    constexpr float kLeadBoostDb = 6.0f;  // LEAD: the 470p only cuts lows, so on its own it reads as less gain than NORM;
+                                          // the manual's "Marshall-style, mids and highs emphasized" needs it hotter too
     constexpr double kOutToFS = 2.0;      // full clip (about 2 V at IC2d) at LEVEL 4 = about -10 dBFS; LEVEL 10 leaves the clean voicings room
 
     // DIP order: 1 mid boost 1, 2 mid boost 2, 3 low drive, 4 clean amp, 5 bright, 6 vintage tubes, 7 speaker edge, 8 close miking
@@ -15,8 +17,8 @@ namespace
             { "Glass Clean",    { {"inputsel",1},{"presence",6},{"drive",6.5f},{"high",7},{"level",8.1f},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",0} } },
             { "Plexi Crunch",   { {"inputsel",1},{"presence",6},{"drive",5},{"high",5},{"level",5.3f},{"dip1",1},{"dip2",0},{"dip3",0},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",0},{"dip8",0},{"gateon",0} } },
             { "Tweed Blues",    { {"inputsel",1},{"presence",4},{"drive",6},{"high",4},{"level",5.5f},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",0},{"gateon",0} } },
-            { "Singing Lead",   { {"inputsel",0},{"presence",5},{"drive",8},{"high",5},{"level",4.0f},{"dip1",0},{"dip2",1},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-62} } },
-            { "Scooped Hi-Gain",{ {"inputsel",0},{"presence",8},{"drive",10},{"high",7},{"level",3.4f},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-58} } },
+            { "Singing Lead",   { {"inputsel",0},{"presence",5},{"drive",8},{"high",5},{"level",3.5f},{"dip1",0},{"dip2",1},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-62} } },
+            { "Scooped Hi-Gain",{ {"inputsel",0},{"presence",8},{"drive",10},{"high",7},{"level",3.3f},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-58} } },
             { "Bass DI",        { {"inputsel",2},{"presence",3},{"drive",9.5f},{"high",5},{"level",10},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",1},{"dip5",0},{"dip6",0},{"dip7",0},{"dip8",1},{"gateon",0} } },
         };
         return p;
@@ -114,6 +116,11 @@ bool SansProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
+float SansProcessor::leadGain() const
+{
+    return (int) pSel->load() == 0 ? juce::Decibels::decibelsToGain (kLeadBoostDb) : 1.0f;
+}
+
 void SansProcessor::updatePreamp (int q, int chunkLen)
 {
     auto next = [chunkLen] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, chunkLen - 1)); return (double) s.getNextValue(); };
@@ -137,9 +144,10 @@ void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sPres.setCurrentAndTargetValue (pPres->load() / 10.0f);
     sDrive.setCurrentAndTargetValue (pDrive->load() / 10.0f);
     sHigh.setCurrentAndTargetValue (pHigh->load() / 10.0f);
-    for (auto* s : { &sLevel, &sInGain, &sOutGain, &sRoomMix, &sRoomGain }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sLevel, &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sLead }) s->reset (sampleRate, 0.03);
     sLevel.setCurrentAndTargetValue ((float) decade::SansPreamp::audioTaper (pLevel->load() / 10.0f));
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sLead.setCurrentAndTargetValue (leadGain());
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
     sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -173,6 +181,7 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     sHigh.setTargetValue (pHigh->load() / 10.0f);
     sLevel.setTargetValue ((float) decade::SansPreamp::audioTaper (pLevel->load() / 10.0f));
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sLead.setTargetValue (leadGain());
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -219,7 +228,7 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
             inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
-            x[i] = (float) v;
+            x[i] = (float) (v * sLead.getNextValue());
         }
         float* chans[] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);

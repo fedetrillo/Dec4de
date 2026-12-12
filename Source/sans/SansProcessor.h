@@ -80,9 +80,10 @@ private:
     juce::AudioBuffer<float> mono;
     juce::HeapBlock<float> inTap;
     double sr = 48000.0;
+    float leadGain() const;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain;
+    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sLead;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float>* pDip[8] {};
