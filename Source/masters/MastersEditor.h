@@ -29,6 +29,20 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
+// Invisible rotary over a rendered film strip: the editor draws the frame, this takes the drags.
+class MastersFilm : public juce::Slider
+{
+public:
+    MastersFilm()
+    {
+        setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+        setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        setMouseDragSensitivity (220);
+    }
+    void paint (juce::Graphics&) override {}
+};
+
 class MastersEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -61,7 +75,8 @@ private:
 
     // the unit
     Segmented modelSel;
-    FaceKnob gain, bass, mid, treble, tone, master;
+    MastersFilm gain, bass, mid, treble, tone, master;
+    juce::AudioProcessorValueTreeState::SliderAttachment gainSA, bassSA, midSA, trebleSA, toneSA, masterSA;
     RackPush bright, trebBoost, midBoost, bassBoost, post;
     juce::AudioProcessorValueTreeState::ButtonAttachment brightAtt, trebAtt, midAtt, bassAtt, postAtt;
 
@@ -78,6 +93,13 @@ private:
     juce::Rectangle<int> inMeter, outMeter, presetArea, grRect, cCab, cRoom, cInfo;
     float inLv = 0, outLv = 0, grLv = 0, drvLv = 0;
     int shownModel = -1;
+
+    // front panel rendered in Blender (Resources/masters, 2x): one plate per model, a film strip per knob
+    juce::Image panelImg;
+    juce::Image knobImg[5];
+    MastersFilm* knobOf[5] {};
+    int nKnobs = 0, imgModel = -1;
+    void loadImages (int model);
 
     // ADVANCED drawer (ui/AdvancedPanel.h)
     AdvancedTab advButton;

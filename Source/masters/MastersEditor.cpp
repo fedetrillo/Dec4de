@@ -1,4 +1,5 @@
 #include "MastersEditor.h"
+#include "MastersImg.h"
 
 using namespace juce;
 
@@ -78,8 +79,8 @@ MastersEditor::MastersEditor (MastersProcessor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       modelSel (p.apvts, "model", { "CRUNCH", "CREAM", "METAL", "BASS" }),
-      gain (p.apvts, "gain", "GAIN", capBlack), bass (p.apvts, "bass", "BASS", capBlack), mid (p.apvts, "mid", "MIDDLE", capBlack),
-      treble (p.apvts, "treble", "TREBLE", capBlack), tone (p.apvts, "treble", "TONE", capBlack), master (p.apvts, "master", "MASTER", capBlack),
+      gainSA (p.apvts, "gain", gain), bassSA (p.apvts, "bass", bass), midSA (p.apvts, "mid", mid),
+      trebleSA (p.apvts, "treble", treble), toneSA (p.apvts, "treble", tone), masterSA (p.apvts, "master", master),
       brightAtt (p.apvts, "bright", bright), trebAtt (p.apvts, "treboost", trebBoost), midAtt (p.apvts, "midboost", midBoost),
       bassAtt (p.apvts, "bassboost", bassBoost), postAtt (p.apvts, "post", post),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"), lid (p.apvts, "lid"),
@@ -97,14 +98,14 @@ MastersEditor::MastersEditor (MastersProcessor& p)
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("Cab off = no speaker emulation at all (for an external cab sim)");
 
-    for (auto* k : { &gain, &bass, &mid, &treble, &tone, &master })
+    for (auto [k, id] : { std::pair<Slider*, const char*> { &gain, "gain" }, { &bass, "bass" }, { &mid, "mid" }, { &treble, "treble" }, { &tone, "treble" }, { &master, "master" } })
     {
-        k->setGeometry (62, 46.0f, 12.0f, 15.0f);
-        k->setInk (ink, ink);
+        auto* prm = p.apvts.getParameter (id);
+        k->setDoubleClickReturnValue (true, (double) prm->convertFrom0to1 (prm->getDefaultValue()));
     }
-    gain.slider.setTooltip ("Gain: the pot between the two NE5532 stages (Crunch), between the valves (Cream), in front of the first valve (Metal), into the first valve (Bass)");
-    master.slider.setTooltip ("Master: how hard the power valve is driven (Crunch, Cream), the level into the second ECC83 (Metal), the line output level (Bass)");
-    tone.slider.setTooltip ("Tone: the Bass Master's dual pot, dark to bright");
+    gain.setTooltip ("Gain: the pot between the two NE5532 stages (Crunch), between the valves (Cream), in front of the first valve (Metal), into the first valve (Bass)");
+    master.setTooltip ("Master: how hard the power valve is driven (Crunch, Cream), the level into the second ECC83 (Metal), the line output level (Bass)");
+    tone.setTooltip ("Tone: the Bass Master's dual pot, dark to bright");
     bright.setTooltip ("Bright (S1): 100p + 10k across the 470k into the master (on) or to ground (off)");
     trebBoost.setTooltip ("Treble boost (S2): 100p straight past the tone network");
     midBoost.setTooltip ("Mid boost (S3): shorts the 18k at the foot of the tone network");
@@ -275,123 +276,73 @@ void MastersEditor::paintValves (Graphics& g)
 
 void MastersEditor::paintUnit (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-    const Colour ac = accent();
-
     // shadow under the box
     auto u = unit.toFloat();
     g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (u.translated (0, 10).expanded (8, 2), 10.0f);
+    if (panelImg.isNull()) return;
 
-    // front panel: black steel with the folded edge of the case around it
-    auto fp = panel.toFloat();
-    g.setColour (Colour (0xff060607)); g.fillRoundedRectangle (fp.expanded (6.0f), 5.0f);
-    g.setGradientFill (ColourGradient (Colour (0xff1b1c1f), fp.getX(), fp.getY(), Colour (0xff0d0d0f), fp.getX(), fp.getBottom(), false));
-    g.fillRect (fp);
-
-    // the stripe band across the lower part of the panel
-    auto band = fp.withTrimmedTop (fp.getHeight() * 0.56f).withTrimmedBottom (12.0f);
+    // the Blender render of the whole front (2x), then each knob's film-strip frame in place
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.setOpacity (1.0f);
+    g.drawImage (panelImg, u);
+    for (int i = 0; i < nKnobs; ++i)
     {
-        const int n = 9;
-        const float sh = band.getHeight() / (float) n;
-        for (int i = 0; i < n; ++i)
-        {
-            auto sRow = band.withY (band.getY() + sh * (float) i).withHeight (sh * 0.62f);
-            g.setColour (ac.withMultipliedBrightness (0.92f + 0.03f * (float) i));
-            g.fillRect (sRow);
-        }
+        auto* k = knobOf[i];
+        const auto& strip = knobImg[i];
+        if (k == nullptr || strip.isNull()) continue;
+        const int fw = strip.getWidth(), frames = jmax (1, strip.getHeight() / fw);
+        const int f = jlimit (0, frames - 1, roundToInt ((float) k->valueToProportionOfLength (k->getValue()) * (float) (frames - 1)));
+        g.drawImage (strip.getClippedImage ({ 0, f * fw, fw, fw }), k->getBounds().toFloat());
     }
 
-    // screws in the corners
-    for (auto x : { fp.getX() + 14.0f, fp.getRight() - 14.0f })
-        for (auto y : { fp.getY() + 14.0f, fp.getBottom() - 14.0f })
-        {
-            auto sc = Rectangle<float> (11.0f, 11.0f).withCentre ({ x, y });
-            g.setGradientFill (ColourGradient (Colour (0xff6a6d72), sc.getX(), sc.getY(), Colour (0xff1c1d20), sc.getRight(), sc.getBottom(), false));
-            g.fillEllipse (sc);
-            g.setColour (Colour (0xff0b0b0c));
-            g.drawLine (sc.getX() + 2.5f, sc.getCentreY(), sc.getRight() - 2.5f, sc.getCentreY(), 1.4f);
-            g.drawLine (sc.getCentreX(), sc.getY() + 2.5f, sc.getCentreX(), sc.getBottom() - 2.5f, 1.4f);
-        }
-
-    // red LED (lights with the valve drive, like the clip LED of the units)
+    // red LED (lights with the valve drive, like the clip LED of the units): the glow over the rendered lens
     {
         auto led = ledRect.toFloat();
         const float lv = jlimit (0.0f, 1.0f, drvLv * 0.5f);
-        if (lv > 0.05f) { g.setColour (Colour (0xffff3b22).withAlpha (0.4f * lv)); g.fillEllipse (led.expanded (7.0f * lv)); }
-        g.setColour (Colour (0xff050505)); g.fillEllipse (led.expanded (2.0f));
-        g.setColour (Colour (0xff4a0d08).interpolatedWith (Colour (0xffff4a2e), lv)); g.fillEllipse (led);
-    }
-
-    // BOOSTS bracket (Bass), BRIGHT label (Crunch), pre / post legend
-    g.setColour (ink);
-    if (shownModel == 3)
-    {
-        auto a = bassBoost.getBounds().toFloat(), b = trebBoost.getBounds().toFloat();
-        const float yy = a.getY() - 12.0f;
-        Path br;
-        br.startNewSubPath (a.getCentreX(), a.getY() - 3.0f); br.lineTo (a.getCentreX(), yy); br.lineTo (b.getCentreX(), yy); br.lineTo (b.getCentreX(), b.getY() - 3.0f);
-        g.strokePath (br, PathStrokeType (1.3f));
-        g.setColour (Colour (0xff1b1c1f));
-        g.fillRect (Rectangle<float> (90.0f, 18.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }));
-        g.setColour (ink);
-        g.setFont (F.narrow (18.0f));
-        g.drawText ("BOOSTS", Rectangle<float> (80.0f, 18.0f).withCentre ({ (a.getCentreX() + b.getCentreX()) * 0.5f, yy }), Justification::centred);
-        auto lab = [&] (Component& c, const String& t)
-        { g.drawText (t, c.getBounds().toFloat().withY ((float) c.getBottom() + 3.0f).withHeight (20.0f).expanded (30.0f, 0), Justification::centred); };
-        lab (bassBoost, "BASS"); lab (midBoost, "MID"); lab (trebBoost, "TREBLE");
-        // pre / post legend with the out / in symbols
-        auto pr = post.getBounds().toFloat();
-        auto leg = Rectangle<float> (pr.getRight() + 10.0f, pr.getY() - 10.0f, 230.0f, pr.getHeight() + 20.0f);
-        auto sym = [&] (Rectangle<float> sR, bool inSym)
+        if (lv > 0.05f)
         {
-            Path pp; const float hh = inSym ? sR.getHeight() * 0.45f : sR.getHeight();
-            pp.startNewSubPath (sR.getX(), sR.getBottom()); pp.lineTo (sR.getX() + 3.0f, sR.getBottom()); pp.lineTo (sR.getX() + 3.0f, sR.getBottom() - hh);
-            pp.lineTo (sR.getRight() - 3.0f, sR.getBottom() - hh); pp.lineTo (sR.getRight() - 3.0f, sR.getBottom()); pp.lineTo (sR.getRight(), sR.getBottom());
-            g.strokePath (pp, PathStrokeType (1.2f));
-        };
-        g.setFont (F.narrow (16.0f));
-        auto top = leg.removeFromTop (leg.getHeight() * 0.5f);
-        sym (top.removeFromLeft (16.0f).withSizeKeepingCentre (14.0f, 10.0f), false);
-        g.drawText ("LINE PRE POWERAMP", top.withTrimmedLeft (6.0f), Justification::centredLeft);
-        sym (leg.removeFromLeft (16.0f).withSizeKeepingCentre (14.0f, 10.0f), true);
-        g.drawText ("LINE POST POWERAMP", leg.withTrimmedLeft (6.0f), Justification::centredLeft);
+            g.setColour (Colour (0xffff3b22).withAlpha (0.4f * lv)); g.fillEllipse (led.expanded (7.0f * lv));
+            g.setColour (Colour (0xff4a0d08).interpolatedWith (Colour (0xffff4a2e), lv)); g.fillEllipse (led);
+        }
     }
-    else if (shownModel == 0)
-    {
-        g.setFont (F.narrow (18.0f));
-        g.drawText ("BRIGHT", bright.getBounds().toFloat().withY ((float) bright.getY() - 24.0f).withHeight (20.0f).expanded (30.0f, 0), Justification::centred);
-    }
+}
 
-    // model logo in the stripe band: white letters with a black outline
+void MastersEditor::loadImages (int m)
+{
+    if (m == imgModel) return;
+    imgModel = m;
+    static const char* names[] { "crunch", "cream", "metal", "bass" };
+    const String n (names[jlimit (0, 3, m)]);
+    auto get = [] (const String& res)
     {
-        auto lr = logoArea.toFloat();
-        const String w1 = shownModel == 1 ? "CR34M" : shownModel == 2 ? "M3T4L" : shownModel == 3 ? "B4SS" : "CRUNCH";
-        const String w2 = shownModel == 1 ? "M4CH1N3" : "M4ST3R";
-        auto line = [&] (const String& t, Rectangle<float> r)
+        int size = 0;
+        if (auto* data = MastersImg::getNamedResource (res.toRawUTF8(), size))
+            return ImageFileFormat::loadFrom (data, (size_t) size);   // not cached: only the shown model stays in memory
+        return Image();
+    };
+    // fade each frame's outer 12 px (at 2x) into the plate so no square shows around the knobs
+    auto feather = [] (Image im)
+    {
+        if (im.isNull()) return im;
+        const int w = im.getWidth();
+        Image out (Image::ARGB, w, im.getHeight(), true);
+        Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
+        constexpr int kF = 12;
+        for (int y = 0; y < im.getHeight(); ++y)
         {
-            // italic heavy letters, white with a black outline, as big as the area allows
-            Font f = F.anton (r.getHeight() * 1.18f);
-            const float w = GlyphArrangement::getStringWidth (f, t);
-            if (w > r.getWidth()) f = f.withHorizontalScale (r.getWidth() / w);
-            Path p; GlyphArrangement ga;
-            ga.addLineOfText (f, t, 0.0f, 0.0f);
-            ga.createPath (p);
-            p.applyTransform (AffineTransform::shear (-0.12f, 0.0f));
-            auto pb = p.getBounds();
-            p.applyTransform (AffineTransform::translation (r.getCentreX() - pb.getCentreX(), r.getCentreY() - pb.getCentreY()));
-            g.setColour (Colours::black); g.strokePath (p, PathStrokeType (7.0f, PathStrokeType::curved, PathStrokeType::rounded));
-            g.setColour (Colours::white); g.fillPath (p);
-            g.setColour (Colours::black.withAlpha (0.8f)); g.strokePath (p, PathStrokeType (1.0f));
-        };
-        auto top = lr.removeFromTop (lr.getHeight() * 0.6f);
-        line (w1, top);
-        line (w2, lr.withSizeKeepingCentre (lr.getWidth() * 0.8f, lr.getHeight()));
-    }
-
-    // model selector label on the lid
-    g.setColour (ink.withAlpha (0.55f));
-    g.setFont (F.narrow (12.0f));
-    g.drawText ("MODEL", modelSel.getBounds().toFloat().translated (-64.0f, 0.0f).withWidth (56.0f), Justification::centredRight);
+            const int fy = y % w, dy = jmin (fy, w - 1 - fy);
+            for (int x = 0; x < w; ++x)
+            {
+                const int d = jmin (dy, jmin (x, w - 1 - x));
+                const float a = d >= kF ? 1.0f : (float) d / (float) kF;
+                dst.setPixelColour (x, y, src.getPixelColour (x, y).withMultipliedAlpha (a * a * (3.0f - 2.0f * a)));
+            }
+        }
+        return out;
+    };
+    panelImg = get ("panel_" + n + "_jpg");
+    for (int i = 0; i < 5; ++i)
+        knobImg[i] = i < nKnobs ? feather (get ("knob_" + n + "_" + String (i) + "_jpg")) : Image();
 }
 
 void MastersEditor::paint (Graphics& g)
@@ -461,7 +412,7 @@ void MastersEditor::layoutPanel()
     bassCabSel.setVisible (m == 3);
     lid.setVisible (m != 3);
     // big knobs (with their 0-10 scale) and small ones (no scale), the way each panel has them
-    std::vector<FaceKnob*> knobs;
+    std::vector<MastersFilm*> knobs;
     std::vector<bool> big;
     std::vector<Component*> sws;
     switch (m)
@@ -490,20 +441,18 @@ void MastersEditor::layoutPanel()
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto* k = knobs[i];
+        // the bounds are the film strip's crop (Resources/masters, 136 / 96 px at 1x around the knob)
         if (big[i])
         {
-            k->setGeometry (116, 84.0f, 22.0f, 28.0f);
-            k->setScaleLabels (k == &tone ? StringArray { "LOW", " ", " ", " ", " ", "0", " ", " ", " ", " ", "HI" } : StringArray { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            k->setBounds (Rectangle<int> (196, 214).withCentre ({ x + 93, knobY }));
+            k->setBounds (Rectangle<int> (136, 136).withCentre ({ x + 93, knobY - 9 }));
             x += (m == 1 ? 300 : 186) + extra;
         }
         else
         {
-            k->setGeometry (86, 56.0f, 0.1f, 25.0f);
-            k->setScaleLabels ({ " ", " " });
-            k->setBounds (Rectangle<int> (130, 148).withCentre ({ x + 62, knobY + 20 }));
+            k->setBounds (Rectangle<int> (96, 96).withCentre ({ x + 62, knobY + 11 }));
             x += 124 + extra;
         }
+        knobOf[i] = k;
         if (i == 0) ledRect = Rectangle<int> (10, 10).withCentre ({ x - (m == 1 ? 40 : 18), panel.getY() + 34 });
     }
     if (m == 3)
@@ -519,6 +468,8 @@ void MastersEditor::layoutPanel()
     }
     else if (m == 0)
         bright.setBounds (Rectangle<int> (30, 30).withCentre ({ (mid.getBounds().getCentreX() + treble.getBounds().getCentreX()) / 2, panel.getY() + 48 }));
+    nKnobs = (int) knobs.size();
+    loadImages (m);
 }
 
 void MastersEditor::resized()

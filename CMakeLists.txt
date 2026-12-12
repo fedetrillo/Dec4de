@@ -357,6 +357,28 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(MastersImg HEADER_NAME MastersImg.h NAMESPACE MastersImg SOURCES
+    Resources/masters/knob_bass_0.jpg
+    Resources/masters/knob_bass_1.jpg
+    Resources/masters/knob_bass_2.jpg
+    Resources/masters/knob_cream_0.jpg
+    Resources/masters/knob_cream_1.jpg
+    Resources/masters/knob_crunch_0.jpg
+    Resources/masters/knob_crunch_1.jpg
+    Resources/masters/knob_crunch_2.jpg
+    Resources/masters/knob_crunch_3.jpg
+    Resources/masters/knob_crunch_4.jpg
+    Resources/masters/knob_metal_0.jpg
+    Resources/masters/knob_metal_1.jpg
+    Resources/masters/knob_metal_2.jpg
+    Resources/masters/knob_metal_3.jpg
+    Resources/masters/knob_metal_4.jpg
+    Resources/masters/panel_bass.jpg
+    Resources/masters/panel_cream.jpg
+    Resources/masters/panel_crunch.jpg
+    Resources/masters/panel_metal.jpg)
+set_target_properties(MastersImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -376,6 +398,7 @@ target_link_libraries(${t}
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 endforeach()
+target_link_libraries(Masters PRIVATE MastersImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -468,7 +491,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderMasters PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderMasters PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4ST3RS")
-    target_link_libraries(RenderMasters PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderMasters PRIVATE MastersImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderG257 PRODUCT_NAME "RenderG257")
     target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
