@@ -18,7 +18,7 @@ namespace
             { "Singing Lead",    { {"preamp",7},{"buzz",5.5f},{"punch",6.5f},{"crunch",5},{"drive",7},{"low",5.5f},{"high",5},{"level",3.8f},{"mix",0},{"gateon",1},{"gatethr",-62} } },
             { "Modern Hi-Gain",  { {"preamp",8},{"buzz",6.5f},{"punch",3},{"crunch",7},{"drive",9},{"low",6.5f},{"high",6},{"level",3.5f},{"mix",0},{"gateon",1},{"gatethr",-56} } },
             { "Bass DI",         { {"preamp",3},{"buzz",6},{"punch",5},{"crunch",3},{"drive",2},{"low",6},{"high",5},{"level",8},{"mix",0},{"gateon",0} } },
-            { "Bass Grind 50/50",{ {"preamp",6},{"buzz",6},{"punch",6},{"crunch",5},{"drive",6},{"low",5},{"high",5.5f},{"level",2.5f},{"mix",1},{"gateon",0} } },
+            { "Bass Grind",      { {"preamp",6},{"buzz",6},{"punch",6},{"crunch",5},{"drive",6},{"low",5},{"high",5.5f},{"level",2.5f},{"mix",0},{"gateon",0} } },
         };
         return p;
     }
@@ -119,7 +119,7 @@ void Ps41Processor::updatePreamp (int q, int chunkLen)
     double k[kNumKnobs];
     for (int i = 0; i < kNumKnobs; ++i) k[i] = next (sKnob[i]);
     c.preamp = k[0]; c.buzz = k[1]; c.punch = k[2]; c.crunch = k[3]; c.drive = k[4]; c.low = k[5]; c.high = k[6]; c.level = k[7];
-    c.mix = pMix->load() > 0.5f;
+    c.mix = false;   // always 100 % processed (Fede): the old MIX 50/50 parameter stays only so old sessions load
     pre[q].setParams (c);
 }
 
@@ -135,7 +135,7 @@ void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int i = 0; i < kNumKnobs; ++i) { sKnob[i].reset (sampleRate, 0.05); sKnob[i].setCurrentAndTargetValue (pKnob[i]->load() / 10.0f); }
     for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sBypass, &sMixDry }) s->reset (sampleRate, 0.03);
     sBypass.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
-    sMixDry.setCurrentAndTargetValue (pMix->load() > 0.5f ? 1.0f : 0.0f);
+    sMixDry.setCurrentAndTargetValue (0.0f);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
@@ -169,7 +169,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     for (int i = 0; i < kNumKnobs; ++i) sKnob[i].setTargetValue (pKnob[i]->load() / 10.0f);
     sBypass.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
-    sMixDry.setTargetValue (pMix->load() > 0.5f ? 1.0f : 0.0f);
+    sMixDry.setTargetValue (0.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
