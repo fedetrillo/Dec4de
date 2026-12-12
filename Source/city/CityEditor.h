@@ -15,9 +15,12 @@ public:
     void resized() override;
     void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override { hover = false; repaint(); }
+    void setFilmStrip (juce::Image strip, int frames);   // rendered knob (vertical strip, 2x cells)
     juce::Slider slider;
     int knobDiameter = 96;
 private:
+    juce::Image film;
+    int filmFrames = 0;
     struct Lnf : juce::LookAndFeel_V4
     {
         void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
@@ -45,7 +48,7 @@ private:
 
     CityProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image tolex, cloth, brushed;
+    juce::Image tolex, cloth, panelImg;   // panelImg: faceplate rendered in Blender (blender/bass-originales/city_front.py), 2x
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;

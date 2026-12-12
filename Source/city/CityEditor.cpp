@@ -1,4 +1,5 @@
 #include "CityEditor.h"
+#include "CityImg.h"
 
 using namespace juce;
 
@@ -47,61 +48,25 @@ namespace
         return img;
     }
 
-    Image makeBrushed (int w, int h)
+    Image cityImg (const char* name)
     {
-        Image img (Image::RGB, jmax (1, w), jmax (1, h), false);
-        Graphics g (img);
-        ColourGradient base (Colour (0xffe8eaec), 0, 0, Colour (0xffc4c8cd), 0, (float) h, false);
-        base.addColour (0.45, Colour (0xffd6d9dc));
-        g.setGradientFill (base);
-        g.fillAll();
-        Random rnd (5);
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; )
-            {
-                const int len = 40 + rnd.nextInt (260);
-                g.setColour ((rnd.nextBool() ? Colours::white : Colours::black).withAlpha (0.012f + 0.03f * rnd.nextFloat()));
-                g.drawHorizontalLine (y, (float) x, (float) jmin (w, x + len));
-                x += len;
-            }
-        // soft sheen across the plate
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.0f), 0, 0, Colours::white.withAlpha (0.18f), (float) w * 0.35f, 0, false));
-        g.fillRect (0, 0, w / 3, h);
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.18f), (float) w * 0.33f, 0, Colours::white.withAlpha (0.0f), (float) w * 0.7f, 0, false));
-        g.fillRect (w / 3, 0, w / 2, h);
-        return img;
+        int n = 0;
+        if (auto* d = CityImg::getNamedResource (name, n)) return ImageCache::getFromMemory (d, n);
+        return {};
+    }
+    Image cityStrip (const char* name)
+    {
+        int n = 0;
+        if (auto* d = CityImg::getNamedResource (name, n)) return loadRoundFilmStrip (d, n);
+        return {};
     }
 
-    // chrome hex nut on a black rubber washer, as on the 70s panel
-    void drawJack (Graphics& g, Rectangle<float> j, bool lit)
+    // red ring around a plugged jack (the jacks themselves are on the rendered panel)
+    void drawLitRing (Graphics& g, Rectangle<float> j)
     {
-        const auto c = j.getCentre();
         const float R = j.getWidth() * 0.5f;
-        g.setColour (Colours::black.withAlpha (0.30f)); g.fillEllipse (j.expanded (R * 0.18f).translated (1.5f, 2.5f));
-        g.setColour (Colour (0xff141414)); g.fillEllipse (j.expanded (R * 0.16f));
-        g.setColour (Colour (0xff2c2c2c)); g.drawEllipse (j.expanded (R * 0.10f), 1.0f);
-        Path hex;
-        for (int i = 0; i < 6; ++i)
-        {
-            const float a = 0.25f + (float) i * MathConstants<float>::pi / 3.0f;
-            const Point<float> pt (c.x + R * 0.92f * std::cos (a), c.y + R * 0.92f * std::sin (a));
-            if (i == 0) hex.startNewSubPath (pt); else hex.lineTo (pt);
-        }
-        hex.closeSubPath();
-        ColourGradient cg (Colour (0xfffbfcfd), c.x - R, c.y - R, Colour (0xff70757b), c.x + R, c.y + R, false);
-        cg.addColour (0.45, Colour (0xffc9cdd2));
-        cg.addColour (0.55, Colour (0xff9da2a8));
-        g.setGradientFill (cg); g.fillPath (hex);
-        g.setColour (Colour (0xff4d5156)); g.strokePath (hex, PathStrokeType (0.9f));
-        // sleeve and hole
-        g.setGradientFill (ColourGradient (Colour (0xff7d8288), c.x - R, c.y - R, Colour (0xfff0f2f4), c.x + R, c.y + R, false));
-        g.fillEllipse (Rectangle<float> (R * 1.18f, R * 1.18f).withCentre (c));
-        g.setColour (Colour (0xff040404)); g.fillEllipse (Rectangle<float> (R * 0.86f, R * 0.86f).withCentre (c));
-        if (lit)
-        {
-            g.setColour (Colour (0xffd23a22).withAlpha (0.28f)); g.drawEllipse (j.expanded (R * 0.36f), 3.0f);
-            g.setColour (Colour (0xffd23a22)); g.drawEllipse (j.expanded (R * 0.26f), 1.8f);
-        }
+        g.setColour (Colour (0xffd23a22).withAlpha (0.28f)); g.drawEllipse (j.expanded (R * 0.36f), 3.0f);
+        g.setColour (Colour (0xffd23a22)); g.drawEllipse (j.expanded (R * 0.26f), 1.8f);
     }
 }
 
@@ -126,10 +91,32 @@ void CityKnob::resized()
     slider.setBounds (getLocalBounds().removeFromTop (knobDiameter + 16).withSizeKeepingCentre (knobDiameter + 16, knobDiameter + 16));
 }
 
+void CityKnob::setFilmStrip (Image strip, int frames)
+{
+    film = std::move (strip); filmFrames = frames;
+    slider.getProperties().set ("film", true);
+    repaint();
+}
+
 void CityKnob::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     const auto k = slider.getBounds().toFloat();
+    if (filmFrames > 0 && film.isValid())
+    {
+        // the rendered knob; the zero dot and the label are printed on the panel
+        const int cell = film.getWidth();
+        const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
+        g.setOpacity (1.0f);
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> ((float) cell * 0.5f, (float) cell * 0.5f).withCentre (k.getCentre()));
+        if (hover || slider.isMouseButtonDown())
+        {
+            g.setColour (inkSoft);
+            g.setFont (F.interMed (11.5f));
+            g.drawText (String (slider.getValue(), 1), Rectangle<float> (0, k.getBottom() + 36.0f, (float) getWidth(), 14.0f), Justification::centredTop, false);
+        }
+        return;
+    }
     // the little white dot printed at zero
     const float a0 = MathConstants<float>::pi * 1.2f;
     auto dot = k.getCentre().getPointOnCircumference (knobDiameter * 0.5f + 7.0f, a0);
@@ -147,8 +134,9 @@ void CityKnob::paint (Graphics& g)
     }
 }
 
-void CityKnob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
+void CityKnob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s)
 {
+    if (s.getProperties()["film"]) return;   // CityKnob paints the rendered frame
     const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.0f);
     const auto c = area.getCentre();
     const float R = area.getWidth() * 0.5f;
@@ -232,7 +220,12 @@ CityEditor::CityEditor (CityProcessor& p)
     cabToggle.setButtonText ("CAB");
     ratToggle.setButtonText ("RAT");
     sag.slider.setTooltip ("How much the supply droops when you dig in (the 450 V rail feeding six EL34s)");
-
+    // rendered faceplate and knob (one film strip for all six pointer knobs)
+    panelImg = cityImg ("panel_jpg");
+    {
+        auto k = cityStrip ("knob_jpg");
+        for (auto* kn : { &normal, &brilliant, &bass, &middle, &treble, &presence }) kn->setFilmStrip (k, 64);
+    }
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -362,99 +355,40 @@ void CityEditor::mouseDown (const MouseEvent& e)
 
 void CityEditor::paintPanel (Graphics& g)
 {
-    auto& F = ui::Fonts::get();
-
-    // brushed aluminium control panel with screen-printed black legends
+    // the faceplate is one Blender render of panel.expanded (4): brushed aluminium, printing, brand, jacks, lamp.
+    // The knobs are film strips; the plugged-jack rings and the lamp state are drawn live on top.
     auto pf = panel.toFloat();
-    g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (pf.expanded (3.0f).translated (0, -1.0f), 4.0f);
-    g.setColour (Colour (0xffd6d9dc)); g.fillRect (panel);
-    g.setOpacity (1.0f);
-    g.drawImageAt (brushed, panel.getX(), panel.getY());
-    g.setColour (Colour (0xff8d9196)); g.drawRoundedRectangle (pf.reduced (0.5f), 3.0f, 1.0f);
-    g.setColour (Colours::white.withAlpha (0.6f)); g.drawHorizontalLine (panel.getY() + 1, pf.getX() + 3, pf.getRight() - 3);
-    for (auto pt : { pf.getTopLeft().translated (9, 9), pf.getTopRight().translated (-9, 9), pf.getBottomLeft().translated (9, -9), pf.getBottomRight().translated (-9, -9) })
+    g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (pf.expanded (3.0f).translated (0, 2.0f), 5.0f);
     {
-        g.setColour (Colour (0xff6a6e73)); g.fillEllipse (Rectangle<float> (7, 7).withCentre (pt));
-        g.setColour (Colour (0xffe6e8ea)); g.drawLine (pt.x - 2.5f, pt.y, pt.x + 2.5f, pt.y, 1.0f);
+        Graphics::ScopedSaveState ss (g);
+        Path clip; clip.addRoundedRectangle (pf.expanded (4.0f), 6.0f);
+        g.reduceClipRegion (clip);
+        g.setOpacity (1.0f);
+        g.drawImage (panelImg, pf.expanded (4.0f));
     }
 
-    // jacks with the screen-printed legend: NORMAL above, BRILLIANT below, SLAVE / INPUT written downwards
     const int jack = (int) proc.apvts.getRawParameterValue ("jack")->load();
     const bool atten = proc.apvts.getRawParameterValue ("atten")->load() > 0.5f;
     const bool n = jack != CityProcessor::jackBrilliant, b = jack != CityProcessor::jackNormal;
-    {
-        auto J = [this] (int c, int r) { return jackRect (c, r); };
-        g.setColour (ink);
-        g.setFont (F.interMed (16.0f));
-        auto top = Point<float> (J (1, 0).getCentreX(), J (1, 0).getY() - 22.0f), bot = Point<float> (J (1, 1).getCentreX(), J (1, 1).getBottom() + 22.0f);
-        g.drawText ("NORMAL", Rectangle<float> (90, 18).withCentre (top), Justification::centred, false);
-        g.drawText ("BRILLIANT", Rectangle<float> (100, 18).withCentre (bot), Justification::centred, false);
-        g.drawLine (top.x - 38, top.y, J (0, 0).getCentreX() + 12, J (0, 0).getY() + 2, 1.0f);
-        g.drawLine (top.x + 38, top.y, J (2, 0).getCentreX() - 12, J (2, 0).getY() + 2, 1.0f);
-        g.drawLine (bot.x - 44, bot.y, J (0, 1).getCentreX() + 12, J (0, 1).getBottom() - 2, 1.0f);
-        g.drawLine (bot.x + 44, bot.y, J (2, 1).getCentreX() - 12, J (2, 1).getBottom() - 2, 1.0f);
-        // ATTEN INPUT between the middle jacks, with short ticks
-        const float midY = (J (1, 0).getCentreY() + J (1, 1).getCentreY()) * 0.5f;
-        g.setFont (F.interMed (13.0f));
-        g.drawText ("ATTEN", Rectangle<float> (70, 15).withCentre ({ J (1, 0).getCentreX(), midY - 8 }), Justification::centred, false);
-        g.drawText ("INPUT", Rectangle<float> (70, 15).withCentre ({ J (1, 0).getCentreX(), midY + 7 }), Justification::centred, false);
-        g.drawVerticalLine ((int) J (1, 0).getCentreX(), J (1, 0).getBottom() + 4, midY - 16);
-        g.drawVerticalLine ((int) J (1, 0).getCentreX(), midY + 15, J (1, 1).getY() - 4);
-        // vertical words
-        auto vertical = [&] (const String& w, float x)
-        {
-            g.setFont (F.interMed (12.0f));
-            const float step = 12.0f, y0 = midY - step * (float) (w.length() - 1) * 0.5f;
-            for (int i = 0; i < w.length(); ++i)
-                g.drawText (String::charToString (w[i]), Rectangle<float> (14, 13).withCentre ({ x, y0 + step * (float) i }), Justification::centred, false);
-        };
-        vertical ("SLAVE", (J (0, 0).getRight() + J (1, 0).getX()) * 0.5f + 2.0f);
-        vertical ("INPUT", (J (1, 0).getRight() + J (2, 0).getX()) * 0.5f + 2.0f);
-    }
-    for (int col = 0; col < 3; ++col)
+    for (int col = 1; col < 3; ++col)
         for (int row = 0; row < 2; ++row)
-        {
-            const bool plugged = col > 0 && (col == 1) == atten && (row == 0 ? n : b);
-            drawJack (g, jackRect (col, row), plugged);
-        }
+            if ((col == 1) == atten && (row == 0 ? n : b))
+                drawLitRing (g, jackRect (col, row));
 
-    // name above the knobs: wide 70s face, solid black
-    {
-        auto br = brandRect.toFloat();
-        auto f = F.wide (62.0f).withHorizontalScale (1.1f).withExtraKerningFactor (0.03f);
-        GlyphArrangement ga; ga.addLineOfText (f, String (CharPointer_UTF8 ("S\xc3\x98UND  C1TY  120B")), 0, 0);
-        Path word; ga.createPath (word);
-        auto bb = word.getBounds();
-        const float fit = jmin (1.0f, br.getWidth() / (bb.getWidth() + 8.0f));
-        word.applyTransform (AffineTransform::scale (fit).translated (br.getCentreX() - bb.getCentreX() * fit, br.getCentreY() - bb.getCentreY() * fit));
-        g.setColour (ink);
-        for (float dx = 0.0f; dx <= 3.0f; dx += 0.5f)     // faux bold: widen the stems sideways, keep the S open
-        {
-            g.fillPath (word, AffineTransform::translation (dx - 1.5f, 0.0f));
-            g.strokePath (word, PathStrokeType (2.6f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation (dx - 1.5f, 0.0f));
-        }
-    }
-
-    // pilot lamp (click to bypass) and the model plate
+    // pilot lamp: rendered lit; dimmed when bypassed, with a soft glow when on
     const bool bypass = proc.apvts.getRawParameterValue ("bypass")->load() > 0.5f;
     auto led = toggleRect();
-    g.setColour (Colours::black.withAlpha (0.3f)); g.fillEllipse (led.expanded (7.0f).translated (1.0f, 2.0f));
-    g.setGradientFill (ColourGradient (Colour (0xfff3f4f5), led.getX() - 6, led.getY() - 6, Colour (0xff6a6e73), led.getRight() + 6, led.getBottom() + 6, false));
-    g.fillEllipse (led.expanded (7.0f));
-    g.setGradientFill (ColourGradient (Colour (0xff6a6e73), led.getX() - 3, led.getY() - 3, Colour (0xffe9ebed), led.getRight() + 3, led.getBottom() + 3, false));
-    g.fillEllipse (led.expanded (3.0f));
-    if (! bypass)
+    if (bypass)
     {
-        g.setColour (Colour (0xffff4a2e).withAlpha (0.30f)); g.fillEllipse (led.expanded (12.0f));
-        g.setGradientFill (ColourGradient (Colour (0xffffc8b8), led.getX() + 4, led.getY() + 4, Colour (0xffb81a0a), led.getRight(), led.getBottom(), true));
+        auto jewel = led.expanded (4.0f);
+        g.setGradientFill (ColourGradient (Colour (0xe05a1c14), jewel.getX() + 6, jewel.getY() + 6, Colour (0xf0200605), jewel.getRight(), jewel.getBottom(), true));
+        g.fillEllipse (jewel);
+        g.setColour (Colours::white.withAlpha (0.35f)); g.fillEllipse (Rectangle<float> (6.0f, 4.5f).withCentre ({ jewel.getX() + 9.0f, jewel.getY() + 8.0f }));
     }
     else
-        g.setGradientFill (ColourGradient (Colour (0xff7a3028), led.getX() + 4, led.getY() + 4, Colour (0xff2e0a06), led.getRight(), led.getBottom(), true));
-    g.fillEllipse (led);
-    g.setColour (Colours::white.withAlpha (0.6f)); g.fillEllipse (Rectangle<float> (6.0f, 4.5f).withCentre ({ led.getX() + 7.0f, led.getY() + 6.5f }));
-    g.setColour (ink);
-    g.setFont (F.interMed (12.5f));
-    g.drawFittedText ("MARK 4\nCUSTOM\nBUILT", Rectangle<float> (90, 48).withCentre ({ led.getCentreX(), led.getBottom() + 46.0f }).toNearestInt(), Justification::centred, 3, 1.0f);
+    {
+        g.setColour (Colour (0xffff4a2e).withAlpha (0.18f)); g.fillEllipse (led.expanded (14.0f));
+    }
 }
 
 void CityEditor::paint (Graphics& g)
@@ -535,8 +469,7 @@ void CityEditor::resized()
 
     // the aluminium front panel fills the stage
     panel = stage.reduced (18, 16);
-    brushed = makeBrushed (panel.getWidth(), panel.getHeight());
-    auto pp = panel.reduced (20, 12);
+        auto pp = panel.reduced (20, 12);
     jackArea = pp.removeFromLeft (250);
     pp.removeFromLeft (6);
     bypassArea = pp.removeFromRight (92);
