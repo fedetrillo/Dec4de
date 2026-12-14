@@ -4,7 +4,6 @@
 #include "Tk46Processor.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
-#include "../ui/TunerKit.h"
 
 // TK4G editor: the studio line of the family (same language as Denoise: top bar, tolex band,
 // black plate with a light edge, screens, 0-10 knobs with brushed caps, blue-arc knobs below).
@@ -39,6 +38,16 @@ namespace tk
         juce::Typeface::Ptr tAnton, tMed, tSemi;
     private:
         Fonts();
+    };
+
+    // Blender renders (Resources/tk46): the stage + lower panels, and the knob film strips. Empty = vector fallback.
+    struct Art
+    {
+        static Art& get();
+        juce::Image stage, bigStrip, smallStrip;
+        static void drawFrame (juce::Graphics&, const juce::Image& strip, float pos, juce::Rectangle<float> dest);
+    private:
+        Art();
     };
 
     void tkText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, const juce::Font&, float tracking, juce::Justification);
@@ -147,8 +156,6 @@ private:
     bool advOpen = false;
     int lastMode = -1;
     float inLv = 0.0f, recLv = 0.0f;
-
-    tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };   // slim strip under the presets, big view over the stage
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Tk46Editor)
 };

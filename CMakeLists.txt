@@ -367,7 +367,10 @@ target_sources(Tk46 PRIVATE
 juce_add_binary_data(Tk46Data HEADER_NAME Tk46Data.h NAMESPACE Tk46Data SOURCES
     Resources/denoise/Anton-Regular.ttf
     Resources/denoise/FiraSans-Medium.ttf
-    Resources/denoise/FiraSans-SemiBold.ttf)
+    Resources/denoise/FiraSans-SemiBold.ttf
+    Resources/tk46/stage.jpg
+    Resources/tk46/knob_big.jpg
+    Resources/tk46/knob_small.jpg)
 set_target_properties(Tk46Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(Tk46 PRIVATE Tk46Data)
 

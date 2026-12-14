@@ -17,6 +17,47 @@ Font Fonts::anton (float h) const { return Font (FontOptions().withTypeface (tAn
 Font Fonts::label (float h, float k) const { return Font (FontOptions().withTypeface (tSemi).withHeight (h)).withExtraKerningFactor (k); }
 Font Fonts::value (float h) const { return Font (FontOptions().withTypeface (tMed).withHeight (h)); }
 
+// =================================================================== rendered art
+namespace
+{
+    // film strip with a soft round edge on every cell, so the square JPG frames sit on any background
+    Image roundStrip (const void* data, int size)
+    {
+        auto src = ImageCache::getFromMemory (data, size);
+        if (! src.isValid()) return {};
+        Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+        { Graphics g (im); g.drawImageAt (src, 0, 0); }
+        const int cell = im.getWidth();
+        const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.07f);
+        Image::BitmapData bd (im, Image::BitmapData::readWrite);
+        for (int y = 0; y < im.getHeight(); ++y)
+            for (int x = 0; x < cell; ++x)
+            {
+                const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+                const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+                if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+            }
+        return im;
+    }
+}
+
+Art& Art::get() { static Art a; return a; }
+Art::Art()
+{
+    stage = ImageCache::getFromMemory (Tk46Data::stage_jpg, Tk46Data::stage_jpgSize);
+    bigStrip = roundStrip (Tk46Data::knob_big_jpg, Tk46Data::knob_big_jpgSize);
+    smallStrip = roundStrip (Tk46Data::knob_small_jpg, Tk46Data::knob_small_jpgSize);
+}
+
+void Art::drawFrame (Graphics& g, const Image& strip, float pos, Rectangle<float> dest)
+{
+    const int cell = strip.getWidth(), n = strip.getHeight() / jmax (1, cell);
+    if (n < 2) return;
+    const int f = jlimit (0, n - 1, roundToInt (jlimit (0.0f, 1.0f, pos) * (float) (n - 1)));
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.drawImage (strip, dest.getX(), dest.getY(), dest.getWidth(), dest.getHeight(), 0, f * cell, cell, cell);
+}
+
 void tkText (Graphics& g, const String& t, Rectangle<float> r, const Font& f, float tracking, Justification j)
 {
     g.setFont (f.withExtraKerningFactor (tracking));
@@ -66,6 +107,12 @@ void LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, flo
     const auto c = area.getCentre();
     const float ang = a0 + pos * (a1 - a0);
 
+    auto& art = Art::get();
+    if ((bool) s.getProperties().getWithDefault ("big", false) && art.bigStrip.isValid())
+    {
+        Art::drawFrame (g, art.bigStrip, pos, Rectangle<float> (112.0f, 112.0f).withCentre (c));   // cell = 112 px around the knob
+        return;
+    }
     if ((bool) s.getProperties().getWithDefault ("big", false))
     {
         const float R = size * 0.285f / 0.5f * 0.5f;   // skirt radius (the slider is the knob only)
@@ -111,10 +158,16 @@ void LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, flo
     trackArc.addCentredArc (c.x, c.y, R, R, 0.0f, a0, a1, true);
     if (bip) valArc.addCentredArc (c.x, c.y, R, R, 0.0f, jmin (aMid, ang), jmax (aMid, ang), true);
     else valArc.addCentredArc (c.x, c.y, R, R, 0.0f, a0, ang, true);
+    if (art.smallStrip.isValid())   // rendered body first, the arc goes on top of its soft edge
+    {
+        const float d = size * 0.8232f;
+        Art::drawFrame (g, art.smallStrip, pos, Rectangle<float> (d, d).withCentre (c));
+    }
     const PathStrokeType st (size * 0.05f, PathStrokeType::curved, PathStrokeType::butt);
     g.setColour (col::track);
     g.strokePath (trackArc, st);
     if (std::abs (ang - (bip ? aMid : a0)) > 0.01f) { g.setColour (col::blue); g.strokePath (valArc, st); }
+    if (art.smallStrip.isValid()) return;
 
     const float br = R * 0.84f;
     Path body;
@@ -219,7 +272,13 @@ void Knob::paint (Graphics& g)
     auto& F = Fonts::get();
     const auto c = knobCentre.toFloat();
     const String v = valueText ? valueText() : (param != nullptr ? param->getCurrentValueAsText() : String());
-    if (big)
+    if (big && Art::get().stage.isValid())   // scale and name are printed on the rendered plate
+    {
+        g.setColour (col::dim);
+        g.setFont (F.value (14.0f));
+        g.drawText (v, Rectangle<float> (0.0f, c.y + size * 0.5f + 22.0f, (float) getWidth(), 18.0f), Justification::centred);
+    }
+    else if (big)
     {
         g.setColour (col::label);
         g.setFont (F.value (12.5f));
@@ -407,7 +466,6 @@ Tk46Editor::Tk46Editor (Tk46Processor& p)
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
     setScaleFactor ((float) proc.apvts.state.getProperty ("uiScale", 1.0f));
-    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -450,10 +508,19 @@ void Tk46Editor::timerCallback()
 void Tk46Editor::paint (Graphics& g)
 {
     g.fillAll (Colour (0xff141518));
-    g.setTiledImageFill (tolex, 0, 0, 1.0f);
-    g.fillRect (0, 104, kW, 346);
-    g.setColour (Colours::black.withAlpha (0.35f));
-    g.fillRect (0, 104, kW, 2);
+    const auto& stage = tk::Art::get().stage;
+    if (stage.isValid())   // tolex band, plate and the three lower panels, rendered in Blender at 2x
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality);
+        g.drawImage (stage, 0, 104, kW, kH - 104, 0, 0, stage.getWidth(), stage.getHeight());
+    }
+    else
+    {
+        g.setTiledImageFill (tolex, 0, 0, 1.0f);
+        g.fillRect (0, 104, kW, 346);
+        g.setColour (Colours::black.withAlpha (0.35f));
+        g.fillRect (0, 104, kW, 2);
+    }
     paintTopBar (g);
     paintPlate (g);
     paintPanels (g);
@@ -478,13 +545,31 @@ void Tk46Editor::paintPlate (Graphics& g)
     using namespace tk;
     auto& F = Fonts::get();
     auto pr = plate.toFloat();
+    const bool preOn = pv ("preon") > 0.5f, echoOn = pv ("echoon") > 0.5f;
+    if (Art::get().stage.isValid())
+    {
+        // printed headers dim with their section, as in the vector plate
+        g.setColour (Colour (0xff141414).withAlpha (0.65f));
+        if (! preOn) { g.fillRect ((float) K1, 156.0f, (float) (K2 - K1), 16.0f); g.fillRect ((float) (K1 - 72), 409.0f, (float) (K2 - K1 + 144), 4.0f); }
+        if (! echoOn) { g.fillRect ((float) K3, 156.0f, (float) (K4 - K3), 16.0f); g.fillRect ((float) (K3 - 72), 409.0f, (float) (K4 - K3 + 144), 4.0f); }
+        if (echoOn && proc.synced.load())
+        {
+            const float lr = 11.0f;
+            g.setGradientFill (ColourGradient (amber.withAlpha (0.45f), ledPos.x, ledPos.y, amber.withAlpha (0.0f), ledPos.x + lr * 3.2f, ledPos.y, true));
+            g.fillEllipse (ledPos.x - lr * 3.2f, ledPos.y - lr * 3.2f, lr * 6.4f, lr * 6.4f);
+            g.setGradientFill (ColourGradient (Colour (0xffffe0a6), ledPos.x - lr * 0.3f, ledPos.y - lr * 0.3f, Colour (0xffb9761d), ledPos.x + lr, ledPos.y + lr, true));
+            g.fillEllipse (ledPos.x - lr, ledPos.y - lr, lr * 2, lr * 2);
+        }
+        paintCurveScreen (g, curveScr.toFloat());
+        paintEchoScreen (g, echoScr.toFloat());
+        return;
+    }
     DropShadow (Colours::black.withAlpha (0.8f), 24, { 0, 6 }).drawForRectangle (g, plate);
     g.setGradientFill (ColourGradient (Colour (0xff1d1d1d), 0, pr.getY(), Colour (0xff141414), 0, pr.getBottom(), false));
     g.fillRoundedRectangle (pr, 12.0f);
     g.setColour (col::plateBd);
     g.drawRoundedRectangle (pr.reduced (1.5f), 12.0f, 3.0f);
 
-    const bool preOn = pv ("preon") > 0.5f, echoOn = pv ("echoon") > 0.5f;
     g.setColour (amber.withAlpha (preOn ? 1.0f : 0.35f));
     tkText (g, "PREAMP", { (float) K1, 156.0f, (float) (K2 - K1), 16.0f }, F.label (12.5f), 0.45f, Justification::centred);
     g.fillRect ((float) (K1 - 72), 410.0f, (float) (K2 - K1 + 144), 2.0f);
@@ -687,10 +772,13 @@ void Tk46Editor::paintPanels (Graphics& g)
     auto& F = Fonts::get();
     auto panel = [&] (Rectangle<int> r, const String& title, bool on)
     {
-        g.setColour (col::panel);
-        g.fillRoundedRectangle (r.toFloat().reduced (0.5f), 12.0f);
-        g.setColour (col::panelBd);
-        g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 12.0f, 1.2f);
+        if (! Art::get().stage.isValid())
+        {
+            g.setColour (col::panel);
+            g.fillRoundedRectangle (r.toFloat().reduced (0.5f), 12.0f);
+            g.setColour (col::panelBd);
+            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 12.0f, 1.2f);
+        }
         g.setColour (on ? col::text : col::dim);
         tkText (g, title, { (float) r.getX() + 26.0f, (float) r.getY() + 22.0f, 220.0f, 24.0f }, F.label (18.0f), 0.28f, Justification::centredLeft);
     };
@@ -706,11 +794,9 @@ void Tk46Editor::resized()
 {
     inKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 322, 66 }).withY (12));
     outKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 1340, 66 }).withY (12));
-    prevBtn.setBounds (378, 22, 28, 36);
-    presetBox.setBounds (410, 22, 440, 36);   // presets on top, the tuner strip under them
-    nextBtn.setBounds (854, 22, 28, 36);
-    tuner.mini.setBounds (410, 64, 440, 22);
-    tuner.big.setBounds (0, 112, kW, kH - 112);
+    prevBtn.setBounds (378, 32, 28, 42);
+    presetBox.setBounds (410, 30, 440, 46);
+    nextBtn.setBounds (854, 32, 28, 42);
     advButton.setBounds (908, 32, 140, 41);
     limitToggle.setBounds (1176, 39, 58, 28);
     sizeBtn.setBounds (1408, 44, 18, 18);
