@@ -41,6 +41,30 @@ namespace
     }
 }
 
+// ============================================================ LID slider
+void Tube2LidSlider::Lnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
+{
+    auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    auto slot = r.withSizeKeepingCentre (r.getWidth() - 10.0f, 8.0f);
+    g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (slot, 3.0f);
+    g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (slot, 3.0f, 0.8f);
+    auto cap = Rectangle<float> (20.0f, r.getHeight() - 4.0f).withCentre ({ jlimit (slot.getX() + 6.0f, slot.getRight() - 6.0f, pos), r.getCentreY() });
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (cap.translated (1.5f, 2.0f), 3.0f);
+    g.setGradientFill (ColourGradient (Colour (0xff3a3c40), cap.getX(), cap.getY(), Colour (0xff111213), cap.getX(), cap.getBottom(), false));
+    g.fillRoundedRectangle (cap, 3.0f);
+    g.setColour (Colours::white.withAlpha (0.85f));
+    g.drawVerticalLine ((int) cap.getCentreX(), cap.getY() + 2.0f, cap.getBottom() - 2.0f);
+}
+Tube2LidSlider::Tube2LidSlider (AudioProcessorValueTreeState& s, const String& id) : att (s, id, slider)
+{
+    slider.setSliderStyle (Slider::LinearHorizontal);
+    slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    slider.setLookAndFeel (&lnf);
+    slider.setDoubleClickReturnValue (true, (double) s.getParameter (id)->convertFrom0to1 (s.getParameter (id)->getDefaultValue()));
+    addAndMakeVisible (slider);
+}
+Tube2LidSlider::~Tube2LidSlider() { slider.setLookAndFeel (nullptr); }
+
 Tube2Editor::Tube2Editor (Tube2Processor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
@@ -52,7 +76,8 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
       master (p.apvts, "master"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabtype", { "SIM", "8\"", "10\"", "12\"", "IR" }),
+      cabType (p.apvts, "cabmodel", { "SIM", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      lid (p.apvts, "lid"),
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
@@ -63,6 +88,7 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("On: speaker emulation (SIM), a cab voicing or an IR. Off: the dry line out, for an amp + cab.");
+    lid.slider.setTooltip ("Lid: left = a lid shut in front of the speaker, right = open. Works on every cab, IR included");
     voice3.setTooltip ("Lead voicing: sweeps the bridged-T in front of the lead filter (mids forward at 0, scooped and brighter at 10)");
 
     panelImg = loadImg ("panel_jpg");
@@ -73,7 +99,7 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &vol1, &gain2, &vol2, &gain3, &voice3, &vol3, &bass, &mid, &treble, &master,
-             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
+             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton, &lid })
         addAndMakeVisible (c);
 
     prevBtn.getProperties().set ("flat", true);
@@ -104,7 +130,7 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
                 auto f = fc.getResult();
                 if (! f.existsAsFile()) return;
                 proc.loadImpulseResponse (f);
-                if (auto* prm = proc.apvts.getParameter ("cabtype"))
+                if (auto* prm = proc.apvts.getParameter ("cabmodel"))
                     prm->setValueNotifyingHost (prm->convertTo0to1 ((float) Tube2Processor::cabIR));
                 repaint();
             });
@@ -164,7 +190,7 @@ void Tube2Editor::timerCallback()
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
     dim (gateToggle.getToggleState(), { &thrKnob });
     dim (roomToggle.getToggleState(), { &roomMix, &roomSize });
-    dim (cabToggle.getToggleState(), { &cabType, &irButton });
+    dim (cabToggle.getToggleState(), { &cabType, &irButton, &lid });
 
     const int ch = jlimit (0, 2, (int) proc.apvts.getRawParameterValue ("channel")->load());
     if (ch != shownCh)
@@ -288,6 +314,11 @@ void Tube2Editor::paint (Graphics& g)
     g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
     g.setFont (F.interMed (11.0f));
     g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
+    g.setColour (ui::textDim);
+    drawTracked (g, "LID", lidLabel.toFloat(), F.interBold (11.0f), 0.2f, Justification::centredLeft);
+    g.setFont (F.interMed (10.5f));
+    g.drawText ("SHUT", lid.getBounds().withY (lid.getBottom() + 2).withHeight (14), Justification::centredLeft);
+    g.drawText ("OPEN", lid.getBounds().withY (lid.getBottom() + 2).withHeight (14), Justification::centredRight);
 }
 
 void Tube2Editor::resized()
@@ -385,5 +416,9 @@ void Tube2Editor::resized()
     cb.removeFromTop (14);
     auto irRow = cb.removeFromTop (26);
     irButton.setBounds (irRow.removeFromLeft (84));
-    irNameRect = irRow.withTrimmedLeft (8);
+    irRow.removeFromLeft (8);
+    auto lidArea = irRow.removeFromRight (jmin (220, irRow.getWidth() / 2));
+    irNameRect = irRow;
+    lidLabel = lidArea.removeFromLeft (34);
+    lid.setBounds (lidArea);
 }

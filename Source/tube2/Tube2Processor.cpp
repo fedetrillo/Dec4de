@@ -13,12 +13,12 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Clean Studio",   { {"channel",0},{"vol1",5},{"bass",5},{"mid",5.5f},{"treble",6},{"master",5},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",0} } },
-            { "Clean Sparkle",  { {"channel",0},{"vol1",7},{"bass",6},{"mid",3},{"treble",7.5f},{"master",4},{"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.2f},{"roomsize",0.35f},{"gateon",0} } },
-            { "Crunch Rhythm",  { {"channel",1},{"gain2",5},{"vol2",6},{"bass",5.5f},{"mid",6},{"treble",6},{"master",5},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.12f},{"roomsize",0.3f},{"gateon",0} } },
-            { "Crunch Hot",     { {"channel",1},{"gain2",9},{"vol2",6},{"bass",5},{"mid",7},{"treble",5.5f},{"master",5},{"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-64} } },
-            { "Lead Singing",   { {"channel",2},{"gain3",7},{"voice3",4},{"vol3",6},{"bass",5},{"mid",7},{"treble",5.5f},{"master",5},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.22f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
-            { "Lead Scooped",   { {"channel",2},{"gain3",9},{"voice3",8},{"vol3",6},{"bass",7},{"mid",2.5f},{"treble",6.5f},{"master",5},{"cabon",1},{"cabtype",3},{"roomon",1},{"roommix",0.15f},{"roomsize",0.35f},{"gateon",1},{"gatethr",-58} } },
+            { "Clean Studio",   { {"channel",0},{"vol1",5},{"bass",5},{"mid",5.5f},{"treble",6},{"master",5},{"cabon",1},{"cabmodel",0},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",0} } },
+            { "Clean Sparkle",  { {"channel",0},{"vol1",7},{"bass",6},{"mid",3},{"treble",7.5f},{"master",4},{"cabon",1},{"cabmodel",6},{"roomon",1},{"roommix",0.2f},{"roomsize",0.35f},{"gateon",0} } },
+            { "Crunch Rhythm",  { {"channel",1},{"gain2",5},{"vol2",6},{"bass",5.5f},{"mid",6},{"treble",6},{"master",5},{"cabon",1},{"cabmodel",0},{"roomon",1},{"roommix",0.12f},{"roomsize",0.3f},{"gateon",0} } },
+            { "Crunch Hot",     { {"channel",1},{"gain2",9},{"vol2",6},{"bass",5},{"mid",7},{"treble",5.5f},{"master",5},{"cabon",1},{"cabmodel",6},{"roomon",1},{"roommix",0.15f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-64} } },
+            { "Lead Singing",   { {"channel",2},{"gain3",7},{"voice3",4},{"vol3",6},{"bass",5},{"mid",7},{"treble",5.5f},{"master",5},{"cabon",1},{"cabmodel",0},{"roomon",1},{"roommix",0.22f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
+            { "Lead Scooped",   { {"channel",2},{"gain3",9},{"voice3",8},{"vol3",6},{"bass",7},{"mid",2.5f},{"treble",6.5f},{"master",5},{"cabon",1},{"cabmodel",6},{"roomon",1},{"roommix",0.15f},{"roomsize",0.35f},{"gateon",1},{"gatethr",-58} } },
             { "Into Power Amp", { {"channel",1},{"gain2",6},{"vol2",6},{"bass",5},{"mid",5},{"treble",5},{"master",5},{"cabon",0},{"roomon",0},{"gateon",0} } },
         };
         return p;
@@ -64,8 +64,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout Tube2Processor::createLayout
     knob ("treble", "Treble", 5.0f);
     knob ("master", "Master", 5.0f);
     onoff ("cabon", "Speaker Sim", true);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
-                                                         StringArray { "Sim", "8\"", "10\"", "12\"", "IR" }, 0));
+    // "cabmodel" replaces the old "cabtype" (Sim/8/10/12/IR); old sessions are mapped in setStateInformation
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabmodel", 1 }, "Cab",
+        StringArray { "Sim", "2\" Mini", "5\" Pig", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+    knob ("lid", "Lid", 10.0f);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.3f);
@@ -94,7 +96,7 @@ Tube2Processor::Tube2Processor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr"); pChannel = P ("channel");
     for (int k = 0; k < kNumKnobs; ++k) pKnob[k] = P (kKnobIds[k]);
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pCabOn = P ("cabon"); pCabType = P ("cabmodel"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
     adv.bind (apvts);
 }
@@ -179,6 +181,10 @@ void Tube2Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     sim.prepare (sampleRate);
     cab.prepare (sampleRate);
+    mini.prepare (sampleRate);
+    pig.prepare (sampleRate);
+    lidFilter.prepare (sampleRate);
+    lidFilter.setLid (pLid->load() / 10.0);
     room.prepare (sampleRate);
     roomTail = 0;
     adv.prepare (sampleRate);
@@ -221,7 +227,8 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
     const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
-    if (cabType >= cab8 && cabType <= cab12) cab.setSize (decade::CabVoicing::in8 + (cabType - cab8));
+    if (cabType >= cab6 && cabType <= cab12) cab.setSize (decade::CabVoicing::in6 + (cabType - cab6));
+    lidFilter.setLid (pLid->load() / 10.0);
 
     float* m = mono.getWritePointer (0);
     for (int i = 0; i < numSamples; ++i)
@@ -298,7 +305,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     inLevel.store (inPeak);
 
-    // ---- MIXER out: speaker emulation / cab voicing / IR (crossfaded with the dry POWER AMP out) ----
+    // ---- MIXER out: speaker emulation / cab voicing / IR (crossfaded with the dry POWER AMP out); LID in front of all of them ----
     if (cabType == cabIR && irLoaded)
     {
         float* tmp = irBuf.get();
@@ -306,7 +313,7 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         float* chans[] = { tmp };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
         convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
-        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = g * tmp[i] + (1.0f - g) * m[i]; }
+        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (tmp[i]) + (1.0f - g) * m[i]); }
     }
     else
     {
@@ -314,8 +321,10 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < numSamples; ++i)
         {
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
-            const float c = (float) (cabType == cabSim ? sim.process (m[i]) : cab.process (m[i]));
-            m[i] = g * c + (1.0f - g) * m[i];
+            const double c = cabType == cabSim ? sim.process (m[i])
+                           : cabType == cabMini ? mini.process (m[i])
+                           : cabType == cabPig ? pig.process (m[i]) : cab.process (m[i]);
+            m[i] = (float) (g * lidFilter.process (c) + (1.0f - g) * m[i]);
         }
     }
 
@@ -358,6 +367,11 @@ void Tube2Processor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (apvts.state.getType()))
         {
             auto state = juce::ValueTree::fromXml (*xml);
+            // sessions from before the new CAB stored "cabtype" (Sim, 8", 10", 12", IR): same speaker in the new list
+            const auto oldCab = state.getChildWithProperty ("id", "cabtype");
+            static const int oldToNew[] { cabSim, cab8, cab10, cab12, cabIR };
+            const int migratedCab = oldCab.isValid() && ! state.getChildWithProperty ("id", "cabmodel").isValid()
+                                  ? oldToNew[juce::jlimit (0, 4, juce::roundToInt ((float) oldCab.getProperty ("value")))] : -1;
             apvts.replaceState (state);
             for (auto* prm : getParameters())
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
@@ -368,6 +382,9 @@ void Tube2Processor::setStateInformation (const void* data, int sizeInBytes)
                     if (std::abs (rp->getValue() - target) > 1.0e-4f)
                         rp->setValueNotifyingHost (target);
                 }
+            if (migratedCab >= 0)
+                if (auto* prm = apvts.getParameter ("cabmodel"))
+                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) migratedCab));
             currentProgram = (int) state.getProperty ("program", 0);
             const juce::String path = state.getProperty ("irPath", "").toString();
             if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));

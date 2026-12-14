@@ -25,6 +25,22 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
+// LID (from P1GNO1SE, as in DIC4DE): a horizontal slider, left = a lid shut in front of the speaker, right = open.
+class Tube2LidSlider : public juce::Component
+{
+public:
+    Tube2LidSlider (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
+    ~Tube2LidSlider() override;
+    void resized() override { slider.setBounds (getLocalBounds()); }
+    juce::Slider slider;
+private:
+    struct Lnf : juce::LookAndFeel_V4
+    {
+        void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
+    } lnf;
+    juce::AudioProcessorValueTreeState::SliderAttachment att;
+};
+
 class Tube2Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -65,12 +81,13 @@ private:
     juce::ToggleButton roomToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
     Segmented cabType;
+    Tube2LidSlider lid;
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, body, controlPlate, brandRect, valveRect, logoSlot, inMeter, outMeter, presetArea, grRect;
     juce::Rectangle<int> groupRect[4], headRect[4], ledRect[3];
-    juce::Rectangle<int> cRoom, cCab, irNameRect;
+    juce::Rectangle<int> cRoom, cCab, irNameRect, lidLabel;
     // ADVANCED drawer (ui/AdvancedPanel.h), shared with DIC4DE, G2S7, B1-15R...
     AdvancedTab advButton;
     AdvancedPanel advPanel;

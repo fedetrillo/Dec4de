@@ -50,9 +50,16 @@ int main (int argc, char** argv)
         { "07_lead_voice0",     { {"channel",2},{"gain3",8},{"voice3",0} } },
         { "08_lead_voice10",    { {"channel",2},{"gain3",8},{"voice3",10} } },
         { "09_scoop",           { {"channel",1},{"bass",10},{"mid",0},{"treble",8} } },
-        { "10_cab12_room",      { {"channel",2},{"cabtype",3},{"roommix",0.3f} } },
+        { "10_cab12_room",      { {"channel",2},{"cabmodel",6},{"roommix",0.3f} } },
         { "11_poweramp_out",    { {"channel",1},{"cabon",0},{"roomon",0} } },
         { "12_hq_lead",         { {"hq",1},{"channel",2},{"gain3",10} } },
+        { "17_crunch_sim",      { {"channel",1},{"gain2",6},{"roomon",0} } },
+        { "18_crunch_2in",      { {"channel",1},{"gain2",6},{"cabmodel",1},{"roomon",0} } },
+        { "19_crunch_5pig",     { {"channel",1},{"gain2",6},{"cabmodel",2},{"roomon",0} } },
+        { "20_crunch_6in",      { {"channel",1},{"gain2",6},{"cabmodel",3},{"roomon",0} } },
+        { "21_crunch_8in",      { {"channel",1},{"gain2",6},{"cabmodel",4},{"roomon",0} } },
+        { "22_crunch_lid_half", { {"channel",1},{"gain2",6},{"lid",5},{"roomon",0} } },
+        { "23_crunch_lid_shut", { {"channel",1},{"gain2",6},{"lid",0},{"roomon",0} } },
     };
 
     // an IR of the built-in speaker sim (stereo, quiet file): loading it must sound like SIM, at the same level
@@ -67,9 +74,9 @@ int main (int argc, char** argv)
     }
     if (const char* user = std::getenv ("IRFILE")) irWav = juce::File (user);
     scenes.push_back ({ "15_lead_dry",  { {"channel",2},{"gain3",7},{"cabon",0},{"roomon",0},{"limiton",0} } });
-    scenes.push_back ({ "16_lead_userIR", { {"channel",2},{"gain3",7},{"cabtype",4},{"roomon",0},{"limiton",0} } });
-    scenes.push_back ({ "13_lead_sim",  { {"channel",2},{"gain3",7},{"cabtype",0},{"roomon",0} } });
-    scenes.push_back ({ "14_lead_simIR", { {"channel",2},{"gain3",7},{"cabtype",4},{"roomon",0} } });
+    scenes.push_back ({ "16_lead_userIR", { {"channel",2},{"gain3",7},{"cabmodel",7},{"roomon",0},{"limiton",0} } });
+    scenes.push_back ({ "13_lead_sim",  { {"channel",2},{"gain3",7},{"cabmodel",0},{"roomon",0} } });
+    scenes.push_back ({ "14_lead_simIR", { {"channel",2},{"gain3",7},{"cabmodel",7},{"roomon",0} } });
 
     for (auto& sc : scenes)
     {
