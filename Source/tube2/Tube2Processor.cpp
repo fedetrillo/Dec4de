@@ -318,13 +318,16 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     else
     {
         const bool noCab = cabType == cabIR;   // IR selected but nothing loaded: pass through
+        // level match to SIM (RMS over the three channels on the test riff), so switching speakers keeps the volume
+        static constexpr double kCabTrim[cabIR] { 1.000, 1.438, 0.821, 0.931, 1.013, 0.930, 0.987 };
+        const double trim = kCabTrim[juce::jlimit (0, (int) cabIR - 1, cabType)];
         for (int i = 0; i < numSamples; ++i)
         {
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
             const double c = cabType == cabSim ? sim.process (m[i])
                            : cabType == cabMini ? mini.process (m[i])
                            : cabType == cabPig ? pig.process (m[i]) : cab.process (m[i]);
-            m[i] = (float) (g * lidFilter.process (c) + (1.0f - g) * m[i]);
+            m[i] = (float) (g * lidFilter.process (trim * c) + (1.0f - g) * m[i]);
         }
     }
 
