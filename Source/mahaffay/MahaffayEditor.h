@@ -37,6 +37,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     bool printed = false;   // title and legends are on the rendered panel
+    juce::Image film;       // Blender: three square cells stacked vertically (BRITE, FULL, HI), 2x
 private:
     juce::StringArray labels;
     juce::String title;
@@ -91,7 +92,7 @@ private:
 
     MahaffayProcessor& proc;
     DecadeLookAndFeel lnf;
-    juce::Image wood, cloth, panelImg;   // panelImg: the amp front rendered in Blender (stage at 2x), if present
+    juce::Image panelImg;   // panelImg: the amp front rendered in Blender (stage at 2x), if present
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
@@ -118,7 +119,7 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, stage, box, plate, grille, brandRect, ledRect, jackRect, logoSlot, inMeter, outMeter, grRect,
+    juce::Rectangle<int> topBar, stage, plate, brandRect, ledRect, jackRect, logoSlot, inMeter, outMeter, grRect,
                          cBoost, cRoom, cCab, irNameRect, drawer;
     AdvancedTab advButton;
     AdvancedPanel advPanel;

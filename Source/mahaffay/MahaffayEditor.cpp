@@ -66,6 +66,31 @@ namespace
         return img;
     }
 
+#if MH_HAS_IMG
+    // a rendered film strip (JPEG, square cells stacked vertically), each cell's edge faded out in a circle
+    Image loadRoundStrip (const char* name)
+    {
+        int n = 0;
+        auto* d = MahaffayImg::getNamedResource (name, n);
+        if (d == nullptr) return {};
+        auto src = ImageCache::getFromMemory (d, n);
+        if (! src.isValid()) return {};
+        Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+        { Graphics g (im); g.drawImageAt (src, 0, 0); }
+        const int cell = im.getWidth();
+        const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.06f);
+        Image::BitmapData bd (im, Image::BitmapData::readWrite);
+        for (int y = 0; y < im.getHeight(); ++y)
+            for (int x = 0; x < cell; ++x)
+            {
+                const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+                const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+                if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+            }
+        return im;
+    }
+#endif
+
     void dropText (Graphics& g, const String& s, Rectangle<float> r, Font f, float track, Justification j, Colour c)
     {
         g.setColour (Colours::white.withAlpha (0.25f)); drawTracked (g, s, r.translated (0, 1.0f), f, track, j);
@@ -218,6 +243,13 @@ void MhSelector::paint (Graphics& g)
             g.fillEllipse (Rectangle<float> (3.0f, 3.0f).withCentre (c.getPointOnCircumference (R + 8.0f, angs[i])));
         }
     }
+    if (film.isValid())
+    {
+        const int cell = film.getWidth();
+        const float half = (float) cell * 0.25f;
+        g.drawImage (film.getClippedImage ({ 0, jlimit (0, 2, selected) * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        return;
+    }
     // chicken-head pointer knob
     const float a = angs[jlimit (0, 2, selected)];
     g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (Rectangle<float> (R * 1.5f, R * 1.5f).withCentre (c).translated (2.0f, 5.0f));
@@ -306,7 +338,7 @@ void MhRocker::paint (Graphics& g)
 }
 
 // ---------------------------------------------------------------------------------------------- editor
-namespace { constexpr int kW = 1320, kClosedH = 694, kOpenH = 694 + 438; }
+namespace { constexpr int kW = 1320, kStageH = 240, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
 
 MahaffayEditor::MahaffayEditor (MahaffayProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -358,6 +390,17 @@ MahaffayEditor::MahaffayEditor (MahaffayProcessor& p)
     {
         int n = 0;
         if (auto* d = MahaffayImg::getNamedResource ("panel_jpg", n)) panelImg = ImageCache::getFromMemory (d, n);
+        if (panelImg.isValid())
+        {
+            // the whole front is one Blender render (blender/mahaffay/mh_front.py); knobs are film strips,
+            // the chicken head, footswitch, rocker, pilot and logo stay live on top of the printed plate
+            auto big = loadRoundStrip ("knob_big_jpg");
+            gain.setFilmStrip (big, 64);
+            volume.setFilmStrip (big, 64);
+            tone.setFilmStrip (loadRoundStrip ("knob_small_jpg"), 64);
+            gainSw.film = loadRoundStrip ("selector_jpg");
+            gainSw.printed = foot.printed = outSel.printed = true;
+        }
     }
 #endif
 
@@ -460,32 +503,6 @@ void MahaffayEditor::paintAmp (Graphics& g)
         paintPilot (g);
         return;
     }
-    auto bx = box.toFloat();
-    // the pine box: shadow, wood, finger joints at the corners, a dark gap round the baffle
-    g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (bx.translated (0, 10).expanded (3), 8.0f);
-    {
-        Graphics::ScopedSaveState ss (g);
-        Path clip; clip.addRoundedRectangle (bx, 6.0f);
-        g.reduceClipRegion (clip);
-        g.drawImageAt (wood, box.getX(), box.getY());
-    }
-    for (int side = 0; side < 2; ++side)
-    {
-        const float x = side == 0 ? bx.getX() : bx.getRight() - 22.0f;
-        for (float y = bx.getY(); y < bx.getBottom(); y += 28.0f)
-        {
-            g.setColour (Colour (0xff6b4520).withAlpha (0.45f));
-            g.drawHorizontalLine ((int) y, x, x + 22.0f);
-            if (((int) ((y - bx.getY()) / 28.0f)) % 2 == 0)
-            {
-                g.setColour (Colours::black.withAlpha (0.06f)); g.fillRect (x, y, 22.0f, 28.0f);   // end grain
-            }
-        }
-        g.setColour (Colour (0xff6b4520).withAlpha (0.5f));
-        g.drawVerticalLine ((int) (side == 0 ? x + 22.0f : x), bx.getY(), bx.getBottom());
-    }
-    g.setColour (Colour (0xff3b2610).withAlpha (0.7f)); g.drawRoundedRectangle (bx, 6.0f, 1.5f);
-
     // gold control plate
     auto pf = plate.toFloat();
     g.setColour (Colours::black.withAlpha (0.55f)); g.fillRect (pf.translated (0, 3).expanded (2));
@@ -511,29 +528,16 @@ void MahaffayEditor::paintAmp (Graphics& g)
     {
         auto j = jackRect.toFloat();
         dropText (g, "INPUT", j.withHeight (22.0f), F.narrow (13.0f), 0.24f, Justification::centred, ink);
-        const auto c = Point<float> (j.getCentreX(), j.getY() + 58.0f);
+        const auto c = Point<float> (j.getCentreX(), j.getY() + 58.0f);   // (400, 174)
         g.setColour (Colours::black.withAlpha (0.4f)); g.fillEllipse (Rectangle<float> (40, 40).withCentre (c).translated (1, 3));
         g.setGradientFill (ColourGradient (Colour (0xfff4f5f6), c.x - 18, c.y - 18, Colour (0xff6a6e73), c.x + 18, c.y + 18, false));
         g.fillEllipse (Rectangle<float> (36, 36).withCentre (c));
         g.setColour (Colour (0xff111111)); g.fillEllipse (Rectangle<float> (16, 16).withCentre (c));
     }
 
-    // the grille: large check cloth, piping round it, the logo on it
-    auto gr = grille.toFloat();
-    g.setColour (Colour (0xff1a120a)); g.fillRect (gr.expanded (5.0f));
-    g.drawImageAt (cloth, grille.getX(), grille.getY());
-    g.setGradientFill (ColourGradient (Colours::transparentBlack, gr.getCentreX(), gr.getCentreY(), Colours::black.withAlpha (0.35f), gr.getX(), gr.getY(), true));
-    g.fillRect (gr);
-    g.setColour (Colour (0xffe9dcc0).withAlpha (0.8f)); g.drawRect (gr.expanded (2.0f), 1.5f);
-    {
-        auto lb = brandRect.toFloat().expanded (16.0f, 8.0f);
-        g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (lb.translated (2, 4), 5.0f);
-        g.setColour (Colour (0xff121212)); g.fillRoundedRectangle (lb, 5.0f);
-        g.setColour (gold.withAlpha (0.7f)); g.drawRoundedRectangle (lb.reduced (3.0f), 3.0f, 1.2f);
-    }
     paintBrand (g, brandRect.toFloat(), "M4H4FF4Y", 40.0f);
-    g.setColour (gold.brighter (0.2f));
-    drawTracked (g, "QUARTER WATT  .  ECC83 / ECC82", brandRect.toFloat().translated (0, 34.0f).withHeight (14.0f), F.narrow (11.0f), 0.3f, Justification::centred);
+    g.setColour (ink);
+    drawTracked (g, "QUARTER WATT  .  ECC83 / ECC82", brandRect.toFloat().translated (0, 40.0f).withHeight (14.0f), F.narrow (11.0f), 0.3f, Justification::centred);
 
     paintPilot (g);
 }
@@ -601,7 +605,7 @@ void MahaffayEditor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r.removeFromTop (444);
+    stage = r.removeFromTop (kStageH);
 
     // ---- top bar (same as the rest of the family)
     auto t = topBar.reduced (20, 8);
@@ -643,29 +647,17 @@ void MahaffayEditor::resized()
         presetBox.setBounds (pa.reduced (4, 0));
     }
 
-    // ---- the amp: pine box, gold plate on top, check grille below with the logo
-    box = stage.reduced (40, 18);
-    auto inner = box.reduced (30, 22);
-    plate = inner.removeFromTop (178);
-    inner.removeFromTop (14);
-    grille = inner;
-    brandRect = Rectangle<int> (grille.getX() + 40, grille.getY() + 26, 330, 44);
-    if (wood.getWidth() != box.getWidth() || wood.getHeight() != box.getHeight()) wood = makeWood (box.getWidth(), box.getHeight());
-    if (cloth.getWidth() != grille.getWidth() || cloth.getHeight() != grille.getHeight()) cloth = makeCloth (grille.getWidth(), grille.getHeight());
-
-    // plate row: INPUT | GAIN | VOLUME | GAIN SWITCH | FOOT | TONE | OUTPUT | pilot
-    auto row = plate.reduced (26, 16);
-    jackRect = row.removeFromLeft (90);
-    row.removeFromLeft (8);
-    gain.setBounds (row.removeFromLeft (170));
-    volume.setBounds (row.removeFromLeft (170));
-    row.removeFromLeft (10);
-    gainSw.setBounds (row.removeFromLeft (150).withTrimmedBottom (6));
-    foot.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (100, 110).translated (0, -8));
-    row.removeFromLeft (10);
-    tone.setBounds (row.removeFromLeft (120).withSizeKeepingCentre (120, 128).translated (0, -4));
-    outSel.setBounds (row.removeFromLeft (120).withSizeKeepingCentre (120, 100).translated (0, -8));
-    ledRect = Rectangle<int> (26, 26).withCentre ({ row.getCentreX(), row.getCentreY() - 14 });
+    // ---- the amp: only its gold front plate, across the whole stage (Blender: blender/mahaffay/mh_front.py, same px)
+    plate = stage.reduced (14, 10);
+    brandRect = Rectangle<int> (53, 158, 300, 44);
+    jackRect = Rectangle<int> (360, 116, 80, 120);
+    gain.setBounds (438, 126, 140, 160);
+    volume.setBounds (610, 126, 140, 160);
+    gainSw.setBounds (758, 126, 140, 160);
+    foot.setBounds (898, 136, 90, 110);
+    tone.setBounds (998, 136, 110, 140);
+    outSel.setBounds (1098, 146, 110, 100);
+    ledRect = Rectangle<int> (26, 26).withCentre ({ 1262, 200 });
 
     // ---- strip: BOOST | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
