@@ -231,7 +231,7 @@ namespace vr
             set (par);
             reset();
         }
-        void reset() { gr = 0.0; grSlow = 0.0; for (auto& h : hp) h.reset(); for (auto& d : dc) d.reset(); yPrev[0] = yPrev[1] = 0.0; }
+        void reset() { gr = 0.0; grSlow = 0.0; det = 0.0; gSm = 1.0; for (auto& h : hp) h.reset(); for (auto& d : dc) d.reset(); yPrev[0] = yPrev[1] = 0.0; }
 
         void set (const Params& p)
         {
@@ -240,10 +240,14 @@ namespace vr
             r = ratios[std::clamp (p.ratio, 0, 4)];
             nuke = p.ratio == 4;
             const double att = std::max (10.0, p.attackUs * (nuke ? 1.8 : 1.0)) * 1e-6;
-            const double rel = std::max (0.02, p.releaseMs * (nuke ? 0.7 : 1.0) * 1e-3);
+            const double rel = std::max (0.05, p.releaseMs * (nuke ? 0.85 : 1.0) * 1e-3);
             aAtt = std::exp (-1.0 / (att * fs));
             aRel = std::exp (-1.0 / (rel * fs));
             aSlow = std::exp (-1.0 / (1.2 * fs));
+            // the side-chain rectifier is smoothed (it holds the peak for a few ms), so the fastest
+            // attack catches transients without the gain following each cycle of the waveform
+            aDet = std::exp (-1.0 / (0.006 * fs));
+            aG = std::exp (-1.0 / (0.00012 * fs));
             inG = dbToGain (p.inDb);
             // INPUT works as threshold: give back what it adds once the unit is compressing
             outG = dbToGain (p.outDb + 6.0 - p.inDb / r);   // +6: the return sits near the dry level at MIX 100 %
@@ -260,20 +264,24 @@ namespace vr
             // feedback detection: the side-chain listens to the output of the gain stage
             double sl = yPrev[0], sr = yPrev[1];
             if (lastHp > 0) { sl = hp[0].process (sl); sr = hp[1].process (sr); }
-            const double lv = 20.0 * std::log10 (std::max (std::abs (sl), std::abs (sr)) + 1e-9);
+            const double pk = std::max (std::abs (sl), std::abs (sr));
+            det = pk > det ? pk : pk + aDet * (det - pk);
+            const double lv = 20.0 * std::log10 (det + 1e-9);
             const double over = lv - kThreshold;
             double ov;   // soft knee on the detected over
             if (over <= -0.5 * kneeDb) ov = 0.0;
             else if (over >= 0.5 * kneeDb) ov = over;
             else { const double t = over + 0.5 * kneeDb; ov = t * t / (2.0 * kneeDb); }
             double target = (r - 1.0) * ov;
-            if (nuke) target += 0.35 * std::pow (std::max (0.0, ov), 1.3);   // all-in: over-compression, the level dips past the knee
-            target = std::min (target, 40.0);
+            if (nuke) target += 0.25 * std::min (ov, 18.0);   // all-in: over-compression, the level dips past the knee
+            target = std::min (target, 36.0);
             // program-dependent release: long stretches of compression release more slowly
             grSlow = target + aSlow * (grSlow - target);
             const double relCoef = std::pow (aRel, 1.0 / (1.0 + 1.5 * std::min (1.0, grSlow / 10.0)));
             gr = target > gr ? target + aAtt * (gr - target) : target + relCoef * (gr - target);
-            const double g = std::pow (10.0, -gr / 20.0);
+            // the FET's own capacitance: a last tiny lag on the gain, against zipper and clicks
+            gSm = std::pow (10.0, -gr / 20.0) + aG * (gSm - std::pow (10.0, -gr / 20.0));
+            const double g = gSm;
             double yl = xl * g, yr = xr * g;
             yPrev[0] = yl; yPrev[1] = yr;
             // GRIT: the FET is a resistor that bends when it works hard (even harmonics that rise with
@@ -293,12 +301,54 @@ namespace vr
 
     private:
         double fs = 48000.0, r = 8.0, inG = 1.0, outG = 1.0, kneeDb = 4.0, aAtt = 0.0, aRel = 0.0, aSlow = 0.0, gritK = 0.5;
-        double gr = 0.0, grSlow = 0.0, yPrev[2] {};
+        double gr = 0.0, grSlow = 0.0, det = 0.0, gSm = 1.0, aDet = 0.0, aG = 0.0, yPrev[2] {};
         bool nuke = false;
         int lastHp = -1;
         Params par;
         Biquad hp[2];
         OnePole dc[2];
+    };
+
+    // ------------------------------------------------------------------ gate on the return
+    // A downward gate after the compressor: it lets the room through while the key is over the
+    // threshold, holds, then closes over RELEASE down to RANGE. Keyed from the dry track (the classic
+    // gated drum room) or from the room itself. Stereo linked.
+    class VrGate
+    {
+    public:
+        struct Params { double threshDb = -30.0, holdMs = 80.0, releaseMs = 160.0, rangeDb = 40.0; };
+
+        void prepare (double sampleRate) { fs = sampleRate; set (par); reset(); }
+        void reset() { env = 0.0; gDb = -par.rangeDb; holdLeft = 0; open = false; }
+        void set (const Params& p)
+        {
+            par = p;
+            thrOpen = dbToGain (p.threshDb);
+            thrClose = dbToGain (p.threshDb - 4.0);              // hysteresis, so it doesn't chatter on the threshold
+            holdN = (int) (std::max (0.0, p.holdMs) * 0.001 * fs);
+            relStep = std::max (0.0, p.rangeDb) / std::max (1.0, std::max (5.0, p.releaseMs) * 0.001 * fs);   // dB per sample
+            aEnv = std::exp (-1.0 / (0.004 * fs));
+            aOpen = std::exp (-1.0 / (0.0003 * fs));
+        }
+        // key = |key sample|; returns the gain to apply
+        inline double process (double key)
+        {
+            env = key > env ? key : key + aEnv * (env - key);
+            if (env > thrOpen || (open && env > thrClose)) { open = true; holdLeft = holdN; }
+            else if (holdLeft > 0) --holdLeft;
+            else open = false;
+            if (open || holdLeft > 0) gDb = 0.0 + aOpen * (gDb - 0.0);
+            else gDb = std::max (-par.rangeDb, gDb - relStep);
+            return dbToGainFast (gDb);
+        }
+        bool isOpen() const { return gDb > -3.0; }
+
+    private:
+        static inline double dbToGainFast (double db) { return std::exp (db * 0.11512925464970229); }
+        double fs = 48000.0, env = 0.0, gDb = -40.0, thrOpen = 0.03, thrClose = 0.02, relStep = 0.005, aEnv = 0.0, aOpen = 0.0;
+        int holdN = 0, holdLeft = 0;
+        bool open = false;
+        Params par;
     };
 } // namespace vr
 
@@ -318,11 +368,14 @@ public:
         double diffusion = 0.55;   // 0..1
         double preDelayMs = 0.0;
         double modes = 0.5;        // 0..1 axial mode resonances
-        double micDist = 1.4, micHeight = 1.2, micSpread = 0.6;   // m, m, 0..1 (x 2 m spacing)
+        double micDist = 1.4, micHeight = 1.2, micSpread = 0.41;  // m, m, 0..1 (spacing = 6 m x spread^2)
         int micType = vr::dynamic57;
         bool roomOn = true;
         int cab = 0;               // the speaker stand height follows the cabinet
     };
+
+    // SPREAD 0..1 -> spacing between the pair: 0 .. 6 m, fine near the usual 0.5 - 2 m
+    static double spreadMetres (double s) { s = std::clamp (s, 0.0, 1.0); return 6.0 * s * s; }
 
     // geometry, for the editor's drawing
     struct Geometry { double Lx, Ly, Lz; double sx, sy, sz; double mx[2], my[2], mz[2]; };
@@ -376,10 +429,11 @@ public:
         const double bW = vr::lerp (0.62, 0.80, m), bF = vr::lerp (0.55, 0.86, m), bC = vr::lerp (0.58, 0.72, m);
 
         // speaker 1/5 of the way into the room, on its stand; the pair faces it
-        geo.sx = 0.2 * Lx; geo.sy = 0.5 * Ly;
+        // a far pair pushes the speaker back towards its wall (down to 0.5 m from it)
+        const double dist = std::clamp (p.micDist, 0.25, Lx - 0.8);
+        geo.sx = std::max (0.5, std::min (0.2 * Lx, Lx - 0.3 - dist)); geo.sy = 0.5 * Ly;
         geo.sz = p.cab == 0 ? 1.0 : (p.cab == 1 ? 0.45 : 1.1);
-        const double dist = std::clamp (p.micDist, 0.25, Lx - geo.sx - 0.3);
-        const double spacing = std::min (2.0 * std::clamp (p.micSpread, 0.0, 1.0), Ly - 0.6);
+        const double spacing = std::min (spreadMetres (p.micSpread), Ly - 0.5);
         for (int c = 0; c < 2; ++c)
         {
             geo.mx[c] = geo.sx + dist;

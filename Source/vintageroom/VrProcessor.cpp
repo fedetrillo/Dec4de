@@ -10,16 +10,17 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Drum Room - Small 70s",   { {"character",0.15f},{"decay",0.6f},{"mix",0.35f},{"mictype",0},{"distance",1.4f},{"spread",0.55f},{"drive",5},{"ratio",1},{"compin",8},{"grit",0.45f} } },
-            { "Drum Room - Medium",      { {"character",0.9f},{"decay",1.2f},{"mix",0.3f},{"mictype",1},{"distance",2.4f},{"height",1.6f},{"spread",0.8f},{"drive",4},{"ratio",0},{"compin",4} } },
+            { "Drum Room - Small 70s",   { {"character",0.15f},{"decay",0.6f},{"mix",0.35f},{"mictype",0},{"distance",1.4f},{"spread",0.43f},{"drive",5},{"ratio",1},{"compin",8},{"grit",0.45f} } },
+            { "Drum Room - Medium",      { {"character",0.9f},{"decay",1.2f},{"mix",0.3f},{"mictype",1},{"distance",2.4f},{"height",1.6f},{"spread",0.52f},{"drive",4},{"ratio",0},{"compin",4} } },
             { "Drum Smash (All In)",     { {"character",0.3f},{"decay",0.7f},{"mix",0.4f},{"mictype",0},{"distance",1.8f},{"drive",7},{"ratio",4},{"compin",16},{"attack",400},{"release",180},{"grit",0.7f},{"compmix",0.8f} } },
             { "Snare Ribbon Crush",       { {"character",0.2f},{"decay",0.9f},{"mix",0.3f},{"mictype",2},{"distance",1.1f},{"drive",6.5f},{"ratio",3},{"compin",12},{"release",120},{"grit",0.6f},{"hidecay",0.8f} } },
-            { "Guitar Amp in the Room",  { {"character",0.25f},{"decay",0.55f},{"mix",0.3f},{"cab",1},{"mictype",0},{"distance",0.9f},{"closemic",0.6f},{"spread",0.4f},{"drive",5.5f},{"ratio",0},{"compin",3} } },
-            { "Guitar Room - Ribbons",   { {"character",0.7f},{"decay",0.9f},{"mix",0.35f},{"cab",1},{"mictype",3},{"distance",2.0f},{"spread",0.7f},{"drive",5},{"tone",5.5f},{"ratio",0},{"compin",2} } },
+            { "Guitar Amp in the Room",  { {"character",0.25f},{"decay",0.55f},{"mix",0.3f},{"cab",1},{"mictype",0},{"distance",0.9f},{"closemic",0.6f},{"spread",0.37f},{"drive",5.5f},{"ratio",0},{"compin",3} } },
+            { "Guitar Room - Ribbons",   { {"character",0.7f},{"decay",0.9f},{"mix",0.35f},{"cab",1},{"mictype",3},{"distance",2.0f},{"spread",0.48f},{"drive",5},{"tone",5.5f},{"ratio",0},{"compin",2} } },
             { "Vocal Booth 70s",         { {"character",0.0f},{"size",0.2f},{"decay",0.35f},{"mix",0.2f},{"mictype",1},{"distance",0.8f},{"early",-3},{"drive",3.5f},{"ratio",0},{"compin",4},{"grit",0.2f} } },
-            { "Medium Room - Wide",      { {"character",1.0f},{"size",0.8f},{"decay",1.5f},{"mix",0.3f},{"mictype",1},{"distance",3.0f},{"spread",1.0f},{"height",2.0f},{"diffusion",0.75f},{"drive",3},{"compon",0},{"width",1.3f} } },
+            { "Medium Room - Wide",      { {"character",1.0f},{"size",0.8f},{"decay",1.5f},{"mix",0.3f},{"mictype",1},{"distance",5.5f},{"spread",0.8f},{"height",2.0f},{"diffusion",0.75f},{"drive",3},{"compon",0},{"width",1.3f} } },
             { "Mono Room Mic",           { {"character",0.4f},{"decay",0.7f},{"mix",0.3f},{"mictype",0},{"distance",1.6f},{"micmono",1},{"drive",6},{"ratio",3},{"compin",12},{"grit",0.6f} } },
             { "Radio in the Corner",     { {"character",0.3f},{"decay",0.6f},{"mix",0.4f},{"cab",2},{"push",4},{"mictype",2},{"distance",1.2f},{"drive",6},{"ratio",1},{"compin",8} } },
+            { "Gated Drum Room",         { {"character",0.85f},{"size",0.7f},{"decay",1.8f},{"mix",0.45f},{"mictype",1},{"distance",4.0f},{"spread",0.6f},{"drive",5},{"ratio",3},{"compin",14},{"attack",60},{"release",90},{"grit",0.55f},{"gateon",1},{"gthresh",-18},{"ghold",140},{"grelease",60},{"grange",60} } },
             { "Clean Room (No Grit)",    { {"character",0.6f},{"decay",0.9f},{"mix",0.3f},{"mictype",1},{"distance",2.0f},{"preon",0},{"grit",0.0f},{"ratio",0},{"compin",0},{"compmix",0.6f} } },
         };
         return p;
@@ -29,7 +30,8 @@ namespace
                                "roomon", "size", "early", "diffusion", "predelay", "lodecay", "hidecay", "modes",
                                "micon", "mictype", "distance", "height", "spread", "closemic", "micmono",
                                "preon", "preinput", "drive", "tone", "bias", "level", "order",
-                               "compon", "ratio", "compin", "compout", "attack", "release", "knee", "grit", "compmix", "schpf", "comppos", "width" };
+                               "compon", "ratio", "compin", "compout", "attack", "release", "knee", "grit", "compmix", "schpf", "comppos", "width",
+                               "gateon", "gkey", "gthresh", "ghold", "grelease", "grange" };
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout VrProcessor::createLayout()
@@ -99,9 +101,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout VrProcessor::createLayout()
     // MICS
     onoff ("micon", "Mics", true);
     choice ("mictype", "Mic Type", { "DYNAMIC", "CONDENSER", "RIBBON 121", "RIBBON 4038" }, 0);
-    flt ("distance", "Mic Distance", skew (0.3f, (float) kMaxDistance, 0.01f, 1.4f), 1.4f, [] (float v) { return String (v, 1) + " m"; }, "m");
+    flt ("distance", "Mic Distance", skew (0.3f, (float) kMaxDistance, 0.01f, 2.0f), 1.4f, [] (float v) { return String (v, 1) + " m"; }, "m");
     flt ("height", "Mic Height", NormalisableRange<float> (0.3f, 2.5f, 0.01f), 1.2f, [] (float v) { return String (v, 1) + " m"; }, "m");
-    unit ("spread", "Mic Spread", 0.5f);
+    flt ("spread", "Mic Spread", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.41f, [] (float v)
+    { return String (decade::VrRoom::spreadMetres (v), 1) + " m"; });
     flt ("closemic", "Close Mic", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f, [] (float v)
     { return v < 0.005f ? String ("OFF") : String (roundToInt (v * 100.0f)) + " %"; });
     onoff ("micmono", "Mics Mono", false);
@@ -136,6 +139,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout VrProcessor::createLayout()
     choice ("comppos", "Comp Position", { "ROOM FEED", "RETURN" }, 1);
     flt ("width", "Width", NormalisableRange<float> (0.0f, 2.0f, 0.001f), 1.0f, pct);
 
+    // GATE (on the return, after the compressor)
+    onoff ("gateon", "Gate", false);
+    choice ("gkey", "Gate Key", { "DRY", "ROOM" }, 0);
+    flt ("gthresh", "Gate Threshold", NormalisableRange<float> (-60.0f, 0.0f, 0.1f), -30.0f, [] (float v) { return String (v, 1) + " dB"; }, "dB");
+    flt ("ghold", "Gate Hold", skew (0.0f, 500.0f, 1.0f, 100.0f), 80.0f, [] (float v) { return String (roundToInt (v)) + " ms"; }, "ms");
+    flt ("grelease", "Gate Release", skew (5.0f, 1000.0f, 1.0f, 150.0f), 160.0f, [] (float v) { return String (roundToInt (v)) + " ms"; }, "ms");
+    flt ("grange", "Gate Range", NormalisableRange<float> (0.0f, 80.0f, 0.1f), 40.0f, [] (float v) { return "-" + String (roundToInt (v)) + " dB"; }, "dB");
+
     decade::Advanced::addParameters (p);
     return { p.begin(), p.end() };
 }
@@ -154,6 +165,7 @@ VrProcessor::VrProcessor()
     pPreOn = P ("preon"); pPreIn = P ("preinput"); pDrive = P ("drive"); pTone = P ("tone"); pBias = P ("bias"); pLevel = P ("level"); pOrder = P ("order");
     pCompOn = P ("compon"); pRatio = P ("ratio"); pCompIn = P ("compin"); pCompOut = P ("compout"); pAttack = P ("attack"); pRelease = P ("release");
     pKnee = P ("knee"); pGrit = P ("grit"); pCompMix = P ("compmix"); pScHpf = P ("schpf"); pCompPos = P ("comppos"); pWidth = P ("width");
+    pGateOn = P ("gateon"); pGKey = P ("gkey"); pGThr = P ("gthresh"); pGHold = P ("ghold"); pGRel = P ("grelease"); pGRange = P ("grange");
     adv.bind (apvts);
 }
 
@@ -205,6 +217,8 @@ void VrProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lastMic = -1;
     comp.prepare (sampleRate);
     roomComp.prepare (sampleRate);
+    gate.prepare (sampleRate);
+    gateMix = pGateOn->load() > 0.5f ? 1.0f : 0.0f;
     for (auto& d : dcBlock) { d.setLowPass (sampleRate, 8.0); d.reset(); }
 
     for (auto* s : { &sInGain, &sOutGain, &sMix, &sLevel, &sWidth, &sClose }) s->reset (sampleRate, 0.03);
@@ -345,6 +359,9 @@ void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
         cp.mix = pCompMix->load(); cp.scHpf = (int) pScHpf->load();
         comp.set (cp);
         roomComp.set (cp);
+        decade::vr::VrGate::Params gp;
+        gp.threshDb = pGThr->load(); gp.holdMs = pGHold->load(); gp.releaseMs = pGRel->load(); gp.rangeDb = pGRange->load();
+        gate.set (gp);
         if (micType != lastMic)
         {
             lastMic = micType;
@@ -431,16 +448,27 @@ void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
 
     // ---- width, wet / dry (dry delayed by the preamp's oversampling latency), output, ADVANCED
     const bool limitOn = pLimit->load() > 0.5f;
+    const bool gateOn = pGateOn->load() > 0.5f, keyDry = pGKey->load() < 0.5f;
+    const float gStep = 1.0f / (float) (0.02 * sr);
+    bool gOpen = false;
     adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         double wl = dcBlock[0].highPass (L[i]), wr = dcBlock[1].highPass (R[i]);
+        for (int c = 0; c < 2; ++c) dryPad.pushSample (c, dryBuf.getSample (c, i));
+        const double dl = dryPad.popSample (0, (float) latMax), drr = dryPad.popSample (1, (float) latMax);
+        // gate after the compressor, keyed from the dry track or from the room
+        gateMix = gateOn ? juce::jmin (1.0f, gateMix + gStep) : juce::jmax (0.0f, gateMix - gStep);
+        {
+            const double key = keyDry ? juce::jmax (std::abs (dl), std::abs (drr)) : juce::jmax (std::abs (wl), std::abs (wr));
+            const double gg = gate.process (key);
+            gOpen = gOpen || gate.isOpen();
+            if (gateMix > 0.0f) { const double k = 1.0 - gateMix * (1.0 - gg); wl *= k; wr *= k; }
+        }
         const double w = sWidth.getNextValue();
         const double mid = 0.5 * (wl + wr), side = 0.5 * (wl - wr) * w;
         wl = mid + side; wr = mid - side;
-        for (int c = 0; c < 2; ++c) dryPad.pushSample (c, dryBuf.getSample (c, i));
-        const double dl = dryPad.popSample (0, (float) latMax), drr = dryPad.popSample (1, (float) latMax);
         const double mx = sMix.getNextValue();
         const double dg = std::cos (mx * juce::MathConstants<double>::halfPi), wg = std::sin (mx * juce::MathConstants<double>::halfPi);
         const double g = sOutGain.getNextValue();
@@ -459,6 +487,7 @@ void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
     geo.mx = (float) gm.mx[0]; geo.my0 = (float) gm.my[0]; geo.my1 = (float) gm.my[1]; geo.mz = (float) gm.mz[0];
     inLevel.store (inPeak);
     outLevel.store (peak);
+    gateOpenFlag.store (gateOn && gOpen);
     limitGR.store (adv.gainReduction());
 }
 

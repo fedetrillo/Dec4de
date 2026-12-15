@@ -48,11 +48,12 @@ public:
 
     // room drawing for the editor (written by the audio thread once per block)
     struct GeoSnap { std::atomic<float> Lx { 5.6f }, Ly { 4.1f }, Lz { 2.8f }, sx { 1.1f }, sy { 2.0f }, mx { 2.5f }, my0 { 1.4f }, my1 { 2.6f }, mz { 1.2f }; } geo;
+    std::atomic<bool> gateOpenFlag { false };
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, compGR { 0.0f }, wetLevel { 0.0f }, preLevel { 0.0f };
 
     decade::Advanced adv;
 
-    static constexpr double kMaxDistance = 4.0;
+    static constexpr double kMaxDistance = 9.0;   // the room clamps it (Lx - 0.8 m)
 
 private:
     static constexpr int kChunk = 32;
@@ -63,6 +64,8 @@ private:
     decade::VrRoom room;
     decade::vr::VrMic closeMic;
     decade::vr::VrFetComp comp, roomComp;
+    decade::vr::VrGate gate;
+    float gateMix = 0.0f;
     decade::Biquad proxShelf;
     decade::OnePole dcBlock[2];
     int lastQ = -1, padSamples[2] { 0, 0 }, latMax = 0, lastMic = -1;
@@ -89,7 +92,8 @@ private:
                        *pRoomOn, *pSize, *pEarly, *pDiff, *pPreDly, *pLoDec, *pHiDec, *pModes,
                        *pMicOn, *pMicType, *pDist, *pHeight, *pSpread, *pClose, *pMono,
                        *pPreOn, *pPreIn, *pDrive, *pTone, *pBias, *pLevel, *pOrder,
-                       *pCompOn, *pRatio, *pCompIn, *pCompOut, *pAttack, *pRelease, *pKnee, *pGrit, *pCompMix, *pScHpf, *pCompPos, *pWidth;
+                       *pCompOn, *pRatio, *pCompIn, *pCompOut, *pAttack, *pRelease, *pKnee, *pGrit, *pCompMix, *pScHpf, *pCompPos, *pWidth,
+                       *pGateOn, *pGKey, *pGThr, *pGHold, *pGRel, *pGRange;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VrProcessor)
 };

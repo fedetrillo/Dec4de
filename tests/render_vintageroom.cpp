@@ -129,10 +129,10 @@ int main (int argc, char** argv)
     const int tail = (int) (fs * 2.5);
     struct Scene { const char* name; int preset; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes;
-    for (int i = 0; i < 11; ++i) scenes.push_back ({ nullptr, i, {} });
+    for (int i = 0; i < 12; ++i) scenes.push_back ({ nullptr, i, {} });
     const char* names[] { "01_drum_small70s", "02_drum_medium", "03_drum_smash_all", "04_snare_ribbon", "05_guitar_amp_room", "06_guitar_ribbons",
-                          "07_vocal_booth", "08_medium_wide", "09_mono_room_mic", "10_radio_corner", "11_clean_room" };
-    for (int i = 0; i < 11; ++i) scenes[(size_t) i].name = names[i];
+                          "07_vocal_booth", "08_medium_wide", "09_mono_room_mic", "10_radio_corner", "11_gated_drum_room", "12_clean_room" };
+    for (int i = 0; i < 12; ++i) scenes[(size_t) i].name = names[i];
     std::vector<Scene> extra {
         { "x_wet_small",        0, { {"mix",1} } },
         { "x_wet_medium",       0, { {"mix",1},{"character",1} } },
@@ -142,6 +142,12 @@ int main (int argc, char** argv)
         { "x_wet_rib4038",      1, { {"mix",1},{"mictype",3} } },
         { "x_wet_near",         0, { {"mix",1},{"distance",0.3f} } },
         { "x_wet_far",          0, { {"mix",1},{"distance",4.0f} } },
+        { "x_wet_far_8m",       1, { {"mix",1},{"character",1},{"size",1},{"distance",8.0f},{"spread",1} } },
+        { "x_wet_spread_0",     1, { {"mix",1},{"spread",0} } },
+        { "x_wet_spread_1",     1, { {"mix",1},{"spread",1} } },
+        { "x_comp_fast_sala",   0, { {"mix",1},{"attack",20},{"release",50},{"ratio",4},{"compin",24},{"comppos",0},{"grit",0.52f},{"knee",0.46f},{"schpf",3} } },
+        { "x_comp_fast_ret",    0, { {"mix",1},{"attack",20},{"release",50},{"ratio",4},{"compin",24},{"comppos",1},{"grit",0.52f},{"knee",0.46f},{"schpf",3} } },
+        { "x_gate_room_key",    1, { {"mix",1},{"gateon",1},{"gkey",1},{"gthresh",-6},{"ghold",60},{"grelease",80},{"grange",60} } },
         { "x_wet_decay4_lo2",   0, { {"mix",1},{"decay",4},{"lodecay",2},{"hidecay",2},{"size",1},{"character",1},{"diffusion",1} } },
         { "x_wet_noroom",       0, { {"mix",1},{"roomon",0} } },
         { "x_wet_comp_off",     0, { {"mix",1},{"compon",0},{"preon",0} } },
@@ -233,10 +239,35 @@ int main (int argc, char** argv)
         for (int s = 0; s + block <= (int) (fs * 3.0); s += block)
         { juce::AudioBuffer<float> io (2, block); for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, loop, c, s, block); proc.processBlock (io, midi); }
         proc.apvts.state.setProperty ("advOpen", adv, nullptr);
+        proc.apvts.state.setProperty ("uiScale", 1.0f, nullptr);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile (adv ? "gui_advanced.png" : "gui.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    // the room drawing at the extremes
+    if (std::getenv ("NOGUI") == nullptr)
+    {
+        struct G { const char* file; std::vector<std::pair<const char*, float>> p; };
+        const G gs[] { { "gui_max.png",   { {"character",1},{"size",1},{"distance",9},{"spread",1},{"gateon",1} } },
+                       { "gui_min.png",   { {"character",0},{"size",0},{"distance",9},{"spread",1} } },
+                       { "gui_mid.png",   { {"character",0.5f},{"size",0.5f},{"distance",3},{"spread",0.6f},{"mictype",2} } } };
+        for (auto& gg : gs)
+        {
+            VrProcessor proc; proc.setPlayConfigDetails (2, 2, fs, block); proc.setCurrentProgram (0);
+            for (auto& kv : gg.p) setP (proc, kv.first, kv.second);
+            proc.prepareToPlay (fs, block);
+            juce::MidiBuffer midi;
+            for (int s = 0; s + block <= (int) (fs * 1.0); s += block)
+            { juce::AudioBuffer<float> io (2, block); for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, loop, c, s, block); proc.processBlock (io, midi); }
+            const bool scaled = juce::String (gg.file) == "gui_mid.png";
+            proc.apvts.state.setProperty ("uiScale", scaled ? 0.8f : 1.0f, nullptr);
+            std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+            printf ("%s editor %d x %d\n", gg.file, ed->getWidth(), ed->getHeight());
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            auto f = outDir.getChildFile (gg.file); f.deleteFile();
+            juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+        }
     }
     return 0;
 }

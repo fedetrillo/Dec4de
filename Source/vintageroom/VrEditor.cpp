@@ -428,7 +428,7 @@ namespace
     const Rectangle<int> roomScr (44, 134, 700, 294);
     const Rectangle<int> meterBox (1146, 150, 254, 132);
     const Rectangle<int> pSpk (26, 462, 316, 262), pRoom (356, 462, 540, 262), pMic (910, 462, 504, 262);
-    const Rectangle<int> pPre (26, 738, 470, 262), pComp (510, 738, 904, 262);
+    const Rectangle<int> pPre (26, 738, 372, 262), pComp (412, 738, 628, 262), pGate (1054, 738, 360, 262);
     constexpr int kSmall = 64;
 
     String charName (float m)
@@ -439,8 +439,8 @@ namespace
     }
 }
 
-VrEditor::VrEditor (VrProcessor& p)
-    : AudioProcessorEditor (&p), proc (p),
+VrView::VrView (VrProcessor& p)
+    : proc (p),
       inKnob (p.apvts, "input", "INPUT", false, 48), outKnob (p.apvts, "output", "OUTPUT", false, 48),
       character (p.apvts, "character", "CHARACTER", true, 150), decay (p.apvts, "decay", "DECAY", true, 150),
       push (p.apvts, "push", "PUSH", false, kSmall), spkTone (p.apvts, "spktone", "TONE", false, kSmall), aim (p.apvts, "aim", "AIM", false, kSmall),
@@ -451,31 +451,34 @@ VrEditor::VrEditor (VrProcessor& p)
       drive (p.apvts, "drive", "DRIVE", false, kSmall), tone (p.apvts, "tone", "TONE", false, kSmall), bias (p.apvts, "bias", "BIAS", false, kSmall), level (p.apvts, "level", "LEVEL", false, kSmall),
       compIn (p.apvts, "compin", "INPUT", false, kSmall), compOut (p.apvts, "compout", "OUTPUT", false, kSmall), attack (p.apvts, "attack", "ATTACK", false, kSmall),
       release (p.apvts, "release", "RELEASE", false, kSmall), knee (p.apvts, "knee", "KNEE", false, kSmall), grit (p.apvts, "grit", "GRIT", false, kSmall),
-      compMix (p.apvts, "compmix", "COMP MIX", false, kSmall), width (p.apvts, "width", "WIDTH", false, kSmall),
+      compMix (p.apvts, "compmix", "MIX", false, kSmall), width (p.apvts, "width", "WIDTH", false, kSmall),
+      gThresh (p.apvts, "gthresh", "THRESH", false, kSmall), gHold (p.apvts, "ghold", "HOLD", false, kSmall),
+      gRelease (p.apvts, "grelease", "RELEASE", false, kSmall), gRange (p.apvts, "grange", "RANGE", false, kSmall),
       cabSeg (p.apvts, "cab", { "MONITOR", String (CharPointer_UTF8 ("1\xc3\x97" "12")), "RADIO" }, 88),
       micSeg (p.apvts, "mictype", { "DYNAMIC", "CONDENSER", "RIBBON 121", "RIBBON 4038" }, 112),
       monoSeg (p.apvts, "micmono", { "ST", "MONO" }, 58),
-      inputSeg (p.apvts, "preinput", { "MIC", "RADIO" }, 72),
-      orderSeg (p.apvts, "order", { "ANTES COMP", String (CharPointer_UTF8 ("DESPU\xc3\x89S")) }, 116),
-      hpfSeg (p.apvts, "schpf", { "OFF", "60", "100", "150", "250" }, 52),
-      posSeg (p.apvts, "comppos", { "SALA", "RETORNO" }, 82),
+      inputSeg (p.apvts, "preinput", { "MIC", "RADIO" }, 64),
+      orderSeg (p.apvts, "order", { "PRE > COMP", "COMP > PRE" }, 98),
+      hpfSeg (p.apvts, "schpf", { "OFF", "60", "100", "150", "250" }, 48),
+      posSeg (p.apvts, "comppos", { "SALA", "RETORNO" }, 76),
       meterSeg (p.apvts, "meter", { "GR", "OUT", "OFF" }, 56),
+      keySeg (p.apvts, "gkey", { "SECO", "SALA" }, 70),
       ratio (p.apvts, "ratio"),
       spkToggle (p.apvts, "spkon"), roomToggle (p.apvts, "roomon"), micToggle (p.apvts, "micon"), preToggle (p.apvts, "preon"),
-      compToggle (p.apvts, "compon"), limitToggle (p.apvts, "limiton"),
+      compToggle (p.apvts, "compon"), limitToggle (p.apvts, "limiton"), gateToggle (p.apvts, "gateon"),
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     character.setEndLabels ("70s", "MED");
     for (auto* k : { &inKnob, &outKnob, &character, &decay, &push, &spkTone, &aim, &size, &early, &diffusion, &predelay, &loDecay, &hiDecay,
                      &distance, &height, &spread, &closeMic, &drive, &tone, &bias, &level,
-                     &compIn, &compOut, &attack, &release, &knee, &grit, &compMix, &width })
+                     &compIn, &compOut, &attack, &release, &knee, &grit, &compMix, &width, &gThresh, &gHold, &gRelease, &gRange })
         addAndMakeVisible (k);
     for (auto* k : { &push, &spkTone, &early, &loDecay, &hiDecay, &tone, &bias, &level, &compOut, &width })
         k->slider.getProperties().set ("bipolar", true);
-    for (auto* s : { &cabSeg, &micSeg, &monoSeg, &inputSeg, &orderSeg, &hpfSeg, &posSeg, &meterSeg }) addAndMakeVisible (s);
+    for (auto* s : { &cabSeg, &micSeg, &monoSeg, &inputSeg, &orderSeg, &hpfSeg, &posSeg, &meterSeg, &keySeg }) addAndMakeVisible (s);
     addAndMakeVisible (ratio);
-    for (auto* t : { &spkToggle, &roomToggle, &micToggle, &preToggle, &compToggle, &limitToggle }) addAndMakeVisible (t);
+    for (auto* t : { &spkToggle, &roomToggle, &micToggle, &preToggle, &compToggle, &limitToggle, &gateToggle }) addAndMakeVisible (t);
 
     mixFader.setSliderStyle (Slider::LinearHorizontal);
     mixFader.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
@@ -502,34 +505,34 @@ VrEditor::VrEditor (VrProcessor& p)
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
     addAndMakeVisible (sizeBtn);
-    sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
-    sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
+    sizeBtn.getScale = [this] { return currentScale ? currentScale() : 1.0f; };
+    sizeBtn.setScale = [this] (float sc) { if (onScaleRequest) onScaleRequest (sc); };
 
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
-    setScaleFactor ((float) proc.apvts.state.getProperty ("uiScale", 1.0f));
     timerCallback();
     startTimerHz (30);
 }
 
-VrEditor::~VrEditor()
+VrView::~VrView()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void VrEditor::setAdvanced (bool open)
+void VrView::setAdvanced (bool open)
 {
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setToggleState (open, dontSendNotification);
     advPanel.setVisible (open);
     setSize (kW, open ? kH + kDrawer : kH);
+    if (onLayoutChange) onLayoutChange();
 }
 
-void VrEditor::refreshPresetBox() { presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); }
+void VrView::refreshPresetBox() { presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); }
 
-void VrEditor::timerCallback()
+void VrView::timerCallback()
 {
     // VU ballistics (~300 ms) on gain reduction or output level
     const int mode = (int) pv ("meter");
@@ -546,10 +549,14 @@ void VrEditor::timerCallback()
     repaint (meterBox.expanded (4));
     repaint (Rectangle<int> (1146, 395, 200, 30));
     for (auto* r : { &pSpk, &pMic }) repaint (r->withHeight (60));
+    const float gl = proc.gateOpenFlag.load() ? 1.0f : 0.0f;
+    const float ng = gl > gateLamp ? gl : gateLamp * 0.8f;
+    if (std::abs (ng - gateLamp) > 0.005f) { gateLamp = ng; repaint (Rectangle<int> (1270, 800, 120, 50)); }
+    else gateLamp = ng;
 }
 
 // ------------------------------------------------------------------- painting
-void VrEditor::paint (Graphics& g)
+void VrView::paint (Graphics& g)
 {
     g.fillAll (Colour (0xff141518));
     paintTopBar (g);
@@ -557,7 +564,7 @@ void VrEditor::paint (Graphics& g)
     paintPanels (g);
 }
 
-void VrEditor::paintTopBar (Graphics& g)
+void VrView::paintTopBar (Graphics& g)
 {
     g.setColour (col::bar);
     g.fillRect (0, 0, kW, 104);
@@ -570,7 +577,7 @@ void VrEditor::paintTopBar (Graphics& g)
     text (g, "LIMIT", { 1108.0f, 40.0f, 60.0f, 24.0f }, Fonts::get().label (12.5f), 0.22f, Justification::centredLeft);
 }
 
-void VrEditor::paintPlate (Graphics& g)
+void VrView::paintPlate (Graphics& g)
 {
     auto& F = Fonts::get();
     auto pr = plate.toFloat();
@@ -591,9 +598,9 @@ void VrEditor::paintPlate (Graphics& g)
     paintRoom (g, roomScr.toFloat());
 
     // brand over the two big knobs
-    drawWordmark (g, F.anton (60.0f), "V1NT4GE R00M", { 790.0f, 140.0f, 300.0f, 36.0f }, 0.0f);
+    drawWordmark (g, F.anton (46.0f), "V1NT4GE R00M", { 800.0f, 144.0f, 280.0f, 28.0f }, 0.0f);
     g.setColour (col::amber);
-    text (g, String (CharPointer_UTF8 ("SPEAKER \xc2\xb7 ROOM \xc2\xb7 MIC \xc2\xb7 TK46 PREAMP")), { 756.0f, 184.0f, 370.0f, 14.0f }, F.label (10.5f), 0.35f, Justification::centred);
+    text (g, String (CharPointer_UTF8 ("SPEAKER \xc2\xb7 ROOM \xc2\xb7 MIC \xc2\xb7 TK46 PREAMP")), { 756.0f, 178.0f, 370.0f, 12.0f }, F.label (9.5f), 0.35f, Justification::centred);
     g.setColour (Colour (0xff34363b));
     g.fillRect (1134.0f, 150.0f, 1.0f, 262.0f);
 
@@ -627,13 +634,13 @@ void VrEditor::paintPlate (Graphics& g)
     text (g, "PREAMP HOT", { 1174.0f, 402.0f, 140.0f, 16.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
 }
 
-void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
+void VrView::paintRoom (Graphics& g, Rectangle<float> b)
 {
     auto& F = Fonts::get();
     g.setColour (col::screen);
     g.fillRoundedRectangle (b, 8.0f);
-    g.setColour (Colour (0xff33363d));
-    g.drawRoundedRectangle (b.reduced (0.5f), 8.0f, 1.0f);
+    Graphics::ScopedSaveState screenClip (g);
+    g.reduceClipRegion (b.reduced (1.0f).toNearestInt());
 
     const float m = pv ("character"), sz = pv ("size");
     const bool roomOn = pv ("roomon") > 0.5f, micOn = pv ("micon") > 0.5f, mono = pv ("micmono") > 0.5f;
@@ -642,11 +649,12 @@ void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
     const float Lx = G.Lx.load(), Ly = G.Ly.load(), Lz = G.Lz.load();
 
     // the plan is stretched to the screen: x and y have their own scales (the drawing is a map, not to scale)
-    auto A = b.reduced (14.0f, 8.0f).withTrimmedTop (34.0f).withTrimmedBottom (2.0f);
-    const float maxX = 8.4f * 1.1f, maxY = 6.2f * 1.1f;
-    const float kx = (A.getWidth() - 10.0f) / maxX, ky = (A.getHeight() - 10.0f) / maxY;
-    // medium room at the current size: the dashed outline the morph grows towards
+    auto A = b.reduced (14.0f, 8.0f).withTrimmedTop (34.0f).withTrimmedBottom (14.0f);
+    // scaled so the medium room at the current SIZE (the dashed outline the morph grows towards, and the
+    // biggest the room can be) fills the screen: the room never leaves it
     const float scl = 0.8f + 0.45f * sz;
+    const float maxX = 8.4f * scl, maxY = 6.2f * scl;
+    const float kx = (A.getWidth() - 4.0f) / maxX, ky = (A.getHeight() - 4.0f) / maxY;
     const float gx = 8.4f * scl * kx, gy = 6.2f * scl * ky;
     auto ghost = Rectangle<float> (gx, gy).withCentre (A.getCentre());
     const float rw = Lx * kx, rh = Ly * ky;
@@ -659,10 +667,10 @@ void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
         PathStrokeType (1.4f).createDashedStroke (dashed, gp, dl, 2);
         g.setColour (col::blue.withAlpha (0.4f));
         g.fillPath (dashed);
-        g.setColour (col::blue.withAlpha (0.75f));
+        g.setColour (col::blue.withAlpha (0.8f));
         g.setFont (F.value (11.0f));
-        g.drawText ("MEDIUM RECORDING ROOM " + String (CharPointer_UTF8 ("\xc2\xb7 ")) + String (8.4f * scl, 1) + String (CharPointer_UTF8 (" \xc3\x97 ")) + String (6.2f * scl, 1) + " m",
-                    Rectangle<float> (ghost.getRight() - 300.0f, ghost.getBottom() - 16.0f, 294.0f, 14.0f), Justification::centredRight);
+        g.drawText ("- - -  MEDIUM " + String (8.4f * scl, 1) + String (CharPointer_UTF8 (" \xc3\x97 ")) + String (6.2f * scl, 1) + " m",
+                    Rectangle<float> (b.getX() + 16.0f, b.getY() + 24.0f, 300.0f, 14.0f), Justification::centredLeft);
     }
 
     // floor: warm boards, a rug, a lamp; the small 70s room keeps its foam on the walls
@@ -827,8 +835,14 @@ void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
     const char* mn[] { "DYNAMIC", "CONDENSER", "RIBBON 121", "RIBBON 4038", "OMNI (MICS OFF)" };
     g.setColour (col::blue);
     g.setFont (F.label (11.0f).withExtraKerningFactor (0.12f));
-    g.drawText (String (mn[jlimit (0, 4, micType)]) + (mono ? String (" MONO") : String (CharPointer_UTF8 (" \xc3\x97 2"))),
-                Rectangle<float> (mic[0].x + 62.0f, 0.5f * (mic[0].y + mic[1].y) - 7.0f, 160.0f, 14.0f), Justification::centredLeft);
+    {
+        const String micName = String (mn[jlimit (0, 4, micType)]) + (mono ? String (" MONO") : String (CharPointer_UTF8 (" \xc3\x97 2")));
+        const float ly = 0.5f * (mic[0].y + mic[1].y) - 7.0f;
+        if (mic[0].x + 62.0f + 150.0f < A.getRight())
+            g.drawText (micName, Rectangle<float> (mic[0].x + 62.0f, ly, 160.0f, 14.0f), Justification::centredLeft);
+        else
+            g.drawText (micName, Rectangle<float> (mic[0].x - 222.0f, ly, 160.0f, 14.0f), Justification::centredRight);
+    }
     // distance
     {
         const float y = room.getBottom() - 20.0f;
@@ -838,14 +852,16 @@ void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
         g.drawLine (mic[0].x, y - 4, mic[0].x, y + 4, 1.0f);
         g.setColour (col::amber);
         g.setFont (F.value (11.0f));
-        g.drawText (String (pv ("distance"), 1) + " m", Rectangle<float> (0.5f * (front.x + mic[0].x) - 40.0f, y - 18.0f, 80.0f, 14.0f), Justification::centred);
+        g.drawText (String (G.mx.load() - G.sx.load(), 1) + " m", Rectangle<float> (0.5f * (front.x + mic[0].x) - 40.0f, y - 18.0f, 80.0f, 14.0f), Justification::centred);
     }
     g.setColour (Colour (0xffd9d2c3));
     g.setFont (F.value (11.5f));
     g.drawText (String (Lx, 1) + String (CharPointer_UTF8 (" \xc3\x97 ")) + String (Ly, 1) + String (CharPointer_UTF8 (" m \xc2\xb7 TECHO ")) + String (Lz, 1) + " m"
                 + (roomOn ? String() : String ("  (ROOM OFF)")),
-                Rectangle<float> (room.getX(), room.getY() - 22.0f, 320.0f, 14.0f), Justification::centredLeft);
+                Rectangle<float> (b.getX() + 16.0f, b.getY() + 8.0f, 320.0f, 14.0f), Justification::centredLeft);
 
+    g.setColour (Colour (0xff33363d));
+    g.drawRoundedRectangle (b.reduced (1.0f), 8.0f, 1.0f);
     auto tag = Rectangle<float> (290.0f, 24.0f).withPosition (b.getRight() - 304.0f, b.getY() + 10.0f);
     g.setColour (col::amber);
     g.fillRoundedRectangle (tag, 4.0f);
@@ -853,7 +869,7 @@ void VrEditor::paintRoom (Graphics& g, Rectangle<float> b)
     text (g, charName (m), tag, F.label (12.5f), 0.12f, Justification::centred);
 }
 
-void VrEditor::paintMeter (Graphics& g, Rectangle<float> b)
+void VrView::paintMeter (Graphics& g, Rectangle<float> b)
 {
     auto& F = Fonts::get();
     g.setColour (Colour (0xff0f0f10));
@@ -901,7 +917,7 @@ void VrEditor::paintMeter (Graphics& g, Rectangle<float> b)
     g.drawLine ({ pivot, pivot.getPointOnCircumference (R + 6.0f, a) }, 1.8f);
 }
 
-void VrEditor::paintPanels (Graphics& g)
+void VrView::paintPanels (Graphics& g)
 {
     auto& F = Fonts::get();
     auto panel = [&] (Rectangle<int> r, const String& title, const String& sub, bool on)
@@ -926,18 +942,35 @@ void VrEditor::paintPanels (Graphics& g)
     panel (pRoom, "ROOM", {}, pv ("roomon") > 0.5f);
     panel (pMic, "MICS", "PAR", pv ("micon") > 0.5f);
     panel (pPre, "TK46 PREAMP", String (CharPointer_UTF8 ("EF86 \xe2\x86\x92 ECC81")), pv ("preon") > 0.5f);
-    panel (pComp, "FET COMPRESSOR", String (CharPointer_UTF8 ("RETORNO \xc2\xb7 TIPO 1176")), pv ("compon") > 0.5f);
+    panel (pComp, "FET COMP", "TIPO 1176", pv ("compon") > 0.5f);
+    panel (pGate, "GATE", "TRAS EL COMP", pv ("gateon") > 0.5f);
 
     g.setColour (col::dim);
     g.setFont (F.value (12.5f));
     g.drawText (String (CharPointer_UTF8 ("DECAY = medios \xc2\xb7 LO / HI DECAY: \xc3\x97 sobre la sala (1.0 = tal cual)")),
                 Rectangle<float> (382.0f, 538.0f, 500.0f, 18.0f), Justification::centredLeft);
     g.setColour (col::dim);
-    text (g, "RATIO", { 806.0f, 808.0f, 60.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
-    text (g, "SC HPF", { 876.0f, 808.0f, 64.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
+    text (g, "SC HPF", { 714.0f, 808.0f, 60.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
+    text (g, "KEY", { 1080.0f, 808.0f, 40.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
+    // gate lamp: lit while the gate is open
+    {
+        const Point<float> lp (1300.0f, 825.0f);
+        const float lr = 6.0f;
+        g.setColour (Colour (0xff2e2e2e));
+        g.fillEllipse (lp.x - lr - 3, lp.y - lr - 3, (lr + 3) * 2, (lr + 3) * 2);
+        if (gateLamp > 0.02f)
+        {
+            g.setGradientFill (ColourGradient (Colour (0xff7fd46a).withAlpha (0.45f * gateLamp), lp.x, lp.y, Colour (0x007fd46a), lp.x + lr * 3.5f, lp.y, true));
+            g.fillEllipse (lp.x - lr * 3.5f, lp.y - lr * 3.5f, lr * 7.0f, lr * 7.0f);
+        }
+        g.setColour (Colour (0xff1f2a1c).interpolatedWith (Colour (0xffb8f5a2), gateLamp));
+        g.fillEllipse (lp.x - lr, lp.y - lr, lr * 2, lr * 2);
+        g.setColour (col::label);
+        text (g, "OPEN", { lp.x + 14.0f, lp.y - 8.0f, 60.0f, 16.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
+    }
 }
 
-void VrEditor::resized()
+void VrView::resized()
 {
     inKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 322, 66 }).withY (12));
     outKnob.setBounds (Rectangle<int> (100, 100).withCentre ({ 1340, 66 }).withY (12));
@@ -949,8 +982,8 @@ void VrEditor::resized()
     sizeBtn.setBounds (1408, 44, 18, 18);
 
     auto big = [] (vrui::Knob& k, int cx, int cy) { k.setBounds (cx - 95, cy - 86, 190, 216); };
-    big (character, 842, 290);
-    big (decay, 1040, 290);
+    big (character, 842, 302);
+    big (decay, 1040, 302);
 
     meterSeg.setBounds (1212, 290, 3 * 56, vrui::Seg::kCellH);
     mixFader.setBounds (1160, 345, 226, 30);
@@ -960,24 +993,82 @@ void VrEditor::resized()
     small (push, 89, K1, 92); small (spkTone, 183, K1, 92); small (aim, 277, K1, 92);
     int x = 417;
     for (auto* k : { &size, &early, &diffusion, &predelay, &loDecay, &hiDecay }) { small (*k, x, K1, 86); x += 84; }
-    x = 987;
-    for (auto* k : { &distance, &height, &spread, &closeMic }) { small (*k, x, K1, 110); x += 118; }
-    x = 89;
-    for (auto* k : { &drive, &tone, &bias, &level }) { small (*k, x, K2, 104); x += 108; }
-    x = 577;
-    for (auto* k : { &compIn, &compOut, &attack, &release, &knee, &grit, &compMix, &width }) { small (*k, x, K2, 104); x += 108; }
+    x = 974;
+    for (auto* k : { &distance, &height, &spread, &width, &closeMic }) { small (*k, x, K1, 94); x += 94; }
+    x = 83;
+    for (auto* k : { &drive, &tone, &bias, &level }) { small (*k, x, K2, 88); x += 86; }
+    x = 468;
+    for (auto* k : { &compIn, &compOut, &attack, &release, &knee, &grit, &compMix }) { small (*k, x, K2, 88); x += 86; }
+    x = 1105;
+    for (auto* k : { &gThresh, &gHold, &gRelease, &gRange }) { small (*k, x, K2, 88); x += 86; }
 
     cabSeg.setBounds (52, pSpk.getY() + 70, 3 * 88, vrui::Seg::kCellH);
     micSeg.setBounds (936, pMic.getY() + 70, 4 * 112, vrui::Seg::kCellH);
     monoSeg.setBounds (1206, pMic.getY() + 17, 2 * 58, vrui::Seg::kCellH);
-    inputSeg.setBounds (52, pPre.getY() + 70, 2 * 72, vrui::Seg::kCellH);
-    orderSeg.setBounds (214, pPre.getY() + 70, 2 * 116, vrui::Seg::kCellH);
-    ratio.setBounds (536, pComp.getY() + 70, 5 * vrui::RatioKeys::kKeyW + 4 * vrui::RatioKeys::kGap, 38);
-    hpfSeg.setBounds (946, pComp.getY() + 70, 5 * 52, vrui::Seg::kCellH);
-    posSeg.setBounds (1222, pComp.getY() + 70, 2 * 82, vrui::Seg::kCellH);
+    inputSeg.setBounds (50, pPre.getY() + 70, 2 * 64, vrui::Seg::kCellH);
+    orderSeg.setBounds (190, pPre.getY() + 70, 2 * 98, vrui::Seg::kCellH);
+    ratio.setBounds (438, pComp.getY() + 68, 5 * vrui::RatioKeys::kKeyW + 4 * vrui::RatioKeys::kGap, 38);
+    hpfSeg.setBounds (pComp.getRight() - 26 - 5 * 48, pComp.getY() + 70, 5 * 48, vrui::Seg::kCellH);
+    posSeg.setBounds (pComp.getRight() - 84 - 14 - 2 * 76, pComp.getY() + 17, 2 * 76, vrui::Seg::kCellH);
+    keySeg.setBounds (1124, pGate.getY() + 70, 2 * 70, vrui::Seg::kCellH);
 
-    for (auto [t, r] : { std::pair<vrui::Toggle*, Rectangle<int>> { &spkToggle, pSpk }, { &roomToggle, pRoom }, { &micToggle, pMic }, { &preToggle, pPre }, { &compToggle, pComp } })
+    for (auto [t, r] : { std::pair<vrui::Toggle*, Rectangle<int>> { &spkToggle, pSpk }, { &roomToggle, pRoom }, { &micToggle, pMic }, { &preToggle, pPre },
+                         { &compToggle, pComp }, { &gateToggle, pGate } })
         t->setBounds (r.getRight() - 84, r.getY() + 20, 58, 28);
 
     advPanel.setBounds (0, kH, kW, kDrawer);
+}
+
+// =================================================================== window (scaled view)
+VrEditor::VrEditor (VrProcessor& p) : AudioProcessorEditor (&p), proc (p), view (p)
+{
+    addAndMakeVisible (view);
+    view.currentScale = [this] { return scale(); };
+    view.onScaleRequest = [this] (float s) { applyScale (s); };
+    view.onLayoutChange = [this]
+    {
+        if (getWidth() <= 0) return;
+        updateLimits();
+        float sc = scale();
+        // opening the drawer: shrink if the taller window would run off the screen
+        if (auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
+            sc = jmin (sc, ((float) d->userArea.getHeight() - 60.0f) / (float) view.getHeight());
+        applyScale (sc);
+    };
+
+    // first time: as big as fits the screen (a 1440 x 900 laptop gets ~80 %), then what the user left
+    float s = (float) proc.apvts.state.getProperty ("uiScale", -1.0f);
+    if (s <= 0.0f)
+    {
+        s = 1.0f;
+        if (auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            s = jmin (1.0f, ((float) d->userArea.getHeight() - 90.0f) / (float) VrView::kH,
+                            ((float) d->userArea.getWidth() - 40.0f) / (float) VrView::kW);
+    }
+    setResizable (true, true);
+    updateLimits();
+    applyScale (jlimit (0.4f, 1.6f, s));
+}
+
+void VrEditor::updateLimits()
+{
+    const int h = view.getHeight() > 0 ? view.getHeight() : VrView::kH;
+    setResizeLimits ((int) (VrView::kW * 0.4f), (int) (h * 0.4f), (int) (VrView::kW * 1.6f), (int) (h * 1.6f));
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) VrView::kW / (double) h);
+}
+
+void VrEditor::applyScale (float s)
+{
+    s = jlimit (0.4f, 1.6f, s);
+    const int h = view.getHeight() > 0 ? view.getHeight() : VrView::kH;
+    setSize (roundToInt (VrView::kW * s), roundToInt ((float) h * s));
+    resized();
+}
+
+void VrEditor::resized()
+{
+    const float s = scale();
+    view.setTransform (AffineTransform::scale (s));
+    view.setTopLeftPosition (0, 0);
+    if (s > 0.0f) proc.apvts.state.setProperty ("uiScale", s, nullptr);
 }

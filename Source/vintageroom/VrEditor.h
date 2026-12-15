@@ -127,16 +127,19 @@ namespace vrui
     };
 }
 
-class VrEditor : public juce::AudioProcessorEditor, private juce::Timer
+class VrView : public juce::Component, private juce::Timer
 {
 public:
-    explicit VrEditor (VrProcessor&);
-    ~VrEditor() override;
+    explicit VrView (VrProcessor&);
+    ~VrView() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
     static constexpr int kW = 1440, kH = 1016, kDrawer = 438;
+    std::function<void()> onLayoutChange;          // the drawer opened or closed
+    std::function<void (float)> onScaleRequest;    // the gear menu asked for a size
+    std::function<float()> currentScale;
 
 private:
     void timerCallback() override;
@@ -158,9 +161,10 @@ private:
     vrui::Knob distance, height, spread, closeMic;
     vrui::Knob drive, tone, bias, level;
     vrui::Knob compIn, compOut, attack, release, knee, grit, compMix, width;
-    vrui::Seg cabSeg, micSeg, monoSeg, inputSeg, orderSeg, hpfSeg, posSeg, meterSeg;
+    vrui::Knob gThresh, gHold, gRelease, gRange;
+    vrui::Seg cabSeg, micSeg, monoSeg, inputSeg, orderSeg, hpfSeg, posSeg, meterSeg, keySeg;
     vrui::RatioKeys ratio;
-    vrui::Toggle spkToggle, roomToggle, micToggle, preToggle, compToggle, limitToggle;
+    vrui::Toggle spkToggle, roomToggle, micToggle, preToggle, compToggle, limitToggle, gateToggle;
     juce::Slider mixFader;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAtt;
 
@@ -169,7 +173,26 @@ private:
     SizeButton sizeBtn;
     AdvancedPanel advPanel;
     bool advOpen = false;
-    float needle = 0.0f, hot = 0.0f;
+    float needle = 0.0f, hot = 0.0f, gateLamp = 0.0f;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VrView)
+};
+
+// The plugin window: the view is drawn at 1440 wide and scaled to whatever size the window is
+// dragged to (the corner keeps the proportions). The size is remembered with the session.
+class VrEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit VrEditor (VrProcessor&);
+    void resized() override;
+
+private:
+    void applyScale (float s);
+    void updateLimits();
+    float scale() const { return (float) getWidth() / (float) VrView::kW; }
+
+    VrProcessor& proc;
+    VrView view;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VrEditor)
 };
