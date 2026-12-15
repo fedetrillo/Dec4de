@@ -339,6 +339,29 @@ target_sources(G257 PRIVATE
     Source/ui/Common.cpp
     Source/ui/AdvancedPanel.cpp)
 
+# ---- M4H4FF4Y: quarter-watt "plexi" valve amp (ECC83 + single-ended ECC82), whole circuit
+juce_add_plugin(Mahaffay
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.m4h4ff4y"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Mh01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "M4H4FF4Y"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Mahaffay PRIVATE
+    Source/mahaffay/MahaffayProcessor.cpp
+    Source/mahaffay/MahaffayEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
@@ -363,7 +386,7 @@ juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SO
     Resources/pignose/knob_small.jpg)
 set_target_properties(PignoseImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -483,5 +506,11 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderG257 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderG257 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="G2S7")
     target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderMahaffay PRODUCT_NAME "RenderMahaffay")
+    target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderMahaffay PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderMahaffay PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4H4FF4Y")
+    target_link_libraries(RenderMahaffay PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()
