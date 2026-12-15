@@ -287,8 +287,15 @@ void MhFoot::paint (Graphics& g)
     g.setGradientFill (ColourGradient (on ? red.brighter (0.5f) : Colour (0xff5a1a12), led.getX() + 2, led.getY() + 2, on ? red.darker (0.4f) : Colour (0xff250805), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
     g.setColour (Colours::black.withAlpha (0.8f)); g.drawEllipse (led, 1.0f);
-    // chrome stomp: hex nut, then the plunger
     const auto c = Point<float> (b.getCentreX(), b.getY() + 46.0f);
+    if (film.isValid())
+    {
+        const int cell = film.getWidth();
+        const float half = (float) cell * 0.25f;
+        g.drawImage (film.getClippedImage ({ 0, on ? cell : 0, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        return;
+    }
+    // chrome stomp: hex nut, then the plunger
     Path hex; for (int i = 0; i < 6; ++i) { const auto p = c.getPointOnCircumference (21.0f, MathConstants<float>::pi / 6.0f + (float) i * MathConstants<float>::pi / 3.0f); if (i == 0) hex.startNewSubPath (p); else hex.lineTo (p); }
     hex.closeSubPath();
     g.setColour (Colours::black.withAlpha (0.45f)); g.fillPath (hex, AffineTransform::translation (2.0f, 4.0f));
@@ -383,7 +390,7 @@ MahaffayEditor::MahaffayEditor (MahaffayProcessor& p)
     tone.slider.setTooltip ("Tone: LINE OUT only (10k + cap to ground on the line output). Higher = brighter");
     lid.slider.setTooltip ("Lid: something in front of the speaker. 0 = closed (muffled, boxy), 10 = open. Works on every cab, IR included");
     gainSw.setTooltip ("Gain switch: BRITE puts 22k from the GAIN wiper to ground, HI puts 8k2, FULL leaves it alone. FOOT must be on for it to act");
-    foot.setTooltip ("Footswitch: connects the gain switch (on) or takes it out (off), like the amp's normally-open footswitch");
+    foot.setTooltip ("FOOT: the amp's footswitch as a button. On (LED lit) = the gain switch acts; off = full gain whatever the switch says");
     outSel.setTooltip ("SPEAKER: the 8 ohm secondary of the output transformer. LINE: the hi-level line out from the power valve's plate, with TONE");
     boostKnob.slider.setTooltip ("Boost: a one-transistor silicon booster pedal in front of the amp, 0 = bypassed, up to +24 dB");
 #if MH_HAS_IMG
@@ -399,6 +406,7 @@ MahaffayEditor::MahaffayEditor (MahaffayProcessor& p)
             volume.setFilmStrip (big, 64);
             tone.setFilmStrip (loadRoundStrip ("knob_small_jpg"), 64);
             gainSw.film = loadRoundStrip ("selector_jpg");
+            foot.film = loadRoundStrip ("button_jpg");
             gainSw.printed = foot.printed = outSel.printed = true;
         }
     }

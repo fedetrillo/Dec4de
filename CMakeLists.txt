@@ -390,7 +390,8 @@ juce_add_binary_data(MahaffayImg HEADER_NAME MahaffayImg.h NAMESPACE MahaffayImg
     Resources/mahaffay/panel.jpg
     Resources/mahaffay/knob_big.jpg
     Resources/mahaffay/knob_small.jpg
-    Resources/mahaffay/selector.jpg)
+    Resources/mahaffay/selector.jpg
+    Resources/mahaffay/button.jpg)
 set_target_properties(MahaffayImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay)

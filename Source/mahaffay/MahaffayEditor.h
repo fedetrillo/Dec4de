@@ -46,7 +46,7 @@ private:
     juce::Point<float> centre() const;
 };
 
-// Chrome footswitch with a red LED, bound to a bool parameter.
+// Push button with a red LED (the amp's footswitch), bound to a bool parameter.
 class MhFoot : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -54,6 +54,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     bool printed = false;
+    juce::Image film;   // Blender push button: two square cells (up = off, pressed = on), 2x
 private:
     juce::String title;
     bool on = true;
