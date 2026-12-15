@@ -173,7 +173,7 @@ private:
     SizeButton sizeBtn;
     AdvancedPanel advPanel;
     bool advOpen = false;
-    float needle = 0.0f, hot = 0.0f, gateLamp = 0.0f;
+    float needle = 0.0f, hot = 0.0f, gateLamp = 0.0f, inLv = 0.0f, outLv = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VrView)
 };

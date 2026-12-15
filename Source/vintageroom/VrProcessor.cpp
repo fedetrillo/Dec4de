@@ -485,8 +485,9 @@ void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
     const auto& gm = room.geometry();
     geo.Lx = (float) gm.Lx; geo.Ly = (float) gm.Ly; geo.Lz = (float) gm.Lz; geo.sx = (float) gm.sx; geo.sy = (float) gm.sy;
     geo.mx = (float) gm.mx[0]; geo.my0 = (float) gm.my[0]; geo.my1 = (float) gm.my[1]; geo.mz = (float) gm.mz[0];
-    inLevel.store (inPeak);
-    outLevel.store (peak);
+    auto keepMax = [] (std::atomic<float>& a, float v) { float c = a.load(); while (v > c && ! a.compare_exchange_weak (c, v)) {} };
+    keepMax (inLevel, inPeak);
+    keepMax (outLevel, peak);
     gateOpenFlag.store (gateOn && gOpen);
     limitGR.store (adv.gainReduction());
 }

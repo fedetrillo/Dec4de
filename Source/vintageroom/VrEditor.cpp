@@ -427,6 +427,7 @@ namespace
     const Rectangle<int> plate (26, 120, 1388, 322);
     const Rectangle<int> roomScr (44, 134, 700, 294);
     const Rectangle<int> meterBox (1146, 150, 254, 132);
+    const Rectangle<int> inMeter (358, 30, 7, 60), outMeter (1376, 30, 7, 60);
     const Rectangle<int> pSpk (26, 462, 316, 262), pRoom (356, 462, 540, 262), pMic (910, 462, 504, 262);
     const Rectangle<int> pPre (26, 738, 372, 262), pComp (412, 738, 628, 262), pGate (1054, 738, 360, 262);
     constexpr int kSmall = 64;
@@ -535,10 +536,12 @@ void VrView::refreshPresetBox() { presetBox.setSelectedId (proc.getCurrentProgra
 void VrView::timerCallback()
 {
     // VU ballistics (~300 ms) on gain reduction or output level
+    // peaks since the last frame (the audio thread keeps the max until we take it)
+    const float ni = proc.inLevel.exchange (0.0f), no = proc.outLevel.exchange (0.0f);
     const int mode = (int) pv ("meter");
     float target = -20.0f;
     if (mode == 0) target = -proc.compGR.load();
-    else if (mode == 1) target = Decibels::gainToDecibels (proc.outLevel.load(), -60.0f) + 14.0f;
+    else if (mode == 1) target = Decibels::gainToDecibels (no, -60.0f) + 14.0f;
     target = jlimit (-22.0f, 3.5f, target);
     needle += (target - needle) * 0.18f;
     // the lamp glows as the record amp is pushed (level at the EF86 grid times DRIVE)
@@ -549,6 +552,11 @@ void VrView::timerCallback()
     repaint (meterBox.expanded (4));
     repaint (Rectangle<int> (1146, 395, 200, 30));
     for (auto* r : { &pSpk, &pMic }) repaint (r->withHeight (60));
+    {
+        inLv = ni > inLv ? ni : inLv * 0.86f;
+        outLv = no > outLv ? no : outLv * 0.86f;
+        repaint (inMeter.expanded (3)); repaint (outMeter.expanded (3));
+    }
     const float gl = proc.gateOpenFlag.load() ? 1.0f : 0.0f;
     const float ng = gl > gateLamp ? gl : gateLamp * 0.8f;
     if (std::abs (ng - gateLamp) > 0.005f) { gateLamp = ng; repaint (Rectangle<int> (1270, 800, 120, 50)); }
@@ -575,6 +583,21 @@ void VrView::paintTopBar (Graphics& g)
     for (int x : { 262, 1080, 1268 }) g.fillRoundedRectangle ((float) x, 26.0f, 4.0f, 54.0f, 2.0f);
     g.setColour (col::label);
     text (g, "LIMIT", { 1108.0f, 40.0f, 60.0f, 24.0f }, Fonts::get().label (12.5f), 0.22f, Justification::centredLeft);
+    // input / output level bars beside the knobs (-60 .. 0 dBFS, red at clip)
+    for (auto [r, lv] : { std::pair<Rectangle<int>, float> { inMeter, inLv }, { outMeter, outLv } })
+    {
+        g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (r.toFloat().expanded (1.5f), 3.0f);
+        g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (r.toFloat(), 2.0f);
+        const float db = Decibels::gainToDecibels (lv, -60.0f);
+        const float f = jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        auto lit = r.toFloat().withTop ((float) r.getBottom() - f * (float) r.getHeight());
+        g.setGradientFill (ColourGradient (col::blue, 0.0f, (float) r.getBottom(), col::amber, 0.0f, (float) r.getY() + 6.0f, false));
+        g.fillRoundedRectangle (lit, 2.0f);
+        if (lv > 0.99f) { g.setColour (Colour (0xffe0463c)); g.fillRoundedRectangle (r.toFloat().withHeight (5.0f), 2.0f); }
+        g.setColour (Colour (0x40ffffff));
+        for (float mk : { -6.0f, -18.0f, -36.0f })
+            g.fillRect ((float) r.getX(), (float) r.getBottom() - (mk + 60.0f) / 60.0f * (float) r.getHeight(), (float) r.getWidth(), 1.0f);
+    }
 }
 
 void VrView::paintPlate (Graphics& g)
