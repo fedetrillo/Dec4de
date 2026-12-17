@@ -111,7 +111,9 @@ void AmKnob::paint (Graphics& g)
         const int cell = film.getWidth();
         const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
         const float half = (float) cell * 0.25f;
-        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        const auto dst = Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c);
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), dst);
+        if (dim > 0.0f) { g.setColour (Colours::black.withAlpha (dim)); g.fillEllipse (sb.withSizeKeepingCentre (sb.getWidth() + 4.0f, sb.getHeight() + 4.0f)); }
         return;
     }
     const float rr = sb.getWidth() * 0.5f + 5.0f;
@@ -451,7 +453,9 @@ void AmperEditor::timerCallback()
     const bool cabOn = cabToggle.getToggleState();
     for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabOn ? 1.0f : 0.45f);
     const bool tremOn = proc.apvts.getRawParameterValue ("trem")->load() > 0.5f;
-    for (auto* c : { (Component*) &rate, (Component*) &depth }) c->setAlpha (tremOn ? 1.0f : 0.55f);
+    for (auto* k : { &rate, &depth })
+        if (k->hasFilm()) { k->setAlpha (1.0f); k->setDim (tremOn ? 0.0f : 0.45f); }
+        else k->setAlpha (tremOn ? 1.0f : 0.55f);
     wear.setAlpha (proc.apvts.getRawParameterValue ("des")->load() > 0.5f ? 1.0f : 0.45f);
     micLevel.setAlpha (micToggle.getToggleState() ? 1.0f : 0.45f);
 }

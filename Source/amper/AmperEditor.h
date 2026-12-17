@@ -15,10 +15,13 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void setFilmStrip (juce::Image strip, int frames) { film = std::move (strip); filmFrames = frames; lnf.film = film.isValid(); repaint(); }
+    bool hasFilm() const { return filmFrames > 0; }
+    void setDim (float d) { if (d != dim) { dim = d; repaint(); } }
     juce::Slider slider;
 private:
     juce::Image film;
     int filmFrames = 0;
+    float dim = 0.0f;   // darkens the film-strip knob in place (alpha would let the knob baked in the panel show through)
     struct Lnf : juce::LookAndFeel_V4
     {
         bool film = false;
