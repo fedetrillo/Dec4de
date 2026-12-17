@@ -9,8 +9,8 @@
 #include "../dsp/Room.h"
 #include "../ui/TunerKit.h"
 
-// 4MPER: a 1 W battery amp inside an 80s Spanish Amper push-button telephone.
-// in -> INPUT -> gate -> 2x ([MICRO: earpiece as a mic -> two-transistor mic amp] -> VOLUME -> tremolo -> LM386-style amp on a 9 V battery, sag, DES = worn battery)
+// 4MPER: a 70s transistor office intercom amp + speaker inside an 80s Amper push-button telephone.
+// in -> INPUT -> gate -> 2x (guitar through VOLUME, or MICRO: the earpiece as a mic -> tremolo -> intercom amp: step-up transformer, BC548 + TIP115 class A; DES = tired supply)
 //    -> RLL (hands-free speaker) or TF (handset earpiece); CAB off = LINE (straight from the amp); or an IR
 //    -> ROOM -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
 // CON switches the amp in (off = clean bypass), SILENC switches the tremolo, the keypad recalls presets.
@@ -62,12 +62,11 @@ private:
     static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
-    decade::AmperAmp amp[2];
+    decade::AmperIntercom amp[2];
     decade::AmperTremolo trem[2];
     int lastQ = -1;
     decade::AmperSpeaker speaker;
     decade::AmperEarpiece earpiece;
-    decade::AmperMicro micro[2], micDry;
     juce::dsp::Convolution convolution;
     juce::HeapBlock<float> irBuf, inTap, dryBuf;
     juce::File irFile;

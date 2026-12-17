@@ -278,10 +278,10 @@ AmperEditor::AmperEditor (AmperProcessor& p)
     hqToggle.setTooltip ("High quality while playing. At 44.1 / 48 kHz the amp always runs 2x oversampled, so HQ only changes anything at 88.2 kHz and up. Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     micToggle.setButtonText ("MICRO");
-    micToggle.setTooltip ("MICRO: el auricular del telefono usado como microfono, con el previo de dos transistores (2N3904 + 2N3906) de un adaptador de auricular. Con CON apagado sale solo el micro (para voces); con CON encendido entra al ampli");
-    micLevel.slider.setTooltip ("Nivel: lo fuerte que llega el sonido al auricular-micro. Arriba satura el previo");
+    micToggle.setTooltip ("MICRO: el auricular del telefono usado como microfono delante del intercomunicador, en vez de la guitarra directa. Sirve tambien para voces");
+    micLevel.slider.setTooltip ("Nivel: lo fuerte que llega el sonido al auricular-micro");
     cabToggle.setButtonText ("ALTAVOZ");
-    cabToggle.setTooltip ("Altavoz / auricular del telefono. Apagado = salida de linea, directa del ampli");
+    cabToggle.setTooltip ("Altavoz / auricular del telefono. Apagado = la salida del intercomunicador directa");
     irButton.onClick = [this]
     {
         chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
@@ -296,16 +296,16 @@ AmperEditor::AmperEditor (AmperProcessor& p)
                 repaint();
             });
     };
-    volume.slider.setTooltip ("Volumen: el potenciometro de entrada, cuanto empujas al ampli de 1 W");
-    gain.slider.setTooltip ("Ganancia: la ganancia del chip, de 20 a 200 (26 a 46 dB)");
+    volume.slider.setTooltip ("Volumen: el potenciometro de la guitarra hacia el transformador de entrada del intercomunicador");
+    gain.slider.setTooltip ("Ganancia: R1, la realimentacion del BC548 (330k a 3M3). Arriba mas ganancia y mas corte");
     rate.slider.setTooltip ("Velocidad del tremolo (1 a 11 Hz)");
     depth.slider.setTooltip ("Profundidad del tremolo; arriba se vuelve mas entrecortado");
     conKey.bind (p.apvts, "power");   conKey.setTooltip ("CON: ampli encendido. Apagado = la senal pasa limpia");
     silKey.bind (p.apvts, "trem");    silKey.setTooltip ("SILENC: tremolo encendido / apagado");
-    desKey.bind (p.apvts, "des");     desKey.setTooltip ("DES: pila gastada. Menos tension, mas caida y el chip empieza a cortar (DESGASTE, abajo)");
+    desKey.bind (p.apvts, "des");     desKey.setTooltip ("DES: fuente gastada. Menos tension y mas caida: la etapa en clase A corta antes (DESGASTE, abajo)");
     rllTf.setTooltip ("RLL: el altavoz de manos libres. TF: el auricular (banda telefonica 300-3400 Hz)");
     handset.setTooltip ("Descuelga el auricular (TF) o cuelgalo (RLL, altavoz)");
-    wear.slider.setTooltip ("Desgaste de la pila con DES puesto: 0 = casi nueva, 10 = a punto de morir");
+    wear.slider.setTooltip ("Desgaste de la fuente con DES puesto: 0 = casi sana, 10 = a punto de morir");
 
     const char* legends[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#" };
     for (int i = 0; i < 12; ++i)
@@ -552,7 +552,7 @@ void AmperEditor::paint (Graphics& g)
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
-    paintCard (g, cPila, "PILA", true, false);
+    paintCard (g, cPila, "FUENTE", true, false);
     paintCard (g, cMic, {}, true, false);
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);

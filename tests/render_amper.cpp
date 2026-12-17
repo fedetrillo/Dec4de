@@ -42,19 +42,19 @@ int main (int argc, char** argv)
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {
         { "01_manos_libres",   { {"volume",6},{"gain",4} } },
-        { "02_crunch_pila",    { {"volume",8},{"gain",7} } },
+        { "02_crunch",    { {"volume",8},{"gain",7} } },
         { "03_a_tope",         { {"volume",10},{"gain",10} } },
         { "04_tremolo_lento",  { {"volume",6},{"gain",4},{"trem",1},{"rate",3},{"depth",6} } },
         { "05_tremolo_rapido", { {"volume",7},{"gain",6},{"trem",1},{"rate",7},{"depth",8} } },
-        { "06_pila_gastada",   { {"volume",8},{"gain",8},{"des",1},{"wear",7} } },
-        { "07_pila_muerta",    { {"volume",9},{"gain",10},{"des",1},{"wear",10} } },
+        { "06_fuente_cansada",   { {"volume",8},{"gain",8},{"des",1},{"wear",7} } },
+        { "07_fuente_muerta",    { {"volume",9},{"gain",10},{"des",1},{"wear",10} } },
         { "08_auricular",      { {"volume",6},{"gain",5},{"outsel",1} } },
         { "09_linea_directa",  { {"volume",7},{"gain",6},{"cabon",0} } },
         { "10_limpio",         { {"volume",6},{"gain",0} } },
         { "11_bypass_con_off", { {"power",0} } },
         { "12_micro_al_ampli", { {"volume",7},{"gain",6},{"micro",1},{"miclevel",6} } },
         { "13_micro_a_tope",   { {"volume",9},{"gain",9},{"micro",1},{"miclevel",10} } },
-        { "14_micro_solo",     { {"power",0},{"micro",1},{"miclevel",5} } },
+        { "15_micro_suave",    { {"micro",1},{"miclevel",2},{"gain",3} } },
     };
 
 

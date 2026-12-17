@@ -5,7 +5,6 @@
 namespace
 {
     constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kAmpToFS = 0.26;       // ~3.4 V peak on the speaker flat out -> about -1 dBFS
 
     // one preset per key of the keypad: 1..9, *, 0, #
     struct Preset { const char* key; const char* name; std::vector<std::pair<const char*, float>> values; };
@@ -13,12 +12,12 @@ namespace
     {
         static const std::vector<Preset> p {
             { "1", "Manos Libres",      { {"micro",0},{"volume",6},{"gain",4},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "2", "Crunch de Pila",    { {"micro",0},{"volume",8},{"gain",7},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "2", "Crunch",    { {"micro",0},{"volume",8},{"gain",7},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
             { "3", "A Tope",            { {"micro",0},{"volume",10},{"gain",10},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
             { "4", "Tremolo Lento",     { {"micro",0},{"volume",6},{"gain",4},{"trem",1},{"rate",3},{"depth",6},{"des",0},{"outsel",0},{"cabon",1} } },
             { "5", "Tremolo Rapido",    { {"micro",0},{"volume",7},{"gain",6},{"trem",1},{"rate",7},{"depth",8},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "6", "Pila Gastada",      { {"micro",0},{"volume",8},{"gain",8},{"trem",0},{"des",1},{"wear",7},{"outsel",0},{"cabon",1} } },
-            { "7", "Pila Muerta",       { {"micro",0},{"volume",9},{"gain",10},{"trem",0},{"des",1},{"wear",10},{"outsel",0},{"cabon",1} } },
+            { "6", "Fuente Cansada",      { {"micro",0},{"volume",8},{"gain",8},{"trem",0},{"des",1},{"wear",7},{"outsel",0},{"cabon",1} } },
+            { "7", "Fuente Muerta",       { {"micro",0},{"volume",9},{"gain",10},{"trem",0},{"des",1},{"wear",10},{"outsel",0},{"cabon",1} } },
             { "8", "Auricular",         { {"micro",0},{"volume",6},{"gain",5},{"trem",0},{"des",0},{"outsel",1},{"cabon",1} } },
             { "9", "Auricular Micro",   { {"volume",7},{"gain",6},{"trem",0},{"des",0},{"micro",1},{"miclevel",6},{"outsel",0},{"cabon",1} } },
             { "*", "Linea Directa",     { {"micro",0},{"volume",7},{"gain",6},{"trem",0},{"des",0},{"cabon",0} } },
@@ -62,7 +61,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AmperProcessor::createLayout
     onoff ("trem", "SILENC (Tremolo)", false);
     knob ("rate", "Velocidad", 4.0f);
     knob ("depth", "Profundidad", 6.0f);
-    onoff ("des", "DES (Pila gastada)", false);
+    onoff ("des", "DES (Fuente gastada)", false);
     knob ("wear", "Desgaste", 6.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "RLL/TF", StringArray { "RLL Altavoz", "TF Auricular" }, 0));
     onoff ("micro", "Micro", false);
@@ -154,20 +153,19 @@ void AmperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sPower.setCurrentAndTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
 
-    decade::AmperAmp::Params c;
+    decade::AmperIntercom::Params c;
     c.volume = pVolume->load() / 10.0; c.gain = pGain->load() / 10.0; c.battery = battery();
+    c.mic = pMic->load() > 0.5f ? 1.0 : 0.0; c.level = pMicLevel->load() / 10.0;
     for (int q = 0; q < 2; ++q)
     {
         const double f = q == 1 ? osRate : sampleRate;
         amp[q].setParams (c);
         amp[q].prepare (f);
         trem[q].prepare (f);
-        micro[q].prepare (f);
     }
     lastQ = -1;
     speaker.prepare (sampleRate);
     earpiece.prepare (sampleRate);
-    micDry.prepare (sampleRate);
     irBuf.allocate ((size_t) maxBlock, true);
     inTap.allocate ((size_t) maxBlock, true);
     dryBuf.allocate ((size_t) maxBlock, true);
@@ -252,29 +250,22 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
         }
     }
-    // the dry signal for CON off (bypass), delayed to line up with the amp; with MICRO on, CON off
-    // gives the earpiece-as-a-mic and its mic amp on their own (base rate)
-    const bool micOn = pMic->load() > 0.5f;
-    for (int i = 0; i < numSamples; ++i)
-    {
-        double d = m[i] * sInGain.getCurrentValue();
-        if (micOn) d = 0.9 * micDry.process (d, pMicLevel->load() / 10.0);
-        else d = m[i];
-        dryDelay.pushSample (0, (float) d); dryBuf[i] = dryDelay.popSample (0);
-    }
+    // the dry signal for CON off (bypass), delayed to line up with the amp
+    for (int i = 0; i < numSamples; ++i) { dryDelay.pushSample (0, m[i]); dryBuf[i] = dryDelay.popSample (0); }
 
     const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
-    if (q != lastQ) { if (lastQ >= 0) { amp[q].reset(); trem[q].reset(); micro[q].prepare (q == 1 ? sr * 2.0 : sr); } lastQ = q; }
+    if (q != lastQ) { if (lastQ >= 0) { amp[q].reset(); trem[q].reset(); } lastQ = q; }
 
     float inPeak = 0.0f, drivePeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
     {
         const int n = juce::jmin (kChunk, numSamples - start);
         auto next = [n] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, n - 1)); return (double) s.getNextValue(); };
-        decade::AmperAmp::Params c;
+        decade::AmperIntercom::Params c;
         c.volume = next (sVolume); c.gain = next (sGain); c.battery = next (sBatt);
         amp[q].setParams (c);
-        const double rate = next (sRate), depth = next (sDepth), mic = next (sMic), micLevel = next (sMicLevel);
+        const double rate = next (sRate), depth = next (sDepth);
+        c.mic = next (sMic); c.level = next (sMicLevel);
 
         float* x = m + start;
         for (int i = 0; i < n; ++i)
@@ -295,17 +286,16 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         {
             const double tg = trem[q].next (rate, depth, tremOn);
             double in = u[i] * kVoltsPerFS;
-            if (mic > 0.001) in = (1.0 - mic) * in + mic * micro[q].process (in, micLevel);
             const double y = amp[q].process (in, tg);
             drivePeak = juce::jmax (drivePeak, (float) std::abs (y));
-            u[i] = (float) (y * kAmpToFS);
+            u[i] = (float) y;
         }
         if (q == 1) oversampler.processSamplesDown (block);
         else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
         for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
     }
     inLevel.store (inPeak);
-    drive.store (drivePeak / (0.5f * (float) amp[q].supply()));
+    drive.store ((float) amp[q].drive (drivePeak));
     supply.store ((float) amp[q].supply());
     lfo.store (tremOn ? (float) trem[q].lfo() : 0.5f);
 
