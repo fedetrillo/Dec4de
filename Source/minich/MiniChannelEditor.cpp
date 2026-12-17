@@ -349,6 +349,7 @@ void MiniChannelEditor::timerCallback()
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
     static int lastT = -1;
     if (t != lastT) { lastT = t; repaint (stage); }
+    if (const auto name = proc.getTrackName(); name != shownName) { shownName = name; repaint (P (1200, 240, 1540, 300)); }
 }
 
 void MiniChannelEditor::paintDeck (Graphics& g)
@@ -412,6 +413,17 @@ void MiniChannelEditor::paintDeck (Graphics& g)
         const Point<float> p0 (pv.x + std::cos (a) * 38.0f, pv.y - std::sin (a) * 38.0f), p1 (pv.x + std::cos (a) * 111.0f, pv.y - std::sin (a) * 111.0f);
         g.setColour (Colours::black.withAlpha (0.18f)); g.drawLine (Line<float> (p0.translated (2.5f, 3.0f), p1.translated (2.5f, 3.0f)), 1.6f);
         g.setColour (Colour (0xff121214)); g.drawLine (Line<float> (p0, p1), 1.5f);
+    }
+
+    // ---- cassette label: the track's name in pen (nothing when the host does not tell it)
+    if (const auto name = proc.getTrackName(); name.isNotEmpty())
+    {
+        auto r = P (1226, 256, 1510, 290).toFloat();
+        Graphics::ScopedSaveState ss (g);
+        g.addTransform (AffineTransform::shear (-0.22f, 0.0f).translated (0.22f * r.getCentreY(), 0.0f));
+        g.setColour (Colour (0xff22337a).withAlpha (0.92f));
+        g.setFont (F.interMed (15.0f));
+        g.drawFittedText (name, r.toNearestInt(), Justification::centredLeft, 1, 0.7f);
     }
 
     // ---- counter and speed readout

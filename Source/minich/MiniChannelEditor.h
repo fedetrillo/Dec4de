@@ -103,6 +103,7 @@ private:
     float inLv = 0, outLv = 0, grLv = 0, vuPos = 0, vuVel = 0;
     double reelAngle[2] { 0, 0 }, counter = 127.0;
     double lastTick = 0;
+    juce::String shownName;
 
     tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };
 

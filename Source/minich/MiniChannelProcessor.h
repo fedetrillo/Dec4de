@@ -54,11 +54,21 @@ public:
     std::atomic<double> tapeSeconds { 0.0 };
     void resetCounter() { counterReset.store (true); }
 
+    // the DAW's track name, written on the cassette label (empty when the host does not say)
+    void updateTrackProperties (const TrackProperties& p) override
+    {
+        const juce::ScopedLock sl (nameLock);
+        trackName = p.name.value_or (juce::String()).trim();
+    }
+    juce::String getTrackName() const { const juce::ScopedLock sl (nameLock); return trackName; }
+
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
+    juce::CriticalSection nameLock;
+    juce::String trackName;
     static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 

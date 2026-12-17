@@ -131,6 +131,7 @@ int main (int argc, char** argv)
         for (int s = 0; s < (int) fs && s + block < src.getNumSamples(); s += block)
         { juce::AudioBuffer<float> io (2, block); io.clear(); io.copyFrom (0, 0, src, 0, s, block); proc.processBlock (io, midi); }
         if (adv) proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        else { juce::AudioProcessor::TrackProperties tp; tp.name = "Voz Fede"; proc.updateTrackProperties (tp); }
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile (adv ? "gui_adv.png" : "gui.png"); f.deleteFile();
