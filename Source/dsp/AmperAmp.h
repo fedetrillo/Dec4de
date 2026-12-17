@@ -150,4 +150,45 @@ public:
 private:
     Biquad f[6];
 };
+
+// MICRO: the handset earpiece used as a microphone (the classic trick: the small dynamic receiver,
+// not the carbon / electret mic), into the two-transistor line-powered mic amp of a handset adapter
+// (2N3904 common emitter + 2N3906, R5 330, R6 2k2 / R7 4k7 / R8 3k3 bias and feedback, C6 10u in,
+// C5 .02u out to the line, C7 .02u across the supply).
+// The receiver as a mic: no lows, a big honky resonance near 1 kHz, a second peak near 3 kHz, nothing
+// above ~4.5 kHz, low output. The amp: ~26 dB, a ~6 V line supply, soft asymmetric BJT clipping, and the
+// .02u coupling into the line's ~600 ohm thinning the bottom further.
+class AmperMicro
+{
+public:
+    void prepare (double fs)
+    {
+        cap[0].setHighPass (fs, 280.0, 0.7);
+        cap[1].setPeak (fs, 950.0, 3.0, 9.0);       // receiver diaphragm resonance
+        cap[2].setPeak (fs, 2900.0, 3.5, 6.0);
+        cap[3].setPeak (fs, 1800.0, 2.5, -4.0);
+        cap[4].setLowPass (fs, 4300.0, 1.0);
+        cap[5].setLowPass (fs, 5200.0, 0.6);
+        inHp.setLowPass (fs, 15.0);                 // C6 10u into the bias divider
+        outHp.setLowPass (fs, 420.0);               // C5 .02u into ~600 ohm and the line network
+        for (auto& b : cap) b.reset();
+        inHp.reset(); outHp.reset();
+    }
+    // x in volts at the jack; level 0..1 = how loud you play into the receiver
+    inline double process (double x, double level)
+    {
+        double s = x * (0.05 + 0.6 * level * level);
+        for (auto& b : cap) s = b.process (s);
+        s = inHp.highPass (s);
+        // feedback pair: ~20x, swing limited by the ~6 V line supply (more room up than down)
+        double y = 20.0 * s;
+        y = y >= 0.0 ? 2.4 * std::tanh (y / 2.4) : -1.4 * std::tanh (-y / 1.4);
+        y = outHp.highPass (y);
+        return 0.3 * y;    // back to roughly guitar level for the amp
+    }
+private:
+    Biquad cap[6];
+    OnePole inHp, outHp;
+};
 }
+

@@ -12,18 +12,18 @@ namespace
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "1", "Manos Libres",      { {"volume",6},{"gain",4},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "2", "Crunch de Pila",    { {"volume",8},{"gain",7},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "3", "A Tope",            { {"volume",10},{"gain",10},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "4", "Tremolo Lento",     { {"volume",6},{"gain",4},{"trem",1},{"rate",3},{"depth",6},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "5", "Tremolo Rapido",    { {"volume",7},{"gain",6},{"trem",1},{"rate",7},{"depth",8},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "6", "Pila Gastada",      { {"volume",8},{"gain",8},{"trem",0},{"des",1},{"wear",7},{"outsel",0},{"cabon",1} } },
-            { "7", "Pila Muerta",       { {"volume",9},{"gain",10},{"trem",0},{"des",1},{"wear",10},{"outsel",0},{"cabon",1} } },
-            { "8", "Auricular",         { {"volume",6},{"gain",5},{"trem",0},{"des",0},{"outsel",1},{"cabon",1} } },
-            { "9", "Conferencia",       { {"volume",8},{"gain",9},{"trem",1},{"rate",5},{"depth",4},{"des",1},{"wear",5},{"outsel",1},{"cabon",1} } },
-            { "*", "Linea Directa",     { {"volume",7},{"gain",6},{"trem",0},{"des",0},{"cabon",0} } },
-            { "0", "Limpio",            { {"volume",6},{"gain",0},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "#", "Comunicando",       { {"volume",9},{"gain",9},{"trem",1},{"rate",8},{"depth",10},{"des",1},{"wear",8},{"outsel",0},{"cabon",1} } },
+            { "1", "Manos Libres",      { {"micro",0},{"volume",6},{"gain",4},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "2", "Crunch de Pila",    { {"micro",0},{"volume",8},{"gain",7},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "3", "A Tope",            { {"micro",0},{"volume",10},{"gain",10},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "4", "Tremolo Lento",     { {"micro",0},{"volume",6},{"gain",4},{"trem",1},{"rate",3},{"depth",6},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "5", "Tremolo Rapido",    { {"micro",0},{"volume",7},{"gain",6},{"trem",1},{"rate",7},{"depth",8},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "6", "Pila Gastada",      { {"micro",0},{"volume",8},{"gain",8},{"trem",0},{"des",1},{"wear",7},{"outsel",0},{"cabon",1} } },
+            { "7", "Pila Muerta",       { {"micro",0},{"volume",9},{"gain",10},{"trem",0},{"des",1},{"wear",10},{"outsel",0},{"cabon",1} } },
+            { "8", "Auricular",         { {"micro",0},{"volume",6},{"gain",5},{"trem",0},{"des",0},{"outsel",1},{"cabon",1} } },
+            { "9", "Auricular Micro",   { {"volume",7},{"gain",6},{"trem",0},{"des",0},{"micro",1},{"miclevel",6},{"outsel",0},{"cabon",1} } },
+            { "*", "Linea Directa",     { {"micro",0},{"volume",7},{"gain",6},{"trem",0},{"des",0},{"cabon",0} } },
+            { "0", "Limpio",            { {"micro",0},{"volume",6},{"gain",0},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
+            { "#", "Comunicando",       { {"micro",0},{"volume",9},{"gain",9},{"trem",1},{"rate",8},{"depth",10},{"des",1},{"wear",8},{"outsel",0},{"cabon",1} } },
         };
         return p;
     }
@@ -65,6 +65,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout AmperProcessor::createLayout
     onoff ("des", "DES (Pila gastada)", false);
     knob ("wear", "Desgaste", 6.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "RLL/TF", StringArray { "RLL Altavoz", "TF Auricular" }, 0));
+    onoff ("micro", "Micro", false);
+    knob ("miclevel", "Micro Nivel", 5.0f);
     onoff ("cabon", "Altavoz", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabmodel", 1 }, "Cab Type", StringArray { "Original", "IR" }, 0));
     onoff ("roomon", "Room", true);
@@ -96,7 +98,7 @@ AmperProcessor::AmperProcessor()
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pVolume = P ("volume"); pGain = P ("gain"); pRate = P ("rate"); pDepth = P ("depth"); pTrem = P ("trem");
     pPower = P ("power"); pDes = P ("des"); pWear = P ("wear");
-    pOutSel = P ("outsel"); pCabOn = P ("cabon"); pCabType = P ("cabmodel");
+    pOutSel = P ("outsel"); pMic = P ("micro"); pMicLevel = P ("miclevel"); pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
     adv.bind (apvts);
@@ -135,13 +137,15 @@ void AmperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampler.initProcessing ((size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
-    for (auto* s : { &sVolume, &sGain, &sRate, &sDepth, &sBatt }) s->reset (sampleRate, 0.05);
+    for (auto* s : { &sVolume, &sGain, &sRate, &sDepth, &sBatt, &sMicLevel }) s->reset (sampleRate, 0.05);
+    sMicLevel.setCurrentAndTargetValue (pMicLevel->load() / 10.0f);
     sVolume.setCurrentAndTargetValue (pVolume->load() / 10.0f);
     sGain.setCurrentAndTargetValue (pGain->load() / 10.0f);
     sRate.setCurrentAndTargetValue (pRate->load() / 10.0f);
     sDepth.setCurrentAndTargetValue (pDepth->load() / 10.0f);
     sBatt.setCurrentAndTargetValue ((float) battery());
-    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sEar, &sCabGain, &sPower }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sEar, &sCabGain, &sPower, &sMic }) s->reset (sampleRate, 0.03);
+    sMic.setCurrentAndTargetValue (pMic->load() > 0.5f ? 1.0f : 0.0f);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
@@ -158,10 +162,12 @@ void AmperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         amp[q].setParams (c);
         amp[q].prepare (f);
         trem[q].prepare (f);
+        micro[q].prepare (f);
     }
     lastQ = -1;
     speaker.prepare (sampleRate);
     earpiece.prepare (sampleRate);
+    micDry.prepare (sampleRate);
     irBuf.allocate ((size_t) maxBlock, true);
     inTap.allocate ((size_t) maxBlock, true);
     dryBuf.allocate ((size_t) maxBlock, true);
@@ -217,6 +223,8 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     sEar.setTargetValue (pOutSel->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
     sPower.setTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
+    sMic.setTargetValue (pMic->load() > 0.5f ? 1.0f : 0.0f);
+    sMicLevel.setTargetValue (pMicLevel->load() / 10.0f);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
@@ -244,11 +252,19 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
         }
     }
-    // the dry signal for CON off (bypass), delayed to line up with the amp
-    for (int i = 0; i < numSamples; ++i) { dryDelay.pushSample (0, m[i]); dryBuf[i] = dryDelay.popSample (0); }
+    // the dry signal for CON off (bypass), delayed to line up with the amp; with MICRO on, CON off
+    // gives the earpiece-as-a-mic and its mic amp on their own (base rate)
+    const bool micOn = pMic->load() > 0.5f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double d = m[i] * sInGain.getCurrentValue();
+        if (micOn) d = 0.9 * micDry.process (d, pMicLevel->load() / 10.0);
+        else d = m[i];
+        dryDelay.pushSample (0, (float) d); dryBuf[i] = dryDelay.popSample (0);
+    }
 
     const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
-    if (q != lastQ) { if (lastQ >= 0) { amp[q].reset(); trem[q].reset(); } lastQ = q; }
+    if (q != lastQ) { if (lastQ >= 0) { amp[q].reset(); trem[q].reset(); micro[q].prepare (q == 1 ? sr * 2.0 : sr); } lastQ = q; }
 
     float inPeak = 0.0f, drivePeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
@@ -258,7 +274,7 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         decade::AmperAmp::Params c;
         c.volume = next (sVolume); c.gain = next (sGain); c.battery = next (sBatt);
         amp[q].setParams (c);
-        const double rate = next (sRate), depth = next (sDepth);
+        const double rate = next (sRate), depth = next (sDepth), mic = next (sMic), micLevel = next (sMicLevel);
 
         float* x = m + start;
         for (int i = 0; i < n; ++i)
@@ -278,7 +294,9 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < un; ++i)
         {
             const double tg = trem[q].next (rate, depth, tremOn);
-            const double y = amp[q].process (u[i] * kVoltsPerFS, tg);
+            double in = u[i] * kVoltsPerFS;
+            if (mic > 0.001) in = (1.0 - mic) * in + mic * micro[q].process (in, micLevel);
+            const double y = amp[q].process (in, tg);
             drivePeak = juce::jmax (drivePeak, (float) std::abs (y));
             u[i] = (float) (y * kAmpToFS);
         }

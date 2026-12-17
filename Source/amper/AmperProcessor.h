@@ -10,7 +10,7 @@
 #include "../ui/TunerKit.h"
 
 // 4MPER: a 1 W battery amp inside an 80s Spanish Amper push-button telephone.
-// in -> INPUT -> gate -> 2x (VOLUME -> tremolo -> LM386-style amp on a 9 V battery, sag, DES = worn battery)
+// in -> INPUT -> gate -> 2x ([MICRO: earpiece as a mic -> two-transistor mic amp] -> VOLUME -> tremolo -> LM386-style amp on a 9 V battery, sag, DES = worn battery)
 //    -> RLL (hands-free speaker) or TF (handset earpiece); CAB off = LINE (straight from the amp); or an IR
 //    -> ROOM -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
 // CON switches the amp in (off = clean bypass), SILENC switches the tremolo, the keypad recalls presets.
@@ -67,6 +67,7 @@ private:
     int lastQ = -1;
     decade::AmperSpeaker speaker;
     decade::AmperEarpiece earpiece;
+    decade::AmperMicro micro[2], micDry;
     juce::dsp::Convolution convolution;
     juce::HeapBlock<float> irBuf, inTap, dryBuf;
     juce::File irFile;
@@ -89,11 +90,11 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sVolume, sGain, sRate, sDepth, sBatt, sInGain, sOutGain, sRoomMix, sRoomGain, sEar, sCabGain, sPower;
+    juce::SmoothedValue<float> sVolume, sGain, sRate, sDepth, sBatt, sInGain, sOutGain, sRoomMix, sRoomGain, sEar, sCabGain, sPower, sMic, sMicLevel;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pVolume, *pGain, *pRate, *pDepth, *pTrem, *pPower, *pDes, *pWear,
-                       *pOutSel, *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ;
+                       *pOutSel, *pMic, *pMicLevel, *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ;
     double battery() { return pDes->load() > 0.5f ? 1.0 - 0.1 * (double) pWear->load() : 1.0; }
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AmperProcessor)

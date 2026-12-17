@@ -263,7 +263,8 @@ AmperEditor::AmperEditor (AmperProcessor& p)
       rate (p.apvts, "rate", "VELOCIDAD"), depth (p.apvts, "depth", "PROFUND."),
       conKey ("CON", true), silKey ("SILENC", true), desKey ("DES", true),
       rllTf (p.apvts, "outsel"), handset (p.apvts, "outsel"),
-      wear (p.apvts, "wear", "DESGASTE"),
+      wear (p.apvts, "wear", "DESGASTE"), micLevel (p.apvts, "miclevel", "NIVEL"),
+      micAtt (p.apvts, "micro", micToggle),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
       cabAtt (p.apvts, "cabon", cabToggle),
@@ -276,6 +277,9 @@ AmperEditor::AmperEditor (AmperProcessor& p)
     hqToggle.setButtonText ("HQ");
     hqToggle.setTooltip ("High quality while playing. At 44.1 / 48 kHz the amp always runs 2x oversampled, so HQ only changes anything at 88.2 kHz and up. Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
+    micToggle.setButtonText ("MICRO");
+    micToggle.setTooltip ("MICRO: el auricular del telefono usado como microfono, con el previo de dos transistores (2N3904 + 2N3906) de un adaptador de auricular. Con CON apagado sale solo el micro (para voces); con CON encendido entra al ampli");
+    micLevel.slider.setTooltip ("Nivel: lo fuerte que llega el sonido al auricular-micro. Arriba satura el previo");
     cabToggle.setButtonText ("ALTAVOZ");
     cabToggle.setTooltip ("Altavoz / auricular del telefono. Apagado = salida de linea, directa del ampli");
     irButton.onClick = [this]
@@ -315,7 +319,7 @@ AmperEditor::AmperEditor (AmperProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &volume, &gain, &rate, &depth, &conKey, &silKey, &desKey, &rllTf, &handset, &wear, &roomMix, &roomSize, &roomToggle,
+             &volume, &gain, &rate, &depth, &conKey, &silKey, &desKey, &rllTf, &handset, &wear, &micLevel, &micToggle, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -403,6 +407,7 @@ void AmperEditor::timerCallback()
     const bool tremOn = proc.apvts.getRawParameterValue ("trem")->load() > 0.5f;
     for (auto* c : { (Component*) &rate, (Component*) &depth }) c->setAlpha (tremOn ? 1.0f : 0.55f);
     wear.setAlpha (proc.apvts.getRawParameterValue ("des")->load() > 0.5f ? 1.0f : 0.45f);
+    micLevel.setAlpha (micToggle.getToggleState() ? 1.0f : 0.45f);
 }
 
 void AmperEditor::paintDisplay (Graphics& g)
@@ -548,6 +553,7 @@ void AmperEditor::paint (Graphics& g)
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cPila, "PILA", true, false);
+    paintCard (g, cMic, {}, true, false);
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
     const String ir = proc.getIrName();
@@ -633,6 +639,7 @@ void AmperEditor::resized()
     drawer = getLocalBounds().withTop (kClosedH);
     advPanel.setBounds (drawer);
     cPila = s.removeFromLeft (150); s.removeFromLeft (10);
+    cMic = s.removeFromLeft (170); s.removeFromLeft (10);
     cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
     constexpr int kH = 100;
@@ -640,6 +647,10 @@ void AmperEditor::resized()
         auto bb = cPila.reduced (10, 8);
         bb.removeFromTop (26);
         wear.setBounds (bb.withSizeKeepingCentre (80, kH));
+    }
+    {
+        auto mb = layoutCardHeader (cMic, &micToggle, 100, nullptr, 0);
+        micLevel.setBounds (mb.withSizeKeepingCentre (80, kH));
     }
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 100, nullptr, 0);

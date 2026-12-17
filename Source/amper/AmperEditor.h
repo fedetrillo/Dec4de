@@ -102,7 +102,9 @@ private:
     AmSwitch rllTf;
     AmHandset handset;
 
-    MiniKnob wear;
+    MiniKnob wear, micLevel;
+    juce::ToggleButton micToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment micAtt;
     MiniKnob roomMix, roomSize;
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
@@ -113,7 +115,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, body, face, display, grille, ledRect, jackRect, logoSlot, inMeter, outMeter, grRect,
-                         cPila, cRoom, cCab, irNameRect, drawer;
+                         cPila, cMic, cRoom, cCab, irNameRect, drawer;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;

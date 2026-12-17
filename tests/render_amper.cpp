@@ -52,6 +52,9 @@ int main (int argc, char** argv)
         { "09_linea_directa",  { {"volume",7},{"gain",6},{"cabon",0} } },
         { "10_limpio",         { {"volume",6},{"gain",0} } },
         { "11_bypass_con_off", { {"power",0} } },
+        { "12_micro_al_ampli", { {"volume",7},{"gain",6},{"micro",1},{"miclevel",6} } },
+        { "13_micro_a_tope",   { {"volume",9},{"gain",9},{"micro",1},{"miclevel",10} } },
+        { "14_micro_solo",     { {"power",0},{"micro",1},{"miclevel",5} } },
     };
 
 
