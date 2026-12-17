@@ -42,6 +42,8 @@ TeslaEditor::TeslaEditor (TeslaProcessor& p)
       gap (p.apvts, "gap", "GAP", Colour (0xff1b1c1f)),
       distance (p.apvts, "distance", "DISTANCE", Colour (0xff1b1c1f)),
       mix (p.apvts, "mix", "MIX", Colour (0xff1b1c1f)),
+      cabAtt (p.apvts, "cabon", cabToggle),
+      cabType (p.apvts, "cabmodel", { "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
       advPanel (p.apvts, p.adv, p.limitGR)
@@ -50,6 +52,22 @@ TeslaEditor::TeslaEditor (TeslaProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     roomToggle.setButtonText ("ROOM");
+    cabToggle.setButtonText ("CAB");
+    cabToggle.setTooltip ("Un altavoz de guitarra delante de la bobina (o un IR). Apagado = la chispa tal cual, el aire");
+    irButton.onClick = [this]
+    {
+        chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+            [this] (const FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (! f.existsAsFile()) return;
+                proc.loadImpulseResponse (f);
+                if (auto* prm = proc.apvts.getParameter ("cabmodel"))
+                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) TeslaProcessor::cabIR));
+                repaint();
+            });
+    };
 
     onTime.setScaleLabels ({ "20", "", "120", "", "400" });
     bps.setScaleLabels ({ "100", "", "600", "", "2k" });
@@ -73,7 +91,7 @@ TeslaEditor::TeslaEditor (TeslaProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &modeSel, &mainsSel, &power, &onTime, &bps, &track, &dyn, &arc, &bias, &gap, &distance, &mix,
-             &roomMix, &roomSize, &roomToggle })
+             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
@@ -153,6 +171,7 @@ void TeslaEditor::timerCallback()
 
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
+    for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabToggle.getToggleState() ? 1.0f : 0.45f);
     const int md = mode();
     if (md != lastMode)
     {
@@ -305,6 +324,13 @@ void TeslaEditor::paint (Graphics& g)
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cRoom, {}, true, false);
+    paintCard (g, cCab, {}, true, false);
+    {
+        const String ir = proc.getIrName();
+        g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
+        g.setFont (ui::Fonts::get().interMed (12.0f));
+        g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
+    }
     paintCard (g, cInfo, "BOBINA", true, false);
     auto& F = ui::Fonts::get();
     static const char* info[] {
@@ -384,6 +410,16 @@ void TeslaEditor::resized()
     drawer = getLocalBounds().withTop (kClosedH);
     advPanel.setBounds (drawer);
     cRoom = s.removeFromRight (230); s.removeFromRight (10);
+    cCab = s.removeFromRight (440); s.removeFromRight (10);
     cInfo = s;
+    {
+        auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+        cb.removeFromTop (12);
+        cabType.setBounds (cb.removeFromTop (30));
+        cb.removeFromTop (14);
+        auto irRow = cb.removeFromTop (26);
+        irButton.setBounds (irRow.removeFromLeft (84));
+        irNameRect = irRow.withTrimmedLeft (8);
+    }
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, 100);
 }

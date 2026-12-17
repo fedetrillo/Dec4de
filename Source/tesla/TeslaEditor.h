@@ -38,6 +38,13 @@ private:
     Segmented modeSel, mainsSel;
     FaceKnob power, onTime, bps, track, dyn, arc, bias, gap, distance, mix;
 
+    juce::ToggleButton cabToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment cabAtt;
+    Segmented cabType;
+    juce::TextButton irButton { "LOAD IR" };
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> cCab, irNameRect;
+
     MiniKnob roomMix, roomSize;
     juce::ToggleButton roomToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;

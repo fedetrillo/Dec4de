@@ -61,6 +61,7 @@ int main (int argc, char** argv)
         TeslaProcessor proc;
         proc.setPlayConfigDetails (1, 2, fs, block);
         proc.setCurrentProgram (sc.program);
+        if (const char* cb = std::getenv ("CAB")) { setP (proc, "cabon", 1.0f); setP (proc, "cabmodel", (float) std::atof (cb)); }
         proc.prepareToPlay (fs, block);
         juce::AudioBuffer<float> out (2, riff.getNumSamples()); juce::MidiBuffer midi;
         double t0 = juce::Time::getMillisecondCounterHiRes();
@@ -76,7 +77,7 @@ int main (int argc, char** argv)
         bool finite = true; for (int c = 0; c < 2; ++c) for (int i = 0; i < out.getNumSamples(); ++i) if (! std::isfinite (out.getSample (c, i))) finite = false;
         printf ("%-28s peak=%6.3f rms=%6.4f finite=%d cpu=%.1f%% latency=%d\n", sc.name.toRawUTF8(), out.getMagnitude (0, out.getNumSamples()),
                 out.getRMSLevel (0, 0, out.getNumSamples()), finite, 100.0 * ms / 1000.0 / (riff.getNumSamples() / fs), proc.getLatencySamples());
-        auto f = outDir.getChildFile (sc.name + ".wav"); f.deleteFile();
+        auto f = outDir.getChildFile (sc.name + (std::getenv ("CAB") ? "_cab" : "") + ".wav"); f.deleteFile();
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 2, 24, {}, 0));
         w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
