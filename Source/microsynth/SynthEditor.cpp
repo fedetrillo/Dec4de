@@ -114,6 +114,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
              &modelSel, &trigger, &sub, &guitar, &octave, &square, &attack, &resonance, &start, &stop, &rate, &squelch })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
+    advButton.setTooltip ("Advanced: spectrum analyser, six-band EQ with the output filters, limiter / clipper");
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
 
@@ -172,6 +173,8 @@ void SynthEditor::setAdvanced (bool open)
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setToggleState (open, dontSendNotification);
+    advButton.getProperties().set ("active", open);
+    advButton.repaint();
     advPanel.setVisible (open);
     setSize (kW, open ? kOpenH : kClosedH);
 }
@@ -314,6 +317,9 @@ void SynthEditor::paintPanel (Graphics& g)
         auto b = modelSel.getBounds().toFloat().expanded (5.0f);
         g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (b, 6.0f);
         g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (b.translated (0, 1.0f), 6.0f, 1.0f);
+        auto ab = advButton.getBounds().toFloat().expanded (5.0f);
+        g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (ab, 6.0f);
+        g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (ab.translated (0, 1.0f), 6.0f, 1.0f);
         g.setColour (cream.withAlpha (0.85f));
         drawTracked (g, "MODELO", modelSel.getBounds().toFloat().translated (-96.0f, 0).withWidth (84.0f), F.narrow (13.0f), 0.25f, Justification::centredRight);
     }
@@ -418,16 +424,14 @@ void SynthEditor::resized()
     }
 
     // ---- stage: the synth's panel
-    {
-        auto st = stage.reduced (0, 18);
-        advButton.setBounds (st.removeFromRight (54).withTrimmedRight (14).withSizeKeepingCentre (40, 220));
-        panel = st.withTrimmedLeft (22).withTrimmedRight (6);
-    }
+    panel = stage.reduced (22, 18);
     auto pr = panel.reduced (28, 18);
     auto head = pr.removeFromTop (60);
     logoRect = head.removeFromLeft (420);
     ledRect = Rectangle<int> (12, 12).withCentre ({ head.getRight() - 30, head.getCentreY() - 6 });
-    head.removeFromRight (80);
+    head.removeFromRight (70);
+    advButton.setBounds (head.removeFromRight (130).withSizeKeepingCentre (130, 30));
+    head.removeFromRight (30);
     modelSel.setBounds (head.removeFromRight (240).withSizeKeepingCentre (240, 30));
     pr.removeFromTop (44);
 

@@ -68,7 +68,7 @@ private:
 
 
     juce::Rectangle<int> topBar, stage, panel, logoRect, scope, ledRect, inMeter, outMeter, grRect, drawer;
-    AdvancedTab advButton;
+    juce::TextButton advButton { "ADVANCED" };   // in the panel header, beside the model selector
     AdvancedPanel advPanel;
     bool advOpen = false;
     void setAdvanced (bool open);
