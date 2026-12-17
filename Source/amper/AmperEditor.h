@@ -14,10 +14,14 @@ public:
     ~AmKnob() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void setFilmStrip (juce::Image strip, int frames) { film = std::move (strip); filmFrames = frames; lnf.film = film.isValid(); repaint(); }
     juce::Slider slider;
 private:
+    juce::Image film;
+    int filmFrames = 0;
     struct Lnf : juce::LookAndFeel_V4
     {
+        bool film = false;
         void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     } lnf;
     juce::String label;
@@ -36,6 +40,8 @@ public:
     std::function<void()> onPress;
     std::function<bool()> isLit;
     void bind (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
+    bool printed = false;   // the key is on the rendered panel; the editor paints the pressed / lit state
+    bool lit() const { return isLit && isLit(); }
 private:
     juce::String legend;
     bool fn, down = false;
@@ -51,6 +57,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     int selected = 0;
+    bool printed = false;
 private:
     juce::ParameterAttachment att;
 };
@@ -64,6 +71,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     bool hitTest (int x, int y) override;
     int selected = 0;
+    bool printed = false;
 private:
     juce::Path shape (juce::Rectangle<float>) const;
     juce::ParameterAttachment att;
@@ -87,6 +95,7 @@ private:
 
     AmperProcessor& proc;
     DecadeLookAndFeel lnf;
+    juce::Image panelImg, panelOn, panelTf;   // Blender renders of the stage at 2x (blender/4mper/amper_front.py)
 
     MiniKnob inKnob, thrKnob, outKnob, lowCut, highCut;
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
@@ -114,13 +123,14 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, stage, body, face, display, grille, ledRect, jackRect, logoSlot, inMeter, outMeter, grRect,
+    juce::Rectangle<int> topBar, stage, brandRect, body, face, display, grille, ledRect, jackRect, logoSlot, inMeter, outMeter, grRect,
                          cPila, cMic, cRoom, cCab, irNameRect, drawer;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;
     void setAdvanced (bool open);
 
+    int lastTf = -1;
     float inLv = 0, outLv = 0, grLv = 0, driveLv = 0, vBat = 9.4f, lfoLv = 0.5f;
 
     tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };

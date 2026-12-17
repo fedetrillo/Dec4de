@@ -417,6 +417,13 @@ juce_add_binary_data(MahaffayImg HEADER_NAME MahaffayImg.h NAMESPACE MahaffayImg
     Resources/mahaffay/button.jpg)
 set_target_properties(MahaffayImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(AmperImg HEADER_NAME AmperImg.h NAMESPACE AmperImg SOURCES
+    Resources/amper/panel.jpg
+    Resources/amper/panel_on.jpg
+    Resources/amper/panel_tf.jpg
+    Resources/amper/knob.jpg)
+set_target_properties(AmperImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -439,6 +446,7 @@ endforeach()
 
 target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
+target_link_libraries(Amper PRIVATE AmperImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -549,6 +557,6 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderAmper PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderAmper PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="4MPER")
-    target_link_libraries(RenderAmper PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderAmper PRIVATE AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
 endif()

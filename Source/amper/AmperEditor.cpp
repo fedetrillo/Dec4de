@@ -1,4 +1,10 @@
 #include "AmperEditor.h"
+#if __has_include("AmperImg.h")
+ #include "AmperImg.h"
+ #define AM_HAS_IMG 1
+#else
+ #define AM_HAS_IMG 0
+#endif
 
 using namespace juce;
 
@@ -39,6 +45,7 @@ namespace
 // ---------------------------------------------------------------------------------------------- AmKnob
 void AmKnob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider&)
 {
+    if (film) return;
     const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
     const auto c = area.getCentre();
     const float R = jmin (area.getWidth(), area.getHeight()) * 0.5f;
@@ -99,6 +106,14 @@ void AmKnob::paint (Graphics& g)
     auto b = getLocalBounds().toFloat();
     auto sb = slider.getBounds().toFloat();
     const auto c = sb.getCentre();
+    if (filmFrames > 0 && film.isValid())
+    {
+        const int cell = film.getWidth();
+        const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
+        const float half = (float) cell * 0.25f;
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        return;
+    }
     const float rr = sb.getWidth() * 0.5f + 5.0f;
     for (int i = 0; i <= 10; ++i)
     {
@@ -129,6 +144,7 @@ void AmKey::mouseUp (const MouseEvent&) { down = false; repaint(); }
 
 void AmKey::paint (Graphics& g)
 {
+    if (printed) return;
     auto& F = ui::Fonts::get();
     auto b = getLocalBounds().toFloat();
     auto cap = fn ? b.withTrimmedTop (16.0f) : b;
@@ -181,6 +197,7 @@ AmSwitch::AmSwitch (AudioProcessorValueTreeState& s, const String& id)
 void AmSwitch::mouseDown (const MouseEvent&) { att.setValueAsCompleteGesture (selected == 0 ? 1.0f : 0.0f); }
 void AmSwitch::paint (Graphics& g)
 {
+    if (printed) return;
     auto& F = ui::Fonts::get();
     auto b = getLocalBounds().toFloat();
     auto k = Rectangle<float> (30.0f, 30.0f).withCentre ({ b.getCentreX(), b.getY() + 18.0f });
@@ -209,50 +226,47 @@ AmHandset::AmHandset (AudioProcessorValueTreeState& s, const String& id)
     att.sendInitialUpdate();
 }
 void AmHandset::mouseDown (const MouseEvent&) { att.setValueAsCompleteGesture (selected == 0 ? 1.0f : 0.0f); }
-bool AmHandset::hitTest (int x, int y) { return shape (getLocalBounds().toFloat().reduced (4.0f, 10.0f)).contains ((float) x, (float) y); }
+bool AmHandset::hitTest (int x, int y) { return shape (getLocalBounds().toFloat().reduced (8.0f, 4.0f)).contains ((float) x, (float) y); }
 
 Path AmHandset::shape (Rectangle<float> r) const
 {
-    // two round cups joined by the handle
-    const float cupR = r.getHeight() * 0.5f;
+    // standing: earpiece cup on top, mouthpiece cup at the bottom, the handle between
+    const float cupR = r.getWidth() * 0.5f;
     Path p;
     p.addEllipse (Rectangle<float> (cupR * 2.0f, cupR * 2.0f).withPosition (r.getX(), r.getY()));
-    p.addEllipse (Rectangle<float> (cupR * 2.0f, cupR * 2.0f).withPosition (r.getRight() - cupR * 2.0f, r.getY()));
-    p.addRoundedRectangle (Rectangle<float> (r.getX() + cupR, r.getCentreY() - cupR * 0.42f, r.getWidth() - cupR * 2.0f, cupR * 0.84f), cupR * 0.3f);
+    p.addEllipse (Rectangle<float> (cupR * 2.0f, cupR * 2.0f).withPosition (r.getX(), r.getBottom() - cupR * 2.0f));
+    p.addRoundedRectangle (Rectangle<float> (r.getCentreX() - cupR * 0.42f, r.getY() + cupR, cupR * 0.84f, r.getHeight() - cupR * 2.0f), cupR * 0.3f);
     return p;
 }
 
 void AmHandset::paint (Graphics& g)
 {
+    if (printed) return;
     const bool lifted = selected == 1;
-    auto r = getLocalBounds().toFloat().reduced (4.0f, 10.0f);
-    if (lifted) r = r.translated (0, -8.0f);
+    auto r = getLocalBounds().toFloat().reduced (8.0f, 4.0f);
+    if (lifted) r = r.translated (6.0f, -6.0f);
     const auto p = shape (r);
-    const float cupR = r.getHeight() * 0.5f;
+    const float cupR = r.getWidth() * 0.5f;
     g.setColour (Colours::black.withAlpha (lifted ? 0.35f : 0.55f));
-    g.fillPath (p, AffineTransform::translation (lifted ? 8.0f : 3.0f, lifted ? 16.0f : 6.0f));
+    g.fillPath (p, AffineTransform::translation (lifted ? 10.0f : 4.0f, lifted ? 14.0f : 6.0f));
     glossyOlive (g, p, r, false);
-    // the seam along the handle
-    g.setColour (Colours::black.withAlpha (0.25f));
-    g.drawHorizontalLine ((int) (r.getCentreY() + cupR * 0.1f), r.getX() + cupR * 1.6f, r.getRight() - cupR * 1.6f);
-    // mouthpiece (left, many holes) and earpiece (right, a few)
     auto holes = [&g] (Point<float> c, float spread, int rings)
     {
         g.setColour (Colour (0xff10160a));
-        g.fillEllipse (Rectangle<float> (3.6f, 3.6f).withCentre (c));
+        g.fillEllipse (Rectangle<float> (4.4f, 4.4f).withCentre (c));
         for (int ring = 1; ring <= rings; ++ring)
             for (int i = 0; i < ring * 6; ++i)
             {
                 const float a = (float) i * MathConstants<float>::twoPi / (float) (ring * 6);
-                g.fillEllipse (Rectangle<float> (3.6f, 3.6f).withCentre (c.getPointOnCircumference (spread * (float) ring, a)));
+                g.fillEllipse (Rectangle<float> (4.4f, 4.4f).withCentre (c.getPointOnCircumference (spread * (float) ring, a)));
             }
     };
-    holes ({ r.getX() + cupR, r.getCentreY() }, 10.0f, 3);
-    holes ({ r.getRight() - cupR, r.getCentreY() }, 8.0f, 1);
+    holes ({ r.getCentreX(), r.getY() + cupR }, 10.0f, 1);
+    holes ({ r.getCentreX(), r.getBottom() - cupR }, 13.0f, 3);
 }
 
 // ---------------------------------------------------------------------------------------------- editor
-namespace { constexpr int kW = 1320, kStageH = 430, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
+namespace { constexpr int kW = 1320, kStageH = 500, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
 
 AmperEditor::AmperEditor (AmperProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -316,6 +330,37 @@ AmperEditor::AmperEditor (AmperProcessor& p)
         k->setTooltip (proc.getProgramName (i));
         addAndMakeVisible (k);
     }
+
+#if AM_HAS_IMG
+    {
+        auto load = [] (const char* name) { int n = 0; auto* d = AmperImg::getNamedResource (name, n); return d != nullptr ? ImageCache::getFromMemory (d, n) : Image(); };
+        panelImg = load ("panel_jpg"); panelOn = load ("panel_on_jpg"); panelTf = load ("panel_tf_jpg");
+        if (panelImg.isValid() && panelOn.isValid() && panelTf.isValid())
+        {
+            // the knob strip: square cells, each faded out in a circle at its edge
+            if (auto src = load ("knob_jpg"); src.isValid())
+            {
+                Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+                { Graphics gi (im); gi.drawImageAt (src, 0, 0); }
+                const int cell = im.getWidth();
+                const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.07f);
+                Image::BitmapData bd (im, Image::BitmapData::readWrite);
+                for (int y = 0; y < im.getHeight(); ++y)
+                    for (int x = 0; x < cell; ++x)
+                    {
+                        const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+                        const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+                        if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+                    }
+                for (auto* k : { &volume, &gain, &rate, &depth }) k->setFilmStrip (im, 64);
+            }
+            for (auto* k : keys) k->printed = true;
+            conKey.printed = silKey.printed = desKey.printed = true;
+            rllTf.printed = handset.printed = true;
+        }
+        else panelImg = {};
+    }
+#endif
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -385,6 +430,7 @@ void AmperEditor::timerCallback()
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     repaint (ledRect.expanded (24, 14));
     repaint (display);
+    if (handset.selected != lastTf) { lastTf = handset.selected; repaint (stage); }
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -414,21 +460,28 @@ void AmperEditor::paintDisplay (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     auto d = display.toFloat();
-    // the window above the grille: smoked glass, here a dim green LCD with the preset and the battery
-    g.setColour (Colours::black.withAlpha (0.8f)); g.fillRoundedRectangle (d.expanded (3.0f), 3.0f);
-    g.setGradientFill (ColourGradient (Colour (0xff4a5d4c), d.getX(), d.getY(), Colour (0xff2c3a2e), d.getX(), d.getBottom(), false));
-    g.fillRoundedRectangle (d, 2.0f);
+    // the window above the grille: smoked glass, here a dim green LCD with the preset and the supply
+    if (panelImg.isNull())
+    {
+        g.setColour (Colours::black.withAlpha (0.8f)); g.fillRoundedRectangle (d.expanded (3.0f), 3.0f);
+        g.setGradientFill (ColourGradient (Colour (0xff4a5d4c), d.getX(), d.getY(), Colour (0xff2c3a2e), d.getX(), d.getBottom(), false));
+        g.fillRoundedRectangle (d, 2.0f);
+    }
     const bool on = proc.apvts.getRawParameterValue ("power")->load() > 0.5f;
-    const Colour seg = on ? Colour (0xffbfe8b0) : Colour (0xff5b6e5c);
-    auto t = d.reduced (10.0f, 4.0f);
+    const Colour seg = panelImg.isValid() ? (on ? Colour (0xff1c1e22) : Colour (0xff6a6d72))
+                                          : (on ? Colour (0xffbfe8b0) : Colour (0xff5b6e5c));
+    auto t = d.reduced (6.0f, 1.0f);
     g.setColour (seg);
-    g.setFont (F.interBold (15.0f));
+    g.setFont (F.interBold (panelImg.isValid() ? 11.5f : 15.0f));
     const int pr = proc.getCurrentProgram();
     g.drawText (proc.getProgramName (pr).toUpperCase(), t, Justification::centredLeft);
-    g.setFont (F.interMed (12.0f));
+    g.setFont (F.interMed (panelImg.isValid() ? 10.0f : 12.0f));
     g.drawText (String (vBat, 1) + " V", t, Justification::centredRight);
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.10f), d.getX(), d.getY(), Colours::transparentWhite, d.getX(), d.getCentreY(), false));
-    g.fillRoundedRectangle (d.withHeight (d.getHeight() * 0.5f), 2.0f);
+    if (panelImg.isNull())
+    {
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.10f), d.getX(), d.getY(), Colours::transparentWhite, d.getX(), d.getCentreY(), false));
+        g.fillRoundedRectangle (d.withHeight (d.getHeight() * 0.5f), 2.0f);
+    }
 }
 
 void AmperEditor::paintLed (Graphics& g)
@@ -446,6 +499,7 @@ void AmperEditor::paintLed (Graphics& g)
     g.setGradientFill (ColourGradient (c.brighter (0.7f).withMultipliedBrightness (0.35f + 0.65f * lv), led.getX() + 2, led.getY() + 2,
                                        Colour (0xff3a0904), led.getRight(), led.getBottom(), true));
     g.fillEllipse (led);
+    if (panelImg.isValid()) return;
     g.setColour (silk);
     g.setFont (F.narrow (10.5f));
     g.drawText ("LINEA", led.withSizeKeepingCentre (60.0f, 13.0f).translated (0, 15.0f), Justification::centred);
@@ -454,6 +508,25 @@ void AmperEditor::paintLed (Graphics& g)
 void AmperEditor::paintPhone (Graphics& g)
 {
     auto& F = ui::Fonts::get();
+    if (panelImg.isValid())
+    {
+        const bool tf = handset.selected == 1;
+        g.setOpacity (1.0f);
+        g.drawImage (tf ? panelTf : panelImg, stage.toFloat());
+        // pressed / lit keys: cut from the render with every key down and lit
+        auto cut = [&] (Rectangle<int> r)
+        {
+            r = r.expanded (3);
+            const auto src = r.translated (-stage.getX(), -stage.getY()) * 2;
+            g.drawImage (panelOn, r.getX(), r.getY(), r.getWidth(), r.getHeight(), src.getX(), src.getY(), src.getWidth(), src.getHeight());
+        };
+        for (auto* k : keys) if (k->lit()) cut (k->getBounds());
+        for (auto* k : { &conKey, &silKey, &desKey }) if (k->lit()) cut (k->getBounds().withTrimmedTop (16));
+        paintDisplay (g);
+        paintBrand (g, brandRect.toFloat(), "4MPER", 40.0f);
+        paintLed (g);
+        return;
+    }
     auto bf = body.toFloat();
     // cradle horns behind the body
     for (float cx : { bf.getX() + bf.getWidth() * 0.27f, bf.getRight() - bf.getWidth() * 0.27f })
@@ -608,29 +681,26 @@ void AmperEditor::resized()
         presetBox.setBounds (pa.reduced (4, 0));
     }
 
-    // ---- the phone, seen from the front-top like Fede's photo
-    const int y0 = stage.getY();
-    body = Rectangle<int> (200, y0 + 34, 920, 300);
-    face = Rectangle<int> (236, y0 + 50, 848, 262);
-    display = Rectangle<int> (272, y0 + 66, 300, 34);
-    grille = Rectangle<int> (272, y0 + 112, 300, 132);
-    rllTf.setBounds (262, y0 + 252, 70, 54);
-    // the mods: four chrome knobs between the grille and the keypad
-    const int kx = 604, kw = 92, kh = 108;
-    volume.setBounds (kx, y0 + 56 + 36, kw, kh);
-    gain.setBounds (kx + kw, y0 + 56 + 36, kw, kh);
-    rate.setBounds (kx, y0 + 56 + 36 + kh, kw, kh);
-    depth.setBounds (kx + kw, y0 + 56 + 36 + kh, kw, kh);
-    // keypad 3 x 4, then CON / SILENC / DES, LINEA pilot under them
-    const int keyW = 56, keyH = 36, gapX = 14, gapY = 9, keyX = 820, keyY = y0 + 64;
+    // ---- the phone seen from above like Fede's reference photo: handset face up on the left, the empty cradle
+    // on top with the knobs on its ear rests. Same px as blender/4mper/amper_front.py.
+    body = Rectangle<int> (526, 236, 440, 330);
+    face = Rectangle<int> (546, 252, 400, 284);
+    display = Rectangle<int> (598, 274, 136, 20);
+    grille = Rectangle<int> (588, 312, 156, 150);
+    rllTf.setBounds (565, 481, 30, 30);
+    auto knobAt = [] (AmKnob& k, int cx, int cy) { k.setBounds (cx - 32, cy - 22, 64, 74); };
+    knobAt (volume, 578, 160); knobAt (gain, 650, 160);
+    knobAt (rate, 842, 160);   knobAt (depth, 914, 160);
+    const int keyW = 42, keyH = 30, gapX = 10, gapY = 8, keyX = 782, keyY = 278;
     for (int i = 0; i < 12; ++i)
         keys[i]->setBounds (keyX + (i % 3) * (keyW + gapX), keyY + (i / 3) * (keyH + gapY), keyW, keyH);
-    const int fy = keyY + 4 * (keyH + gapY) - 2;
-    conKey.setBounds (keyX, fy, keyW, keyH + 14);
-    silKey.setBounds (keyX + keyW + gapX, fy, keyW, keyH + 14);
-    desKey.setBounds (keyX + 2 * (keyW + gapX), fy, keyW, keyH + 14);
-    ledRect = Rectangle<int> (12, 12).withCentre ({ keyX + keyW + gapX + keyW / 2, fy + keyH + 22 });
-    handset.setBounds (180, y0 + 300, 960, 124);
+    const int fy = keyY + 4 * (keyH + gapY) + 18;
+    conKey.setBounds (keyX, fy - 16, keyW, 24 + 16);
+    silKey.setBounds (keyX + keyW + gapX, fy - 16, keyW, 24 + 16);
+    desKey.setBounds (keyX + 2 * (keyW + gapX), fy - 16, keyW, 24 + 16);
+    ledRect = Rectangle<int> (10, 10).withCentre ({ keyX + keyW + gapX + keyW / 2, fy + 40 });
+    handset.setBounds (346, 108, 140, 452);
+    brandRect = Rectangle<int> (1040, 500, 240, 56);
 
     // ---- strip: PILA | ALTAVOZ (cab) | ROOM | ADVANCED tab
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
