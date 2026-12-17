@@ -6,14 +6,11 @@
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
 #include "../ui/Advanced.h"
-#include "../dsp/Room.h"
 #include "../ui/TunerKit.h"
-#include "../dsp/MiniSpeaker.h"
-#include "../dsp/PignosePreamp.h"
 
 // S1NT3: a late-70s analog guitar synthesizer (guitar / bass boards).
 // in -> INPUT -> gate -> 4x (four voices, swept 3-pole VCF, squelch VCA: see MicroSynth.h)
-//    -> CAB (optional: an amp speaker after the synth, or an IR) -> ROOM -> ADVANCED -> OUTPUT
+//    -> ADVANCED -> OUTPUT (a pedal: no cab, no room)
 class SynthProcessor : public juce::AudioProcessor
 {
 public:
@@ -32,7 +29,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 2.0; }
+    double getTailLengthSeconds() const override { return 0.5; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram; }
@@ -47,9 +44,6 @@ public:
     decade::Advanced adv;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    void loadImpulseResponse (const juce::File& file);
-    juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
-    enum Cab { cabMini = 0, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
     tuner::Feed tunerFeed;
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, cutoff { 0.0f }, vcaLevel { 0.0f };
@@ -64,16 +58,8 @@ private:
     static constexpr int kChunk = 32;
 
     decade::MicroSynth synth;
-    juce::HeapBlock<float> inTap, irBuf;
-    decade::MiniSpeaker mini;
-    decade::PignoseSpeaker pig;
-    decade::CabVoicing cab;
-    juce::dsp::Convolution convolution;
-    juce::File irFile;
-    bool irLoaded = false;
+    juce::HeapBlock<float> inTap;
     decade::NoiseGate gate;
-    decade::Room room;
-    int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
 
@@ -86,11 +72,11 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sCabGain, sInGain, sOutGain, sRoomMix, sRoomGain;
+    juce::SmoothedValue<float> sInGain, sOutGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pModel, *pGuitar, *pOctave, *pSub, *pSquare, *pRes, *pStart, *pStop,
-                       *pRate, *pTrigger, *pAttack, *pSquelch, *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit;
+                       *pRate, *pTrigger, *pAttack, *pSquelch, *pLimit;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthProcessor)
 };

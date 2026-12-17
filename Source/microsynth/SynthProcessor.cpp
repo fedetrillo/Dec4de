@@ -1,6 +1,5 @@
 #include "SynthProcessor.h"
 #include "SynthEditor.h"
-#include "../ui/IrLoader.h"
 
 namespace
 {
@@ -47,11 +46,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
     {
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
     };
-    auto unit = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
-            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; })));
-    };
+
 
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", true);
@@ -68,12 +63,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthProcessor::createLayout
     knob ("trigger", "Trigger", 6.0f);
     knob ("attack", "Attack Delay", 0.0f);
     knob ("squelch", "Squelch", 3.0f);
-    onoff ("cabon", "Cab", false);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabmodel", 1 }, "Cab Type",
-                                                         StringArray { "2\" Mini", "5\" Pig", "6\"", "8\"", "10\"", "12\"", "IR" }, 5));
-    onoff ("roomon", "Room", true);
-    unit ("roommix", "Room Mix", 0.18f);
-    unit ("roomsize", "Room Size", 0.45f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
     {
@@ -99,8 +88,8 @@ SynthProcessor::SynthProcessor()
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pModel = P ("model"); pGuitar = P ("guitar"); pOctave = P ("octave"); pSub = P ("sub"); pSquare = P ("square");
     pRes = P ("resonance"); pStart = P ("start"); pStop = P ("stop"); pRate = P ("rate"); pTrigger = P ("trigger");
-    pAttack = P ("attack"); pSquelch = P ("squelch"); pCabOn = P ("cabon"); pCabType = P ("cabmodel");
-    pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize"); pLimit = P ("limiton");
+    pAttack = P ("attack"); pSquelch = P ("squelch");
+    pLimit = P ("limiton");
     adv.bind (apvts);
 }
 
@@ -138,36 +127,18 @@ void SynthProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
     synth.prepare (osRate);
 
-    for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain }) s->reset (sampleRate, 0.03);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
-    sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
-    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
 
     inTap.allocate ((size_t) maxBlock, true);
-    irBuf.allocate ((size_t) maxBlock, true);
-    mini.prepare (sampleRate); pig.prepare (sampleRate); cab.prepare (sampleRate);
-    sCabGain.reset (sampleRate, 0.03);
-    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-    convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
-    if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     const int osLat = (int) std::round (oversampler.getLatencyInSamples());
 
     gate.prepare (sampleRate);
-    room.prepare (sampleRate);
-    roomTail = 0;
     adv.prepare (sampleRate);
     mono.setSize (1, maxBlock);
 
-    setLatencySamples (osLat + convolution.getLatency() + adv.latency());
-}
-
-void SynthProcessor::loadImpulseResponse (const juce::File& file)
-{
-    if (! file.existsAsFile()) return;
-    irFile = file;
-    if (! decade::loadCabIR (convolution, file)) return;
-    irLoaded = true;
+    setLatencySamples (osLat + adv.latency());
 }
 
 void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -180,14 +151,11 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     if (numSamples > mono.getNumSamples())
     {
         mono.setSize (1, numSamples);
-        inTap.allocate ((size_t) numSamples, true); irBuf.allocate ((size_t) numSamples, true);
+        inTap.allocate ((size_t) numSamples, true);
     }
 
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
-    sRoomMix.setTargetValue (pRoomMix->load());
-    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
-    room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
 
@@ -251,31 +219,6 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             u[i] = (float) (synth.process (u[i] * kVoltsPerFS) * kOutToFS);
         oversampler.processSamplesDown (block);
     }
-    // ---- CAB: an amp speaker after the synth (or an IR), crossfaded on / off
-    {
-        const int cabType = juce::jlimit (0, (int) cabIR, (int) pCabType->load());
-        if (cabType >= cab6 && cabType <= cab12) cab.setSize (cabType - cab6);
-        sCabGain.setTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
-        float* tmp = irBuf.get();
-        std::memcpy (tmp, m, sizeof (float) * (size_t) numSamples);
-        if (cabType == cabIR)
-        {
-            // the convolution always runs so its latency stays constant
-            float* chans[] = { tmp };
-            juce::dsp::AudioBlock<float> block (chans, 1, (size_t) numSamples);
-            convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
-        }
-        else
-        {
-            for (int i = 0; i < numSamples; ++i)
-                tmp[i] = (float) (0.7 * (cabType == cabMini ? mini.process (m[i]) : cabType == cabPig ? pig.process (m[i]) : 1.4 * cab.process (m[i])));
-        }
-        for (int i = 0; i < numSamples; ++i)
-        {
-            const float g = (cabType == cabIR && ! irLoaded) ? 0.0f : sCabGain.getNextValue();
-            m[i] = g * tmp[i] + (1.0f - g) * m[i];
-        }
-    }
     inLevel.store (inPeak);
     cutoff.store ((float) synth.cutoff());
     vcaLevel.store ((float) synth.vcaLevel());
@@ -287,13 +230,9 @@ void SynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int i = 0; i < numSamples; ++i)
     {
         const double wet = m[i];
-        double wl = 0.0, wr = 0.0;
-        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
-        if (mix > 0.0 || roomTail > 0) { room.process (wet, wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
-        const double dryPart = wet * (1.0 - 0.35 * mix);
-        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        float l = (float) (g * adv.cut (wet, 0));
+        float r = (float) (g * adv.cut (wet, 1));
         adv.finish (l, r, limitOn, inTap[i]);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
@@ -310,7 +249,6 @@ void SynthProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -331,8 +269,6 @@ void SynthProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
         }
 }
 

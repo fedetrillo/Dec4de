@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kW = 1320, kStageH = 500, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438;
+    constexpr int kW = 1320, kStageH = 500, kClosedH = 86 + kStageH, kOpenH = kClosedH + 438;
     const Colour panelCol (0xff1d1e21);
     const Colour cream (0xffe9e2d0);
 }
@@ -88,33 +88,11 @@ SynthEditor::SynthEditor (SynthProcessor& p)
       resonance (p.apvts, "resonance", "RESONANCE"), start (p.apvts, "start", "START FREQ"), stop (p.apvts, "stop", "STOP FREQ"),
       rate (p.apvts, "rate", "RATE"),
       squelch (p.apvts, "squelch", "SQUELCH", Colour (0xff1b1c1f)),
-      cabAtt (p.apvts, "cabon", cabToggle),
-      cabType (p.apvts, "cabmodel", { "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
-      roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
-      roomAtt (p.apvts, "roomon", roomToggle),
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
-    roomToggle.setButtonText ("ROOM");
-    cabToggle.setButtonText ("CAB");
-    cabToggle.setTooltip ("Un altavoz de ampli detras del sinte (o un IR). Apagado = la salida del pedal en directo");
-    irButton.onClick = [this]
-    {
-        chooser = std::make_unique<FileChooser> ("Load an impulse response (.wav / .aif)", File(), "*.wav;*.aif;*.aiff");
-        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
-            [this] (const FileChooser& fc)
-            {
-                auto f = fc.getResult();
-                if (! f.existsAsFile()) return;
-                proc.loadImpulseResponse (f);
-                if (auto* prm = proc.apvts.getParameter ("cabmodel"))
-                    prm->setValueNotifyingHost (prm->convertTo0to1 ((float) SynthProcessor::cabIR));
-                repaint();
-            });
-    };
-
     for (auto* f : { &trigger, &sub, &guitar, &octave, &square, &attack, &resonance, &start, &stop, &rate })
         f->slider.setLookAndFeel (&faderLnf);
     trigger.slider.setTooltip ("Sensibilidad del detector de ataque: cuanto mas alto, notas mas suaves relanzan el barrido");
@@ -133,8 +111,7 @@ SynthEditor::SynthEditor (SynthProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &modelSel, &trigger, &sub, &guitar, &octave, &square, &attack, &resonance, &start, &stop, &rate, &squelch,
-             &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton })
+             &modelSel, &trigger, &sub, &guitar, &octave, &square, &attack, &resonance, &start, &stop, &rate, &squelch })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
@@ -236,8 +213,6 @@ void SynthEditor::timerCallback()
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
 
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
-    for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
-    for (auto* c : { (Component*) &cabType, (Component*) &irButton }) c->setAlpha (cabToggle.getToggleState() ? 1.0f : 0.45f);
     if (bass() != lastBass)
     {
         lastBass = bass();
@@ -396,23 +371,7 @@ void SynthEditor::paint (Graphics& g)
     g.fillRect (stage);
     paintPanel (g);
 
-    g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
-    g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
-    paintCard (g, cRoom, {}, true, false);
-    paintCard (g, cCab, {}, true, false);
-    {
-        const String ir = proc.getIrName();
-        g.setColour (ir.isNotEmpty() ? Colour (0xffd6d7d9) : Colour (0xff5f6267));
-        g.setFont (ui::Fonts::get().interMed (12.0f));
-        g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
-    }
-    paintCard (g, cInfo, bass() ? "MODELO BAJO" : "MODELO GUITARRA", true, false);
-    auto& F = ui::Fonts::get();
-    const String info = bass()
-        ? "Placa de bajo: envolvente mas lenta (condensadores de alisado 2,2 / 1 / 0,1 uF) para que el seguimiento no tiemble en las notas graves, y barrido mas grave y mas lento."
-        : "Placa de guitarra: envolvente rapida (1 / 0,47 / 0,056 uF) y barrido de 70 Hz a 7 kHz. TRIGGER decide que nota relanza el barrido; el LED ATTACK parpadea en cada una.";
-    g.setColour (ui::textDim); g.setFont (F.interMed (13.0f));
-    g.drawFittedText (info, cInfo.reduced (16, 10).withTrimmedTop (28), Justification::topLeft, 4);
+    g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom() - 1, 0, (float) getWidth());
 }
 
 void SynthEditor::resized()
@@ -459,7 +418,11 @@ void SynthEditor::resized()
     }
 
     // ---- stage: the synth's panel
-    panel = stage.reduced (22, 18);
+    {
+        auto st = stage.reduced (0, 18);
+        advButton.setBounds (st.removeFromRight (54).withTrimmedRight (14).withSizeKeepingCentre (40, 220));
+        panel = st.withTrimmedLeft (22).withTrimmedRight (6);
+    }
     auto pr = panel.reduced (28, 18);
     auto head = pr.removeFromTop (60);
     logoRect = head.removeFromLeft (420);
@@ -481,23 +444,6 @@ void SynthEditor::resized()
     place (attack); fh.removeFromLeft (gap);
     place (resonance); place (start); place (stop); place (rate);
 
-    // ---- strip: model notes | CAB | ROOM | ADVANCED tab
-    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
-    advButton.setBounds (s.removeFromRight (40));
-    s.removeFromRight (10);
     drawer = getLocalBounds().withTop (kClosedH);
     advPanel.setBounds (drawer);
-    cRoom = s.removeFromRight (230); s.removeFromRight (10);
-    cCab = s.removeFromRight (440); s.removeFromRight (10);
-    cInfo = s;
-    {
-        auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
-        cb.removeFromTop (12);
-        cabType.setBounds (cb.removeFromTop (30));
-        cb.removeFromTop (14);
-        auto irRow = cb.removeFromTop (26);
-        irButton.setBounds (irRow.removeFromLeft (84));
-        irNameRect = irRow.withTrimmedLeft (8);
-    }
-    layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, 100);
 }

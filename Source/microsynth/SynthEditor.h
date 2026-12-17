@@ -32,7 +32,7 @@ public:
 };
 
 // S1NT3 editor (provisional, drawn in code): the synth's panel with its ten sliders in four groups,
-// a phosphor screen that draws the filter sweep, and the usual strip (model notes | CAB | ROOM | ADVANCED).
+// a phosphor screen that draws the filter sweep. A pedal: no cab or room strip; the ADVANCED tab sits beside the panel.
 class SynthEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -66,18 +66,8 @@ private:
     SynthFader trigger, sub, guitar, octave, square, attack, resonance, start, stop, rate;
     FaceKnob squelch;
 
-    juce::ToggleButton cabToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment cabAtt;
-    Segmented cabType;
-    juce::TextButton irButton { "LOAD IR" };
-    std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> cCab, irNameRect;
 
-    MiniKnob roomMix, roomSize;
-    juce::ToggleButton roomToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt;
-
-    juce::Rectangle<int> topBar, stage, panel, logoRect, scope, ledRect, inMeter, outMeter, grRect, cRoom, cInfo, drawer, modelRect;
+    juce::Rectangle<int> topBar, stage, panel, logoRect, scope, ledRect, inMeter, outMeter, grRect, drawer;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;
