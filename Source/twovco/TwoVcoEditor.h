@@ -202,8 +202,12 @@ public:
     void paint (juce::Graphics& g) override { g.fillAll (sov::panel); }
 private:
     void applyLayout (bool keepWidth);
+    void applyScale (float);
+    float maxScale() const;
+    juce::Rectangle<int> screenArea() const;
     TwoVcoProcessor& proc;
     TwoVcoPanel panel;
     juce::ComponentBoundsConstrainer constrainer;
     bool adjusting = false;
+    float lastScale = 0.0f;
 };

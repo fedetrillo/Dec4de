@@ -907,32 +907,59 @@ TwoVcoEditor::TwoVcoEditor (TwoVcoProcessor& p) : AudioProcessorEditor (p), proc
     setResizable (true, true);
     setConstrainer (&constrainer);
     const float sc = (float) proc.apvts.state.getProperty ("uiScale", 0.8f);
-    adjusting = true;
-    constrainer.setFixedAspectRatio ((double) TwoVcoPanel::kW / panel.naturalHeight());
-    constrainer.setSizeLimits (TwoVcoPanel::kW / 2, panel.naturalHeight() / 2, TwoVcoPanel::kW * 2, panel.naturalHeight() * 2);
-    setSize (roundToInt (TwoVcoPanel::kW * sc), roundToInt (panel.naturalHeight() * sc));
-    adjusting = false;
-    resized();
+    applyScale (sc);
 }
 
 TwoVcoEditor::~TwoVcoEditor() = default;
 
-void TwoVcoEditor::applyLayout (bool)
+// the usable screen: the display the editor is on (or the main one before it is shown), less room for the
+// host's title bar. The editor never asks for more than this, so hosts (Live clamps plugin windows to the
+// screen) never have to fight our fixed aspect ratio.
+Rectangle<int> TwoVcoEditor::screenArea() const
 {
-    const float sc = (float) getWidth() / (float) TwoVcoPanel::kW;
+    auto& displays = Desktop::getInstance().getDisplays();
+    const Displays::Display* d = isShowing() ? displays.getDisplayForRect (getScreenBounds()) : displays.getPrimaryDisplay();
+    if (d == nullptr) return { 0, 0, 1440, 900 };
+    return d->userArea.withTrimmedTop (60).reduced (10, 0);
+}
+
+float TwoVcoEditor::maxScale() const
+{
+    const auto area = screenArea();
+    const float fit = jmin ((float) area.getWidth() / (float) TwoVcoPanel::kW, (float) area.getHeight() / (float) panel.naturalHeight());
+    return jlimit (0.3f, 2.0f, fit);
+}
+
+void TwoVcoEditor::applyScale (float sc)
+{
     const int h = panel.naturalHeight();
+    const float hi = maxScale();
+    const float lo = jmin (0.5f, hi);
+    sc = jlimit (lo, hi, sc);
     adjusting = true;
     constrainer.setFixedAspectRatio ((double) TwoVcoPanel::kW / h);
-    constrainer.setSizeLimits (TwoVcoPanel::kW / 2, h / 2, TwoVcoPanel::kW * 2, h * 2);
-    setSize (getWidth(), roundToInt (h * sc));
+    constrainer.setSizeLimits (roundToInt (TwoVcoPanel::kW * lo), roundToInt (h * lo), roundToInt (TwoVcoPanel::kW * hi), roundToInt (h * hi));
+    setSize (roundToInt (TwoVcoPanel::kW * sc), roundToInt (h * sc));
     adjusting = false;
     resized();
 }
 
+void TwoVcoEditor::applyLayout (bool)
+{
+    // folding keeps the width when it fits; unfolding shrinks the whole panel if it would leave the screen
+    applyScale ((float) getWidth() / (float) TwoVcoPanel::kW);
+}
+
 void TwoVcoEditor::resized()
 {
-    const float sc = (float) getWidth() / (float) TwoVcoPanel::kW;
-    panel.setBounds (0, 0, TwoVcoPanel::kW, panel.naturalHeight());
-    panel.setTransform (AffineTransform::scale (sc));
-    if (! adjusting) proc.apvts.state.setProperty ("uiScale", sc, nullptr);
+    // fit the design panel inside whatever size the host gave us, centred, without ever resizing back:
+    // answering a host resize with another setSize is what made the window flicker in Live
+    const int h = panel.naturalHeight();
+    const float sc = jmax (0.1f, jmin ((float) getWidth() / (float) TwoVcoPanel::kW, (float) getHeight() / (float) h));
+    const float ox = 0.5f * ((float) getWidth() - TwoVcoPanel::kW * sc);
+    const float oy = 0.5f * ((float) getHeight() - h * sc);
+    panel.setBounds (0, 0, TwoVcoPanel::kW, h);
+    panel.setTransform (AffineTransform::scale (sc).translated (jmax (0.0f, ox), jmax (0.0f, oy)));
+    if (! adjusting && std::abs (sc - lastScale) > 0.002f) proc.apvts.state.setProperty ("uiScale", sc, nullptr);
+    lastScale = sc;
 }
