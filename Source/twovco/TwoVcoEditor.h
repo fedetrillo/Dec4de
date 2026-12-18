@@ -177,7 +177,7 @@ private:
               *revSize, *revDecay, *revDamp, *revMix;
     SovKnob *v1Tune, *v2Tune, *cutoff, *q;
     SovKey *v1Ar, *v1Lfo, *v2Pwm, *v2Sync, *v2Ar, *v2Lfo, *vcfAr, *vcfLfo, *vcaAr, *vcaLfo, *repeat, *oneShot, *arpLatch,
-           *drvOn, *modOn, *dlyOn, *dlySync, *dlyPP, *revOn, *limitOn;
+           *drvOn, *modOn, *dlyOn, *dlySync, *dlyPP, *revOn;
     std::array<SovSlider*, TwoVcoProcessor::kSteps> steps {};
     std::array<SovKey*, TwoVcoProcessor::kSteps> stepOn {};
     SovLamp *envLamp, *lfoLamp;

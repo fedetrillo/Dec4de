@@ -326,9 +326,9 @@ void AdvancedAnalyzer::paint (Graphics& g)
     };
     g.setColour (Colour (0xff8a8f96).withAlpha (0.22f)); g.fillPath (curve (specPre, true));
     g.setColour (Colour (0xff8a8f96).withAlpha (0.6f)); g.strokePath (curve (specPre, false), PathStrokeType (1.0f));
-    g.setGradientFill (ColourGradient (ui::accent.withAlpha (0.35f), 0, plot.getY(), ui::accent.withAlpha (0.05f), 0, plot.getBottom(), false));
+    g.setGradientFill (ColourGradient (ui::accentFor (this).withAlpha (0.35f), 0, plot.getY(), ui::accentFor (this).withAlpha (0.05f), 0, plot.getBottom(), false));
     g.fillPath (curve (specPost, true));
-    g.setColour (ui::accent); g.strokePath (curve (specPost, false), PathStrokeType (1.6f));
+    g.setColour (ui::accentFor (this)); g.strokePath (curve (specPost, false), PathStrokeType (1.6f));
 
     // EQ: static curve, and the live one when bands are moving
     const bool eqOn = apvts.getRawParameterValue ("eqon")->load() > 0.5f;
@@ -401,7 +401,7 @@ void AdvancedAnalyzer::paint (Graphics& g)
     // legend
     g.setFont (F.interMed (11.5f));
     g.setColour (Colour (0xff8a8f96)); g.drawText ("IN", Rectangle<float> (plot.getRight() - 120.0f, plot.getY() + 6.0f, 40.0f, 14.0f), Justification::centredRight);
-    g.setColour (ui::accent); g.drawText ("OUT", Rectangle<float> (plot.getRight() - 76.0f, plot.getY() + 6.0f, 40.0f, 14.0f), Justification::centredRight);
+    g.setColour (ui::accentFor (this)); g.drawText ("OUT", Rectangle<float> (plot.getRight() - 76.0f, plot.getY() + 6.0f, 40.0f, 14.0f), Justification::centredRight);
 }
 
 void AdvancedAnalyzer::mouseDown (const MouseEvent& e)

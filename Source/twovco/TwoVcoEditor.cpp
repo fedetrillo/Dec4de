@@ -439,7 +439,6 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     dlyTime = SL ("dlytime", "Tiempo"); dlyFb = SL ("dlyfb", "Feedback"); dlyTone = SL ("dlytone", "Tono"); dlyMix = SL ("dlymix", "Mezcla");
     revOn = KY ("revon", "On", sov::red); revSize = SL ("revsize", "TAMAÑO"); revDecay = SL ("revdecay", "Decay");
     revDamp = SL ("revdamp", "Damping"); revMix = SL ("revmix", "Mezcla");
-    limitOn = KY ("limiton", "Limiter", sov::white);
 
     for (auto* sl : { mix1, mix2, mixN, volume, initial }) sl->slider.getProperties().set ("accent", sov::red.toString());
     for (auto* st : steps) st->slider.getProperties().set ("accent", sov::orange.toString());
@@ -475,6 +474,7 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     keyboard.setColour (MidiKeyboardComponent::upDownButtonArrowColourId, sov::ink);
     keyboard.setWantsKeyboardFocus (false);
     addChildComponent (keyboard);
+    advPanel.getProperties().set ("accent", sov::red.toString());
     addChildComponent (advPanel);
 
     setSize (kW, naturalHeight());
@@ -609,7 +609,6 @@ void TwoVcoPanel::resized()
     presetBox.setBounds (520, 18, 300, 30);
     keysBtn.setBounds (850, 8, 90, 50);
     advBtn.setBounds (950, 8, 100, 50);
-    limitOn->setBounds (1070, 8, 70, 50);
     keysBtn.setAlpha (0.0f); advBtn.setAlpha (0.0f);   // drawn by the panel; the buttons only take clicks
 
     // ---- row 1: the voice
