@@ -112,14 +112,28 @@ int main (int argc, char** argv)
     }
     if (std::getenv ("GUI"))
     {
-        struct Shot { const char* file; bool keys, adv; int prog; };
-        for (auto sh : { Shot { "gui.png", true, false, 12 }, Shot { "gui_sin_teclado.png", false, false, 13 }, Shot { "gui_adv.png", true, true, 12 } })
+        struct Shot { const char* file; bool keys, adv; int prog; bool arp = true, fx = true; };
+        for (auto sh : { Shot { "gui.png", true, false, 12 }, Shot { "gui_sin_teclado.png", false, false, 13 }, Shot { "gui_adv.png", true, true, 7 }, Shot { "gui_compacto.png", true, false, 3, false, false } })
         {
             TwoVcoProcessor proc; proc.setPlayConfigDetails (0, 2, fs, block); proc.setCurrentProgram (sh.prog); proc.prepareToPlay (fs, block);
             proc.apvts.state.setProperty ("keysOpen", sh.keys, nullptr);
             proc.apvts.state.setProperty ("advOpen", sh.adv, nullptr);
+            proc.apvts.state.setProperty ("arpOpen", sh.arp, nullptr);
+            proc.apvts.state.setProperty ("fxOpen", sh.fx, nullptr);
             proc.apvts.state.setProperty ("uiScale", 1.0f, nullptr);
             std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+            if (sh.adv)
+            {   // play the preset for 3 s with the limiter pushed, so the waveform view has something to show
+                setP (proc, "limgain", 12.0f);
+                juce::MidiBuffer mb; juce::AudioBuffer<float> io (2, block);
+                for (int s = 0, k = 0; s < (int) (3.0 * fs); s += block, ++k)
+                {
+                    mb.clear(); io.clear();
+                    if (k == 0) { mb.addEvent (juce::MidiMessage::noteOn (1, 45, 0.9f), 0); }
+                    proc.processBlock (io, mb);
+                }
+                ed->repaint();
+            }
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             auto f = outDir.getChildFile (sh.file); f.deleteFile();
             juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);

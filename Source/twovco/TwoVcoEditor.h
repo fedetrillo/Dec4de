@@ -149,9 +149,10 @@ public:
     ~TwoVcoPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
-    int naturalHeight() const { return kTop + (keysOpen ? kKeys : 0) + (advOpen ? kAdv : 0); }
+    int topHeight() const { return 342 + (arpOpen ? 214 : 0) + (fxOpen ? 204 : 0); }
+    int naturalHeight() const { return topHeight() + (keysOpen ? kKeys : 0) + (advOpen ? kAdv : 0); }
     std::function<void()> onLayoutChange;
-    bool keysOpen = true, advOpen = false;
+    bool keysOpen = true, advOpen = false, arpOpen = true, fxOpen = true;
 
 private:
     void timerCallback() override;
@@ -184,7 +185,8 @@ private:
     PatternView* patView;
 
     juce::ComboBox presetBox;
-    juce::TextButton keysBtn { "TECLADO" }, advBtn { "ADVANCED" };
+    juce::TextButton keysBtn { "TECLADO" }, advBtn { "ADVANCED" }, arpBtn { "ARP / SEQ" }, fxBtn { "EFECTOS" };
+    std::vector<juce::Component*> arpComps, fxComps;
     SovKeyboard keyboard;
     AdvancedPanel advPanel;
     int lastStep = -2;

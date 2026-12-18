@@ -38,7 +38,7 @@ AdvancedPanel::AdvancedPanel (AudioProcessorValueTreeState& s, Advanced& a, std:
       lowSlope (s, "lowslope", { "6", "12", "18", "24" }), highSlope (s, "highslope", { "6", "12", "18", "24" }),
       limAtt (s, "limiton", limToggle), limAutoAtt (s, "limauto", limAuto), limSoftAtt (s, "limsoft", limSoft),
       limGain (s, "limgain", "GAIN"), limCeil (s, "limceil", "CEILING"), limRel (s, "limrel", "RELEASE"),
-      limSoftness (s, "limsoftness", "SOFTNESS"), limMode (s, "limmode", { "LIMITER", "CLIPPER" })
+      limSoftness (s, "limsoftness", "SOFTNESS"), limMode (s, "limmode", { "LIMITER", "CLIPPER" }), advRef (a)
 {
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
@@ -109,6 +109,7 @@ void AdvancedPanel::timerCallback()
     if (! isShowing()) return;
     grLv = jmax (grSource.load(), grLv * 0.85f);
     repaint (grBig.withHeight (30).expanded (2));
+    if (waveView) repaint (cWave);
     updateLimiterMode();
     for (int i = 0; i < bandOn.size(); ++i)
     {
@@ -139,6 +140,7 @@ void AdvancedPanel::paint (Graphics& g)
         }
         if (k > 0) { g.setColour (Colours::white.withAlpha (0.05f)); g.drawVerticalLine ((int) col.getX() - 1, col.getY() + 10.0f, col.getBottom() - 6.0f); }
     }
+    if (waveView) { paintWave (g); return; }
     // limiter gain reduction
     g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (grBig.toFloat(), 3.0f);
     const float grDb = -Decibels::gainToDecibels (1.0f - jlimit (0.0f, 0.99f, grLv));
@@ -147,6 +149,93 @@ void AdvancedPanel::paint (Graphics& g)
     g.setColour (ui::textDim); g.setFont (F.interMed (11.0f));
     g.drawText (String (apvts.getRawParameterValue ("limmode")->load() > 0.5f ? "CLIP " : "GR ") + String (grDb, 1) + " dB",
                 grBig.translated (0, 14).withHeight (14), Justification::centredLeft);
+}
+
+void AdvancedPanel::setWaveView (bool on)
+{
+    waveView = on;
+    advRef.waveOn.store (on);
+    resized(); repaint();
+}
+
+void AdvancedPanel::paintWave (Graphics& g) const
+{
+    auto& F = ui::Fonts::get();
+    const auto acc = ui::accentFor (this);
+    auto r = cWave.toFloat();
+    g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (r, 6.0f);
+    auto plot = r.reduced (6.0f, 18.0f).withTrimmedTop (4.0f);
+    const float cy = plot.getCentreY(), half = plot.getHeight() * 0.5f;
+    constexpr float kFloor = -36.0f;
+    auto yFor = [&] (float lin, float sign)
+    {
+        const float db = Decibels::gainToDecibels (lin, kFloor - 1.0f);
+        const float k = jlimit (0.0f, 1.0f, (db - kFloor) / -kFloor);
+        return cy - sign * half * k;
+    };
+    // dB grid (mirrored): 0, -6, -12, -24
+    g.setFont (F.interMed (9.5f));
+    for (float db : { 0.0f, -6.0f, -12.0f, -24.0f })
+    {
+        const float lin = Decibels::decibelsToGain (db);
+        for (float sgn : { 1.0f, -1.0f })
+        {
+            g.setColour (Colours::white.withAlpha (db == 0.0f ? 0.12f : 0.05f));
+            g.drawHorizontalLine ((int) yFor (lin, sgn), plot.getX(), plot.getRight());
+        }
+        g.setColour (ui::textFaint);
+        g.drawText (String ((int) db), Rectangle<float> (plot.getRight() - 24.0f, yFor (lin, 1.0f) - 6.0f, 22.0f, 12.0f), Justification::centredRight);
+    }
+    g.setColour (Colours::white.withAlpha (0.06f)); g.drawHorizontalLine ((int) cy, plot.getX(), plot.getRight());
+
+    const auto& w = advRef.wave;
+    const int n = decade::Advanced::kWaveCols, head = w.write.load (std::memory_order_acquire);
+    const float dx = plot.getWidth() / (float) n;
+    Path pre, post, gr;
+    auto band = [&] (Path& p, const std::array<float, decade::Advanced::kWaveCols>& a)
+    {
+        for (int i = 0; i < n; ++i) { const float x = plot.getX() + dx * (float) i; const float v = a[(size_t) ((head + i) % n)];
+            if (i == 0) p.startNewSubPath (x, yFor (v, 1.0f)); else p.lineTo (x, yFor (v, 1.0f)); }
+        for (int i = n - 1; i >= 0; --i) { const float x = plot.getX() + dx * (float) i; p.lineTo (x, yFor (a[(size_t) ((head + i) % n)], -1.0f)); }
+        p.closeSubPath();
+    };
+    band (pre, w.pre); band (post, w.post);
+    g.setColour (Colour (0xffc4c8ce).withAlpha (0.45f)); g.fillPath (pre);       // what came in (after GAIN)
+    g.setColour (Colour (0xffc4c8ce).withAlpha (0.8f)); g.strokePath (pre, PathStrokeType (0.8f));
+    g.setColour (acc.withAlpha (0.85f)); g.fillPath (post);                         // what goes out
+    // gain reduction hanging from the top edge (0..12 dB over the top quarter)
+    const float grTop = r.getY() + 4.0f, grH = plot.getHeight() * 0.25f;
+    gr.startNewSubPath (plot.getX(), grTop);
+    float maxGr = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float red = jlimit (0.0f, 0.99f, w.gr[(size_t) ((head + i) % n)]);
+        const float db = -Decibels::gainToDecibels (1.0f - red);
+        if (i > n - 60) maxGr = jmax (maxGr, db);
+        gr.lineTo (plot.getX() + dx * (float) i, grTop + grH * jlimit (0.0f, 1.0f, db / 12.0f));
+    }
+    gr.lineTo (plot.getRight(), grTop); gr.closeSubPath();
+    g.setColour (acc.brighter (0.3f).withAlpha (0.35f)); g.fillPath (gr);
+    g.setColour (acc.brighter (0.4f)); g.strokePath (gr, PathStrokeType (1.0f));
+
+    // ceiling and threshold lines
+    const float ceilDb = apvts.getRawParameterValue ("limceil")->load(), gainDb = apvts.getRawParameterValue ("limgain")->load();
+    const float ceil = Decibels::decibelsToGain (ceilDb);
+    const float dash[] { 4.0f, 3.0f };
+    for (float sgn : { 1.0f, -1.0f })
+    {
+        const float y = yFor (ceil, sgn);
+        g.setColour (Colours::white.withAlpha (0.8f));
+        g.drawDashedLine (Line<float> (plot.getX(), y, plot.getRight(), y), dash, 2, 1.0f);
+    }
+    g.setFont (F.interMed (10.5f));
+    g.setColour (ui::textDim);
+    g.drawText ("CEIL " + String (ceilDb, 1) + "  THR " + String (ceilDb - gainDb, 1),
+                Rectangle<float> (r.getX() + 8.0f, r.getBottom() - 16.0f, r.getWidth() - 16.0f, 14.0f), Justification::centredLeft);
+    g.setColour (acc);
+    g.drawText ("GR -" + String (maxGr, 1), Rectangle<float> (r.getRight() - 70.0f, r.getBottom() - 16.0f, 62.0f, 14.0f), Justification::centredRight);
+    g.setColour (Colour (0xffc4c8ce)); g.drawText ("IN", Rectangle<float> (r.getCentreX() + 6.0f, r.getBottom() - 16.0f, 22.0f, 14.0f), Justification::centredLeft);
+    g.setColour (acc); g.drawText ("OUT", Rectangle<float> (r.getCentreX() + 24.0f, r.getBottom() - 16.0f, 30.0f, 14.0f), Justification::centredLeft);
 }
 
 void AdvancedPanel::resized()
@@ -192,6 +281,23 @@ void AdvancedPanel::resized()
         limToggle.setBounds (h.removeFromLeft (78));
         h.removeFromLeft (6);
         limMode.setBounds (h);
+    }
+    if (waveView)
+    {
+        // switches stay on top, the knobs and toggles go to the bottom, the waveform fills the middle
+        auto bottom = l.removeFromBottom (100 + 10 + 28 + 6 + 28);
+        limAuto.setBounds (bottom.removeFromBottom (28).withWidth (150).translated (0, 0));
+        bottom.removeFromBottom (6);
+        limSoft.setBounds (bottom.removeFromBottom (28).withWidth (150));
+        limAuto.setBounds (limAuto.getBounds().withX (bottom.getX()));
+        bottom.removeFromBottom (10);
+        layoutRow (bottom.removeFromBottom (100), { &limGain, &limCeil, &limRel }, 76, 100);
+        limSoftness.setBounds (limRel.getBounds());
+        l.removeFromTop (10);
+        grBig = l.removeFromBottom (8).withTrimmedBottom (0);
+        l.removeFromBottom (24);
+        cWave = l.withTrimmedBottom (4);
+        return;
     }
     l.removeFromTop (8);
     grBig = l.removeFromTop (8);

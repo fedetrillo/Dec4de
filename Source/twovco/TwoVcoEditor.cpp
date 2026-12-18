@@ -452,11 +452,22 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
         if (i >= 0 && i != proc.getCurrentProgram()) proc.setCurrentProgram (i);
     };
     addAndMakeVisible (presetBox);
-    for (auto* b : { &keysBtn, &advBtn })
+    for (auto* b : { &keysBtn, &advBtn, &arpBtn, &fxBtn })
     {
         b->setClickingTogglesState (false);
         addAndMakeVisible (b);
     }
+    arpComps = { arpMode, arpRate, arpOct, arpLatch, arpGate, arpSwing, seqLen, patView, glide, kbd, vel, drift, bend, octave };
+    for (auto* c : steps) arpComps.push_back (c);
+    for (auto* c : stepOn) arpComps.push_back (c);
+    fxComps = { drvOn, drive, drvTone, drvMix, modOn, modType, modRate, modDepth, modFb, modMix,
+                dlyOn, dlySync, dlyPP, dlyDiv, dlyTime, dlyFb, dlyTone, dlyMix, revOn, revSize, revDecay, revDamp, revMix };
+    arpOpen = (bool) s.state.getProperty ("arpOpen", true);
+    fxOpen = (bool) s.state.getProperty ("fxOpen", true);
+    arpBtn.setTooltip ("Mostrar / ocultar el arpegiador, el secuenciador y la interpretacion");
+    fxBtn.setTooltip ("Mostrar / ocultar los efectos");
+    arpBtn.onClick = [this] { arpOpen = ! arpOpen; s.state.setProperty ("arpOpen", arpOpen, nullptr); resized(); if (onLayoutChange) onLayoutChange(); };
+    fxBtn.onClick = [this] { fxOpen = ! fxOpen; s.state.setProperty ("fxOpen", fxOpen, nullptr); resized(); if (onLayoutChange) onLayoutChange(); };
     keysBtn.setTooltip ("Mostrar / ocultar el teclado");
     advBtn.setTooltip ("Advanced: analizador, EQ de seis bandas con filtros de salida, limitador / clipper");
     keysOpen = (bool) s.state.getProperty ("keysOpen", true);
@@ -475,6 +486,7 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     keyboard.setWantsKeyboardFocus (false);
     addChildComponent (keyboard);
     advPanel.getProperties().set ("accent", sov::red.toString());
+    advPanel.setWaveView (true);
     addChildComponent (advPanel);
 
     setSize (kW, naturalHeight());
@@ -498,8 +510,8 @@ void TwoVcoPanel::updateDim()
     dlyDiv->setAlpha (sync ? 1.0f : 0.35f);
     const int am = (int) s.getRawParameterValue ("arpmode")->load();
     const bool seq = am == 6;
-    patView->setVisible (am == 7);
-    for (int i = 0; i < TwoVcoProcessor::kSteps; ++i) { steps[(size_t) i]->setVisible (am != 7); stepOn[(size_t) i]->setVisible (am != 7); }
+    patView->setVisible (arpOpen && am == 7);
+    for (int i = 0; i < TwoVcoProcessor::kSteps; ++i) { steps[(size_t) i]->setVisible (arpOpen && am != 7); stepOn[(size_t) i]->setVisible (arpOpen && am != 7); }
     const int len = (int) s.getRawParameterValue ("seqlen")->load();
     for (int i = 0; i < TwoVcoProcessor::kSteps; ++i)
     {
@@ -520,6 +532,8 @@ void TwoVcoPanel::timerCallback()
     updateDim();
     keysBtn.getProperties().set ("on", keysOpen);
     advBtn.getProperties().set ("on", advOpen);
+    arpBtn.getProperties().set ("on", arpOpen);
+    fxBtn.getProperties().set ("on", fxOpen);
 }
 
 void TwoVcoPanel::box (Graphics& g, Rectangle<int> r, const String& t) const
@@ -543,6 +557,7 @@ void TwoVcoPanel::box (Graphics& g, Rectangle<int> r, const String& t) const
 void TwoVcoPanel::paint (Graphics& g)
 {
     // black enamel with a faint vertical sheen
+    const int kTop = topHeight();
     g.setGradientFill (ColourGradient (Colour (0xff19191b), 0, 0, Colour (0xff0c0c0d), 0, (float) kTop, false));
     g.fillRect (0, 0, kW, kTop);
     Random rng (7);
@@ -562,7 +577,7 @@ void TwoVcoPanel::paint (Graphics& g)
     for (auto& sec : sections) box (g, sec.r, sec.title);
 
     // sequencer step lamps
-    if (! seqStrip.isEmpty() && ! patView->isVisible())
+    if (arpOpen && ! seqStrip.isEmpty() && ! patView->isVisible())
     {
         const float w = (float) seqStrip.getWidth() / (float) TwoVcoProcessor::kSteps;
         for (int i = 0; i < TwoVcoProcessor::kSteps; ++i)
@@ -584,10 +599,11 @@ void TwoVcoPanel::paint (Graphics& g)
         g.setColour (Colour (0xff2b2b2e)); g.fillRect (0, kTop, kW, 2);
     }
     // header buttons (lit when open)
-    for (auto* b : { &keysBtn, &advBtn })
+    for (auto* b : { &arpBtn, &fxBtn, &keysBtn, &advBtn })
     {
         const bool on = (bool) b->getProperties()["on"];
-        drawKeyCap (g, Rectangle<float> (40.0f, 22.0f).withCentre (b->getBounds().toFloat().withTrimmedBottom (18.0f).getCentre()), b == &keysBtn ? sov::yellow : sov::cyan, on, false);
+        const Colour c = b == &keysBtn ? sov::yellow : b == &advBtn ? sov::cyan : b == &arpBtn ? sov::orange : sov::red;
+        drawKeyCap (g, Rectangle<float> (40.0f, 22.0f).withCentre (b->getBounds().toFloat().withTrimmedBottom (18.0f).getCentre()), c, on, false);
         caption (g, b->getButtonText(), b->getBounds().toFloat().withTop ((float) b->getBottom() - 16.0f), 12.0f);
     }
 }
@@ -606,10 +622,12 @@ void TwoVcoPanel::resized()
     auto add = [&] (Rectangle<int>& line, int w, const char* t) { auto r = line.removeFromLeft (w); line.removeFromLeft (G); sections.push_back ({ String::fromUTF8 (t), r }); return r; };
 
     // header
-    presetBox.setBounds (520, 18, 300, 30);
-    keysBtn.setBounds (850, 8, 90, 50);
-    advBtn.setBounds (950, 8, 100, 50);
-    keysBtn.setAlpha (0.0f); advBtn.setAlpha (0.0f);   // drawn by the panel; the buttons only take clicks
+    presetBox.setBounds (470, 18, 300, 30);
+    arpBtn.setBounds (800, 8, 90, 50);
+    fxBtn.setBounds (895, 8, 90, 50);
+    keysBtn.setBounds (990, 8, 90, 50);
+    advBtn.setBounds (1085, 8, 100, 50);
+    keysBtn.setAlpha (0.0f); advBtn.setAlpha (0.0f); arpBtn.setAlpha (0.0f); fxBtn.setAlpha (0.0f);   // drawn by the panel; the buttons only take clicks
 
     // ---- row 1: the voice
     auto r1 = Rectangle<int> (M, 72, kW - 2 * M, 262);
@@ -665,7 +683,12 @@ void TwoVcoPanel::resized()
     }
 
     // ---- row 2: ARP / SEQ and playing
-    auto r2 = Rectangle<int> (M, 342, kW - 2 * M, 206);
+    int rowY = 342;
+    for (auto* c : arpComps) c->setVisible (arpOpen);
+    for (auto* c : fxComps) c->setVisible (fxOpen);
+    auto r2 = Rectangle<int> (M, rowY, kW - 2 * M, 206);
+    if (arpOpen) rowY += 214;
+    else r2 = r2.withY (-2000);
     {
         auto b = content (add (r2, 1010, "Arpegiador / Secuenciador"));
         auto left = b.removeFromLeft (380);
@@ -698,7 +721,9 @@ void TwoVcoPanel::resized()
     }
 
     // ---- row 3: effects
-    auto r3 = Rectangle<int> (M, 556, kW - 2 * M, 196);
+    auto r3 = Rectangle<int> (M, rowY, kW - 2 * M, 196);
+    if (fxOpen) rowY += 204;
+    else r3 = r3.withY (-2000);
     {
         auto b = content (add (r3, 250, "DISTORSIÓN"));
         drvOn->setBounds (b.removeFromLeft (52).withHeight (44));
@@ -727,7 +752,7 @@ void TwoVcoPanel::resized()
         row (b, { revSize, revDecay, revDamp, revMix });
     }
 
-    int y = kTop;
+    int y = topHeight();
     keyboard.setVisible (keysOpen);
     if (keysOpen)
     {
@@ -737,6 +762,7 @@ void TwoVcoPanel::resized()
     }
     advPanel.setVisible (advOpen);
     if (advOpen) advPanel.setBounds (0, y, kW, kAdv);
+    updateDim();
     setSize (kW, naturalHeight());
 }
 
