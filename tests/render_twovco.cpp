@@ -134,7 +134,7 @@ int main (int argc, char** argv)
                 }
                 ed->repaint();
             }
-            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, std::getenv ("GUI2X") ? 2.0f : 1.0f);
             auto f = outDir.getChildFile (sh.file); f.deleteFile();
             juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
         }

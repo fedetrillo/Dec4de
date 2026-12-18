@@ -7,6 +7,72 @@ juce::Font sov::title (float h) { return ui::Fonts::get().narrow (h); }
 
 namespace
 {
+    // ---- Blender skin (pieces rendered by blender/2vc0/piezas.py at 2x). Loaded from a folder
+    // (TWOVCO_SKIN) while the look is being approved; drawn in code when absent.
+    struct Skin
+    {
+        Image panel, cap;
+        std::vector<Image> knob;
+        std::map<String, Image> keys;
+        bool ok() const { return panel.isValid(); }
+        static Skin& get() { static Skin s; return s; }
+    private:
+        Skin()
+        {
+            const char* dir = std::getenv ("TWOVCO_SKIN");
+            if (dir == nullptr) return;
+            File d (dir);
+            panel = ImageFileFormat::loadFrom (d.getChildFile ("panel.png"));
+            cap = ImageFileFormat::loadFrom (d.getChildFile ("cap.png"));
+            for (int i = 0; ; ++i)
+            {
+                auto f = d.getChildFile ("knob_" + String (i).paddedLeft ('0', 2) + ".png");
+                if (! f.existsAsFile()) break;
+                knob.push_back (fadeRound (ImageFileFormat::loadFrom (f)));
+            }
+            for (auto c : { "red", "cyan", "yellow", "white", "orange" })
+                for (auto st : { "on", "off" })
+                    keys[String (c) + "_" + st] = fadeRect (ImageFileFormat::loadFrom (d.getChildFile ("key_" + String (c) + "_" + st + ".png")));
+        }
+        // the knob crop fades out to transparent past the skirt's shadow, so the panel shows through
+        static Image fadeRound (Image im)
+        {
+            if (! im.isValid()) return im;
+            Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
+            const float c = im.getWidth() * 0.5f;
+            for (int y = 0; y < im.getHeight(); ++y)
+                for (int x = 0; x < im.getWidth(); ++x)
+                {
+                    const float r = std::hypot (x + 0.5f - c, y + 0.5f - c) / c;       // 1 = crop edge (1.4 knob radii)
+                    const float a = jlimit (0.0f, 1.0f, (0.90f - r) / 0.14f);
+                    out.setPixelAt (x, y, im.getPixelAt (x, y).withMultipliedAlpha (a));
+                }
+            return out;
+        }
+        static Image fadeRect (Image im)
+        {
+            if (! im.isValid()) return im;
+            Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
+            const float w = (float) im.getWidth(), h = (float) im.getHeight();
+            for (int y = 0; y < im.getHeight(); ++y)
+                for (int x = 0; x < im.getWidth(); ++x)
+                {
+                    const float e = jmin (jmin ((float) x, w - 1 - x), jmin ((float) y, h - 1 - y));
+                    out.setPixelAt (x, y, im.getPixelAt (x, y).withMultipliedAlpha (jlimit (0.0f, 1.0f, (e - 7.0f) / 3.0f)));
+                }
+            return out;
+        }
+    };
+
+    String keyName (Colour c)
+    {
+        if (c == sov::red) return "red";
+        if (c == sov::cyan) return "cyan";
+        if (c == sov::yellow) return "yellow";
+        if (c == sov::orange) return "orange";
+        return "white";
+    }
+
     // text with some glyphs mirrored left-right (the faux-Cyrillic "Я" in the logo)
     void drawMirrored (Graphics& g, const String& text, Font f, Point<float> pos, float tracking, std::initializer_list<int> mirror)
     {
@@ -33,6 +99,20 @@ namespace
 
     void drawKeyCap (Graphics& g, Rectangle<float> k, Colour c, bool on, bool down)
     {
+        auto& sk = Skin::get();
+        if (sk.ok())
+        {
+            const auto& im = sk.keys[keyName (c) + (on ? "_on" : "_off")];
+            if (im.isValid())
+            {
+                if (on) { g.setColour (c.withAlpha (0.22f)); g.fillRoundedRectangle (k.expanded (6.0f), 7.0f); }
+                auto dst = Rectangle<float> (k.getWidth() * 0.46f / 0.30f, k.getHeight() * 0.34f / 0.20f).withCentre (k.getCentre());
+                if (down) dst = dst.translated (0.0f, 1.0f);
+                g.setOpacity (1.0f);
+                g.drawImage (im, dst, RectanglePlacement::stretchToFit);
+                return;
+            }
+        }
         // bezel
         g.setColour (Colour (0xff050505)); g.fillRoundedRectangle (k.expanded (2.0f), 3.0f);
         const Colour base = on ? c : c.withMultipliedBrightness (0.42f).withMultipliedSaturation (0.85f);
@@ -106,6 +186,18 @@ void SovLnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float po
     // the cap: black, ribbed, with the white index line (Formanta style)
     const float capW = small ? 15.0f : 24.0f, capH = small ? 10.0f : 15.0f;
     auto cap = Rectangle<float> (capW, capH).withCentre ({ cx, pos });
+    if (auto& sk = Skin::get(); sk.cap.isValid())
+    {
+        g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (cap.translated (1.5f, 3.0f).expanded (1.0f), 3.0f);
+        g.setOpacity (1.0f);
+        g.drawImage (sk.cap, Rectangle<float> (capW * 0.32f / 0.24f, capH * 0.22f / 0.15f).withCentre ({ cx, pos }), RectanglePlacement::stretchToFit);
+        if (s.getProperties().contains ("accent"))
+        {
+            g.setColour (Colour::fromString (s.getProperties()["accent"].toString()));
+            g.fillRect (cap.getX() + 3.0f, pos - 1.0f, cap.getWidth() - 6.0f, 2.0f);
+        }
+        return;
+    }
     g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (cap.translated (1.5f, 2.5f), 2.0f);
     g.setGradientFill (ColourGradient (Colour (0xff3c3c3f), cap.getX(), cap.getY(), Colour (0xff0d0d0e), cap.getX(), cap.getBottom(), false));
     g.fillRoundedRectangle (cap, 2.0f);
@@ -120,6 +212,15 @@ void SovLnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float po
     const float R = jmin (r.getWidth(), r.getHeight()) * 0.5f;
     const auto c = r.getCentre();
     const float knobR = R * 0.74f;
+    bool skinned = false;
+    if (auto& sk = Skin::get(); ! sk.knob.empty())
+    {
+        const int n = (int) sk.knob.size();
+        const auto& im = sk.knob[(size_t) jlimit (0, n - 1, roundToInt (pos * (float) (n - 1)))];
+        g.setOpacity (1.0f);
+        g.drawImage (im, Rectangle<float> (knobR * 2.8f, knobR * 2.8f).withCentre (c), RectanglePlacement::stretchToFit);
+        skinned = true;
+    }
     // scale ring 0..10
     g.setColour (sov::ink.withAlpha (0.8f));
     for (int i = 0; i <= 20; ++i)
@@ -128,6 +229,7 @@ void SovLnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float po
         const float r0 = knobR + 3.0f, r1 = knobR + (i % 2 == 0 ? 9.0f : 6.0f);
         g.drawLine (c.x + r0 * std::sin (a), c.y - r0 * std::cos (a), c.x + r1 * std::sin (a), c.y - r1 * std::cos (a), i % 2 == 0 ? 1.4f : 1.0f);
     }
+    if (skinned) return;
     // shadow + fluted skirt
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillEllipse (Rectangle<float> (knobR * 2.0f, knobR * 2.0f).withCentre (c.translated (2.0f, 4.0f)));
     Path flutes;
@@ -558,11 +660,20 @@ void TwoVcoPanel::paint (Graphics& g)
 {
     // black enamel with a faint vertical sheen
     const int kTop = topHeight();
-    g.setGradientFill (ColourGradient (Colour (0xff19191b), 0, 0, Colour (0xff0c0c0d), 0, (float) kTop, false));
-    g.fillRect (0, 0, kW, kTop);
-    Random rng (7);
-    g.setColour (Colours::white.withAlpha (0.012f));
-    for (int i = 0; i < 2600; ++i) g.fillRect ((float) rng.nextInt (kW), (float) rng.nextInt (kTop), 1.0f, 1.0f);
+    if (auto& sk = Skin::get(); sk.ok())
+    {
+        // the rendered enamel: the window keeps its top part when rows are folded
+        g.setOpacity (1.0f);
+        g.drawImage (sk.panel, 0, 0, kW, kTop, 0, 0, sk.panel.getWidth(), jmin (sk.panel.getHeight(), kTop * 2));
+    }
+    else
+    {
+        g.setGradientFill (ColourGradient (Colour (0xff19191b), 0, 0, Colour (0xff0c0c0d), 0, (float) kTop, false));
+        g.fillRect (0, 0, kW, kTop);
+        Random rng (7);
+        g.setColour (Colours::white.withAlpha (0.012f));
+        for (int i = 0; i < 2600; ++i) g.fillRect ((float) rng.nextInt (kW), (float) rng.nextInt (kTop), 1.0f, 1.0f);
+    }
 
     // logo: 2VC0 in the extended face, a red rule, the faux-Cyrillic line
     g.setColour (sov::ink);
