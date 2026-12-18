@@ -51,6 +51,25 @@ public:
     std::atomic<float> outLevel { 0.0f }, limitGR { 0.0f }, envMeter { 0.0f }, lfoMeter { 0.0f }, cutoffMeter { 1000.0f };
     std::atomic<int> currentStep { -1 };
 
+    // ---- MIDI patterns (ARP mode MIDI): a .mid file turned into a loop transposed by the held key
+    struct Pattern
+    {
+        struct Ev { double start, len; int offset; float vel; };
+        std::vector<Ev> events;
+        double lengthBeats = 4.0;
+        int lowest = 0, highest = 0;
+        juce::String name;
+        juce::MemoryBlock data;          // the original file, saved with the session
+    };
+    bool loadPattern (const juce::File&);                          // message thread
+    bool loadPatternData (const juce::MemoryBlock&, const juce::String& name);
+    juce::String patternName() const { const juce::SpinLock::ScopedLockType l (patLock); return pattern.name; }
+    Pattern patternCopy() const { const juce::SpinLock::ScopedLockType l (patLock); return pattern; }
+    std::atomic<int> patternVersion { 0 };
+    std::atomic<float> patternPos { -1.0f };                       // beats, for the GUI playhead
+    static juce::File patternFolder();
+    static std::vector<std::pair<juce::String, juce::MemoryBlock>> factoryPatterns();                              // ~/Music/Zurra/2VC0/Patrones (factory ones written on first use)
+
 private:
     static constexpr int kOversampleOrder = 1;   // 2x: oscillators, ZDF filter and the distortion
     static constexpr int kChunk = 32;
@@ -61,6 +80,7 @@ private:
     void keyDown (int note, float vel);
     void keyUp (int note);
     void arpTick();                 // a step boundary
+    void patternAdvance (double beatsBefore, double beatsNow);
     void voiceOn (int note, float vel, bool legato);
     void voiceOff();
     int arpMode() const { return (int) pArpMode->load(); }
@@ -76,6 +96,11 @@ private:
     bool arpRunning = false;
     uint32_t rng = 0x1234567u;
     bool oneShotPrev = false;
+    Pattern pattern;
+    mutable juce::SpinLock patLock;
+    double patFree = 0.0;           // free-running pattern clock (beats) when the host is stopped
+    double patOffAt = -1.0;         // beats (pattern clock) when the sounding pattern note ends
+    double lastPatBeat = -1.0, curBpm = 120.0;
 
     decade::TwoVco voice;
     decade::SynthDrive drive;

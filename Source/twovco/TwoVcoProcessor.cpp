@@ -43,6 +43,8 @@ namespace
             { "Arpegio Brillante", { {"arpmode",3},{"arprate",3},{"arpoct",2},{"arpgate",45},{"v2tune",12},{"cutoff",1200},{"q",5},{"aramount",5},{"release",200},{"dlyon",1},{"dlydiv",1},{"dlyfb",40},{"dlymix",30},{"revon",1},{"revmix",18},{"volume",1.2f} } },
             { "Secuencia Berlin",  { {"arpmode",6},{"arprate",3},{"arpgate",55},{"v2tune",-12},{"v2wave",1},{"cutoff",500},{"q",6.5f},{"aramount",5},{"release",150},{"vcflfo",1},{"lfoamount",2},{"lfofreq",1},{"lforange",0},{"octave",-1},
                                      {"dlyon",1},{"dlydiv",4},{"dlyfb",45},{"dlymix",28},{"revon",1},{"revmix",20},{"volume",-1.4f} } },
+            { "Patron Midi",       { {"arpmode",7},{"v2tune",-12},{"v2wave",1},{"cutoff",650},{"q",6},{"aramount",5},{"release",150},{"vcflfo",1},{"lfoamount",1.5f},{"lfofreq",2},{"lforange",0},
+                                     {"dlyon",1},{"dlydiv",2},{"dlyfb",40},{"dlymix",25},{"revon",1},{"revmix",15},{"volume",-3.4f} } },
             { "Distorsion Rota",   { {"v2tune",0.1f},{"v2wave",1},{"cutoff",1600},{"q",4},{"release",250},{"drvon",1},{"drive",8},{"drvtone",6},{"modon",1},{"modtype",0},{"modrate",0.2f},{"moddepth",7},{"modfb",8},{"modmix",5},{"volume",-3.5f} } },
             { "Campanas Sync",     { {"v2tune",19},{"v2sync",1},{"v2lfo",1},{"lfoamount",2},{"lfofreq",0.5f},{"armode",1},{"attack",1},{"release",900},{"cutoff",5000},{"q",2},{"aramount",2},{"dlyon",1},{"dlymix",30},{"revon",1},{"revsize",7},{"revmix",35},{"volume",1.1f} } },
             { "Drone Sovietico",   { {"initial",7},{"vcaar",0},{"v2tune",-5},{"v2wave",1},{"v2pwm",1},{"lfoamount",3},{"lfofreq",1},{"lforange",0},{"vcflfo",1},{"cutoff",700},{"q",6},{"modon",1},{"modtype",1},{"modrate",0.1f},{"moddepth",9},{"modmix",5},{"revon",1},{"revsize",10},{"revdecay",9},{"revmix",45},{"volume",-0.7f} } },
@@ -136,7 +138,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TwoVcoProcessor::createLayou
     knob ("drift", "Analog Drift", 4.0f);
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "octave", 1 }, "Octave", -2, 2, 0));
     // ---- ARP / SEQ
-    choice ("arpmode", "Arp Mode", { "Off", "Up", "Down", "Up-Down", "Random", "As Played", "Sequencer" }, 0);
+    choice ("arpmode", "Arp Mode", { "Off", "Up", "Down", "Up-Down", "Random", "As Played", "Sequencer", "MIDI" }, 0);
     choice ("arprate", "Arp Rate", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3);
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "arpoct", 1 }, "Arp Octaves", 1, 4, 1));
     pct ("arpgate", "Arp Gate", 5.0f, 100.0f, 50.0f);
@@ -220,6 +222,7 @@ TwoVcoProcessor::TwoVcoProcessor()
     pLimit = P ("limiton");
     adv.bind (apvts);
     held.reserve (32); latched.reserve (32);
+    { auto f = factoryPatterns(); loadPatternData (f.front().second, f.front().first); }
 }
 
 int TwoVcoProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -301,7 +304,8 @@ void TwoVcoProcessor::keyDown (int note, float vel)
     if (! arpRunning)
     {
         arpRunning = true; arpIndex = 0; arpDir = 1; seqIndex = 0; stepPos = 0.0;
-        arpTick();                              // start on the key press when free-running
+        patFree = 0.0; lastPatBeat = -1.0; patOffAt = -1.0;
+        if (arpMode() != 7) arpTick();          // start on the key press when free-running
     }
 }
 
@@ -371,6 +375,25 @@ void TwoVcoProcessor::arpTick()
     samplesToOff = gateLen;
 }
 
+void TwoVcoProcessor::patternAdvance (double before, double now)
+{
+    const juce::SpinLock::ScopedTryLockType l (patLock);
+    if (! l.isLocked() || pattern.events.empty() || latched.empty()) return;
+    const double L = pattern.lengthBeats;
+    const double p1 = now - L * std::floor (now / L);
+    patternPos.store ((float) p1);
+    if (before < 0.0 || now - before > L * 0.5) before = now - 1.0e-9;     // first sample / jumps: no catch-up burst
+    const double p0 = before - L * std::floor (before / L);
+    auto crossed = [&] (double t) { return p0 <= p1 ? (t > p0 && t <= p1) : (t > p0 || t <= p1); };
+    for (auto& e : pattern.events)
+        if (crossed (e.start))
+        {
+            const auto& key = latched.back();
+            voiceOn (key.note + e.offset, juce::jlimit (0.05f, 1.0f, e.vel * (0.4f + 0.6f * key.vel)), false);
+            samplesToOff = juce::jmax (8.0, e.len * sr * 60.0 / curBpm);
+        }
+}
+
 void TwoVcoProcessor::handleMidi (const juce::MidiMessage& m)
 {
     if (m.isNoteOn()) keyDown (m.getNoteNumber(), m.getFloatVelocity());
@@ -401,6 +424,7 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             playing = pos->getIsPlaying();
         }
     const double samplesPerBeat = sr * 60.0 / bpm;
+    curBpm = bpm;
     const double stepBeats = kArpBeats[juce::jlimit (0, 5, (int) pArpRate->load())];
     stepLen = stepBeats * samplesPerBeat;
     gateLen = juce::jmax (8.0, stepLen * pArpGate->load() * 0.01);
@@ -458,7 +482,14 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 handleMidi ((*midiIt).getMessage());
                 ++midiIt;
             }
-            if (arpRunning && arpMode() != 0)
+            if (arpRunning && arpMode() == 7)
+            {
+                const double beat = playing ? ppq + pos * ppqPerSample : (patFree += ppqPerSample) - ppqPerSample;
+                patternAdvance (lastPatBeat, beat);
+                lastPatBeat = beat;
+                if (samplesToOff > 0.0) { samplesToOff -= 1.0; if (samplesToOff <= 0.0) voice.noteOff(); }
+            }
+            else if (arpRunning && arpMode() != 0)
             {
                 bool tick = false;
                 if (playing)
@@ -530,6 +561,126 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     limitGR.store (adv.gainReduction());
 }
 
+// ------------------------------------------------------------------ MIDI patterns
+
+bool TwoVcoProcessor::loadPatternData (const juce::MemoryBlock& mb, const juce::String& name)
+{
+    juce::MemoryInputStream in (mb, false);
+    juce::MidiFile mf;
+    if (! mf.readFrom (in)) return false;
+    const int tpq = mf.getTimeFormat();
+    if (tpq <= 0) return false;                                   // SMPTE timing: not a musical loop
+    Pattern np;
+    struct N { double s, e; int n; float v; };
+    std::vector<N> notes;
+    for (int t = 0; t < mf.getNumTracks(); ++t)
+    {
+        juce::MidiMessageSequence seq (*mf.getTrack (t));
+        seq.updateMatchedPairs();
+        for (int i = 0; i < seq.getNumEvents(); ++i)
+        {
+            auto* ev = seq.getEventPointer (i);
+            if (! ev->message.isNoteOn() || ev->message.getChannel() == 10) continue;   // skip drums
+            const double st = ev->message.getTimeStamp() / tpq;
+            const double en = ev->noteOffObject != nullptr ? ev->noteOffObject->message.getTimeStamp() / tpq : st + 0.25;
+            notes.push_back ({ st, juce::jmax (st + 1.0 / 64.0, en), ev->message.getNoteNumber(), ev->message.getFloatVelocity() });
+        }
+    }
+    if (notes.empty()) return false;
+    std::sort (notes.begin(), notes.end(), [] (const N& a, const N& b) { return a.s < b.s || (a.s == b.s && a.n > b.n); });
+    // monosynth: one note per onset (the highest, which usually carries the line)
+    std::vector<N> mono;
+    for (auto& n : notes) if (mono.empty() || std::abs (mono.back().s - n.s) > 1.0e-6) mono.push_back (n);
+    const double first = std::floor (mono.front().s / 4.0) * 4.0;  // start on the bar the music starts in
+    double end = 0.0;
+    for (auto& n : mono) end = juce::jmax (end, n.e - first);
+    np.lengthBeats = juce::jlimit (1.0, 128.0, std::ceil (end / 4.0 - 1.0e-6) * 4.0);
+    if (end <= 2.0) np.lengthBeats = juce::jmax (1.0, std::ceil (end));
+    const int root = mono.front().n;
+    np.lowest = 127; np.highest = 0;
+    for (size_t i = 0; i < mono.size(); ++i)
+    {
+        auto& n = mono[i];
+        double len = n.e - n.s;
+        if (i + 1 < mono.size()) len = juce::jmin (len, mono[i + 1].s - n.s);   // legato lines stay mono
+        const double st = n.s - first;
+        if (st >= np.lengthBeats) break;
+        np.events.push_back ({ st, juce::jmax (1.0 / 64.0, len * 0.98), n.n - root, n.v });
+        np.lowest = juce::jmin (np.lowest, n.n - root); np.highest = juce::jmax (np.highest, n.n - root);
+    }
+    np.name = name;
+    np.data = mb;
+    {
+        const juce::SpinLock::ScopedLockType l (patLock);
+        std::swap (pattern, np);
+    }
+    apvts.state.setProperty ("patName", name, nullptr);
+    apvts.state.setProperty ("patData", mb.toBase64Encoding(), nullptr);
+    ++patternVersion;
+    return true;
+}
+
+bool TwoVcoProcessor::loadPattern (const juce::File& f)
+{
+    juce::MemoryBlock mb;
+    if (! f.loadFileAsData (mb)) return false;
+    if (! loadPatternData (mb, f.getFileNameWithoutExtension())) return false;
+    // grow the library: keep a copy in the pattern folder
+    auto folder = patternFolder();
+    if (! f.isAChildOf (folder))
+    {
+        auto dst = folder.getChildFile (f.getFileName());
+        if (! dst.existsAsFile()) f.copyFileTo (dst);
+    }
+    return true;
+}
+
+std::vector<std::pair<juce::String, juce::MemoryBlock>> TwoVcoProcessor::factoryPatterns()
+{
+    std::vector<std::pair<juce::String, juce::MemoryBlock>> out;
+        // factory patterns (written once): {beat, length, note, velocity}
+        struct F { const char* name; double bars; std::vector<std::array<double, 4>> notes; };
+        const std::vector<F> factory {
+            { "Berlin 1", 1, { {0,.25,45,1},{.25,.25,57,.7},{.5,.25,52,.8},{.75,.25,45,.7},{1,.25,55,.9},{1.25,.25,45,.7},{1.5,.25,52,.8},{1.75,.25,57,.7},
+                               {2,.25,45,1},{2.25,.25,57,.7},{2.5,.25,52,.8},{2.75,.25,45,.7},{3,.25,48,.9},{3.25,.25,50,.7},{3.5,.25,52,.8},{3.75,.25,55,.7} } },
+            { "Acid 303", 1, { {0,.2,36,1},{.25,.2,36,.6},{.5,.45,48,1},{1,.2,36,.6},{1.25,.2,39,.8},{1.5,.2,36,.6},{1.75,.45,46,1},{2.25,.2,36,.6},
+                               {2.5,.2,43,.9},{2.75,.2,36,.6},{3,.45,48,1},{3.5,.2,41,.8},{3.75,.2,39,.7} } },
+            { "Italo Octavas", 1, { {0,.2,40,1},{.25,.2,52,.7},{.5,.2,40,.9},{.75,.2,52,.7},{1,.2,40,1},{1.25,.2,52,.7},{1.5,.2,40,.9},{1.75,.2,52,.7},
+                                    {2,.2,43,1},{2.25,.2,55,.7},{2.5,.2,43,.9},{2.75,.2,55,.7},{3,.2,38,1},{3.25,.2,50,.7},{3.5,.2,38,.9},{3.75,.2,50,.7} } },
+            { "Funk Bajo", 2, { {0,.4,40,1},{.75,.2,40,.7},{1,.2,52,.9},{1.5,.2,50,.7},{1.75,.4,47,.9},{2.5,.2,40,.8},{3,.2,43,.9},{3.25,.2,45,.8},{3.5,.4,40,1},
+                                {4,.4,40,1},{4.75,.2,40,.7},{5,.2,52,.9},{5.5,.2,55,.8},{5.75,.2,52,.7},{6,.4,50,.9},{6.75,.2,47,.8},{7,.6,45,1} } },
+            { "Melodia Espacial", 2, { {0,1.4,60,.9},{1.5,.5,63,.8},{2,1.9,67,.9},{4,.5,70,.8},{4.5,.5,68,.7},{5,1,67,.9},{6,.5,63,.8},{6.5,1.4,65,.9} } },
+        };
+        for (auto& f : factory)
+        {
+            juce::MidiMessageSequence seq;
+            for (auto& n : f.notes)
+            {
+                seq.addEvent (juce::MidiMessage::noteOn (1, (int) n[2], (float) n[3]), n[0] * 480.0);
+                seq.addEvent (juce::MidiMessage::noteOff (1, (int) n[2]), (n[0] + n[1]) * 480.0);
+            }
+            seq.addEvent (juce::MidiMessage::endOfTrack(), f.bars * 4.0 * 480.0);
+            seq.updateMatchedPairs();
+            juce::MidiFile mf; mf.setTicksPerQuarterNote (480); mf.addTrack (seq);
+            juce::MemoryOutputStream os;
+            mf.writeTo (os);
+            out.push_back ({ juce::String (f.name), os.getMemoryBlock() });
+        }
+    return out;
+}
+
+juce::File TwoVcoProcessor::patternFolder()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Zurra").getChildFile ("2VC0").getChildFile ("Patrones");
+    if (! dir.isDirectory())
+    {
+        dir.createDirectory();
+        for (auto& [name, mb] : factoryPatterns())
+            dir.getChildFile (name + ".mid").replaceWithData (mb.getData(), mb.getSize());
+    }
+    return dir;
+}
+
 void TwoVcoProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
@@ -545,6 +696,9 @@ void TwoVcoProcessor::setStateInformation (const void* data, int sizeInBytes)
             auto state = juce::ValueTree::fromXml (*xml);
             apvts.replaceState (state);
             currentProgram = (int) state.getProperty ("program", 0);
+            juce::MemoryBlock mb;
+            if (mb.fromBase64Encoding (state.getProperty ("patData").toString()) && mb.getSize() > 0)
+                loadPatternData (mb, state.getProperty ("patName").toString());
         }
 }
 

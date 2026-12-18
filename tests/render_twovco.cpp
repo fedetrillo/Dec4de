@@ -22,12 +22,12 @@ static std::vector<Ev> phraseFor (const juce::String& name)
         const double len[] { 1, 0.5, 0.5, 1, 0.5, 0.5, 2, 0.5, 0.5, 0.5, 0.5, 1, 2 };
         double t = 0; for (int i = 0; i < 13; ++i) { e.push_back ({ t, mel[i], len[i] * b * 0.98 + 0.01, 0.9f }); t += len[i] * b; }
     }
-    else if (name.contains ("arpegio") || name.contains ("secuencia"))
+    else if (name.contains ("arpegio") || name.contains ("secuencia") || name.contains ("patron"))
     {
         // held chords: the ARP / SEQ does the rest
         e.push_back ({ 0.0, 48, 3.9, 0.9f }); e.push_back ({ 0.0, 51, 3.9, 0.9f }); e.push_back ({ 0.0, 55, 3.9, 0.9f });
         e.push_back ({ 4.0, 44, 3.9, 0.9f }); e.push_back ({ 4.0, 48, 3.9, 0.9f }); e.push_back ({ 4.0, 51, 3.9, 0.9f });
-        if (name.contains ("secuencia")) { e.clear(); e.push_back ({ 0.0, 45, 3.95, 0.9f }); e.push_back ({ 4.0, 41, 3.95, 0.9f }); }
+        if (name.contains ("secuencia") || name.contains ("patron")) { e.clear(); e.push_back ({ 0.0, 45, 3.95, 0.9f }); e.push_back ({ 4.0, 41, 3.95, 0.9f }); }
     }
     else if (name.contains ("percusion"))
     {
@@ -112,11 +112,18 @@ int main (int argc, char** argv)
     }
     if (std::getenv ("GUI"))
     {
-        TwoVcoProcessor proc; proc.setPlayConfigDetails (0, 2, fs, block); proc.setCurrentProgram (0); proc.prepareToPlay (fs, block);
-        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-        auto f = outDir.getChildFile ("gui.png"); f.deleteFile();
-        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+        struct Shot { const char* file; bool keys, adv; int prog; };
+        for (auto sh : { Shot { "gui.png", true, false, 12 }, Shot { "gui_sin_teclado.png", false, false, 13 }, Shot { "gui_adv.png", true, true, 12 } })
+        {
+            TwoVcoProcessor proc; proc.setPlayConfigDetails (0, 2, fs, block); proc.setCurrentProgram (sh.prog); proc.prepareToPlay (fs, block);
+            proc.apvts.state.setProperty ("keysOpen", sh.keys, nullptr);
+            proc.apvts.state.setProperty ("advOpen", sh.adv, nullptr);
+            proc.apvts.state.setProperty ("uiScale", 1.0f, nullptr);
+            std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            auto f = outDir.getChildFile (sh.file); f.deleteFile();
+            juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+        }
     }
     return 0;
 }
