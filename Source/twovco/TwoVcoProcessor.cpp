@@ -16,7 +16,7 @@ namespace
         static const std::vector<std::pair<const char*, float>> v {
             {"v1tune",0},{"v1ar",0},{"v1lfo",0},{"v2tune",0},{"v2fine",0.08f},{"v2wave",0},{"v2pw",50},{"v2pwm",0},{"v2sync",0},{"v2ar",0},{"v2lfo",0},
             {"mix1",8},{"mix2",8},{"mixnoise",0},{"cutoff",1800},{"q",3},{"vcfmode",0},{"vcfar",1},{"vcflfo",0},
-            {"initial",0},{"vcaar",1},{"vcalfo",0},{"attack",4},{"release",350},{"aramount",5},{"armode",0},{"arrepeat",0},
+            {"mixext",0},{"age",0},{"track",0},{"quant",1},{"ingain",0},{"inthr",-42},{"initial",0},{"vcaar",1},{"vcalfo",0},{"attack",4},{"release",350},{"aramount",5},{"armode",0},{"arrepeat",0},
             {"lfoamount",0},{"lfofreq",5},{"lfowave",2},{"lforange",1},{"glide",0},{"kbdtrack",50},{"velocity",40},{"drift",4},{"octave",0},
             {"arpmode",0},{"arprate",3},{"arpoct",1},{"arpgate",50},{"arpswing",0},{"arplatch",0},{"seqlen",16},
             {"drvon",0},{"drive",3},{"drvtone",5},{"drvmix",10},{"modon",0},{"modtype",2},{"modrate",0.6f},{"moddepth",5},{"modfb",3},{"modmix",5},
@@ -45,6 +45,12 @@ namespace
                                      {"dlyon",1},{"dlydiv",4},{"dlyfb",45},{"dlymix",28},{"revon",1},{"revmix",20},{"volume",-1.4f} } },
             { "Patron Midi",       { {"arpmode",7},{"v2tune",-12},{"v2wave",1},{"cutoff",650},{"q",6},{"aramount",5},{"release",150},{"vcflfo",1},{"lfoamount",1.5f},{"lfofreq",2},{"lforange",0},
                                      {"dlyon",1},{"dlydiv",2},{"dlyfb",40},{"dlymix",25},{"revon",1},{"revmix",15},{"volume",-3.4f} } },
+            { "Guitarra Sinte",    { {"track",2},{"quant",1},{"v2tune",-12},{"v2wave",1},{"v2pw",35},{"cutoff",900},{"q",5},{"aramount",5},{"attack",3},{"release",250},{"glide",25},
+                                     {"dlyon",1},{"dlymix",20},{"revon",1},{"revmix",15},{"volume",-2.8f} } },
+            { "Guitarra Filtrada", { {"track",1},{"mix1",0},{"mix2",0},{"mixext",8},{"vcfmode",1},{"cutoff",350},{"q",7},{"aramount",7},{"attack",2},{"release",400},
+                                     {"modon",1},{"modtype",1},{"modrate",0.3f},{"modmix",5},{"ingain",12},{"volume",6.8f} } },
+            { "Bajo Seguidor",     { {"track",2},{"quant",1},{"mix2",6},{"v2tune",-12},{"cutoff",300},{"q",6},{"aramount",6},{"release",200},{"glide",15},{"drvon",1},{"drive",3},{"volume",-0.3f} } },
+            { "Trastero",          { {"age",10},{"v2wave",1},{"v2pwm",1},{"lfoamount",2},{"lfofreq",3},{"cutoff",1400},{"q",4},{"release",500},{"glide",30},{"revon",1},{"revmix",20},{"volume",-3.4f} } },
             { "Distorsion Rota",   { {"v2tune",0.1f},{"v2wave",1},{"cutoff",1600},{"q",4},{"release",250},{"drvon",1},{"drive",8},{"drvtone",6},{"modon",1},{"modtype",0},{"modrate",0.2f},{"moddepth",7},{"modfb",8},{"modmix",5},{"volume",-3.5f} } },
             { "Campanas Sync",     { {"v2tune",19},{"v2sync",1},{"v2lfo",1},{"lfoamount",2},{"lfofreq",0.5f},{"armode",1},{"attack",1},{"release",900},{"cutoff",5000},{"q",2},{"aramount",2},{"dlyon",1},{"dlymix",30},{"revon",1},{"revsize",7},{"revmix",35},{"volume",1.1f} } },
             { "Drone Sovietico",   { {"initial",7},{"vcaar",0},{"v2tune",-5},{"v2wave",1},{"v2pwm",1},{"lfoamount",3},{"lfofreq",1},{"lforange",0},{"vcflfo",1},{"cutoff",700},{"q",6},{"modon",1},{"modtype",1},{"modrate",0.1f},{"moddepth",9},{"modmix",5},{"revon",1},{"revsize",10},{"revdecay",9},{"revmix",45},{"volume",-0.7f} } },
@@ -106,6 +112,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout TwoVcoProcessor::createLayou
     knob ("mix1", "Mixer VCO 1", 8.0f);
     knob ("mix2", "Mixer VCO 2", 8.0f);
     knob ("mixnoise", "Mixer Noise", 0.0f);
+    knob ("mixext", "Mixer Ext (Guitar)", 0.0f);
+    // ---- GUITAR input (an audio input bus: guitar / bass playing the synth)
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "ingain", 1 }, "Guitar Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
+        AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "inthr", 1 }, "Guitar Threshold", NormalisableRange<float> (-70.0f, -10.0f, 0.1f), -42.0f,
+        AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
+    choice ("track", "Guitar Follow", { "Off", "Gate", "Note" }, 0);
+    onoff ("quant", "Guitar Quantise", true);
+    // ---- ESTADO: how old and tired the unit is
+    knob ("age", "Estado (Age)", 0.0f);
     // ---- SV-VCF
     skewed ("cutoff", "VCF Freq", 20.0f, 18000.0f, 900.0f, 1800.0f, "Hz", 0);
     knob ("q", "VCF Q", 3.0f);
@@ -195,7 +211,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TwoVcoProcessor::createLayou
 }
 
 TwoVcoProcessor::TwoVcoProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties().withInput ("Guitarra", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pV1Tune = P ("v1tune"); pV1Ar = P ("v1ar"); pV1Lfo = P ("v1lfo");
@@ -220,6 +237,7 @@ TwoVcoProcessor::TwoVcoProcessor()
     pDlyTone = P ("dlytone"); pDlyMix = P ("dlymix"); pDlyPP = P ("dlypp");
     pRevOn = P ("revon"); pRevSize = P ("revsize"); pRevDecay = P ("revdecay"); pRevDamp = P ("revdamp"); pRevMix = P ("revmix");
     pLimit = P ("limiton");
+    pInGain = P ("ingain"); pInThr = P ("inthr"); pTrack = P ("track"); pQuant = P ("quant"); pMixExt = P ("mixext"); pAge = P ("age");
     adv.bind (apvts);
     held.reserve (32); latched.reserve (32);
     { auto f = factoryPatterns(); loadPatternData (f.front().second, f.front().first); }
@@ -251,7 +269,9 @@ void TwoVcoProcessor::setCurrentProgram (int index)
 bool TwoVcoProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
+    const auto in = layouts.getMainInputChannelSet();
+    const bool inOk = in.isDisabled() || in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo();
+    return inOk && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
 }
 
 void TwoVcoProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -265,6 +285,9 @@ void TwoVcoProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     mod.prepare (sampleRate);
     delay.prepare (sampleRate);
     reverb.prepare (sampleRate);
+    tracker.prepare (sampleRate);
+    inMono.setSize (1, juce::jmax (samplesPerBlock, kChunk));
+    trackKey = -1;
     adv.prepare (sampleRate);
     mono.setSize (1, juce::jmax (samplesPerBlock, kChunk));
     sVol.reset (sampleRate, 0.03);
@@ -276,14 +299,39 @@ void TwoVcoProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 // ------------------------------------------------------------------ notes, ARP and SEQ
 
-void TwoVcoProcessor::voiceOn (int note, float vel, bool legato)
+void TwoVcoProcessor::voiceOn (double note, float vel, bool legato)
 {
-    note = juce::jlimit (0, 127, note + 12 * (int) pOctave->load());
+    note = juce::jlimit (0.0, 127.0, note + 12.0 * (int) pOctave->load());
     voice.noteOn (note, vel, legato);
     soundingNote = note;
 }
 
 void TwoVcoProcessor::voiceOff() { voice.noteOff(); soundingNote = -1; }
+
+// the GUITAR input: Gate = the pluck opens the envelope (pitch from the keys); Note = the guitar plays the synth
+void TwoVcoProcessor::trackEvent (const decade::PitchTrack::Event& e)
+{
+    using E = decade::PitchTrack::Event;
+    const int mode = (int) pTrack->load();
+    if (mode == 1)
+    {
+        if (e.type == E::On) voice.noteOn (held.empty() ? (soundingNote >= 0 ? soundingNote : 48.0) : juce::jlimit (0.0, 127.0, held.back().note + 12.0 * (int) pOctave->load()), e.vel, false);
+        else if (e.type == E::Off && held.empty() && ! arpRunning) voice.noteOff();
+        return;
+    }
+    if (mode != 2) return;
+    if (arpMode() != 0)
+    {   // the guitar note is the key the ARP / SEQ / pattern plays from
+        const int k = juce::jlimit (0, 127, (int) std::round (e.note));
+        if (e.type == E::On) { trackKey = k; keyDown (k, e.vel); }
+        else if (e.type == E::Move && k != trackKey) { if (trackKey >= 0) keyUp (trackKey); trackKey = k; keyDown (k, e.vel); }
+        else if (e.type == E::Off && trackKey >= 0) { keyUp (trackKey); trackKey = -1; }
+        return;
+    }
+    if (e.type == E::On) voiceOn (e.note, e.vel, false);
+    else if (e.type == E::Move) { const double n = juce::jlimit (0.0, 127.0, e.note + 12.0 * (int) pOctave->load()); voice.glideTo (n); soundingNote = n; }
+    else if (e.type == E::Off && held.empty()) voiceOff();
+}
 
 void TwoVcoProcessor::keyDown (int note, float vel)
 {
@@ -316,7 +364,7 @@ void TwoVcoProcessor::keyUp (int note)
     if (arpMode() == 0)
     {
         if (held.empty()) voiceOff();
-        else if (soundingNote != juce::jlimit (0, 127, held.back().note + 12 * (int) pOctave->load()))
+        else if (std::abs (soundingNote - juce::jlimit (0, 127, held.back().note + 12 * (int) pOctave->load())) > 0.01)
             voiceOn (held.back().note, held.back().vel, true);   // fall back to the last key still held
         return;
     }
@@ -448,6 +496,7 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         vp.lfoHz = pLfoRange->load() > 0.5f ? 0.3 * std::pow (100.0, k) : 0.02 * std::pow (100.0, k);   // HI 0.3-30 Hz, LOW 0.02-2 Hz
     }
     vp.glideMs = pGlide->load(); vp.velocity = pVel->load() * 0.01; vp.drift = pDrift->load() / 10.0;
+    vp.mixExt = pMixExt->load() / 10.0; vp.age = pAge->load() / 10.0;
     voice.setParams (vp);
     voice.updateRates();
 
@@ -461,6 +510,27 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const bool drvOn = pDrvOn->load() > 0.5f;
     drive.set (pDrive->load() / 10.0, pDrvTone->load() / 10.0, pDrvMix->load() / 10.0);
 
+    // ---- the GUITAR input (if the host feeds the input bus)
+    const int numIn = getTotalNumInputChannels();
+    if (numSamples > inMono.getNumSamples()) inMono.setSize (1, numSamples);
+    float* gin = inMono.getWritePointer (0);
+    {
+        const float g = juce::Decibels::decibelsToGain (pInGain->load()) / (float) juce::jmax (1, numIn);
+        float pk = 0.0f;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float v = 0.0f;
+            for (int c = 0; c < numIn; ++c) v += buffer.getReadPointer (c)[i];
+            gin[i] = v * g;
+            pk = juce::jmax (pk, std::abs (gin[i]));
+        }
+        inLevel.store (pk);
+    }
+    tracker.setThresholdDb (pInThr->load());
+    const bool tracking = numIn > 0 && (int) pTrack->load() != 0;
+    const bool quant = pQuant->load() > 0.5f;
+    const bool extOn = numIn > 0 && pMixExt->load() > 0.001f;
+
     // ---- voice, sample-accurate MIDI and ARP clock, rendered 2x
     auto midiIt = midi.cbegin();
     float* m = mono.getWritePointer (0);
@@ -470,7 +540,8 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         const int n = juce::jmin (kChunk, numSamples - start);
         float* chans[] = { m + start };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
-        block.clear();
+        if (extOn) block.copyFrom (juce::dsp::AudioBlock<float> (&gin, 1, (size_t) start, (size_t) n));
+        else block.clear();
         juce::dsp::AudioBlock<float> up = oversampler.processSamplesUp (block);
         float* u = up.getChannelPointer (0);
         const int factor = (int) oversampler.getOversamplingFactor();
@@ -482,6 +553,8 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 handleMidi ((*midiIt).getMessage());
                 ++midiIt;
             }
+            if (tracking)
+                if (const auto ev = tracker.process (gin[pos], quant); ev.type != decade::PitchTrack::Event::None) trackEvent (ev);
             if (arpRunning && arpMode() == 7)
             {
                 const double beat = playing ? ppq + pos * ppqPerSample : (patFree += ppqPerSample) - ppqPerSample;
@@ -512,7 +585,7 @@ void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             }
             for (int k = 0; k < factor; ++k)
             {
-                double s = voice.process();
+                double s = voice.process (extOn ? u[i * factor + k] : 0.0);
                 if (drvOn) s = drive.process (s);
                 u[i * factor + k] = (float) s;
             }

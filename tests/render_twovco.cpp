@@ -5,6 +5,30 @@
 
 struct Ev { double t; int note; double len; float vel; };
 
+// a plucked string (Karplus-Strong) phrase for the GUITAR input presets
+static juce::AudioBuffer<float> pluckPhrase (double fs, bool bass)
+{
+    struct N { double f, t, len; };
+    std::vector<N> notes = bass ? std::vector<N> { {41.2,0.0,0.45},{41.2,0.5,0.45},{55.0,1.0,0.9},{61.7,2.0,0.45},{65.4,2.5,0.45},{73.4,3.0,0.9},{55.0,4.0,0.45},{41.2,4.5,1.4} }
+                                : std::vector<N> { {164.8,0.0,0.45},{196.0,0.5,0.45},{220.0,1.0,0.9},{246.9,2.0,0.45},{293.7,2.5,0.45},{329.6,3.0,1.4},{293.7,4.5,0.45},{246.9,5.0,1.4} };
+    const int N = (int) (fs * 7.0);
+    juce::AudioBuffer<float> b (1, N); b.clear();
+    juce::Random rng (3);
+    for (auto& n : notes)
+    {
+        const int L = (int) std::round (fs / n.f); std::vector<float> line ((size_t) L);
+        for (auto& v : line) v = rng.nextFloat() * 2.0f - 1.0f;
+        const int s0 = (int) (n.t * fs), len = (int) (n.len * fs); int idx = 0; float prev = 0;
+        for (int i = 0; i < len && s0 + i < N; ++i)
+        {
+            const float y = line[(size_t) idx]; line[(size_t) idx] = 0.998f * 0.5f * (y + prev); prev = y; idx = (idx + 1) % L;
+            const float fade = i > len - 400 ? (float) (len - i) / 400.f : 1.f;
+            b.addSample (0, s0 + i, 0.3f * y * fade);
+        }
+    }
+    return b;
+}
+
 static std::vector<Ev> phraseFor (const juce::String& name)
 {
     std::vector<Ev> e;
@@ -79,7 +103,11 @@ int main (int argc, char** argv)
         proc.setCurrentProgram (prog);
         proc.prepareToPlay (fs, block);
         auto ev = phraseFor (name);
-        double end = 0; for (auto& x : ev) end = std::max (end, x.t + x.len);
+        const bool guitar = name.contains ("guitarra") || name.contains ("seguidor");
+        juce::AudioBuffer<float> gtr;
+        if (guitar) { gtr = pluckPhrase (fs, name.contains ("bajo")); ev.clear(); proc.getBus (true, 0)->enable (true); proc.prepareToPlay (fs, block); }
+        if (name.contains ("filtrada")) ev.push_back ({ 0.0, 52, 6.9, 0.9f });   // the keys only matter in Gate mode for the VCOs (silent here)
+        double end = guitar ? 7.0 : 0.0; for (auto& x : ev) end = std::max (end, x.t + x.len);
         const int N = (int) ((end + 2.5) * fs);
         juce::AudioBuffer<float> out (2, N);
         // all events as absolute samples
@@ -96,6 +124,7 @@ int main (int argc, char** argv)
         {
             const int n = juce::jmin (block, N - s);
             juce::AudioBuffer<float> io (2, n); io.clear();
+            if (guitar) for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) io.setSample (c, i, s + i < gtr.getNumSamples() ? gtr.getSample (0, s + i) : 0.0f);
             juce::MidiBuffer midi;
             while (k < all.size() && all[k].first < s + n) { midi.addEvent (all[k].second, juce::jmax (0, all[k].first - s)); ++k; }
             proc.processBlock (io, midi);

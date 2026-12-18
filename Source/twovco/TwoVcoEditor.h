@@ -171,17 +171,17 @@ private:
     std::vector<Section> sections;
 
     // named controls that need layout
-    SovChoice *lfoWave, *lfoRange, *v2Wave, *vcfMode, *arMode, *arpMode, *arpRate, *arpOct, *modType, *dlyDiv, *octave;
-    SovSlider *lfoAmt, *lfoFreq, *v2Fine, *v2Pw, *mix1, *mix2, *mixN, *attack, *release, *arAmt, *initial, *volume,
+    SovChoice *track, *lfoWave, *lfoRange, *v2Wave, *vcfMode, *arMode, *arpMode, *arpRate, *arpOct, *modType, *dlyDiv, *octave;
+    SovSlider *inGain, *inThr, *mixExt, *lfoAmt, *lfoFreq, *v2Fine, *v2Pw, *mix1, *mix2, *mixN, *attack, *release, *arAmt, *initial, *volume,
               *glide, *kbd, *vel, *drift, *bend, *arpGate, *arpSwing, *seqLen,
               *drive, *drvTone, *drvMix, *modRate, *modDepth, *modFb, *modMix, *dlyTime, *dlyFb, *dlyTone, *dlyMix,
               *revSize, *revDecay, *revDamp, *revMix;
-    SovKnob *v1Tune, *v2Tune, *cutoff, *q;
-    SovKey *v1Ar, *v1Lfo, *v2Pwm, *v2Sync, *v2Ar, *v2Lfo, *vcfAr, *vcfLfo, *vcaAr, *vcaLfo, *repeat, *oneShot, *arpLatch,
+    SovKnob *age, *v1Tune, *v2Tune, *cutoff, *q;
+    SovKey *quant, *v1Ar, *v1Lfo, *v2Pwm, *v2Sync, *v2Ar, *v2Lfo, *vcfAr, *vcfLfo, *vcaAr, *vcaLfo, *repeat, *oneShot, *arpLatch,
            *drvOn, *modOn, *dlyOn, *dlySync, *dlyPP, *revOn;
     std::array<SovSlider*, TwoVcoProcessor::kSteps> steps {};
     std::array<SovKey*, TwoVcoProcessor::kSteps> stepOn {};
-    SovLamp *envLamp, *lfoLamp;
+    SovLamp *envLamp, *lfoLamp, *inLamp;
     PatternView* patView;
 
     juce::ComboBox presetBox;

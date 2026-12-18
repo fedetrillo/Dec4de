@@ -48,6 +48,11 @@ public:
         double lfoHz = 5.0, lfoAmount = 0.0;
         // ADVANCED
         double glideMs = 0.0, velocity = 0.5, drift = 0.5;
+        // external audio (guitar / bass) into the mixer, 0..1
+        double mixExt = 0.0;
+        // ESTADO: 0 = fresh from the factory .. 1 = forty years in a shed (drift, mistuning, a leaky VCA,
+        // a tired filter, slow capacitors, hiss, 50 Hz hum and crackle)
+        double age = 0.0;
     };
 
     void prepare (double sampleRate)
@@ -66,11 +71,12 @@ public:
     void setParams (const Params& np) { p = np; }
 
     // ---- note control (mono, called by the processor's voice / arp logic)
-    void noteOn (int note, float vel, bool legato)
+    void noteOn (double note, float vel, bool legato)
     {
         targetNote = (double) note;
         // GLIDE slides from the last pitch whenever a note was still sounding; otherwise jump
         if (p.glideMs <= 0.0 || (stage == Idle && ! legato)) curNote = targetNote;
+        if (! legato) settle = -0.18 * p.age;          // an old oscillator lands flat and pulls up into tune
         velGain = 1.0 - p.velocity * (1.0 - std::clamp ((double) vel, 0.0, 1.0));
         gateOn = true;
         if (! legato || p.trigMode) startEnv();
@@ -78,6 +84,8 @@ public:
     void noteOff() { gateOn = false; if (! p.trigMode && stage != Idle) stage = Release; }
     void oneShot() { startEnv(); if (! gateOn) shotPending = true; }
     void setPitchBend (double semis) { bend = semis; }
+    // pitch following (guitar tracking): move the target without retriggering
+    void glideTo (double note) { targetNote = note; if (p.glideMs <= 0.0) curNote = note; }
     bool isGateOn() const { return gateOn; }
 
     // ---- meters for the GUI
@@ -85,7 +93,7 @@ public:
     double lfoValue() const { return lfoOut; }
     double cutoffNow() const { return lastCut; }
 
-    inline double process()
+    inline double process (double ext = 0.0)
     {
         // ---------------- LFO
         const double lfoHz = p.lfoHz;
@@ -135,12 +143,17 @@ public:
             if (std::abs (d) < 1.0e-4) curNote = targetNote;
         }
         // slow drift: random walk filtered to ~0.3 Hz, a few cents
-        driftA += driftLp * (rnd() * 3.0 - driftA);
-        driftB += driftLp * (rnd() * 3.0 - driftB);
-        const double cents = p.drift * 0.06;                        // up to ~ +-6 cents swing
-        const double base = curNote + bend;
+        // slow drift: a new random target every second or so, approached smoothly (values ~ -1..1)
+        if (--driftCount <= 0) { driftTA = rnd(); driftTB = rnd(); driftCount = (int) (fs * (0.6 + 0.8 * std::abs (rnd()))); }
+        driftA += driftLp * (driftTA - driftA);
+        driftB += driftLp * (driftTB - driftB);
+        const double a = p.age;
+        const double cents = p.drift * 0.06 + a * 0.22;                // drift: a few cents new, a quarter tone old
+        settle *= settleA;
+        const double stretch = a * 0.012 * (curNote - 60.0);           // worn expo converter: octaves no longer quite octaves
+        const double base = curNote + bend + settle + stretch;
         double n1 = base + p.vco1Tune + cents * driftA;
-        double n2 = base + p.vco2Tune + p.vco2Fine + cents * driftB;
+        double n2 = base + p.vco2Tune + p.vco2Fine + cents * driftB + a * 0.11;   // VCO 2 has wandered sharp
         if (p.vco1Ar) n1 += 24.0 * ar;
         if (p.vco1Lfo) n1 += 12.0 * lfo;
         if (p.vco2Ar) n2 += 24.0 * ar;
@@ -181,18 +194,19 @@ public:
         const double nz = rnd();
 
         // ---------------- mixer (passive summing into the filter: gentle saturation when hot)
-        double mix = p.mix1 * o1 + p.mix2 * o2 + p.mixNoise * nz * 0.9;
+        double mix = p.mix1 * o1 + p.mix2 * o2 + p.mixNoise * nz * 0.9 + p.mixExt * ext * 5.0;
         mix = 0.55 * mix;
 
         // ---------------- SV-VCF
         double cutOct = std::log2 (std::max (20.0, p.cutoffHz));
         cutOct += p.kbdTrack * (curNote - 60.0) / 12.0;
+        cutOct += a * (-0.45 + 0.25 * driftA);                          // the filter has drifted down and wanders
         if (p.vcfAr) cutOct += 6.0 * ar * velGainEnv();
         if (p.vcfLfo) cutOct += 3.0 * lfo;
         const double fc = std::clamp (std::exp2 (cutOct), 15.0, 0.42 * fs);
         lastCut = fc;
         const double g = std::tan (3.14159265358979 * fc / fs);
-        const double qn = std::clamp (p.q, 0.0, 1.0);
+        const double qn = std::clamp (p.q, 0.0, 1.0) * (1.0 - 0.12 * a);   // tired resonance
         const double k = 2.0 * std::pow (1.0 - qn, 1.6) + 0.004 - 0.03 * qn * qn;  // goes slightly negative at the top: self-oscillation
         // ZDF SVF with tanh on the band state (TPT, Zavalishin), one Newton-free step: saturate the stored state
         const double s1 = sat (ic1), s2 = ic2;
@@ -209,7 +223,20 @@ public:
         if (p.vcaLfo) gain *= 1.0 - 0.5 * p.lfoAmount * (1.0 - lfoOut);   // tremolo
         gain = std::clamp (gain, 0.0, 1.0);
         vcaSm += (gain - vcaSm) * 0.02;                // a few us of slew: no zipper on GATE edges
-        y *= vcaSm * vcaSm * (3.0 - 2.0 * vcaSm);      // OTA-ish curve near zero (smooth start)
+        y *= vcaSm * vcaSm * (3.0 - 2.0 * vcaSm) + a * 0.012;      // OTA-ish curve near zero; an old VCA never quite closes
+
+        if (a > 0.0)
+        {
+            // hiss, mains hum (50 Hz and its buzz) and the odd crackle of dirty contacts
+            humPh += 50.0 / fs; if (humPh >= 1.0) humPh -= 1.0;
+            const double hum = std::sin (6.283185307 * humPh) + 0.35 * std::sin (6.283185307 * 3.0 * humPh) + 0.15 * std::sin (6.283185307 * 5.0 * humPh);
+            y += a * (0.0035 * rnd() + 0.004 * a * hum);
+            if (crackle > 1.0e-4) { y += crackle * rnd(); crackle *= crackleA; }
+            else if ((double) (uint32_t) (seed >> 1) * (1.0 / 2147483648.0) < a * a * 2.5 / fs) crackle = 0.06 * a;
+            // dried-out coupling caps: the top end goes dull
+            hfLp += (y - hfLp) * hfA;
+            y = hfLp;
+        }
 
         // DC blocker (the BP output / asymmetric PW carries DC)
         dc += (y - dc) * dcA;
@@ -218,10 +245,13 @@ public:
 
     void updateRates()
     {
-        attackInc = 1.0 - std::exp (-1.0 / (0.001 * std::max (0.5, p.attackMs) * fs * 0.72));
-        releaseMul = std::exp (-1.0 / (0.001 * std::max (2.0, p.releaseMs) * fs / 4.6));
+        attackInc = 1.0 - std::exp (-1.0 / (0.001 * std::max (0.5, p.attackMs * (1.0 + 0.5 * p.age)) * fs * 0.72));
+        releaseMul = std::exp (-1.0 / (0.001 * std::max (2.0, p.releaseMs * (1.0 + 0.6 * p.age)) * fs / 4.6));
+        settleA = std::exp (-1.0 / (0.09 * fs));
+        crackleA = std::exp (-1.0 / (0.0015 * fs));
+        hfA = 1.0 - std::exp (-2.0 * 3.14159265358979 * std::min (0.45 * fs, 20000.0 * std::pow (0.3, p.age)) / fs);
         glideA = p.glideMs > 0.0 ? 1.0 - std::exp (-1.0 / (0.001 * p.glideMs * fs / 3.0)) : 1.0;
-        driftLp = 1.0 - std::exp (-2.0 * 3.14159265358979 * 0.3 / fs);
+        driftLp = 1.0 - std::exp (-2.0 * 3.14159265358979 * (0.3 + 0.9 * p.age) / fs);
         lfoSmA = 1.0 - std::exp (-2.0 * 3.14159265358979 * 400.0 / fs);
         dcA = 1.0 - std::exp (-2.0 * 3.14159265358979 * 12.0 / fs);
     }
@@ -275,6 +305,8 @@ private:
     double curNote = 60, targetNote = 60, bend = 0, glideA = 1, velGain = 1;
     double ic1 = 0, ic2 = 0, vcaSm = 0, dc = 0, dcA = 0.001, lastCut = 1000;
     double driftA = 0, driftB = 0, driftLp = 1e-5, lfoSmA = 0.05;
+    double driftTA = 0, driftTB = 0; int driftCount = 0;
+    double settle = 0, settleA = 0.9999, humPh = 0, crackle = 0, crackleA = 0.99, hfLp = 0, hfA = 1;
     uint32_t seed = 0x2C0FFEEu;
 };
 

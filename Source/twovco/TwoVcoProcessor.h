@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/TwoVco.h"
 #include "../dsp/SynthFx.h"
+#include "../dsp/PitchTrack.h"
 #include "../ui/Advanced.h"
 
 // 2VC0: two-VCO analog monosynth (an instrument: MIDI in, stereo out).
@@ -48,7 +49,7 @@ public:
     juce::MidiKeyboardState keyboardState;
 
     // meters for the GUI
-    std::atomic<float> outLevel { 0.0f }, limitGR { 0.0f }, envMeter { 0.0f }, lfoMeter { 0.0f }, cutoffMeter { 1000.0f };
+    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, envMeter { 0.0f }, lfoMeter { 0.0f }, cutoffMeter { 1000.0f };
     std::atomic<int> currentStep { -1 };
 
     // ---- MIDI patterns (ARP mode MIDI): a .mid file turned into a loop transposed by the held key
@@ -81,14 +82,17 @@ private:
     void keyUp (int note);
     void arpTick();                 // a step boundary
     void patternAdvance (double beatsBefore, double beatsNow);
-    void voiceOn (int note, float vel, bool legato);
+    void voiceOn (double note, float vel, bool legato);
+    void trackEvent (const decade::PitchTrack::Event&);
     void voiceOff();
     int arpMode() const { return (int) pArpMode->load(); }
 
     std::vector<Held> held;         // keys physically down, in order pressed
     std::vector<Held> latched;      // the pattern's notes (== held unless LATCH)
     bool latchArmed = false;
-    int arpIndex = 0, arpDir = 1, seqIndex = 0, soundingNote = -1;
+    int arpIndex = 0, arpDir = 1, seqIndex = 0;
+    double soundingNote = -1.0;
+    int trackKey = -1;              // the key the guitar is holding down for the ARP (Nota mode)
     double stepPos = 0.0;           // samples into the current step (free-running clock)
     double stepLen = 12000.0, gateLen = 6000.0;
     int64_t lastStepCount = -1;
@@ -103,6 +107,8 @@ private:
     double lastPatBeat = -1.0, curBpm = 120.0;
 
     decade::TwoVco voice;
+    decade::PitchTrack tracker;
+    juce::AudioBuffer<float> inMono;
     decade::SynthDrive drive;
     decade::SynthMod mod;
     decade::SynthDelay delay;
@@ -123,7 +129,8 @@ private:
         *pArpMode, *pArpRate, *pArpOct, *pArpGate, *pArpSwing, *pArpLatch, *pSeqLen,
         *pDrvOn, *pDrive, *pDrvTone, *pDrvMix, *pModOn, *pModType, *pModRate, *pModDepth, *pModFb, *pModMix,
         *pDlyOn, *pDlySync, *pDlyTime, *pDlyDiv, *pDlyFb, *pDlyTone, *pDlyMix, *pDlyPP,
-        *pRevOn, *pRevSize, *pRevDecay, *pRevDamp, *pRevMix, *pLimit;
+        *pRevOn, *pRevSize, *pRevDecay, *pRevDamp, *pRevMix, *pLimit,
+        *pInGain, *pInThr, *pTrack, *pQuant, *pMixExt, *pAge;
     std::array<std::atomic<float>*, kSteps> pSeq {}, pSeqOn {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TwoVcoProcessor)

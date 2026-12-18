@@ -502,7 +502,13 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     v2Sync = KY ("v2sync", "Sync", sov::white); v2Pwm = KY ("v2pwm", "PWM", sov::cyan);
     v2Ar = KY ("v2ar", "AR Mod", sov::red); v2Lfo = KY ("v2lfo", "LFO Mod", sov::cyan);
     // MIXER
-    mix1 = SL ("mix1", "VCO 1"); mix2 = SL ("mix2", "VCO 2"); mixN = SL ("mixnoise", "Ruido");
+    mix1 = SL ("mix1", "VCO 1"); mix2 = SL ("mix2", "VCO 2"); mixN = SL ("mixnoise", "Ruido"); mixExt = SL ("mixext", "Ext");
+    // GUITAR input and ESTADO
+    inGain = SL ("ingain", "Ganancia"); inThr = SL ("inthr", "Umbral");
+    track = CH ("track", { "Off", "Gate", "Nota" }, sov::yellow, "Seguir");
+    quant = KY ("quant", "Cuantizar", sov::white);
+    inLamp = &make<SovLamp> (sov::yellow, "Entrada");
+    age = KN ("age", "Estado");
     // VCF
     cutoff = KN ("cutoff", "Freq"); q = KN ("q", "Q");
     vcfMode = CH ("vcfmode", { "LP", "BP" }, sov::yellow);
@@ -531,6 +537,7 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     // PLAY
     glide = SL ("glide", "Glide"); kbd = SL ("kbdtrack", "Kbd Track"); vel = SL ("velocity", "Velocidad");
     drift = SL ("drift", "Deriva"); bend = SL ("bendrange", "Bend");
+    drift->setVisible (false);
     octave = CH ("octave", { "-2", "-1", "0", "+1", "+2" }, sov::yellow, "Octava");
     // FX
     drvOn = KY ("drvon", "On", sov::red); drive = SL ("drive", "Drive"); drvTone = SL ("drvtone", "Tono"); drvMix = SL ("drvmix", "Mezcla");
@@ -542,7 +549,7 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
     revOn = KY ("revon", "On", sov::red); revSize = SL ("revsize", "TAMAÑO"); revDecay = SL ("revdecay", "Decay");
     revDamp = SL ("revdamp", "Damping"); revMix = SL ("revmix", "Mezcla");
 
-    for (auto* sl : { mix1, mix2, mixN, volume, initial }) sl->slider.getProperties().set ("accent", sov::red.toString());
+    for (auto* sl : { mix1, mix2, mixN, mixExt, volume, initial }) sl->slider.getProperties().set ("accent", sov::red.toString());
     for (auto* st : steps) st->slider.getProperties().set ("accent", sov::orange.toString());
 
 
@@ -559,7 +566,7 @@ TwoVcoPanel::TwoVcoPanel (TwoVcoProcessor& p)
         b->setClickingTogglesState (false);
         addAndMakeVisible (b);
     }
-    arpComps = { arpMode, arpRate, arpOct, arpLatch, arpGate, arpSwing, seqLen, patView, glide, kbd, vel, drift, bend, octave };
+    arpComps = { arpMode, arpRate, arpOct, arpLatch, arpGate, arpSwing, seqLen, patView, glide, kbd, vel, bend, octave, inGain, inThr, track, quant, inLamp };
     for (auto* c : steps) arpComps.push_back (c);
     for (auto* c : stepOn) arpComps.push_back (c);
     fxComps = { drvOn, drive, drvTone, drvMix, modOn, modType, modRate, modDepth, modFb, modMix,
@@ -628,6 +635,7 @@ void TwoVcoPanel::timerCallback()
 {
     envLamp->set (proc.envMeter.load());
     lfoLamp->set (0.5f + 0.5f * proc.lfoMeter.load());
+    inLamp->set (juce::jlimit (0.0f, 1.0f, proc.inLevel.load() * 4.0f));
     const int st = (int) s.getRawParameterValue ("arpmode")->load() == 6 ? proc.currentStep.load() : -1;
     if (st != lastStep) { lastStep = st; repaint (seqStrip.expanded (4)); }
     if (presetBox.getSelectedId() != proc.getCurrentProgram() + 1) presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
@@ -684,6 +692,10 @@ void TwoVcoPanel::paint (Graphics& g)
     // "SYNTHESIZEЯ" (the R mirrored)
     drawMirrored (g, "ANALOG SYNTHESIZER", sov::label (13.0f), { 196.0f, 50.0f }, 1.5f, { -1 });
     paintMakerLogo (g, { (float) kW - 150.0f, 12.0f, 130.0f, 42.0f });
+    // the ends of the ESTADO dial
+    g.setColour (sov::inkDim); g.setFont (sov::label (10.5f));
+    g.drawText ("NUEVO", age->getX() - 34, 34, 44, 12, Justification::centredRight);
+    g.drawText ("VIEJO", age->getRight() - 10, 34, 44, 12, Justification::centredLeft);
 
     for (auto& sec : sections) box (g, sec.r, sec.title);
 
@@ -733,7 +745,8 @@ void TwoVcoPanel::resized()
     auto add = [&] (Rectangle<int>& line, int w, const char* t) { auto r = line.removeFromLeft (w); line.removeFromLeft (G); sections.push_back ({ String::fromUTF8 (t), r }); return r; };
 
     // header
-    presetBox.setBounds (470, 18, 300, 30);
+    age->setBounds (372, 0, 84, 64);
+    presetBox.setBounds (480, 18, 290, 30);
     arpBtn.setBounds (800, 8, 90, 50);
     fxBtn.setBounds (895, 8, 90, 50);
     keysBtn.setBounds (990, 8, 90, 50);
@@ -757,28 +770,28 @@ void TwoVcoPanel::resized()
         v1Tune->setBounds (b.withSizeKeepingCentre (b.getWidth(), jmin (b.getHeight(), 120)));
     }
     {
-        auto b = content (add (r1, 262, "VCO 2"));
+        auto b = content (add (r1, 240, "VCO 2"));
         auto bottom = b.removeFromBottom (84);
         auto l1 = bottom.removeFromTop (42);
         v2Wave->setBounds (l1.removeFromLeft (l1.getWidth() / 2));
         row (l1, { v2Sync, v2Pwm });
         row (bottom, { v2Ar, v2Lfo });
-        v2Tune->setBounds (b.removeFromLeft (110).withSizeKeepingCentre (110, jmin (b.getHeight(), 120)));
+        v2Tune->setBounds (b.removeFromLeft (100).withSizeKeepingCentre (100, jmin (b.getHeight(), 116)));
         row (b, { v2Fine, v2Pw });
     }
     {
-        auto b = content (add (r1, 150, "Mezclador"));
-        row (b, { mix1, mix2, mixN });
+        auto b = content (add (r1, 196, "Mezclador"));
+        row (b, { mix1, mix2, mixN, mixExt });
     }
     {
-        auto b = content (add (r1, 222, "Filtro SV-VCF"));
+        auto b = content (add (r1, 210, "Filtro SV-VCF"));
         auto bottom = b.removeFromBottom (84);
         vcfMode->setBounds (bottom.removeFromTop (42).withSizeKeepingCentre (110, 42));
         row (bottom, { vcfAr, vcfLfo });
         row (b, { cutoff, q });
     }
     {
-        auto b = content (add (r1, 222, "Envolvente AR"));
+        auto b = content (add (r1, 210, "Envolvente AR"));
         auto bottom = b.removeFromBottom (84);
         auto l1 = bottom.removeFromTop (42);
         arMode->setBounds (l1.removeFromLeft (l1.getWidth() * 2 / 3));
@@ -801,8 +814,8 @@ void TwoVcoPanel::resized()
     if (arpOpen) rowY += 214;
     else r2 = r2.withY (-2000);
     {
-        auto b = content (add (r2, 1010, "Arpegiador / Secuenciador"));
-        auto left = b.removeFromLeft (380);
+        auto b = content (add (r2, 860, "Arpegiador / Secuenciador"));
+        auto left = b.removeFromLeft (336);
         arpMode->setBounds (left.removeFromTop (44));
         left.removeFromTop (8);
         arpRate->setBounds (left.removeFromTop (44));
@@ -811,7 +824,7 @@ void TwoVcoPanel::resized()
         arpLatch->setBounds (l3.removeFromRight (60));
         arpOct->setBounds (l3);
         b.removeFromLeft (12);
-        row (b.removeFromLeft (156), { arpGate, arpSwing, seqLen });
+        row (b.removeFromLeft (138), { arpGate, arpSwing, seqLen });
         b.removeFromLeft (10);
         b.removeFromTop (14);
         seqStrip = b;
@@ -825,10 +838,19 @@ void TwoVcoPanel::resized()
         }
     }
     {
+        auto b = content (add (r2, 214, "Guitarra / Bajo In"));
+        track->setBounds (b.removeFromBottom (44));
+        b.removeFromBottom (4);
+        auto col = b.removeFromRight (66);
+        inLamp->setBounds (col.removeFromTop (44));
+        quant->setBounds (col.removeFromBottom (44));
+        row (b, { inGain, inThr });
+    }
+    {
         auto b = content (add (r2, r2.getWidth(), "INTERPRETACIÓN"));
         octave->setBounds (b.removeFromBottom (44));
         b.removeFromBottom (4);
-        row (b, { glide, kbd, vel, drift, bend });
+        row (b, { glide, kbd, vel, bend });
     }
 
     // ---- row 3: effects
