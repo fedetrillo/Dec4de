@@ -1,2 +1,2 @@
-Ultimo build: 7b05871ba1bfaa5115d07abc9068d70a97c69b4f
+Ultimo build: 8f5bfb2d1f980ec0b2b86358b2472c0eccf60327
 Instalador: https://github.com/fedetrillo/Dec4de/releases/download/latest-builds/Zurra-Plugins.pkg
