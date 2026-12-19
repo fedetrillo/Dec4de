@@ -90,6 +90,20 @@ AudioProcessorValueTreeState::ParameterLayout SlothProcessor::createLayout()
                                                   NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                                   AudioParameterFloatAttributes().withLabel ("dB")
                                                       .withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "limiton", 1 }, "Limiter", false));
+    {
+        NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; })));
+        NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
+    }
+    decade::Advanced::Layout advParams;
+    decade::Advanced::addParameters (advParams);
+    for (auto& prm : advParams) l.add (std::move (prm));
     return l;
 }
 
@@ -99,6 +113,7 @@ SlothProcessor::SlothProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     formats.addDefaultFormats();
+    adv.bind (apvts);
 
     PropertiesFile::Options o;
     o.applicationName = "SL0TH";
@@ -194,6 +209,7 @@ void SlothProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dryBuf.setSize (2, blockSize);
     mixBuf.setSize (2, blockSize);
     dryDelay.prepare (kMaxDelay);
+    adv.prepare (sr);
     dryGain.reset (sr, 0.02);
     outGain.reset (sr, 0.02);
     dryGain.setCurrentAndTargetValue (dbGain (apvts.getRawParameterValue ("dry")->load()));
@@ -420,12 +436,19 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         auto* dr = dryBuf.getReadPointer (1);
         auto* ml = mixBuf.getWritePointer (0);
         auto* mr = mixBuf.getWritePointer (1);
+        adv.update();
+        const bool limitOn = raw ("limiton") > 0.5f;
         for (int k = 0; k < n; ++k)
         {
             const float g = dryGain.getNextValue(), o = outGain.getNextValue();
-            ml[k] = (ml[k] + dl[k] * g) * o;
-            mr[k] = (mr[k] + dr[k] * g) * o;
+            // ADVANCED on the final mix: output cuts, EQ, limiter (the analyser compares it with the input)
+            float a = (float) adv.cut ((ml[k] + dl[k] * g) * o, 0);
+            float b = (float) adv.cut ((mr[k] + dr[k] * g) * o, 1);
+            adv.finish (a, b, limitOn, 0.5f * (dl[k] + dr[k]));
+            ml[k] = a; mr[k] = b;
         }
+        adv.endBlock();
+        limitGR.store (adv.gainReduction());
     }
 
     if (outCh >= 2)
@@ -495,7 +518,7 @@ void SlothProcessor::updateLatency()
     if (mx != maxLatency)
     {
         maxLatency = mx;
-        setLatencySamples (mx);
+        setLatencySamples (mx + adv.latency());   // + the ADVANCED limiter's look-ahead
     }
 }
 

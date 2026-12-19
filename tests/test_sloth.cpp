@@ -124,14 +124,12 @@ int main (int argc, char** argv)
     {
         AudioBuffer<float> o2; run (*p, o2, 2);
         Random r (1); float err = 0.0f;
-        // first block of a fresh run uses the same generator seed: compare against the formula
-        for (int i = 0; i < 512 * 2; ++i)
-        {
-            const float x = 0.3f * std::sin ((float) i * 0.0573f) + 0.02f * (r.nextFloat() - 0.5f);
-            if (i % 512 == 0 && i > 0) {}
-            err = jmax (err, std::abs (o2.getSample (0, i) - x), std::abs (o2.getSample (1, i) - x * 0.8f));
-        }
-        check (err < 1.0e-6f, "dry path exact (max err " + String (err) + ")");
+        const int L = p->totalLatency();   // the ADVANCED limiter's look-ahead
+        std::vector<float> xs;
+        for (int i = 0; i < 512 * 2; ++i) xs.push_back (0.3f * std::sin ((float) i * 0.0573f) + 0.02f * (r.nextFloat() - 0.5f));
+        for (int i = L; i < 512 * 2; ++i)
+            err = jmax (err, std::abs (o2.getSample (0, i) - xs[(size_t) (i - L)]), std::abs (o2.getSample (1, i) - xs[(size_t) (i - L)] * 0.8f));
+        check (err < 1.0e-6f, "dry path exact, " + String (p->totalLatency()) + " samples late (max err " + String (err) + ")");
     }
 
     // column 1: plugin A then B in series; column 2: B alone
@@ -140,7 +138,7 @@ int main (int argc, char** argv)
     p->loadSlot (1, 0, *found[1]);
     check (waitLoaded (*p, { 0, 1, 10 }), "slots loaded: " + p->slotInfo (0, 0).name + " > " + p->slotInfo (0, 1).name + " | " + p->slotInfo (1, 0).name);
     check (p->columnLatency (0) == p->slotInfo (0, 0).latency + p->slotInfo (0, 1).latency
-           && p->totalLatency() == p->columnLatency (0), "chain latency adds up (" + String (p->totalLatency()) + ")");
+           && p->totalLatency() == p->columnLatency (0) + p->adv.latency(), "chain latency adds up (" + String (p->totalLatency()) + ")");
     setP (*p, "dry", -60.0f);
     setP (*p, "mute2", 1.0f);
     const float r1 = run (*p, out, 40);
@@ -229,6 +227,18 @@ int main (int argc, char** argv)
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "snapshot " << f.getFullPathName() << "\n";
         ed.reset();
+        {
+            q->apvts.state.setProperty ("advOpen", true, nullptr);
+            std::unique_ptr<AudioProcessorEditor> ea (q->createEditor());
+            for (int i = 0; i < 6; ++i) { AudioBuffer<float> o; run (*q, o, 4); MessageManager::getInstance()->runDispatchLoopUntil (60); }
+            auto ia = ea->createComponentSnapshot (ea->getLocalBounds(), true, 1.0f);
+            File f3 (f.getSiblingFile ("sloth-advanced.png"));
+            f3.deleteFile();
+            FileOutputStream os3 (f3);
+            PNGImageFormat().writeImageToStream (ia, os3);
+            ea.reset();
+            q->apvts.state.setProperty ("advOpen", false, nullptr);
+        }
         {
             HardwareInsert hw;
             hw.prepareToPlay (48000.0, 512);

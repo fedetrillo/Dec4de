@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "../ui/Advanced.h"
 
 // SLOTH (SL0TH, after Sloth from The Goonies): a small plugin host. Three columns run side by side on the
 // same input and are summed (with a DRY path); each column is a chain of up to six VST3 / AU effects.
@@ -59,9 +60,10 @@ public:
     struct SlotInfo { juce::String name, maker, format, status, uid; bool loaded = false, loading = false, failed = false; int latency = 0; };
     SlotInfo slotInfo (int col, int pos) const;
     int columnLatency (int col) const { return chains[(size_t) col].latency; }
-    int totalLatency() const { return maxLatency; }
+    int totalLatency() const { return juce::jmax (0, maxLatency) + adv.latency(); }
     float columnLevel (int col) const { return chains[(size_t) col].meter.load(); }
-    std::atomic<float> inMeter { 0.0f }, outMeter { 0.0f };
+    std::atomic<float> inMeter { 0.0f }, outMeter { 0.0f }, limitGR { 0.0f };
+    decade::Advanced adv;   // ADVANCED drawer on the final mix: analyser, cuts, 6-band EQ, limiter / clipper
 
     // presets: whole sessions saved as .sloth files in the user's SL0TH folder
     juce::File presetDir() const;
@@ -161,7 +163,7 @@ private:
     juce::LinearSmoothedValue<float> dryGain, outGain;
     juce::MidiBuffer emptyMidi;
     std::atomic<int> dryComp { 0 };
-    int maxLatency = 0;
+    int maxLatency = -1;
     double sr = 44100.0;
     int blockSize = 512;
 

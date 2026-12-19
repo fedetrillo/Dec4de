@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "SlothProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/AdvancedPanel.h"
 
 // SLOTH editor: three columns, each a chain of six plugin slots (power, number, name, window button; "+"
 // when empty), with a channel strip below (fader, PAN, SOLO / MUTE / FASE, meter). Presets on the top bar,
@@ -15,6 +16,11 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    // level meter, green -> yellow -> orange -> red, with a peak-hold line; and its dBFS scale
+    static void paintLevel (juce::Graphics&, juce::Rectangle<int> bar, float level, float hold);
+    static void paintScale (juce::Graphics&, juce::Rectangle<int> bar, juce::Rectangle<int> labels, juce::Justification);
+    static float meterPos (float gain);   // 0 (-60 dB) .. 1 (+6 dB)
 
     // line drawing of the face beside the name (white strokes)
     static void paintFace (juce::Graphics&, juce::Rectangle<float> area, juce::Colour ink);
@@ -63,8 +69,9 @@ private:
         juce::TextButton soloBtn { "S" }, muteBtn { "M" }, phaseBtn;
         juce::AudioProcessorValueTreeState::ButtonAttachment soloAtt, muteAtt, phaseAtt;
         MiniKnob panL, panR;
-        juce::Rectangle<int> head, chainArea, strip, meterRect, valueRect;
-        float meter = 0.0f;
+        juce::Rectangle<int> head, chainArea, strip, meterRect, scaleRect, valueRect;
+        float meter = 0.0f, hold = 0.0f;
+        int holdAge = 0;
         int latency = -1, align = 0;
         bool flipped = false;
     };
@@ -79,7 +86,10 @@ private:
     MiniKnob dry, output;
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" }, saveBtn { "GUARDAR" };
-    juce::TextButton scanBtn { "PLUGINS" }, alignBtn { "ALIGN" }, alignReset { "X" };
+    juce::TextButton advBtn { "ADVANCED" }, alignBtn { "ALIGN" }, alignReset { "X" };
+    AdvancedPanel advPanel;
+    bool advOpen = false;
+    void setAdvanced (bool open);
     juce::Rectangle<int> alignMsgR;
     int lastAlignState = -1;
     juce::String lastAlignMsg;
@@ -87,7 +97,9 @@ private:
     juce::Rectangle<int> topBar, logoArea, latArea, makerArea, master, inMeterR, outMeterR;   // latArea: in MEZCLA
     juce::Array<juce::File> presets;
     juce::String shownPreset;
-    float inLv = 0.0f, outLv = 0.0f;
+    float inLv = 0.0f, outLv = 0.0f, inHold = 0.0f, outHold = 0.0f;
+    int inAge = 0, outAge = 0;
+    juce::Rectangle<int> masterScaleR;
     int lastLatency = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SlothEditor)

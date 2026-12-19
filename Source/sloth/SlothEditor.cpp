@@ -5,7 +5,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kW = 860, kH = 640, kTop = 64, kMasterW = 140, kRowH = 42, kRowGap = 4, kGap = 10;
+    constexpr int kW = 860, kH = 640, kAdvW = 1320, kAdvH = 438, kTop = 64, kMasterW = 140, kRowH = 42, kRowGap = 4, kGap = 10;
     const Colour colCols[] = { Colour (0xff5aa9e6), Colour (0xffe6a23c), Colour (0xff6ccf8e) };
     const String slothWord() { return String (CharPointer_UTF8 ("SL\xc3\x98TH")); }
 
@@ -19,6 +19,52 @@ namespace
 }
 
 //==============================================================================
+float SlothEditor::meterPos (float gain)
+{
+    const float db = Decibels::gainToDecibels (gain, -100.0f);
+    return jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
+}
+
+void SlothEditor::paintLevel (Graphics& g, Rectangle<int> bar, float level, float hold)
+{
+    auto r = bar.toFloat();
+    g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (r, 2.0f);
+    auto y = [&] (float db) { return r.getBottom() - r.getHeight() * jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f); };
+    ColourGradient grad (Colour (0xff3ccf5a), 0.0f, r.getBottom(), Colour (0xffff2b1c), 0.0f, r.getY(), false);
+    auto stop = [&] (float db, Colour c) { grad.addColour (jlimit (0.0, 1.0, (double) ((r.getBottom() - y (db)) / r.getHeight())), c); };
+    stop (-18.0f, Colour (0xff3ccf5a));
+    stop (-9.0f, Colour (0xffe8d43c));
+    stop (-3.0f, Colour (0xffff9a2e));
+    stop (0.0f, Colour (0xffff2b1c));
+    const float top = r.getBottom() - r.getHeight() * meterPos (level);
+    if (top < r.getBottom())
+    {
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (r.withTop (top), 2.0f);
+    }
+    // 0 dBFS line and the peak hold
+    g.setColour (Colours::white.withAlpha (0.25f));
+    g.fillRect (r.getX(), y (0.0f), r.getWidth(), 1.0f);
+    if (hold > 0.001f)
+    {
+        const float hy = r.getBottom() - r.getHeight() * meterPos (hold);
+        g.setColour (hold >= 1.0f ? Colour (0xffff2b1c) : Colours::white.withAlpha (0.85f));
+        g.fillRect (r.getX(), hy - 1.0f, r.getWidth(), 2.0f);
+    }
+}
+
+void SlothEditor::paintScale (Graphics& g, Rectangle<int> bar, Rectangle<int> labels, Justification j)
+{
+    g.setFont (ui::Fonts::get().interMed (9.5f));
+    for (float db : { 6.0f, 0.0f, -6.0f, -12.0f, -18.0f, -24.0f, -36.0f, -48.0f, -60.0f })
+    {
+        const float yy = (float) bar.getBottom() - (float) bar.getHeight() * (db + 60.0f) / 66.0f;
+        g.setColour (db == 0.0f ? ui::text : ui::textFaint);
+        g.drawText (db > 0 ? "+" + String ((int) db) : String ((int) db),
+                    Rectangle<float> ((float) labels.getX(), yy - 6.0f, (float) labels.getWidth(), 12.0f), j, false);
+    }
+}
+
 void SlothEditor::paintFace (Graphics& g, Rectangle<float> area, Colour ink)
 {
     // drawn on a 100 x 100 grid: lumpy bald head, one curl on top, a small high eye and a big low one
@@ -305,7 +351,9 @@ void SlothEditor::Column::refresh()
 {
     for (auto& r : rows) r->refresh();
     const float m = proc.columnLevel (col);
-    if (std::abs (m - meter) > 0.002f) { meter = m; repaint (meterRect.expanded (2)); }
+    if (m >= hold) { hold = m; holdAge = 0; }
+    else if (++holdAge > 30) hold = jmax (m, hold * 0.92f);   // holds ~1.5 s, then falls
+    if (std::abs (m - meter) > 0.002f || holdAge > 30) { meter = m; repaint (meterRect.expanded (2)); }
     if (proc.columnLatency (col) != latency || proc.columnAlign (col) != align || proc.columnFlipped (col) != flipped)
     {
         latency = proc.columnLatency (col); align = proc.columnAlign (col); flipped = proc.columnFlipped (col);
@@ -329,10 +377,10 @@ void SlothEditor::Column::resized()
     strip = r;
     auto st = r.reduced (0, 4);
     valueRect = st.removeFromBottom (18);
-    meterRect = st.removeFromLeft (8).reduced (0, 6);
-    st.removeFromLeft (4);
-    fader.setBounds (st.removeFromLeft (52));
-    st.removeFromLeft (8);
+    meterRect = st.removeFromLeft (10).reduced (0, 10);
+    scaleRect = st.removeFromLeft (22).withY (meterRect.getY()).withHeight (meterRect.getHeight());
+    fader.setBounds (st.removeFromLeft (44));
+    st.removeFromLeft (6);
     auto pans = st.removeFromTop (st.getHeight() - 44);
     const int pw = pans.getWidth() / 2;
     panL.setBounds (pans.removeFromLeft (pw).withSizeKeepingCentre (pw, jmin (pans.getHeight(), 96)));
@@ -378,7 +426,8 @@ void SlothEditor::Column::paint (Graphics& g)
 
     g.setColour (ui::hair);
     g.drawHorizontalLine (strip.getY() - 6, (float) strip.getX(), (float) strip.getRight());
-    paintMeter (g, meterRect, meter);
+    paintLevel (g, meterRect, meter, hold);
+    paintScale (g, meterRect, scaleRect, Justification::centred);
     g.setColour (ui::text);
     g.setFont (ui::Fonts::get().interMed (12.0f));
     if (auto* prm = proc.apvts.getParameter (SlothProcessor::colId ("level", col)))
@@ -388,7 +437,8 @@ void SlothEditor::Column::paint (Graphics& g)
 //==============================================================================
 SlothEditor::SlothEditor (SlothProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
-      dry (p.apvts, "dry", "DRY"), output (p.apvts, "output", "OUTPUT")
+      dry (p.apvts, "dry", "DRY"), output (p.apvts, "output", "OUTPUT"),
+      advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     for (int c = 0; c < SlothProcessor::kCols; ++c)
@@ -398,8 +448,9 @@ SlothEditor::SlothEditor (SlothProcessor& p)
     }
     dry.slider.setTooltip ("La senal sin procesar, sumada a las cadenas (en fase con ellas)");
     output.slider.setTooltip ("Nivel de salida de la mezcla");
-    scanBtn.setTooltip ("Buscar plugins instalados (VST3 y AU) y gestionar la lista");
-    scanBtn.onClick = [this] { proc.openScanner(); };
+    advBtn.setTooltip ("ADVANCED: analizador, filtros, EQ de 6 bandas y limitador / clipper sobre la mezcla final");
+    advBtn.onClick = [this] { setAdvanced (! advOpen); };
+    addChildComponent (advPanel);
     alignBtn.setTooltip ("Toca algo con todas las cadenas sonando: SLOTH mide el retardo y la polaridad de cada cadena frente a la senal limpia y las alinea");
     alignBtn.onClick = [this] { proc.startAlign(); };
     alignReset.setTooltip ("Quitar la correccion de ALIGN");
@@ -425,19 +476,31 @@ SlothEditor::SlothEditor (SlothProcessor& p)
             proc.loadPreset (presets[i]);
         shownPreset = proc.currentPreset();
     };
-    for (Component* c : std::initializer_list<Component*> { &dry, &output, &scanBtn, &sizeBtn, &presetBox, &prevBtn, &nextBtn, &saveBtn, &alignBtn, &alignReset })
+    for (Component* c : std::initializer_list<Component*> { &dry, &output, &advBtn, &sizeBtn, &presetBox, &prevBtn, &nextBtn, &saveBtn, &alignBtn, &alignReset })
         addAndMakeVisible (c);
     refreshPresets();
 
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    setSize (kW, kH);
+    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
+    setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     startTimerHz (20);
 }
 
 SlothEditor::~SlothEditor() { setLookAndFeel (nullptr); }
+
+void SlothEditor::setAdvanced (bool open)
+{
+    advOpen = open;
+    proc.apvts.state.setProperty ("advOpen", open, nullptr);
+    advBtn.getProperties().set ("active", open);
+    advBtn.repaint();
+    advPanel.setVisible (open);
+    // the drawer needs the width of the other plugins' windows; the columns widen with it
+    setSize (open ? kAdvW : kW, open ? kH + kAdvH : kH);
+}
 
 void SlothEditor::refreshPresets()
 {
@@ -472,10 +535,13 @@ void SlothEditor::timerCallback()
 {
     for (auto& c : columns) c->refresh();
     const float a = proc.inMeter.load(), b = proc.outMeter.load();
-    if (std::abs (a - inLv) > 0.002f || std::abs (b - outLv) > 0.002f)
+    auto holdIt = [] (float v, float& h, int& age) { if (v >= h) { h = v; age = 0; } else if (++age > 30) h = jmax (v, h * 0.92f); };
+    holdIt (a, inHold, inAge);
+    holdIt (b, outHold, outAge);
+    if (std::abs (a - inLv) > 0.002f || std::abs (b - outLv) > 0.002f || inAge > 30 || outAge > 30)
     {
         inLv = a; outLv = b;
-        repaint (master);
+        repaint (inMeterR.getUnion (outMeterR).expanded (4));
     }
     if (proc.totalLatency() != lastLatency) { lastLatency = proc.totalLatency(); repaint (latArea); }
     if (proc.currentPreset() != shownPreset) refreshPresets();
@@ -492,7 +558,8 @@ void SlothEditor::timerCallback()
 
 void SlothEditor::resized()
 {
-    auto r = getLocalBounds();
+    auto r = getLocalBounds().withHeight (kH);
+    advPanel.setBounds (getLocalBounds().withTop (kH));
     topBar = r.removeFromTop (kTop);
     auto tb = topBar.reduced (14, 12);
     logoArea = tb.removeFromLeft (170);
@@ -505,7 +572,7 @@ void SlothEditor::resized()
     presetBox.setBounds (pr.reduced (2, 0));
     sizeBtn.setBounds (tb.removeFromRight (34));
     tb.removeFromRight (8);
-    scanBtn.setBounds (tb.removeFromRight (92).withSizeKeepingCentre (92, 34));
+    advBtn.setBounds (tb.removeFromRight (104).withSizeKeepingCentre (104, 34));
     tb.removeFromRight (8);
     makerArea = tb.removeFromRight (96);
 
@@ -520,19 +587,24 @@ void SlothEditor::resized()
     }
     auto m = master.reduced (10, 10);
     m.removeFromTop (34);
-    auto meters = m.removeFromBottom (120);
-    inMeterR = meters.removeFromLeft (m.getWidth() / 2).withSizeKeepingCentre (12, 92);
-    outMeterR = meters.withSizeKeepingCentre (12, 92);
+    auto meters = m.removeFromBottom (196).withTrimmedBottom (24);
+    {
+        auto mc = meters.withSizeKeepingCentre (12 + 30 + 12, meters.getHeight());
+        inMeterR = mc.removeFromLeft (12).reduced (0, 6);
+        outMeterR = mc.removeFromRight (12).reduced (0, 6);
+        masterScaleR = mc.withY (inMeterR.getY()).withHeight (inMeterR.getHeight());
+    }
     m.removeFromBottom (6);
-    latArea = m.removeFromBottom (34);
-    alignMsgR = m.removeFromBottom (44);
+    latArea = m.removeFromBottom (30);
+    alignMsgR = m.removeFromBottom (36);
     auto ab = m.removeFromBottom (32);
     alignReset.setBounds (ab.removeFromRight (34));
     ab.removeFromRight (6);
     alignBtn.setBounds (ab);
-    m.removeFromBottom (14);
-    dry.setBounds (m.removeFromTop (m.getHeight() / 2).withSizeKeepingCentre (92, 106));
-    output.setBounds (m.withSizeKeepingCentre (92, 106));
+    m.removeFromBottom (8);
+    const int kh = jmin (104, m.getHeight() / 2);
+    dry.setBounds (m.removeFromTop (m.getHeight() / 2).withSizeKeepingCentre (92, kh));
+    output.setBounds (m.withSizeKeepingCentre (92, kh));
 }
 
 void SlothEditor::paint (Graphics& g)
@@ -559,8 +631,9 @@ void SlothEditor::paint (Graphics& g)
     g.setColour (ui::textDim);
     g.setFont (ui::Fonts::get().interMed (10.5f));
     g.drawFittedText (proc.alignMessage(), alignMsgR, Justification::centredTop, 3);
-    paintMeter (g, inMeterR, inLv);
-    paintMeter (g, outMeterR, outLv);
+    paintLevel (g, inMeterR, inLv, inHold);
+    paintLevel (g, outMeterR, outLv, outHold);
+    paintScale (g, inMeterR, masterScaleR, Justification::centred);
     g.setColour (ui::textDim);
     g.setFont (ui::Fonts::get().interBold (10.0f));
     g.drawText ("IN", inMeterR.withY (inMeterR.getBottom() + 3).withHeight (14).expanded (12, 0), Justification::centred, false);

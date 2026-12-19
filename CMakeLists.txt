@@ -476,6 +476,7 @@ target_sources(Sloth PRIVATE
     Source/sloth/SlothProcessor.cpp
     Source/sloth/SlothEditor.cpp
     Source/sloth/HardwareInsert.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 target_compile_definitions(Sloth PRIVATE JUCE_PLUGINHOST_VST3=1)
 
@@ -567,7 +568,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(TestSloth PRODUCT_NAME "TestSloth")
-    target_sources(TestSloth PRIVATE tests/test_sloth.cpp Source/sloth/SlothProcessor.cpp Source/sloth/SlothEditor.cpp Source/sloth/HardwareInsert.cpp Source/ui/Common.cpp)
+    target_sources(TestSloth PRIVATE tests/test_sloth.cpp Source/sloth/SlothProcessor.cpp Source/sloth/SlothEditor.cpp Source/sloth/HardwareInsert.cpp Source/ui/AdvancedPanel.cpp Source/ui/Common.cpp)
     target_compile_definitions(TestSloth PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="SL0TH")
     target_link_libraries(TestSloth PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
