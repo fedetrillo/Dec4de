@@ -33,6 +33,63 @@ namespace
         std::function<void()> onClosed;
     };
 
+    // Scans every plugin in a separate process (SL0THScanner, shipped inside the SL0TH bundle),
+    // so a plugin that crashes or hangs while being scanned never takes the DAW down with it.
+    // A plugin that crashes or times out is reported as failed and goes on the scan's blacklist.
+    class OutOfProcessScanner : public KnownPluginList::CustomScanner
+    {
+    public:
+        static File findHelper()
+        {
+            const String env = SystemStats::getEnvironmentVariable ("SLOTH_SCANNER", {});
+            if (env.isNotEmpty() && File (env).existsAsFile()) return File (env);
+            const File bin = File::getSpecialLocation (File::currentExecutableFile);
+            for (auto f : { bin.getParentDirectory().getSiblingFile ("Helpers").getChildFile ("SL0THScanner"),
+                            bin.getSiblingFile ("SL0THScanner") })
+                if (f.existsAsFile()) return f;
+            return {};
+        }
+
+        bool findPluginTypesFor (AudioPluginFormat& format, OwnedArray<PluginDescription>& result,
+                                 const String& fileOrIdentifier) override
+        {
+            const File helper = findHelper();
+            if (! helper.existsAsFile())
+            {
+                format.findAllTypesForFile (result, fileOrIdentifier);   // no helper: the old in-process scan
+                return true;
+            }
+
+            TemporaryFile out ("sloth-scan.xml");
+            ChildProcess child;
+            if (! child.start (StringArray { helper.getFullPathName(), format.getName(), fileOrIdentifier,
+                                             out.getFile().getFullPathName() }, 0))
+                return false;
+
+            const auto start = Time::getMillisecondCounter();
+            while (child.isRunning())
+            {
+                if (shouldExit()) { child.kill(); return true; }   // scan cancelled: not the plugin's fault
+                if (Time::getMillisecondCounter() - start > kTimeoutMs) { child.kill(); return false; }
+                Thread::sleep (20);
+            }
+
+            auto xml = XmlDocument::parse (out.getFile());
+            if (xml == nullptr || ! xml->hasTagName ("SCAN") || ! xml->getBoolAttribute ("done"))
+                return false;   // it crashed before it could answer
+
+            for (auto* e : xml->getChildIterator())
+            {
+                auto d = std::make_unique<PluginDescription>();
+                if (d->loadFromXml (*e)) result.add (d.release());
+            }
+            return true;
+        }
+
+    private:
+        static constexpr uint32 kTimeoutMs = 60000;   // licence dialogs and big shells can take a while
+    };
+
     class ScanWindow : public DocumentWindow
     {
     public:
@@ -124,6 +181,7 @@ SlothProcessor::SlothProcessor()
 
     if (auto xml = XmlDocument::parse (dataDir().getChildFile ("plugins.xml")))
         knownPlugins.recreateFromXml (*xml);
+    knownPlugins.setCustomScanner (makeScanner());
     knownPlugins.addChangeListener (this);
     for (auto& a : alignSign) a.store (1.0f);
     capture.setSize (kCols + 1, kCapture);
@@ -951,3 +1009,8 @@ bool SlothProcessor::loadPreset (const File& f)
 AudioProcessorEditor* SlothProcessor::createEditor() { return new SlothEditor (*this); }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SlothProcessor(); }
+
+std::unique_ptr<KnownPluginList::CustomScanner> SlothProcessor::makeScanner()
+{
+    return std::make_unique<OutOfProcessScanner>();
+}

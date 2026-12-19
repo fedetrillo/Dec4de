@@ -56,6 +56,8 @@ public:
     void moveSlot (int col, int from, int to);
     void openSlotEditor (int col, int pos);
     void openScanner();
+    // scans each plugin in the separate SL0THScanner process (a crash there cannot take the DAW down)
+    static std::unique_ptr<juce::KnownPluginList::CustomScanner> makeScanner();
 
     struct SlotInfo { juce::String name, maker, format, status, uid; bool loaded = false, loading = false, failed = false; int latency = 0; };
     SlotInfo slotInfo (int col, int pos) const;

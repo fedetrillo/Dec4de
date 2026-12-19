@@ -114,6 +114,27 @@ int main (int argc, char** argv)
     for (auto* d : found) p->knownPlugins.addType (*d);
     check (p->slotChoices().size() >= 2, "slot choices");
 
+    // out-of-process scan: a real plugin is found through SL0THScanner, a crashing one only gets blacklisted
+    if (SystemStats::getEnvironmentVariable ("SLOTH_SCANNER", {}).isNotEmpty())
+    {
+        KnownPluginList scanned;
+        scanned.setCustomScanner (SlothProcessor::makeScanner());
+        AudioPluginFormat* vst3 = nullptr;
+        for (auto* f : p->formats.getFormats()) if (f->getName() == "VST3") vst3 = f;
+        OwnedArray<PluginDescription> got;
+        const String good = File::getCurrentWorkingDirectory().getChildFile (argv[1]).getFullPathName();
+        scanned.scanAndAddFile (good, false, got, *vst3);
+        check (got.size() >= 1 && scanned.getNumTypes() >= 1, "out-of-process scan finds " + (got.isEmpty() ? String ("nothing") : got[0]->name));
+        const String crash = SystemStats::getEnvironmentVariable ("SLOTH_CRASH_VST3", {});
+        if (crash.isNotEmpty())
+        {
+            OwnedArray<PluginDescription> none;
+            scanned.scanAndAddFile (crash, false, none, *vst3);
+            check (none.isEmpty() && scanned.getBlacklistedFiles().contains (crash),
+                   "a plugin that crashes while scanned is blacklisted and the host survives");
+        }
+    }
+
     p->setRateAndBufferSizeDetails (48000.0, 512);
     p->prepareToPlay (48000.0, 512);
     AudioBuffer<float> out;

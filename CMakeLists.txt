@@ -480,6 +480,26 @@ target_sources(Sloth PRIVATE
     Source/ui/Common.cpp)
 target_compile_definitions(Sloth PRIVATE JUCE_PLUGINHOST_VST3=1)
 
+# SL0THScanner: SL0TH scans each plugin in this separate program, so a plugin that crashes while
+# being scanned cannot take the DAW down. It travels inside every SL0TH bundle, in Contents/Helpers.
+juce_add_console_app(SlothScanner PRODUCT_NAME "SL0THScanner")
+target_sources(SlothScanner PRIVATE Source/sloth/ScannerMain.cpp)
+target_compile_definitions(SlothScanner PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
+target_link_libraries(SlothScanner PRIVATE juce::juce_audio_processors
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+if(APPLE)
+    foreach(fmt AU VST3 Standalone)
+        if(TARGET Sloth_${fmt})
+            add_dependencies(Sloth_${fmt} SlothScanner)
+            add_custom_command(TARGET Sloth_${fmt} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:Sloth_${fmt}>/Contents/Helpers"
+                COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:SlothScanner>" "$<TARGET_BUNDLE_DIR:Sloth_${fmt}>/Contents/Helpers/SL0THScanner"
+                VERBATIM)
+        endif()
+    endforeach()
+endif()
+
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
