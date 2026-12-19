@@ -451,6 +451,7 @@ SlothEditor::SlothEditor (SlothProcessor& p)
     advBtn.setTooltip ("ADVANCED: analyser, filters, 6-band EQ and limiter / clipper on the final mix");
     advBtn.onClick = [this] { setAdvanced (! advOpen); };
     addChildComponent (advPanel);
+    advPanel.setWaveView (true);   // limiter / clipper waveform view (in, out, GR)
     alignBtn.setTooltip ("Play something with every chain sounding: SLOTH measures the delay and polarity of each chain against the dry signal and lines them up");
     alignBtn.onClick = [this] { proc.startAlign(); };
     alignReset.setTooltip ("Clear the ALIGN correction");
