@@ -21,6 +21,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
+    void setNonRealtime (bool) noexcept override;
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -114,7 +115,7 @@ private:
         Delay delay;
         std::atomic<int> compDelay { 0 };
         std::atomic<float> meter { 0.0f };
-        juce::LinearSmoothedValue<float> gainL, gainR;
+        std::array<juce::LinearSmoothedValue<float>, 4> pan;   // L->L, L->R, R->L, R->R (level, polarity and double pan)
         bool wasActive = false;
         int latency = 0;
     };

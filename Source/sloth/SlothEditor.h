@@ -24,6 +24,9 @@ private:
     {
         void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
                                juce::Slider::SliderStyle, juce::Slider&) override;
+        // console-style S / M / Ø keys: lit with their own colour when on
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
+        void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
     };
 
     struct SlotRow : public juce::Component, public juce::SettableTooltipClient
@@ -57,9 +60,9 @@ private:
         std::array<std::unique_ptr<SlotRow>, SlothProcessor::kChain> rows;
         juce::Slider fader;
         juce::AudioProcessorValueTreeState::SliderAttachment faderAtt;
-        juce::TextButton soloBtn { "SOLO" }, muteBtn { "MUTE" }, phaseBtn { "FASE" };
+        juce::TextButton soloBtn { "S" }, muteBtn { "M" }, phaseBtn;
         juce::AudioProcessorValueTreeState::ButtonAttachment soloAtt, muteAtt, phaseAtt;
-        MiniKnob pan;
+        MiniKnob panL, panR;
         juce::Rectangle<int> head, chainArea, strip, meterRect, valueRect;
         float meter = 0.0f;
         int latency = -1, align = 0;
@@ -81,7 +84,7 @@ private:
     int lastAlignState = -1;
     juce::String lastAlignMsg;
     SizeButton sizeBtn;
-    juce::Rectangle<int> topBar, logoArea, latArea, makerArea, master, inMeterR, outMeterR;
+    juce::Rectangle<int> topBar, logoArea, latArea, makerArea, master, inMeterR, outMeterR;   // latArea: in MEZCLA
     juce::Array<juce::File> presets;
     juce::String shownPreset;
     float inLv = 0.0f, outLv = 0.0f;

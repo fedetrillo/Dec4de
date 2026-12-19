@@ -1,5 +1,6 @@
 #include "SlothProcessor.h"
 #include "SlothEditor.h"
+#include "HardwareInsert.h"
 #include <juce_dsp/juce_dsp.h>
 
 using namespace juce;
@@ -64,13 +65,18 @@ AudioProcessorValueTreeState::ParameterLayout SlothProcessor::createLayout()
         const String n = " " + String (c + 1);
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("level", c), 1 }, "Level" + n,
                                                       NormalisableRange<float> (kOffDb, 12.0f, 0.1f, 2.5f), 0.0f, dbAttr));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("pan", c), 1 }, "Pan" + n,
-                                                      NormalisableRange<float> (-1.0f, 1.0f, 0.01f), 0.0f,
-                                                      AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
-                                                      {
-                                                          if (std::abs (v) < 0.005f) return String ("C");
-                                                          return (v < 0 ? "L" : "R") + String (roundToInt (std::abs (v) * 100.0f));
-                                                      })));
+        // Pro Tools style double pan: where the left and the right of the column go
+        auto panText = [] (float v, int)
+        {
+            if (std::abs (v) < 0.005f) return String ("C");
+            return (v < 0 ? "<" : "") + String (roundToInt (std::abs (v) * 100.0f)) + (v > 0 ? ">" : "");
+        };
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("panl", c), 1 }, "Pan L" + n,
+                                                      NormalisableRange<float> (-1.0f, 1.0f, 0.01f), -1.0f,
+                                                      AudioParameterFloatAttributes().withStringFromValueFunction (panText)));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("panr", c), 1 }, "Pan R" + n,
+                                                      NormalisableRange<float> (-1.0f, 1.0f, 0.01f), 1.0f,
+                                                      AudioParameterFloatAttributes().withStringFromValueFunction (panText)));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("mute", c), 1 }, "Mute" + n, false));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("solo", c), 1 }, "Solo" + n, false));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("phase", c), 1 }, "Phase invert" + n, false));
@@ -198,10 +204,7 @@ void SlothProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     {
         const SpinLock::ScopedLockType al (ch.audioLock);
         ch.delay.prepare (kMaxDelay);
-        ch.gainL.reset (sr, 0.02);
-        ch.gainR.reset (sr, 0.02);
-        ch.gainL.setCurrentAndTargetValue (0.0f);
-        ch.gainR.setCurrentAndTargetValue (0.0f);
+        for (auto& g : ch.pan) { g.reset (sr, 0.02); g.setCurrentAndTargetValue (0.0f); }
         ch.wasActive = false;
         int nch = 16;
         for (auto& s : ch.slots)
@@ -217,6 +220,14 @@ void SlothProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         ch.work.setSize (nch, blockSize);
     }
     if (MessageManager::existsAndIsCurrentThread()) updateLatency();
+}
+
+void SlothProcessor::setNonRealtime (bool b) noexcept
+{
+    AudioProcessor::setNonRealtime (b);
+    for (auto& ch : chains)
+        for (auto& s : ch.slots)
+            if (s.plugin != nullptr) s.plugin->setNonRealtime (b);
 }
 
 void SlothProcessor::releaseResources()
@@ -323,11 +334,17 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         }
 
         const float lv = dbGain (raw (colId ("level", c)));
-        const float pan = raw (colId ("pan", c));
         const float sign = (raw (colId ("phase", c)) > 0.5f ? -1.0f : 1.0f) * alignSign[(size_t) c].load();
-        if (! ch.wasActive) { ch.gainL.setCurrentAndTargetValue (0.0f); ch.gainR.setCurrentAndTargetValue (0.0f); }
-        ch.gainL.setTargetValue (active ? lv * jmin (1.0f, 1.0f - pan) * sign : 0.0f);
-        ch.gainR.setTargetValue (active ? lv * jmin (1.0f, 1.0f + pan) * sign : 0.0f);
+        const float g = active ? lv * sign : 0.0f;
+        // -3 dB in the centre, unity hard left / right
+        const float aL = (raw (colId ("panl", c)) + 1.0f) * MathConstants<float>::pi * 0.25f;
+        const float aR = (raw (colId ("panr", c)) + 1.0f) * MathConstants<float>::pi * 0.25f;
+        const float targets[4] = { g * std::cos (aL), g * std::sin (aL), g * std::cos (aR), g * std::sin (aR) };
+        for (int q = 0; q < 4; ++q)
+        {
+            if (! ch.wasActive) ch.pan[q].setCurrentAndTargetValue (0.0f);
+            ch.pan[q].setTargetValue (targets[q]);
+        }
 
         st.copyFrom (0, 0, dryBuf, 0, 0, n);
         st.copyFrom (1, 0, dryBuf, 1, 0, n);
@@ -375,13 +392,15 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         float peak = 0.0f;
         for (int k = 0; k < n; ++k)
         {
-            const float a = l[k] * ch.gainL.getNextValue(), b = r[k] * ch.gainR.getNextValue();
+            const float ll = ch.pan[0].getNextValue(), lr = ch.pan[1].getNextValue();
+            const float rl = ch.pan[2].getNextValue(), rr = ch.pan[3].getNextValue();
+            const float a = l[k] * ll + r[k] * rl, b = l[k] * lr + r[k] * rr;
             ml[k] += a; mr[k] += b;
             peak = jmax (peak, std::abs (a), std::abs (b));
         }
         ch.meter.store (jmax (ch.meter.load() * 0.8f, peak));
         // once faded out, the column rests (its plugins are not called while it is muted)
-        ch.wasActive = active || ch.gainL.isSmoothing() || ch.gainR.isSmoothing();
+        ch.wasActive = active || ch.pan[0].isSmoothing() || ch.pan[1].isSmoothing() || ch.pan[2].isSmoothing() || ch.pan[3].isSmoothing();
     }
 
     // DRY: the untouched input, delayed like the slowest column
@@ -536,6 +555,12 @@ void SlothProcessor::instantiate (int col, int pos, const PluginDescription& des
     s.loading = true;
     s.error = {};
     s.savedState = std::move (state);
+
+    if (desc.pluginFormatName == HardwareInsert::formatName)
+    {
+        install (col, pos, std::make_unique<HardwareInsert>());
+        return;
+    }
 
     WeakReference<SlothProcessor> weak (this);
     auto done = [weak, col, pos, gen, desc] (std::unique_ptr<AudioPluginInstance> inst, const String& err)

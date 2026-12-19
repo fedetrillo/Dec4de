@@ -1,8 +1,10 @@
 // SL0TH host test (Linux / Mac): loads two VST3 effects into the slots, checks the DRY path is exact,
 // that the slots sound, that a saved session comes back with its plugins, and saves a snapshot of the editor.
 //   TestSloth <plugin1.vst3> <plugin2.vst3> [snapshot.png]
+#include <deque>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/sloth/SlothProcessor.h"
+#include "../Source/sloth/HardwareInsert.h"
 
 using namespace juce;
 
@@ -54,6 +56,53 @@ int main (int argc, char** argv)
     if (argc < 3) { std::cout << "usage: TestSloth a.vst3 b.vst3 [snap.png]\n"; return 2; }
     int fails = 0;
     auto check = [&] (bool ok, const String& what) { std::cout << (ok ? "OK   " : "FAIL ") << what << "\n"; if (! ok) ++fails; };
+
+    // HW INSERT with a simulated interface: host blocks of 512, device blocks of 160, 37 samples of converters
+    {
+        HardwareInsert hw;
+        hw.setRateAndBufferSizeDetails (48000.0, 512);
+        hw.prepareToPlay (48000.0, 512);
+        hw.startWithoutDevice (160);
+        std::deque<float> air (37 + 160, 0.0f);   // what the converters and cables hold
+        std::vector<float> hostIn, hostOut;
+        Random rnd (7);
+        int devDebt = 0;
+        auto hostBlock = [&] (bool noise)
+        {
+            AudioBuffer<float> b (2, 512);
+            for (int i = 0; i < 512; ++i) { const float x = noise ? 0.4f * (rnd.nextFloat() - 0.5f) : 0.0f; b.setSample (0, i, x); b.setSample (1, i, x); hostIn.push_back (x); }
+            MidiBuffer m; hw.processBlock (b, m);
+            for (int i = 0; i < 512; ++i) hostOut.push_back (b.getSample (0, i));
+            devDebt += 512;
+            while (devDebt >= 160)
+            {
+                float il[160], ol[160], orr[160];
+                for (int i = 0; i < 160; ++i) { il[i] = air.front(); air.pop_front(); }
+                const float* ins[] = { il, il };
+                float* outs[] = { ol, orr };
+                hw.deviceBlock (ins, 2, outs, 2, 160);
+                for (int i = 0; i < 160; ++i) air.push_back (ol[i]);
+                devDebt -= 160;
+            }
+        };
+        for (int k = 0; k < 20; ++k) hostBlock (true);
+        hw.startPing();
+        for (int k = 0; k < 40 && hw.pingState() == 1; ++k) hostBlock (false);
+        std::cout << "     " << hw.status() << "\n";
+        int lat = -1;
+        {
+            MemoryBlock st; hw.getStateInformation (st);
+            auto x = AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
+            lat = x != nullptr ? x->getIntAttribute ("latency", -1) : -1;
+        }
+        check (hw.pingState() == 2 && lat > 37, "HW INSERT ping measured " + String (lat));
+        hostIn.clear(); hostOut.clear();
+        // the device side lags the host side by a fixed amount: after PING the return must be the send, exactly lat late
+        for (int k = 0; k < 60; ++k) hostBlock (true);
+        float err = 0.0f;
+        for (size_t i = (size_t) lat + 2048; i < hostOut.size(); ++i) err = jmax (err, std::abs (hostOut[i] - hostIn[i - (size_t) lat]));
+        check (lat > 0 && err < 1.0e-6f, "HW INSERT return lines up with the ping (max err " + String (err) + ")");
+    }
 
     auto p = std::make_unique<SlothProcessor>();
     OwnedArray<PluginDescription> found;
@@ -112,7 +161,7 @@ int main (int argc, char** argv)
     check (std::abs (rs - r1) < 0.25f * r1, "solo 1 ~ slot 1 alone (" + String (rs) + " vs " + String (r1) + ")");
     setP (*p, "solo1", 0.0f);
     setP (*p, "level2", 6.0f);
-    setP (*p, "pan1", -0.5f);
+    setP (*p, "panl1", -0.5f);
 
     // session round trip
     MemoryBlock state;
@@ -124,7 +173,7 @@ int main (int argc, char** argv)
     q->setStateInformation (state.getData(), (int) state.getSize());
     check (waitLoaded (*q, { 0, 1, 10 }), "restored session reloads all three plugins");
     check (std::abs (q->apvts.getRawParameterValue ("level2")->load() - 6.0f) < 0.05f
-           && std::abs (q->apvts.getRawParameterValue ("pan1")->load() + 0.5f) < 0.01f, "restored parameters");
+           && std::abs (q->apvts.getRawParameterValue ("panl1")->load() + 0.5f) < 0.01f, "restored parameters");
     check (q->slotInfo (2, 0).name.isEmpty() && q->slotInfo (0, 2).name.isEmpty(), "empty slots stay empty");
     p->moveSlot (0, 1, 0);
     check (p->slotInfo (0, 0).name == found[1]->name && p->slotInfo (0, 1).name == found[0]->name, "move slot up");
@@ -168,6 +217,8 @@ int main (int argc, char** argv)
         std::unique_ptr<AudioProcessorEditor> ed (q->createEditor());
         q->loadSlot (2, 0, *found[0]); q->loadSlot (2, 1, *found[1]); q->loadSlot (0, 2, *found[0]);
         waitLoaded (*q, { 20, 21, 2 });
+        q->loadSlot (1, 1, HardwareInsert::description());
+        check (q->slotInfo (1, 1).loaded && q->slotInfo (1, 1).name == "HW INSERT", "HW INSERT goes in a slot");
         setP (*q, "byp3_2", 1.0f); setP (*q, "solo2", 1.0f); setP (*q, "level3", -4.5f);
         { AudioBuffer<float> o; run (*q, o, 30); }
         for (int i = 0; i < 10; ++i) MessageManager::getInstance()->runDispatchLoopUntil (60);
@@ -178,6 +229,16 @@ int main (int argc, char** argv)
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "snapshot " << f.getFullPathName() << "\n";
         ed.reset();
+        {
+            HardwareInsert hw;
+            hw.prepareToPlay (48000.0, 512);
+            std::unique_ptr<AudioProcessorEditor> he (hw.createEditor());
+            auto im = he->createComponentSnapshot (he->getLocalBounds(), true, 2.0f);
+            File f2 (f.getSiblingFile ("hwinsert.png"));
+            f2.deleteFile();
+            FileOutputStream os2 (f2);
+            PNGImageFormat().writeImageToStream (im, os2);
+        }
         pf.deleteFile();
     }
     q.reset(); p.reset();

@@ -1,10 +1,11 @@
 #include "SlothEditor.h"
+#include "HardwareInsert.h"
 
 using namespace juce;
 
 namespace
 {
-    constexpr int kW = 1100, kH = 660, kTop = 64, kMasterW = 150, kRowH = 42, kRowGap = 4;
+    constexpr int kW = 860, kH = 640, kTop = 64, kMasterW = 140, kRowH = 42, kRowGap = 4, kGap = 10;
     const Colour colCols[] = { Colour (0xff5aa9e6), Colour (0xffe6a23c), Colour (0xff6ccf8e) };
     const String slothWord() { return String (CharPointer_UTF8 ("SL\xc3\x98TH")); }
 
@@ -97,6 +98,26 @@ void SlothEditor::Lnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h
     g.fillRoundedRectangle (cap, 4.0f);
     g.setColour (Colour (0xff5c5f65)); g.drawRoundedRectangle (cap, 4.0f, 1.0f);
     g.setColour (acc); g.fillRect (cap.getX() + 4.0f, pos - 1.0f, cap.getWidth() - 8.0f, 2.0f);
+}
+
+void SlothEditor::Lnf::drawButtonBackground (Graphics& g, Button& b, const Colour& c, bool highlighted, bool down)
+{
+    if (! b.getProperties().contains ("key")) { DecadeLookAndFeel::drawButtonBackground (g, b, c, highlighted, down); return; }
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    const auto lit = Colour::fromString (b.getProperties()["key"].toString());
+    const bool on = b.getToggleState();
+    g.setColour (on ? lit : Colour (0xff202124));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (on ? lit.brighter (0.3f) : (highlighted ? Colour (0xff55585d) : Colour (0xff34363a)));
+    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+}
+
+void SlothEditor::Lnf::drawButtonText (Graphics& g, TextButton& b, bool highlighted, bool down)
+{
+    if (! b.getProperties().contains ("key")) { DecadeLookAndFeel::drawButtonText (g, b, highlighted, down); return; }
+    g.setColour (b.getToggleState() ? Colour (0xff111214) : (highlighted ? ui::text : Colour (0xffc9cacc)));
+    g.setFont (ui::Fonts::get().interBold (15.0f));
+    g.drawText (b.getButtonText(), b.getLocalBounds(), Justification::centred, false);
 }
 
 //==============================================================================
@@ -202,6 +223,7 @@ void SlothEditor::SlotRow::showMenu()
     {
         if (types.isEmpty()) m.addItem (1, "Escanear plugins instalados...");
         else { m = list; m.addSeparator(); m.addItem (1, "Escanear / gestionar plugins..."); }
+        m.addItem (7, "HW INSERT (salida y entrada de la tarjeta)");
     }
     else
     {
@@ -209,6 +231,7 @@ void SlothEditor::SlotRow::showMenu()
         m.addItem (3, "Abrir ventana", info.loaded);
         m.addItem (4, bypassed() ? "Activar" : "Bypass");
         if (! types.isEmpty()) m.addSubMenu ("Cambiar por", list);
+        m.addItem (7, "Cambiar por HW INSERT");
         m.addItem (5, "Subir", pos > 0);
         m.addItem (6, "Bajar", pos < SlothProcessor::kChain - 1);
         m.addSeparator();
@@ -231,6 +254,7 @@ void SlothEditor::SlotRow::showMenu()
                 case 4: setParam (p.apvts.getParameter (SlothProcessor::bypassId (c, k)), safe->bypassed() ? 0.0f : 1.0f); break;
                 case 5: p.moveSlot (c, k, k - 1); break;
                 case 6: p.moveSlot (c, k, k + 1); break;
+                case 7: p.loadSlot (c, k, HardwareInsert::description()); p.openSlotEditor (c, k); break;
                 default:
                 {
                     const int idx = KnownPluginList::getIndexChosenByMenu (types, r);
@@ -248,7 +272,8 @@ SlothEditor::Column::Column (SlothProcessor& p, int c)
       soloAtt (p.apvts, SlothProcessor::colId ("solo", c), soloBtn),
       muteAtt (p.apvts, SlothProcessor::colId ("mute", c), muteBtn),
       phaseAtt (p.apvts, SlothProcessor::colId ("phase", c), phaseBtn),
-      pan (p.apvts, SlothProcessor::colId ("pan", c), "PAN")
+      panL (p.apvts, SlothProcessor::colId ("panl", c), "PAN L"),
+      panR (p.apvts, SlothProcessor::colId ("panr", c), "PAN R")
 {
     getProperties().set ("accent", colCols[c].toString());
     for (int k = 0; k < SlothProcessor::kChain; ++k)
@@ -261,23 +286,24 @@ SlothEditor::Column::Column (SlothProcessor& p, int c)
     fader.setDoubleClickReturnValue (true, 0.0);
     fader.setTooltip ("Nivel de la cadena (doble clic: 0 dB)");
     fader.onValueChange = [this] { repaint (valueRect); };
-    soloBtn.setTooltip ("Escuchar solo esta cadena (y las demas en SOLO)");
-    muteBtn.setTooltip ("Silenciar la cadena (sus plugins dejan de procesar)");
+    phaseBtn.setButtonText (String (CharPointer_UTF8 ("\xc3\x98")));
+    soloBtn.setTooltip ("Solo: escuchar esta cadena (y las demas en solo)");
+    muteBtn.setTooltip ("Mute: silenciar la cadena (sus plugins dejan de procesar)");
     phaseBtn.setTooltip ("Invertir la polaridad de la cadena");
+    soloBtn.getProperties().set ("key", Colour (0xffe8c547).toString());
+    muteBtn.getProperties().set ("key", Colour (0xffe8743c).toString());
+    phaseBtn.getProperties().set ("key", Colour (0xff5aa9e6).toString());
+    panL.slider.setTooltip ("Donde va el canal izquierdo de la cadena (doble panorama, como en Pro Tools)");
+    panR.slider.setTooltip ("Donde va el canal derecho de la cadena");
+    for (auto* k : { &panL, &panR }) k->slider.setDoubleClickReturnValue (true, k == &panL ? -1.0 : 1.0);
     for (auto* b : { &soloBtn, &muteBtn, &phaseBtn }) b->setClickingTogglesState (true);
-    for (Component* x : std::initializer_list<Component*> { &fader, &soloBtn, &muteBtn, &phaseBtn, &pan })
+    for (Component* x : std::initializer_list<Component*> { &fader, &soloBtn, &muteBtn, &phaseBtn, &panL, &panR })
         addAndMakeVisible (x);
 }
 
 void SlothEditor::Column::refresh()
 {
     for (auto& r : rows) r->refresh();
-    for (auto* b : { &soloBtn, &muteBtn, &phaseBtn })
-        if ((bool) b->getProperties()["active"] != b->getToggleState())
-        {
-            b->getProperties().set ("active", b->getToggleState());
-            b->repaint();
-        }
     const float m = proc.columnLevel (col);
     if (std::abs (m - meter) > 0.002f) { meter = m; repaint (meterRect.expanded (2)); }
     if (proc.columnLatency (col) != latency || proc.columnAlign (col) != align || proc.columnFlipped (col) != flipped)
@@ -301,19 +327,22 @@ void SlothEditor::Column::resized()
     }
     r.removeFromTop (12);
     strip = r;
-    auto s = r.reduced (0, 4);
-    valueRect = s.removeFromBottom (18);
-    meterRect = s.removeFromLeft (10).reduced (0, 6);
-    s.removeFromLeft (6);
-    fader.setBounds (s.removeFromLeft (64));
-    s.removeFromLeft (10);
-    auto right = s;
-    pan.setBounds (right.removeFromTop (92).withSizeKeepingCentre (jmin (right.getWidth(), 86), 92));
-    right.removeFromTop (6);
-    const int bh = jmin (28, (right.getHeight() - 12) / 3);
-    soloBtn.setBounds (right.removeFromTop (bh)); right.removeFromTop (6);
-    muteBtn.setBounds (right.removeFromTop (bh)); right.removeFromTop (6);
-    phaseBtn.setBounds (right.removeFromTop (bh));
+    auto st = r.reduced (0, 4);
+    valueRect = st.removeFromBottom (18);
+    meterRect = st.removeFromLeft (8).reduced (0, 6);
+    st.removeFromLeft (4);
+    fader.setBounds (st.removeFromLeft (52));
+    st.removeFromLeft (8);
+    auto pans = st.removeFromTop (st.getHeight() - 44);
+    const int pw = pans.getWidth() / 2;
+    panL.setBounds (pans.removeFromLeft (pw).withSizeKeepingCentre (pw, jmin (pans.getHeight(), 96)));
+    panR.setBounds (pans.withSizeKeepingCentre (pw, jmin (pans.getHeight(), 96)));
+    st.removeFromTop (8);
+    const int bw = (st.getWidth() - 2 * 6) / 3;
+    auto keys = st.removeFromTop (34);
+    soloBtn.setBounds (keys.removeFromLeft (bw)); keys.removeFromLeft (6);
+    muteBtn.setBounds (keys.removeFromLeft (bw)); keys.removeFromLeft (6);
+    phaseBtn.setBounds (keys);
 }
 
 void SlothEditor::Column::paint (Graphics& g)
@@ -326,19 +355,26 @@ void SlothEditor::Column::paint (Graphics& g)
     g.setColour (ui::bg);
     g.setFont (ui::Fonts::get().anton (20.0f));
     g.drawText (String (col + 1), badge, Justification::centred, false);
-    g.setColour (ui::textDim);
-    drawTracked (g, "CADENA", h.withTrimmedLeft (10.0f), ui::Fonts::get().interBold (11.0f), 0.18f, Justification::centredLeft);
-    g.setColour (latency > 0 ? ui::textDim : ui::textFaint);
-    g.setFont (ui::Fonts::get().interMed (11.0f));
     const double fs = jmax (1.0, proc.getSampleRate());
-    String lt = latency > 0 ? String (1000.0 * latency / fs, 1) + " ms" : String ("0 ms");
-    if (align != 0 || flipped)
+    const bool aligned = align != 0 || flipped;
+    if (! aligned)
     {
-        lt = "ALIGN " + (align != 0 ? String (align > 0 ? "+" : "") + String (1000.0 * align / fs, 2) + " ms" : String())
-             + (flipped ? String (CharPointer_UTF8 (" \xc3\x98")) : String()) + "   " + lt;
-        g.setColour (acc);
+        g.setColour (ui::textDim);
+        drawTracked (g, "CADENA", h.withTrimmedLeft (10.0f), ui::Fonts::get().interBold (11.0f), 0.18f, Justification::centredLeft);
     }
-    g.drawText (lt, head, Justification::centredRight, false);
+    auto right = head.withTrimmedLeft (40);
+    g.setFont (ui::Fonts::get().interMed (11.0f));
+    g.setColour (latency > 0 ? ui::textDim : ui::textFaint);
+    const String lt = latency > 0 ? String (1000.0 * latency / fs, 1) + " ms" : String ("0 ms");
+    g.drawText (lt, right, Justification::centredRight, false);
+    if (aligned)
+    {
+        // what ALIGN did to this column, beside its latency
+        g.setColour (acc);
+        const String at = "ALIGN " + (align != 0 ? String (align > 0 ? "+" : "") + String (1000.0 * align / fs, 2) : String())
+                          + (flipped ? String (CharPointer_UTF8 (" \xc3\x98")) : String());
+        g.drawFittedText (at, right.withTrimmedRight (52), Justification::centredLeft, 1, 0.8f);
+    }
 
     g.setColour (ui::hair);
     g.drawHorizontalLine (strip.getY() - 6, (float) strip.getX(), (float) strip.getRight());
@@ -459,45 +495,44 @@ void SlothEditor::resized()
     auto r = getLocalBounds();
     topBar = r.removeFromTop (kTop);
     auto tb = topBar.reduced (14, 12);
-    logoArea = tb.removeFromLeft (190);
-    tb.removeFromLeft (12);
-    auto pr = tb.removeFromLeft (420).withSizeKeepingCentre (420, 34);
-    prevBtn.setBounds (pr.removeFromLeft (30));
-    saveBtn.setBounds (pr.removeFromRight (96));
-    pr.removeFromRight (8);
-    nextBtn.setBounds (pr.removeFromRight (30));
-    presetBox.setBounds (pr.reduced (4, 0));
-    sizeBtn.setBounds (tb.removeFromRight (36));
-    tb.removeFromRight (10);
-    scanBtn.setBounds (tb.removeFromRight (104).withSizeKeepingCentre (104, 34));
+    logoArea = tb.removeFromLeft (170);
+    tb.removeFromLeft (14);
+    auto pr = tb.removeFromLeft (330).withSizeKeepingCentre (330, 34);
+    prevBtn.setBounds (pr.removeFromLeft (28));
+    saveBtn.setBounds (pr.removeFromRight (86));
+    pr.removeFromRight (6);
+    nextBtn.setBounds (pr.removeFromRight (28));
+    presetBox.setBounds (pr.reduced (2, 0));
+    sizeBtn.setBounds (tb.removeFromRight (34));
     tb.removeFromRight (8);
-    makerArea = tb.removeFromRight (110);
-    latArea = tb.reduced (10, 0);
+    scanBtn.setBounds (tb.removeFromRight (92).withSizeKeepingCentre (92, 34));
+    tb.removeFromRight (8);
+    makerArea = tb.removeFromRight (96);
 
     r = r.reduced (14, 12);
     master = r.removeFromRight (kMasterW);
-    r.removeFromRight (12);
-    const int w = (r.getWidth() - 2 * 12) / 3;
+    r.removeFromRight (kGap);
+    const int w = (r.getWidth() - 2 * kGap) / 3;
     for (auto& c : columns)
     {
         c->setBounds (r.removeFromLeft (w));
-        r.removeFromLeft (12);
+        r.removeFromLeft (kGap);
     }
-    auto m = master.reduced (12, 10);
+    auto m = master.reduced (10, 10);
     m.removeFromTop (34);
-    auto meters = m.removeFromBottom (130);
-    inMeterR = meters.removeFromLeft (m.getWidth() / 2).withSizeKeepingCentre (12, 100);
-    outMeterR = meters.withSizeKeepingCentre (12, 100);
-    m.removeFromBottom (8);
+    auto meters = m.removeFromBottom (120);
+    inMeterR = meters.removeFromLeft (m.getWidth() / 2).withSizeKeepingCentre (12, 92);
+    outMeterR = meters.withSizeKeepingCentre (12, 92);
+    m.removeFromBottom (6);
+    latArea = m.removeFromBottom (34);
     alignMsgR = m.removeFromBottom (44);
     auto ab = m.removeFromBottom (32);
-    alignReset.setBounds (ab.removeFromRight (44));
+    alignReset.setBounds (ab.removeFromRight (34));
     ab.removeFromRight (6);
     alignBtn.setBounds (ab);
-    m.removeFromBottom (24);
-    m.removeFromBottom (10);
-    dry.setBounds (m.removeFromTop (m.getHeight() / 2).withSizeKeepingCentre (96, 110));
-    output.setBounds (m.withSizeKeepingCentre (96, 110));
+    m.removeFromBottom (14);
+    dry.setBounds (m.removeFromTop (m.getHeight() / 2).withSizeKeepingCentre (92, 106));
+    output.setBounds (m.withSizeKeepingCentre (92, 106));
 }
 
 void SlothEditor::paint (Graphics& g)
@@ -510,17 +545,17 @@ void SlothEditor::paint (Graphics& g)
 
     auto lg = logoArea.toFloat().withY ((float) topBar.getY() + 5.0f).withHeight ((float) topBar.getHeight() - 10.0f);
     paintFace (g, lg.removeFromLeft (lg.getHeight()), Colours::white);
-    paintBrand (g, lg.removeFromLeft (96.0f), slothWord(), 42.0f);
+    paintBrand (g, lg.removeFromLeft (96.0f), slothWord(), 40.0f);
 
     const int lat = proc.totalLatency();
-    g.setColour (lat > 0 ? ui::text : ui::textFaint);
-    g.setFont (ui::Fonts::get().interMed (12.0f));
-    g.drawFittedText (lat > 0 ? "Compensa " + String (1000.0 * lat / jmax (1.0, proc.getSampleRate()), 1) + " ms (" + String (lat) + " muestras)"
-                              : "Sin latencia",
-                      latArea, Justification::centred, 2);
     paintMakerLogo (g, makerArea.toFloat());
 
     paintCard (g, master, "MEZCLA", true, false);
+    g.setColour (lat > 0 ? ui::text : ui::textFaint);
+    g.setFont (ui::Fonts::get().interMed (11.0f));
+    g.drawFittedText (lat > 0 ? "Latencia " + String (1000.0 * lat / jmax (1.0, proc.getSampleRate()), 1) + " ms\n(" + String (lat) + " muestras)"
+                              : "Sin latencia",
+                      latArea, Justification::centred, 2);
     g.setColour (ui::textDim);
     g.setFont (ui::Fonts::get().interMed (10.5f));
     g.drawFittedText (proc.alignMessage(), alignMsgR, Justification::centredTop, 3);
