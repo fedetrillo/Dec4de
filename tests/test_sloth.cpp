@@ -11,7 +11,7 @@ static bool waitLoaded (SlothProcessor& p, std::initializer_list<int> which)
     for (int t = 0; t < 400; ++t)
     {
         bool all = true;
-        for (int i : which) all = all && p.slotInfo (i).loaded;
+        for (int i : which) all = all && p.slotInfo (i / 10, i % 10).loaded;
         if (all) return true;
         MessageManager::getInstance()->runDispatchLoopUntil (10);
     }
@@ -24,6 +24,7 @@ static void setP (SlothProcessor& p, const String& id, float v)
     prm->setValueNotifyingHost (prm->convertTo0to1 (v));
 }
 
+static bool noiseIn = false;
 static float run (SlothProcessor& p, AudioBuffer<float>& out, int blocks)
 {
     MidiBuffer m;
@@ -35,7 +36,8 @@ static float run (SlothProcessor& p, AudioBuffer<float>& out, int blocks)
     {
         for (int i = 0; i < 512; ++i)
         {
-            const float x = 0.3f * std::sin ((float) (b * 512 + i) * 0.0573f) + 0.02f * (r.nextFloat() - 0.5f);
+            float x = 0.3f * std::sin ((float) (b * 512 + i) * 0.0573f) + 0.02f * (r.nextFloat() - 0.5f);
+            if (noiseIn) x = 0.3f * (r.nextFloat() - 0.5f) * (0.5f + 0.5f * std::sin ((float) (b * 512 + i) * 0.0004f));
             in.setSample (0, i, x); in.setSample (1, i, x * 0.8f);
         }
         AudioBuffer<float> io (in);
@@ -83,18 +85,27 @@ int main (int argc, char** argv)
         check (err < 1.0e-6f, "dry path exact (max err " + String (err) + ")");
     }
 
-    p->loadSlot (0, *found[0]);
-    p->loadSlot (1, *found[1]);
-    check (waitLoaded (*p, { 0, 1 }), "both slots loaded: " + p->slotInfo (0).name + " / " + p->slotInfo (1).name);
+    // column 1: plugin A then B in series; column 2: B alone
+    p->loadSlot (0, 0, *found[0]);
+    p->loadSlot (0, 1, *found[1]);
+    p->loadSlot (1, 0, *found[1]);
+    check (waitLoaded (*p, { 0, 1, 10 }), "slots loaded: " + p->slotInfo (0, 0).name + " > " + p->slotInfo (0, 1).name + " | " + p->slotInfo (1, 0).name);
+    check (p->columnLatency (0) == p->slotInfo (0, 0).latency + p->slotInfo (0, 1).latency
+           && p->totalLatency() == p->columnLatency (0), "chain latency adds up (" + String (p->totalLatency()) + ")");
     setP (*p, "dry", -60.0f);
-    setP (*p, "on2", 0.0f);
+    setP (*p, "mute2", 1.0f);
     const float r1 = run (*p, out, 40);
     check (r1 > 1.0e-4f, "slot 1 alone sounds (rms " + String (r1) + ")");
-    setP (*p, "on1", 0.0f); setP (*p, "on2", 1.0f);
+    setP (*p, "byp1_2", 1.0f);
+    run (*p, out, 4);
+    const float rb = run (*p, out, 40);
+    check (rb > 1.0e-4f && std::abs (rb - r1) > 1.0e-4f, "bypass of slot 1.2 changes the sound (" + String (rb) + ")");
+    setP (*p, "byp1_2", 0.0f);
+    setP (*p, "mute1", 1.0f); setP (*p, "mute2", 0.0f);
     run (*p, out, 4);
     const float r2 = run (*p, out, 40);
     check (r2 > 1.0e-4f, "slot 2 alone sounds (rms " + String (r2) + ")");
-    setP (*p, "on1", 1.0f);
+    setP (*p, "mute1", 0.0f);
     setP (*p, "solo1", 1.0f);
     run (*p, out, 4);
     const float rs = run (*p, out, 40);
@@ -111,17 +122,54 @@ int main (int argc, char** argv)
     q->setRateAndBufferSizeDetails (48000.0, 512);
     q->prepareToPlay (48000.0, 512);
     q->setStateInformation (state.getData(), (int) state.getSize());
-    check (waitLoaded (*q, { 0, 1 }), "restored session reloads both plugins");
+    check (waitLoaded (*q, { 0, 1, 10 }), "restored session reloads all three plugins");
     check (std::abs (q->apvts.getRawParameterValue ("level2")->load() - 6.0f) < 0.05f
            && std::abs (q->apvts.getRawParameterValue ("pan1")->load() + 0.5f) < 0.01f, "restored parameters");
-    check (q->slotInfo (2).name.isEmpty(), "slot 3 stays empty");
-    p->clearSlot (1);
-    check (! p->slotInfo (1).loaded && p->slotInfo (1).name.isEmpty(), "clear slot");
+    check (q->slotInfo (2, 0).name.isEmpty() && q->slotInfo (0, 2).name.isEmpty(), "empty slots stay empty");
+    p->moveSlot (0, 1, 0);
+    check (p->slotInfo (0, 0).name == found[1]->name && p->slotInfo (0, 1).name == found[0]->name, "move slot up");
+    p->clearSlot (0, 1);
+    check (! p->slotInfo (0, 1).loaded && p->slotInfo (0, 1).name.isEmpty(), "clear slot");
+    // ALIGN: put a wrong 100-sample correction on column 2 through a session, ALIGN must take it back to ~0
+    {
+        setP (*q, "solo1", 0.0f); setP (*q, "mute1", 1.0f); setP (*q, "mute2", 0.0f); setP (*q, "mute3", 1.0f);
+        MemoryBlock mb; q->getStateInformation (mb);
+        auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        x->getChildByName ("PARAMS")->setAttribute ("align2", 100);
+        q->setStateInformation (nullptr, 0);
+        MemoryBlock mb2; AudioProcessor::copyXmlToBinary (*x, mb2);
+        q->setStateInformation (mb2.getData(), (int) mb2.getSize());
+        waitLoaded (*q, { 0, 1, 10 });
+        check (q->columnAlign (1) == 100, "wrong correction loaded (" + String (q->columnAlign (1)) + ")");
+        noiseIn = true;   // broadband: a pure tone is ambiguous for any aligner (ALIGN says so and leaves it)
+        q->startAlign();
+        for (int t = 0; t < 40 && q->alignStatus() != 0; ++t)
+        {
+            AudioBuffer<float> o; run (*q, o, 20);
+            MessageManager::getInstance()->runDispatchLoopUntil (250);
+        }
+        std::cout << "     align says: " << q->alignMessage() << "\n";
+        check (std::abs (q->columnAlign (1)) <= 2 && ! q->columnFlipped (1), "ALIGN fixes it (" + String (q->columnAlign (1)) + ")");
+        noiseIn = false;
+        setP (*q, "mute1", 0.0f); setP (*q, "mute3", 0.0f);
+    }
+    // presets
+    check (q->savePreset ("zz test sloth"), "save preset");
+    setP (*q, "level2", -10.0f);
+    q->clearSlot (1, 0);
+    const auto pf = q->presetDir().getChildFile ("zz test sloth.sloth");
+    check (q->loadPreset (pf) && waitLoaded (*q, { 10 }) && std::abs (q->apvts.getRawParameterValue ("level2")->load() - 6.0f) < 0.05f,
+           "load preset brings back plugin and level");
+    check (q->currentPreset() == "zz test sloth", "preset name shown");
+    if (argc <= 3) pf.deleteFile();
 
     if (argc > 3)
     {
         std::unique_ptr<AudioProcessorEditor> ed (q->createEditor());
-        setP (*q, "solo2", 0.0f);
+        q->loadSlot (2, 0, *found[0]); q->loadSlot (2, 1, *found[1]); q->loadSlot (0, 2, *found[0]);
+        waitLoaded (*q, { 20, 21, 2 });
+        setP (*q, "byp3_2", 1.0f); setP (*q, "solo2", 1.0f); setP (*q, "level3", -4.5f);
+        { AudioBuffer<float> o; run (*q, o, 30); }
         for (int i = 0; i < 10; ++i) MessageManager::getInstance()->runDispatchLoopUntil (60);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         File f (File::getCurrentWorkingDirectory().getChildFile (argv[3]));
@@ -130,6 +178,7 @@ int main (int argc, char** argv)
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "snapshot " << f.getFullPathName() << "\n";
         ed.reset();
+        pf.deleteFile();
     }
     q.reset(); p.reset();
     std::cout << (fails == 0 ? "ALL OK\n" : "FAILURES: " + String (fails) + "\n");

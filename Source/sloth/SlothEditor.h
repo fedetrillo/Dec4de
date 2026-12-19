@@ -4,8 +4,9 @@
 #include "SlothProcessor.h"
 #include "../ui/Common.h"
 
-// SLOTH editor: three slot cards side by side (plugin picker, EDITAR, SOLO, phase, LEVEL, PAN, meter)
-// and a master column with DRY and OUTPUT.
+// SLOTH editor: three columns, each a chain of six plugin slots (power, number, name, window button; "+"
+// when empty), with a channel strip below (fader, PAN, SOLO / MUTE / FASE, meter). Presets on the top bar,
+// master column (DRY, OUTPUT) on the right.
 class SlothEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -15,36 +16,74 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    // line drawing of the face beside the name (white strokes)
+    static void paintFace (juce::Graphics&, juce::Rectangle<float> area, juce::Colour ink);
+
 private:
-    struct SlotCard : public juce::Component
+    struct Lnf : public DecadeLookAndFeel
     {
-        SlotCard (SlothProcessor&, int index);
+        void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                               juce::Slider::SliderStyle, juce::Slider&) override;
+    };
+
+    struct SlotRow : public juce::Component, public juce::SettableTooltipClient
+    {
+        SlotRow (SlothProcessor&, int col, int pos);
+        void paint (juce::Graphics&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { repaint(); }
+        void refresh();
+        void showMenu();
+        bool bypassed() const;
+        juce::Rectangle<int> powerArea() const { return getLocalBounds().removeFromLeft (34); }
+        juce::Rectangle<int> windowArea() const { return getLocalBounds().removeFromRight (34); }
+
+        SlothProcessor& proc;
+        const int col, pos;
+        SlothProcessor::SlotInfo info;
+        bool lastBypass = false;
+    };
+
+    struct Column : public juce::Component
+    {
+        Column (SlothProcessor&, int col);
         void paint (juce::Graphics&) override;
         void resized() override;
         void refresh();
-        void showMenu();
 
         SlothProcessor& proc;
-        const int index;
-        juce::ToggleButton onToggle;
-        juce::AudioProcessorValueTreeState::ButtonAttachment onAtt;
-        juce::TextButton pickBtn, editBtn { "EDITAR" }, soloBtn { "SOLO" }, phaseBtn { "FASE" };
-        juce::AudioProcessorValueTreeState::ButtonAttachment soloAtt, phaseAtt;
-        MiniKnob level, pan;
-        juce::Rectangle<int> plate, meterRect;
-        SlothProcessor::SlotInfo info;
+        const int col;
+        std::array<std::unique_ptr<SlotRow>, SlothProcessor::kChain> rows;
+        juce::Slider fader;
+        juce::AudioProcessorValueTreeState::SliderAttachment faderAtt;
+        juce::TextButton soloBtn { "SOLO" }, muteBtn { "MUTE" }, phaseBtn { "FASE" };
+        juce::AudioProcessorValueTreeState::ButtonAttachment soloAtt, muteAtt, phaseAtt;
+        MiniKnob pan;
+        juce::Rectangle<int> head, chainArea, strip, meterRect, valueRect;
         float meter = 0.0f;
+        int latency = -1, align = 0;
+        bool flipped = false;
     };
 
     void timerCallback() override;
+    void refreshPresets();
+    void savePresetDialog();
 
     SlothProcessor& proc;
-    DecadeLookAndFeel lnf;
-    std::array<std::unique_ptr<SlotCard>, SlothProcessor::kSlots> cards;
+    Lnf lnf;
+    std::array<std::unique_ptr<Column>, SlothProcessor::kCols> columns;
     MiniKnob dry, output;
-    juce::TextButton scanBtn { "PLUGINS" };
+    juce::ComboBox presetBox;
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, saveBtn { "GUARDAR" };
+    juce::TextButton scanBtn { "PLUGINS" }, alignBtn { "ALIGN" }, alignReset { "X" };
+    juce::Rectangle<int> alignMsgR;
+    int lastAlignState = -1;
+    juce::String lastAlignMsg;
     SizeButton sizeBtn;
-    juce::Rectangle<int> topBar, master, inMeterR, outMeterR;
+    juce::Rectangle<int> topBar, logoArea, latArea, makerArea, master, inMeterR, outMeterR;
+    juce::Array<juce::File> presets;
+    juce::String shownPreset;
     float inLv = 0.0f, outLv = 0.0f;
     int lastLatency = -1;
 

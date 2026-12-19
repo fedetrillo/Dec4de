@@ -1,5 +1,6 @@
 #include "SlothProcessor.h"
 #include "SlothEditor.h"
+#include <juce_dsp/juce_dsp.h>
 
 using namespace juce;
 
@@ -58,27 +59,31 @@ AudioProcessorValueTreeState::ParameterLayout SlothProcessor::createLayout()
     AudioProcessorValueTreeState::ParameterLayout l;
     auto dbAttr = AudioParameterFloatAttributes().withLabel ("dB")
         .withStringFromValueFunction ([] (float v, int) { return v <= kOffDb + 0.01f ? String ("OFF") : String (v, 1) + " dB"; });
-    for (int i = 0; i < kSlots; ++i)
+    for (int c = 0; c < kCols; ++c)
     {
-        const String n = " " + String (i + 1);
-        l.add (std::make_unique<AudioParameterBool> (ParameterID { id ("on", i), 1 }, "On" + n, true));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id ("level", i), 1 }, "Level" + n,
-                                                      NormalisableRange<float> (kOffDb, 12.0f, 0.1f, 2.0f), 0.0f, dbAttr));
-        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id ("pan", i), 1 }, "Pan" + n,
+        const String n = " " + String (c + 1);
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("level", c), 1 }, "Level" + n,
+                                                      NormalisableRange<float> (kOffDb, 12.0f, 0.1f, 2.5f), 0.0f, dbAttr));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { colId ("pan", c), 1 }, "Pan" + n,
                                                       NormalisableRange<float> (-1.0f, 1.0f, 0.01f), 0.0f,
                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
                                                       {
                                                           if (std::abs (v) < 0.005f) return String ("C");
                                                           return (v < 0 ? "L" : "R") + String (roundToInt (std::abs (v) * 100.0f));
                                                       })));
-        l.add (std::make_unique<AudioParameterBool> (ParameterID { id ("phase", i), 1 }, "Phase invert" + n, false));
-        l.add (std::make_unique<AudioParameterBool> (ParameterID { id ("solo", i), 1 }, "Solo" + n, false));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("mute", c), 1 }, "Mute" + n, false));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("solo", c), 1 }, "Solo" + n, false));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { colId ("phase", c), 1 }, "Phase invert" + n, false));
+        for (int s = 0; s < kChain; ++s)
+            l.add (std::make_unique<AudioParameterBool> (ParameterID { bypassId (c, s), 1 },
+                                                         "Bypass " + String (c + 1) + "." + String (s + 1), false));
     }
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "dry", 1 }, "Dry",
-                                                  NormalisableRange<float> (kOffDb, 12.0f, 0.1f, 2.0f), kOffDb, dbAttr));
+                                                  NormalisableRange<float> (kOffDb, 12.0f, 0.1f, 2.5f), kOffDb, dbAttr));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output",
                                                   NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
-                                                  AudioParameterFloatAttributes().withLabel ("dB")));
+                                                  AudioParameterFloatAttributes().withLabel ("dB")
+                                                      .withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
     return l;
 }
 
@@ -99,6 +104,8 @@ SlothProcessor::SlothProcessor()
     if (auto xml = XmlDocument::parse (dataDir().getChildFile ("plugins.xml")))
         knownPlugins.recreateFromXml (*xml);
     knownPlugins.addChangeListener (this);
+    for (auto& a : alignSign) a.store (1.0f);
+    capture.setSize (kCols + 1, kCapture);
     startTimerHz (5);
 }
 
@@ -109,13 +116,15 @@ SlothProcessor::~SlothProcessor()
     knownPlugins.removeChangeListener (this);
     scanWindow.reset();
     scanContent.reset();
-    for (auto& w : windows) w.reset();
-    for (auto& s : slots)
-    {
-        ++s.generation;
-        if (s.plugin != nullptr) s.plugin->releaseResources();
-        s.plugin.reset();
-    }
+    for (auto& col : windows)
+        for (auto& w : col) w.reset();
+    for (auto& ch : chains)
+        for (auto& s : ch.slots)
+        {
+            ++s.generation;
+            if (s.plugin != nullptr) s.plugin->releaseResources();
+            s.plugin.reset();
+        }
 }
 
 File SlothProcessor::dataDir() const
@@ -178,41 +187,45 @@ void SlothProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     blockSize = jmax (1, samplesPerBlock);
     dryBuf.setSize (2, blockSize);
     mixBuf.setSize (2, blockSize);
-    dryDelay.prepare();
+    dryDelay.prepare (kMaxDelay);
     dryGain.reset (sr, 0.02);
     outGain.reset (sr, 0.02);
     dryGain.setCurrentAndTargetValue (dbGain (apvts.getRawParameterValue ("dry")->load()));
     outGain.setCurrentAndTargetValue (Decibels::decibelsToGain (apvts.getRawParameterValue ("output")->load()));
 
     const ScopedLock il (instanceLock);
-    for (auto& s : slots)
+    for (auto& ch : chains)
     {
-        const SpinLock::ScopedLockType al (s.audioLock);
-        s.delay.prepare();
-        s.gainL.reset (sr, 0.02);
-        s.gainR.reset (sr, 0.02);
-        s.gainL.setCurrentAndTargetValue (0.0f);
-        s.gainR.setCurrentAndTargetValue (0.0f);
-        s.wasActive = false;
-        int ch = 16;
-        if (s.plugin != nullptr)
+        const SpinLock::ScopedLockType al (ch.audioLock);
+        ch.delay.prepare (kMaxDelay);
+        ch.gainL.reset (sr, 0.02);
+        ch.gainR.reset (sr, 0.02);
+        ch.gainL.setCurrentAndTargetValue (0.0f);
+        ch.gainR.setCurrentAndTargetValue (0.0f);
+        ch.wasActive = false;
+        int nch = 16;
+        for (auto& s : ch.slots)
         {
-            s.plugin->releaseResources();
-            prepareInstance (*s.plugin);
-            ch = jmax (ch, s.plugin->getTotalNumInputChannels(), s.plugin->getTotalNumOutputChannels());
+            s.bypassDelay.prepare (s.bypassDelay.capacity());
+            if (s.plugin != nullptr)
+            {
+                s.plugin->releaseResources();
+                prepareInstance (*s.plugin);
+                nch = jmax (nch, s.plugin->getTotalNumInputChannels(), s.plugin->getTotalNumOutputChannels());
+            }
         }
-        s.work.setSize (ch, blockSize);
+        ch.work.setSize (nch, blockSize);
     }
-    prepared = true;
     if (MessageManager::existsAndIsCurrentThread()) updateLatency();
 }
 
 void SlothProcessor::releaseResources()
 {
     const ScopedLock il (instanceLock);
-    for (auto& s : slots)
-        if (s.plugin != nullptr)
-            s.plugin->releaseResources();
+    for (auto& ch : chains)
+        for (auto& s : ch.slots)
+            if (s.plugin != nullptr)
+                s.plugin->releaseResources();
 }
 
 void SlothProcessor::Delay::process (AudioBuffer<float>& io, int n, int d) noexcept
@@ -237,6 +250,24 @@ void SlothProcessor::Delay::process (AudioBuffer<float>& io, int n, int d) noexc
     w = (w + n) % cap;
 }
 
+void SlothProcessor::Delay::push (const AudioBuffer<float>& in, int n) noexcept
+{
+    const int cap = buf.getNumSamples();
+    if (cap == 0) return;
+    for (int c = 0; c < 2; ++c)
+    {
+        auto* x = in.getReadPointer (c);
+        auto* b = buf.getWritePointer (c);
+        int wi = w;
+        for (int i = 0; i < n; ++i)
+        {
+            b[wi] = x[i];
+            if (++wi == cap) wi = 0;
+        }
+    }
+    w = (w + n) % cap;
+}
+
 void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 {
     ScopedNoDenormals noDenormals;
@@ -255,56 +286,87 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     mixBuf.clear (0, 0, n);
     mixBuf.clear (1, 0, n);
 
+    auto raw = [this] (const String& pid) { return apvts.getRawParameterValue (pid)->load(); };
+    // ALIGN listens only while something is playing
+    const bool capturing = alignState.load() == 1 && capture.getNumSamples() == kCapture && dryBuf.getMagnitude (0, n) > 1.0e-4f;
+    if (capturing)
+        for (int c = 1; c <= kCols; ++c) capture.clear (c, capPos.load(), jmin (n, kCapture - capPos.load()));
     bool anySolo = false;
-    for (int i = 0; i < kSlots; ++i)
-        anySolo = anySolo || apvts.getRawParameterValue (id ("solo", i))->load() > 0.5f;
+    for (int c = 0; c < kCols; ++c)
+        anySolo = anySolo || raw (colId ("solo", c)) > 0.5f;
 
-    for (int i = 0; i < kSlots; ++i)
+    for (int c = 0; c < kCols; ++c)
     {
-        auto& s = slots[(size_t) i];
-        const bool on = apvts.getRawParameterValue (id ("on", i))->load() > 0.5f
-                        && (! anySolo || apvts.getRawParameterValue (id ("solo", i))->load() > 0.5f);
+        auto& ch = chains[(size_t) c];
+        bool active = raw (colId ("mute", c)) < 0.5f && (! anySolo || raw (colId ("solo", c)) > 0.5f);
 
-        const SpinLock::ScopedLockType al (s.audioLock);
-        auto* p = s.plugin.get();
-        const bool active = on && p != nullptr && ! p->isSuspended();
+        const SpinLock::ScopedLockType al (ch.audioLock);
+        bool anyPlugin = false;   // an empty column is silent (it would only double the dry signal)
+        for (auto& s : ch.slots) anyPlugin = anyPlugin || s.plugin != nullptr;
+        active = active && anyPlugin;
+        if (ch.work.getNumSamples() < n) ch.work.setSize (ch.work.getNumChannels(), n, false, false, true);
+        AudioBuffer<float> st (ch.work.getArrayOfWritePointers(), 2, n);
 
-        if (s.work.getNumSamples() < n) s.work.setSize (s.work.getNumChannels(), n, false, false, true);
-        AudioBuffer<float> st (s.work.getArrayOfWritePointers(), 2, n);
-
-        if (! active && ! s.wasActive)
+        if (! active && ! ch.wasActive)
         {
             // nothing to hear: keep the compensation line running on silence so it is clean when it comes back
             st.clear();
-            s.delay.process (st, n, s.compDelay.load());
-            s.meter.store (0.0f);
+            ch.delay.process (st, n, ch.compDelay.load());
+        if (capturing)
+        {
+            const int m = jmin (n, kCapture - capPos.load());
+            auto* d = capture.getWritePointer (c + 1, capPos.load());
+            for (int k = 0; k < m; ++k) d[k] = st.getSample (0, k) + st.getSample (1, k);
+        }
+            ch.meter.store (0.0f);
             continue;
         }
 
-        const float lv = dbGain (apvts.getRawParameterValue (id ("level", i))->load());
-        const float pan = apvts.getRawParameterValue (id ("pan", i))->load();
-        const float sign = apvts.getRawParameterValue (id ("phase", i))->load() > 0.5f ? -1.0f : 1.0f;
-        if (! s.wasActive) { s.gainL.setCurrentAndTargetValue (0.0f); s.gainR.setCurrentAndTargetValue (0.0f); }
-        s.gainL.setTargetValue (active ? lv * jmin (1.0f, 1.0f - pan) * sign : 0.0f);
-        s.gainR.setTargetValue (active ? lv * jmin (1.0f, 1.0f + pan) * sign : 0.0f);
+        const float lv = dbGain (raw (colId ("level", c)));
+        const float pan = raw (colId ("pan", c));
+        const float sign = (raw (colId ("phase", c)) > 0.5f ? -1.0f : 1.0f) * alignSign[(size_t) c].load();
+        if (! ch.wasActive) { ch.gainL.setCurrentAndTargetValue (0.0f); ch.gainR.setCurrentAndTargetValue (0.0f); }
+        ch.gainL.setTargetValue (active ? lv * jmin (1.0f, 1.0f - pan) * sign : 0.0f);
+        ch.gainR.setTargetValue (active ? lv * jmin (1.0f, 1.0f + pan) * sign : 0.0f);
 
-        if (p != nullptr && s.work.getNumChannels() >= jmax (2, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()))
+        st.copyFrom (0, 0, dryBuf, 0, 0, n);
+        st.copyFrom (1, 0, dryBuf, 1, 0, n);
+
+        // the chain, top to bottom
+        for (int k = 0; k < kChain; ++k)
         {
+            auto& s = ch.slots[(size_t) k];
+            auto* p = s.plugin.get();
+            if (p == nullptr) continue;
+            const int lat = s.runLatency.load();
+            if (raw (bypassId (c, k)) > 0.5f || p->isSuspended())
+            {
+                // bypassed: the signal goes round the plugin, delayed by its latency so the column stays put
+                if (lat > 0 && s.bypassDelay.capacity() > lat) s.bypassDelay.process (st, n, lat);
+                continue;
+            }
+            if (lat > 0) s.bypassDelay.push (st, n);   // keeps the bypass line fresh for when it is switched
+
             const int pin = p->getTotalNumInputChannels(), pout = p->getTotalNumOutputChannels();
-            AudioBuffer<float> view (s.work.getArrayOfWritePointers(), jmax (2, pin, pout), n);
-            view.clear();
-            if (pin >= 2)       { view.copyFrom (0, 0, dryBuf, 0, 0, n); view.copyFrom (1, 0, dryBuf, 1, 0, n); }
-            else if (pin == 1)  { view.addFrom (0, 0, dryBuf, 0, 0, n, 0.5f); view.addFrom (0, 0, dryBuf, 1, 0, n, 0.5f); }
+            const int need = jmax (2, pin, pout);
+            if (ch.work.getNumChannels() < need) continue;
+            AudioBuffer<float> view (ch.work.getArrayOfWritePointers(), need, n);
+            for (int x = 2; x < need; ++x) view.clear (x, 0, n);
+            if (pin == 1) { view.applyGain (0, 0, n, 0.5f); view.addFrom (0, 0, view, 1, 0, n, 0.5f); }
             p->setPlayHead (getPlayHead());
             emptyMidi.clear();
             p->processBlock (view, emptyMidi);
             if (pout == 1)      view.copyFrom (1, 0, view, 0, 0, n);
-            else if (pout == 0) view.clear();
+            else if (pout == 0) { view.clear (0, 0, n); view.clear (1, 0, n); }
         }
-        else
-            st.clear();
 
-        s.delay.process (st, n, s.compDelay.load());
+        ch.delay.process (st, n, ch.compDelay.load());
+        if (capturing)
+        {
+            const int m = jmin (n, kCapture - capPos.load());
+            auto* d = capture.getWritePointer (c + 1, capPos.load());
+            for (int k = 0; k < m; ++k) d[k] = st.getSample (0, k) + st.getSample (1, k);
+        }
 
         auto* l = st.getWritePointer (0);
         auto* r = st.getWritePointer (1);
@@ -313,19 +375,27 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         float peak = 0.0f;
         for (int k = 0; k < n; ++k)
         {
-            const float a = l[k] * s.gainL.getNextValue(), b = r[k] * s.gainR.getNextValue();
+            const float a = l[k] * ch.gainL.getNextValue(), b = r[k] * ch.gainR.getNextValue();
             ml[k] += a; mr[k] += b;
             peak = jmax (peak, std::abs (a), std::abs (b));
         }
-        s.meter.store (jmax (s.meter.load() * 0.8f, peak));
-        // once faded out, the slot rests (its plugin is not called while it is off)
-        s.wasActive = active || s.gainL.isSmoothing() || s.gainR.isSmoothing();
+        ch.meter.store (jmax (ch.meter.load() * 0.8f, peak));
+        // once faded out, the column rests (its plugins are not called while it is muted)
+        ch.wasActive = active || ch.gainL.isSmoothing() || ch.gainR.isSmoothing();
     }
 
-    // DRY: the untouched input, delayed like the slowest slot
+    // DRY: the untouched input, delayed like the slowest column
     dryDelay.process (dryBuf, n, dryComp.load());
-    dryGain.setTargetValue (anySolo ? 0.0f : dbGain (apvts.getRawParameterValue ("dry")->load()));
-    outGain.setTargetValue (Decibels::decibelsToGain (apvts.getRawParameterValue ("output")->load()));
+    if (capturing)
+    {
+        const int at = capPos.load(), m = jmin (n, kCapture - at);
+        auto* d = capture.getWritePointer (0, at);
+        for (int k = 0; k < m; ++k) d[k] = dryBuf.getSample (0, k) + dryBuf.getSample (1, k);
+        capPos.store (at + m);
+        if (at + m >= kCapture) alignState.store (2);
+    }
+    dryGain.setTargetValue (anySolo ? 0.0f : dbGain (raw ("dry")));
+    outGain.setTargetValue (Decibels::decibelsToGain (raw ("output")));
     {
         auto* dl = dryBuf.getReadPointer (0);
         auto* dr = dryBuf.getReadPointer (1);
@@ -357,9 +427,14 @@ void SlothProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 double SlothProcessor::getTailLengthSeconds() const
 {
     double t = 0.0;
-    for (auto& s : slots)
-        if (auto* p = s.plugin.get())
-            t = jmax (t, p->getTailLengthSeconds());
+    for (auto& ch : chains)
+    {
+        double sum = 0.0;
+        for (auto& s : ch.slots)
+            if (auto* p = s.plugin.get())
+                sum += p->getTailLengthSeconds();
+        t = jmax (t, sum);
+    }
     return jmin (t, 30.0);
 }
 
@@ -367,14 +442,36 @@ double SlothProcessor::getTailLengthSeconds() const
 void SlothProcessor::updateLatency()
 {
     int mx = 0;
-    for (auto& s : slots)
+    for (auto& ch : chains)
     {
-        s.latency = s.plugin != nullptr ? jmax (0, s.plugin->getLatencySamples()) : 0;
-        mx = jmax (mx, s.latency);
+        int sum = 0;
+        for (auto& s : ch.slots)
+        {
+            s.latency = s.plugin != nullptr ? jmax (0, s.plugin->getLatencySamples()) : 0;
+            if (s.latency > 0 && s.bypassDelay.capacity() <= s.latency)
+            {
+                // room for the bypass line, allocated here and handed over under the lock
+                AudioBuffer<float> nb (2, s.latency + 1024);
+                nb.clear();
+                const SpinLock::ScopedLockType al (ch.audioLock);
+                std::swap (s.bypassDelay.buf, nb);
+                s.bypassDelay.w = 0;
+            }
+            s.runLatency.store (s.latency);
+            sum += s.latency;
+        }
+        ch.latency = sum;
+    }
+    // the path of each column: what its plugins report, corrected by ALIGN
+    std::array<int, kCols> eff {};
+    for (int c = 0; c < kCols; ++c)
+    {
+        eff[(size_t) c] = chains[(size_t) c].latency + alignOffset[(size_t) c];   // may be < 0: a column that is early
+        mx = jmax (mx, eff[(size_t) c]);
     }
     mx = jmin (mx, kMaxDelay - 1);
-    for (auto& s : slots)
-        s.compDelay.store (jmax (0, mx - s.latency));
+    for (int c = 0; c < kCols; ++c)
+        chains[(size_t) c].compDelay.store (jmax (0, mx - eff[(size_t) c]));
     dryComp.store (mx);
     if (mx != maxLatency)
     {
@@ -385,32 +482,39 @@ void SlothProcessor::updateLatency()
 
 void SlothProcessor::timerCallback()
 {
+    if (alignState.load() == 2) analyseAlign();
     // plugins can change their latency at any time (look-ahead, oversampling, linear-phase modes...)
     updateLatency();
 }
 
-void SlothProcessor::install (int slot, std::unique_ptr<AudioPluginInstance> inst)
+void SlothProcessor::ensureBuffers (Chain& ch, Slot&, const AudioPluginInstance* p)
 {
-    auto& s = slots[(size_t) slot];
+    const int need = p != nullptr ? jmax (16, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()) : 16;
+    if (ch.work.getNumChannels() >= need && ch.work.getNumSamples() >= blockSize) return;
+    AudioBuffer<float> nb (jmax (need, ch.work.getNumChannels()), jmax (blockSize, ch.work.getNumSamples()));
+    nb.clear();
+    const SpinLock::ScopedLockType al (ch.audioLock);
+    std::swap (ch.work, nb);
+}
+
+void SlothProcessor::install (int col, int pos, std::unique_ptr<AudioPluginInstance> inst)
+{
+    auto& ch = chains[(size_t) col];
+    auto& s = ch.slots[(size_t) pos];
     if (inst != nullptr)
     {
         prepareInstance (*inst);
         if (s.savedState.getSize() > 0)
             inst->setStateInformation (s.savedState.getData(), (int) s.savedState.getSize());
+        ensureBuffers (ch, s, inst.get());
     }
     std::unique_ptr<AudioPluginInstance> old;
     {
         const ScopedLock il (instanceLock);
-        const SpinLock::ScopedLockType al (s.audioLock);
-        if (inst != nullptr)
-        {
-            const int ch = jmax (16, inst->getTotalNumInputChannels(), inst->getTotalNumOutputChannels());
-            if (s.work.getNumChannels() < ch || s.work.getNumSamples() < blockSize)
-                s.work.setSize (ch, jmax (blockSize, s.work.getNumSamples()));
-        }
+        const SpinLock::ScopedLockType al (ch.audioLock);
         old = std::move (s.plugin);
         s.plugin = std::move (inst);
-        s.wasActive = false;
+        s.runLatency.store (0);   // set for real by updateLatency(), once the bypass line has room
         s.loading = false;
     }
     if (old != nullptr)
@@ -421,12 +525,12 @@ void SlothProcessor::install (int slot, std::unique_ptr<AudioPluginInstance> ins
     updateLatency();
 }
 
-void SlothProcessor::instantiate (int slot, const PluginDescription& desc, MemoryBlock state)
+void SlothProcessor::instantiate (int col, int pos, const PluginDescription& desc, MemoryBlock state)
 {
-    auto& s = slots[(size_t) slot];
+    auto& s = chains[(size_t) col].slots[(size_t) pos];
     const int gen = ++s.generation;
-    closeWindow (slot);
-    install (slot, nullptr);
+    closeWindow (col, pos);
+    install (col, pos, nullptr);
     s.desc = desc;
     s.hasDesc = true;
     s.loading = true;
@@ -434,11 +538,11 @@ void SlothProcessor::instantiate (int slot, const PluginDescription& desc, Memor
     s.savedState = std::move (state);
 
     WeakReference<SlothProcessor> weak (this);
-    auto done = [weak, slot, gen, desc] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
+    auto done = [weak, col, pos, gen, desc] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
     {
         auto* self = weak.get();
         if (self == nullptr) return;
-        auto& sl = self->slots[(size_t) slot];
+        auto& sl = self->chains[(size_t) col].slots[(size_t) pos];
         if (gen != sl.generation) return;
         if (inst == nullptr)
         {
@@ -451,7 +555,7 @@ void SlothProcessor::instantiate (int slot, const PluginDescription& desc, Memor
                     if (auto again = self->formats.createPluginInstance (d, self->sr, self->blockSize, e2))
                     {
                         sl.desc = d;
-                        self->install (slot, std::move (again));
+                        self->install (col, pos, std::move (again));
                         return;
                     }
                 }
@@ -459,31 +563,66 @@ void SlothProcessor::instantiate (int slot, const PluginDescription& desc, Memor
             sl.error = err.isNotEmpty() ? err : String ("No se pudo cargar");
             return;
         }
-        self->install (slot, std::move (inst));
+        self->install (col, pos, std::move (inst));
     };
     formats.createPluginInstanceAsync (desc, sr, blockSize, std::move (done));
 }
 
-void SlothProcessor::loadSlot (int slot, const PluginDescription& d)
+void SlothProcessor::loadSlot (int col, int pos, const PluginDescription& d)
 {
-    instantiate (slot, d, {});
+    if (auto* b = apvts.getParameter (bypassId (col, pos))) b->setValueNotifyingHost (0.0f);
+    instantiate (col, pos, d, {});
 }
 
-void SlothProcessor::clearSlot (int slot)
+void SlothProcessor::clearSlot (int col, int pos)
 {
-    auto& s = slots[(size_t) slot];
+    auto& s = chains[(size_t) col].slots[(size_t) pos];
     ++s.generation;
-    closeWindow (slot);
-    install (slot, nullptr);
+    closeWindow (col, pos);
+    install (col, pos, nullptr);
     s.hasDesc = false;
     s.loading = false;
     s.error = {};
     s.savedState.reset();
 }
 
-SlothProcessor::SlotInfo SlothProcessor::slotInfo (int slot) const
+void SlothProcessor::moveSlot (int col, int from, int to)
 {
-    auto& s = slots[(size_t) slot];
+    if (! isPositiveAndBelow (from, kChain) || ! isPositiveAndBelow (to, kChain) || from == to) return;
+    auto& ch = chains[(size_t) col];
+    auto& a = ch.slots[(size_t) from];
+    auto& b = ch.slots[(size_t) to];
+    closeWindow (col, from);
+    closeWindow (col, to);
+    {
+        const ScopedLock il (instanceLock);
+        const SpinLock::ScopedLockType al (ch.audioLock);
+        std::swap (a.plugin, b.plugin);
+        std::swap (a.desc, b.desc);
+        std::swap (a.hasDesc, b.hasDesc);
+        std::swap (a.loading, b.loading);
+        std::swap (a.error, b.error);
+        std::swap (a.savedState, b.savedState);
+        std::swap (a.latency, b.latency);
+        std::swap (a.bypassDelay.buf, b.bypassDelay.buf);
+        std::swap (a.bypassDelay.w, b.bypassDelay.w);
+        const int la = a.runLatency.load();
+        a.runLatency.store (b.runLatency.load());
+        b.runLatency.store (la);
+        ++a.generation; ++b.generation;   // a load still on its way is dropped (the slot shows it failed to arrive)
+        if (a.loading) { a.loading = false; a.error = "Movido mientras cargaba: vuelve a elegirlo"; }
+        if (b.loading) { b.loading = false; b.error = "Movido mientras cargaba: vuelve a elegirlo"; }
+    }
+    auto* pa = apvts.getParameter (bypassId (col, from));
+    auto* pb = apvts.getParameter (bypassId (col, to));
+    const float va = pa->getValue(), vb = pb->getValue();
+    pa->setValueNotifyingHost (vb);
+    pb->setValueNotifyingHost (va);
+}
+
+SlothProcessor::SlotInfo SlothProcessor::slotInfo (int col, int pos) const
+{
+    auto& s = chains[(size_t) col].slots[(size_t) pos];
     SlotInfo i;
     if (s.hasDesc)
     {
@@ -500,22 +639,23 @@ SlothProcessor::SlotInfo SlothProcessor::slotInfo (int slot) const
     return i;
 }
 
-void SlothProcessor::closeWindow (int slot)
+void SlothProcessor::closeWindow (int col, int pos)
 {
-    windows[(size_t) slot].reset();
+    windows[(size_t) col][(size_t) pos].reset();
 }
 
-void SlothProcessor::openSlotEditor (int slot)
+void SlothProcessor::openSlotEditor (int col, int pos)
 {
-    auto& w = windows[(size_t) slot];
+    auto& w = windows[(size_t) col][(size_t) pos];
     if (w != nullptr) { w->toFront (true); return; }
-    auto& s = slots[(size_t) slot];
+    auto& s = chains[(size_t) col].slots[(size_t) pos];
     if (s.plugin == nullptr) return;
     WeakReference<SlothProcessor> weak (this);
-    w = std::make_unique<PluginWindow> (*s.plugin, String (CharPointer_UTF8 ("SL\xc3\x98TH ")) + String (slot + 1) + " - " + s.desc.name, [weak, slot]
-    {
-        MessageManager::callAsync ([weak, slot] { if (auto* self = weak.get()) self->closeWindow (slot); });
-    });
+    w = std::make_unique<PluginWindow> (*s.plugin, String (CharPointer_UTF8 ("SL\xc3\x98TH ")) + String (col + 1) + "." + String (pos + 1) + " - " + s.desc.name,
+        [weak, col, pos]
+        {
+            MessageManager::callAsync ([weak, col, pos] { if (auto* self = weak.get()) self->closeWindow (col, pos); });
+        });
 }
 
 void SlothProcessor::openScanner()
@@ -541,35 +681,41 @@ void SlothProcessor::openScanner()
 }
 
 //==============================================================================
-void SlothProcessor::getStateInformation (MemoryBlock& dest)
+std::unique_ptr<XmlElement> SlothProcessor::createStateXml()
 {
-    XmlElement root ("SLOTH");
+    auto root = std::make_unique<XmlElement> ("SLOTH");
     if (auto params = apvts.copyState().createXml())
-        root.addChildElement (params.release());
-    {
-        const ScopedLock il (instanceLock);
-        for (int i = 0; i < kSlots; ++i)
+        root->addChildElement (params.release());
+    const ScopedLock il (instanceLock);
+    for (int c = 0; c < kCols; ++c)
+        for (int k = 0; k < kChain; ++k)
         {
-            auto& s = slots[(size_t) i];
+            auto& s = chains[(size_t) c].slots[(size_t) k];
             if (! s.hasDesc) continue;
-            auto* e = root.createNewChildElement ("SLOT");
-            e->setAttribute ("index", i);
+            auto* e = root->createNewChildElement ("SLOT");
+            e->setAttribute ("col", c);
+            e->setAttribute ("pos", k);
             if (auto d = s.desc.createXml()) e->addChildElement (d.release());
             MemoryBlock mb;
             if (s.plugin != nullptr) s.plugin->getStateInformation (mb);
             else                     mb = s.savedState;
             e->setAttribute ("state", mb.toBase64Encoding());
         }
-    }
-    copyXmlToBinary (root, dest);
+    return root;
 }
 
-void SlothProcessor::setStateInformation (const void* data, int size)
+void SlothProcessor::restoreStateXml (std::unique_ptr<XmlElement> xml)
 {
-    auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName ("SLOTH")) return;
     if (auto* params = xml->getChildByName (apvts.state.getType()))
         apvts.replaceState (ValueTree::fromXml (*params));
+    for (int c = 0; c < kCols; ++c)
+    {
+        alignOffset[(size_t) c] = jlimit (-kMaxDelay / 2, kMaxDelay / 2, (int) apvts.state.getProperty ("align" + String (c + 1), 0));
+        alignFlip[(size_t) c] = (bool) apvts.state.getProperty ("flip" + String (c + 1), false);
+        alignSign[(size_t) c].store (alignFlip[(size_t) c] ? -1.0f : 1.0f);
+    }
+    if (MessageManager::existsAndIsCurrentThread()) updateLatency();
     {
         const ScopedLock pl (pendingLock);
         pendingSlots = std::move (xml);
@@ -577,6 +723,17 @@ void SlothProcessor::setStateInformation (const void* data, int size)
     triggerAsyncUpdate();
     if (MessageManager::existsAndIsCurrentThread())
         handleUpdateNowIfNeeded();
+}
+
+void SlothProcessor::getStateInformation (MemoryBlock& dest)
+{
+    if (auto xml = createStateXml())
+        copyXmlToBinary (*xml, dest);
+}
+
+void SlothProcessor::setStateInformation (const void* data, int size)
+{
+    restoreStateXml (getXmlFromBinary (data, size));
 }
 
 void SlothProcessor::handleAsyncUpdate()
@@ -587,21 +744,160 @@ void SlothProcessor::handleAsyncUpdate()
         xml = std::move (pendingSlots);
     }
     if (xml == nullptr) return;
-    for (int i = 0; i < kSlots; ++i)
-    {
-        const XmlElement* found = nullptr;
-        for (auto* e : xml->getChildWithTagNameIterator ("SLOT"))
-            if (e->getIntAttribute ("index", -1) == i) found = e;
-        PluginDescription d;
-        if (found == nullptr || found->getChildByName ("PLUGIN") == nullptr || ! d.loadFromXml (*found->getChildByName ("PLUGIN")))
+    for (int c = 0; c < kCols; ++c)
+        for (int k = 0; k < kChain; ++k)
         {
-            clearSlot (i);
+            const XmlElement* found = nullptr;
+            for (auto* e : xml->getChildWithTagNameIterator ("SLOT"))
+                if (e->getIntAttribute ("col", -1) == c && e->getIntAttribute ("pos", -1) == k) found = e;
+            PluginDescription d;
+            if (found == nullptr || found->getChildByName ("PLUGIN") == nullptr || ! d.loadFromXml (*found->getChildByName ("PLUGIN")))
+            {
+                if (chains[(size_t) c].slots[(size_t) k].hasDesc) clearSlot (c, k);
+                continue;
+            }
+            MemoryBlock state;
+            state.fromBase64Encoding (found->getStringAttribute ("state"));
+            instantiate (c, k, d, std::move (state));
+        }
+}
+
+//==============================================================================
+void SlothProcessor::startAlign()
+{
+    capPos.store (0);
+    alignMsg = "Escuchando: toca algo...";
+    alignState.store (1);
+}
+
+void SlothProcessor::resetAlign()
+{
+    alignState.store (0);
+    for (int c = 0; c < kCols; ++c) { alignOffset[(size_t) c] = 0; alignFlip[(size_t) c] = false; alignSign[(size_t) c].store (1.0f); }
+    alignMsg = {};
+    applyAlignState();
+    updateLatency();
+}
+
+void SlothProcessor::applyAlignState()
+{
+    for (int c = 0; c < kCols; ++c)
+    {
+        apvts.state.setProperty ("align" + String (c + 1), alignOffset[(size_t) c], nullptr);
+        apvts.state.setProperty ("flip" + String (c + 1), alignFlip[(size_t) c], nullptr);
+    }
+}
+
+void SlothProcessor::analyseAlign()
+{
+    // cross-correlation of each column with the dry signal through an FFT; the peak gives the lag, its sign
+    // the polarity. Only a clear peak is trusted.
+    constexpr int order = 18, N = 1 << order;
+    static_assert (N >= 2 * kCapture, "FFT too small");
+    dsp::FFT fft (order);
+    std::vector<float> X ((size_t) N * 2, 0.0f), Y ((size_t) N * 2, 0.0f);
+    // Hann window on both: otherwise the common start / end of the two captures looks like a match at lag 0
+    std::vector<float> win ((size_t) kCapture);
+    for (int i = 0; i < kCapture; ++i) win[(size_t) i] = 0.5f - 0.5f * std::cos (MathConstants<float>::twoPi * (float) i / (float) (kCapture - 1));
+    for (int i = 0; i < kCapture; ++i) X[(size_t) i] = capture.getSample (0, i) * win[(size_t) i];
+    fft.performRealOnlyForwardTransform (X.data());
+    double ex = 0.0;
+    for (int i = 0; i < kCapture; ++i) ex += (double) capture.getSample (0, i) * capture.getSample (0, i);
+    const int maxLag = jmin (kMaxAlign * jmax (1, roundToInt (sr / 48000.0)), kCapture / 4);
+
+    StringArray report;
+    for (int c = 0; c < kCols; ++c)
+    {
+        const float* y = capture.getReadPointer (c + 1);
+        double ey = 0.0;
+        for (int i = 0; i < kCapture; ++i) ey += (double) y[i] * y[i];
+        if (ey < 1.0e-6 || ex < 1.0e-6) { report.add (String (c + 1) + ": -"); continue; }
+        std::fill (Y.begin(), Y.end(), 0.0f);
+        for (int i = 0; i < kCapture; ++i) Y[(size_t) i] = y[i] * win[(size_t) i];
+        fft.performRealOnlyForwardTransform (Y.data());
+        for (int k = 0; k <= N / 2; ++k)
+        {
+            // conj(X) * Y
+            const float xr = X[(size_t) 2 * k], xi = X[(size_t) 2 * k + 1], yr = Y[(size_t) 2 * k], yi = Y[(size_t) 2 * k + 1];
+            const float rr = xr * yr + xi * yi, ri = xr * yi - xi * yr;
+            // phase transform (GCC-PHAT): whitened, so a riff or a held note gives one sharp peak, not one per cycle
+            const float mag = std::pow (rr * rr + ri * ri, 0.375f) + 1.0e-9f;   // beta-PHAT, beta = 0.75
+            Y[(size_t) 2 * k]     = rr / mag;
+            Y[(size_t) 2 * k + 1] = ri / mag;
+        }
+        fft.performRealOnlyInverseTransform (Y.data());
+        int best = 0; float bestV = 0.0f;
+        for (int lag = -maxLag; lag <= maxLag; ++lag)
+        {
+            const float v = Y[(size_t) (lag >= 0 ? lag : N + lag)];
+            if (std::abs (v) > std::abs (bestV)) { bestV = v; best = lag; }
+        }
+        // a tonal take (a held note, a pure riff) gives several peaks of about the same height: don't guess
+        float second = 0.0f;
+        for (int lag = -maxLag; lag <= maxLag; ++lag)
+            if (std::abs (lag - best) > 8)
+                second = jmax (second, std::abs (Y[(size_t) (lag >= 0 ? lag : N + lag)]));
+        if (second > 0.8f * std::abs (bestV))
+        {
+            report.add (String (c + 1) + ": dudoso, toca algo con mas ataque");
             continue;
         }
-        MemoryBlock state;
-        state.fromBase64Encoding (found->getStringAttribute ("state"));
-        instantiate (i, d, std::move (state));
+        // polarity and confidence from the plain correlation at that lag
+        double xy = 0.0;
+        const float* xd = capture.getReadPointer (0);
+        for (int i = jmax (0, -best); i < kCapture - jmax (0, best); ++i) xy += (double) xd[i] * y[i + best];
+        const double corr = xy / std::sqrt (ex * ey);
+        if (std::abs (corr) < 0.15)
+        {
+            report.add (String (c + 1) + ": no se parece a la entrada");
+            continue;
+        }
+        alignOffset[(size_t) c] += best;
+        if (corr < 0.0) alignFlip[(size_t) c] = ! alignFlip[(size_t) c];
+        alignSign[(size_t) c].store (alignFlip[(size_t) c] ? -1.0f : 1.0f);
+        report.add (String (c + 1) + ": " + (best == 0 ? String ("ok") : (best > 0 ? "+" : "") + String (best) + " muestras")
+                    + (corr < 0.0 ? " fase" : ""));
     }
+    alignMsg = report.joinIntoString ("  ");
+    alignState.store (0);
+    applyAlignState();
+    updateLatency();
+}
+
+//==============================================================================
+File SlothProcessor::presetDir() const
+{
+    auto d = dataDir().getChildFile ("Presets");
+    d.createDirectory();
+    return d;
+}
+
+Array<File> SlothProcessor::presetFiles() const
+{
+    auto files = presetDir().findChildFiles (File::findFiles, false, "*.sloth");
+    std::sort (files.begin(), files.end(), [] (const File& a, const File& b)
+               { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
+    return files;
+}
+
+bool SlothProcessor::savePreset (const String& name)
+{
+    const auto clean = File::createLegalFileName (name.trim());
+    if (clean.isEmpty()) return false;
+    apvts.state.setProperty ("preset", clean, nullptr);
+    auto xml = createStateXml();
+    return xml != nullptr && xml->writeTo (presetDir().getChildFile (clean + ".sloth"));
+}
+
+bool SlothProcessor::loadPreset (const File& f)
+{
+    auto xml = XmlDocument::parse (f);
+    if (xml == nullptr || ! xml->hasTagName ("SLOTH")) return false;
+    const var scale = apvts.state.getProperty ("uiScale", 1.0f);   // the window size is not part of a preset
+    restoreStateXml (std::move (xml));
+    apvts.state.setProperty ("uiScale", scale, nullptr);
+    apvts.state.setProperty ("preset", f.getFileNameWithoutExtension(), nullptr);
+    return true;
 }
 
 AudioProcessorEditor* SlothProcessor::createEditor() { return new SlothEditor (*this); }
