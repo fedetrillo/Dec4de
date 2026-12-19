@@ -444,13 +444,13 @@ SlothEditor::SlothEditor (SlothProcessor& p)
     for (int c = 0; c < SlothProcessor::kCols; ++c)
     {
         columns[(size_t) c] = std::make_unique<Column> (p, c);
-        addAndMakeVisible (*columns[(size_t) c]);
+        holder.addAndMakeVisible (*columns[(size_t) c]);
     }
     dry.slider.setTooltip ("The unprocessed signal, added to the chains (in phase with them)");
     output.slider.setTooltip ("Output level of the mix");
     advBtn.setTooltip ("ADVANCED: analyser, filters, 6-band EQ and limiter / clipper on the final mix");
     advBtn.onClick = [this] { setAdvanced (! advOpen); };
-    addChildComponent (advPanel);
+    holder.addChildComponent (advPanel);
     advPanel.setWaveView (true);   // limiter / clipper waveform view (in, out, GR)
     alignBtn.setTooltip ("Play something with every chain sounding: SLOTH measures the delay and polarity of each chain against the dry signal and lines them up");
     alignBtn.onClick = [this] { proc.startAlign(); };
@@ -477,20 +477,28 @@ SlothEditor::SlothEditor (SlothProcessor& p)
             proc.loadPreset (presets[i]);
         shownPreset = proc.currentPreset();
     };
-    for (Component* c : std::initializer_list<Component*> { &dry, &output, &advBtn, &sizeBtn, &presetBox, &prevBtn, &nextBtn, &saveBtn, &alignBtn, &alignReset })
-        addAndMakeVisible (c);
+    for (Component* c : std::initializer_list<Component*> { &dry, &output, &advBtn, &presetBox, &prevBtn, &nextBtn, &saveBtn, &alignBtn, &alignReset })
+        holder.addAndMakeVisible (c);
     refreshPresets();
 
-    sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
-    sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
+    holder.painter = [this] (Graphics& g) { paintContent (g); };
+    addAndMakeVisible (holder);
+    setResizable (true, true);
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
-    if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
-        setScaleFactor (sc);
     startTimerHz (20);
 }
 
 SlothEditor::~SlothEditor() { setLookAndFeel (nullptr); }
+
+int SlothEditor::baseW() const { return advOpen ? kAdvW : kW; }
+int SlothEditor::baseH() const { return advOpen ? kH + kAdvH : kH; }
+
+void SlothEditor::applyLimits()
+{
+    setResizeLimits (baseW() / 2, baseH() / 2, baseW() * 2, baseH() * 2);
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) baseW() / (double) baseH());
+}
 
 void SlothEditor::setAdvanced (bool open)
 {
@@ -500,7 +508,10 @@ void SlothEditor::setAdvanced (bool open)
     advBtn.repaint();
     advPanel.setVisible (open);
     // the drawer needs the width of the other plugins' windows; the columns widen with it
-    setSize (open ? kAdvW : kW, open ? kH + kAdvH : kH);
+    const float sc = jlimit (0.5f, 2.0f, (float) proc.apvts.state.getProperty ("uiScale", 1.0f));
+    applyLimits();
+    setSize (roundToInt ((float) baseW() * sc), roundToInt ((float) baseH() * sc));
+    resized();
 }
 
 void SlothEditor::refreshPresets()
@@ -542,9 +553,9 @@ void SlothEditor::timerCallback()
     if (std::abs (a - inLv) > 0.002f || std::abs (b - outLv) > 0.002f || inAge > 30 || outAge > 30)
     {
         inLv = a; outLv = b;
-        repaint (inMeterR.getUnion (outMeterR).expanded (4));
+        holder.repaint (inMeterR.getUnion (outMeterR).expanded (4));
     }
-    if (proc.totalLatency() != lastLatency) { lastLatency = proc.totalLatency(); repaint (latArea); }
+    if (proc.totalLatency() != lastLatency) { lastLatency = proc.totalLatency(); holder.repaint (latArea); }
     if (proc.currentPreset() != shownPreset) refreshPresets();
     const int as = proc.alignStatus();
     if (as != lastAlignState || as == 1 || proc.alignMessage() != lastAlignMsg)
@@ -553,14 +564,26 @@ void SlothEditor::timerCallback()
         alignBtn.setButtonText (as == 1 ? "LISTENING " + String (roundToInt (proc.alignProgress() * 100.0f)) + "%" : String ("ALIGN"));
         alignBtn.getProperties().set ("active", as != 0);
         alignBtn.repaint();
-        repaint (alignMsgR);
+        holder.repaint (alignMsgR);
     }
 }
 
 void SlothEditor::resized()
 {
-    auto r = getLocalBounds().withHeight (kH);
-    advPanel.setBounds (getLocalBounds().withTop (kH));
+    const float sc = (float) getWidth() / (float) baseW();
+    holder.setTransform ({});
+    holder.setBounds (0, 0, baseW(), baseH());
+    holder.setTransform (AffineTransform::scale (sc));
+    if (std::abs (sc - (float) proc.apvts.state.getProperty ("uiScale", 1.0f)) > 0.001f)
+        proc.apvts.state.setProperty ("uiScale", sc, nullptr);
+    layout();
+}
+
+void SlothEditor::layout()
+{
+    const auto all = holder.getLocalBounds();
+    auto r = all.withHeight (kH);
+    advPanel.setBounds (all.withTop (kH));
     topBar = r.removeFromTop (kTop);
     auto tb = topBar.reduced (14, 12);
     logoArea = tb.removeFromLeft (170);
@@ -571,8 +594,6 @@ void SlothEditor::resized()
     pr.removeFromRight (6);
     nextBtn.setBounds (pr.removeFromRight (28));
     presetBox.setBounds (pr.reduced (2, 0));
-    sizeBtn.setBounds (tb.removeFromRight (34));
-    tb.removeFromRight (8);
     advBtn.setBounds (tb.removeFromRight (104).withSizeKeepingCentre (104, 34));
     tb.removeFromRight (8);
     makerArea = tb.removeFromRight (96);
@@ -608,13 +629,15 @@ void SlothEditor::resized()
     output.setBounds (m.withSizeKeepingCentre (92, kh));
 }
 
-void SlothEditor::paint (Graphics& g)
+void SlothEditor::paint (Graphics& g) { g.fillAll (ui::bg); }
+
+void SlothEditor::paintContent (Graphics& g)
 {
     g.fillAll (ui::bg);
     g.setColour (ui::bar);
     g.fillRect (topBar);
     g.setColour (ui::hair);
-    g.drawHorizontalLine (topBar.getBottom() - 1, 0.0f, (float) getWidth());
+    g.drawHorizontalLine (topBar.getBottom() - 1, 0.0f, (float) holder.getWidth());
 
     auto lg = logoArea.toFloat().withY ((float) topBar.getY() + 5.0f).withHeight ((float) topBar.getHeight() - 10.0f);
     paintFace (g, lg.removeFromLeft (lg.getHeight()), Colours::white);

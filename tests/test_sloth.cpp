@@ -226,7 +226,17 @@ int main (int argc, char** argv)
         FileOutputStream os (f);
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "snapshot " << f.getFullPathName() << "\n";
+        ed->setSize (645, 480);   // the window resizes (aspect kept); everything scales
+        {
+            auto small = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            File fs (f.getSiblingFile ("sloth-small.png"));
+            fs.deleteFile();
+            FileOutputStream oss (fs);
+            PNGImageFormat().writeImageToStream (small, oss);
+        }
         ed.reset();
+        check (std::abs ((float) q->apvts.state.getProperty ("uiScale") - 0.75f) < 0.01f, "window scale remembered");
+        q->apvts.state.setProperty ("uiScale", 1.0f, nullptr);
         {
             q->apvts.state.setProperty ("advOpen", true, nullptr);
             std::unique_ptr<AudioProcessorEditor> ea (q->createEditor());

@@ -76,6 +76,20 @@ private:
         bool flipped = false;
     };
 
+    // everything is laid out at the design size inside `holder`, which is scaled to the window: the window
+    // resizes freely from the corner (aspect kept), no size menu needed
+    struct Holder : public juce::Component
+    {
+        std::function<void (juce::Graphics&)> painter;
+        void paint (juce::Graphics& g) override { if (painter) painter (g); }
+    };
+    Holder holder;
+    int baseW() const;
+    int baseH() const;
+    void layout();
+    void paintContent (juce::Graphics&);
+    void applyLimits();
+
     void timerCallback() override;
     void refreshPresets();
     void savePresetDialog();
@@ -93,7 +107,6 @@ private:
     juce::Rectangle<int> alignMsgR;
     int lastAlignState = -1;
     juce::String lastAlignMsg;
-    SizeButton sizeBtn;
     juce::Rectangle<int> topBar, logoArea, latArea, makerArea, master, inMeterR, outMeterR;   // latArea: in MEZCLA
     juce::Array<juce::File> presets;
     juce::String shownPreset;
