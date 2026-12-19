@@ -489,6 +489,7 @@ target_compile_definitions(SlothScanner PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL
 target_link_libraries(SlothScanner PRIVATE juce::juce_audio_processors
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 if(APPLE)
+    target_link_libraries(SlothScanner PRIVATE "-framework CoreAudioKit")   # AU hosting (AUGenericView)
     foreach(fmt AU VST3 Standalone)
         if(TARGET Sloth_${fmt})
             add_dependencies(Sloth_${fmt} SlothScanner)
