@@ -12,7 +12,7 @@ PluginDescription HardwareInsert::description()
 {
     PluginDescription d;
     d.name = pluginName;
-    d.descriptiveName = "Inserto de hardware (salida y entrada de la tarjeta)";
+    d.descriptiveName = "Hardware insert (audio interface output and input)";
     d.pluginFormatName = formatName;
     d.category = "Hardware";
     d.manufacturerName = "Zurra";
@@ -244,7 +244,7 @@ String HardwareInsert::applyRoute (const Route& r)
     deviceManager.addAudioCallback (this);
     if (auto* d = deviceManager.getCurrentAudioDevice())
         if (std::abs (d->getCurrentSampleRate() - hostRate) > 0.5)
-            routeError = "La tarjeta va a " + String (d->getCurrentSampleRate(), 0) + " Hz y el DAW a " + String (hostRate, 0) + " Hz";
+            routeError = "The interface runs at " + String (d->getCurrentSampleRate(), 0) + " Hz and the DAW at " + String (hostRate, 0) + " Hz";
     return routeError;
 }
 
@@ -265,20 +265,20 @@ void HardwareInsert::startPing()
 
 String HardwareInsert::status() const
 {
-    if (current.device.isEmpty()) return "Elige la tarjeta, la salida y la entrada";
+    if (current.device.isEmpty()) return "Choose the interface, the output and the input";
     if (routeError.isNotEmpty()) return routeError;
-    if (! running.load()) return "La tarjeta no esta en marcha";
+    if (! running.load()) return "The interface is not running";
     String s;
     switch (pingStage.load())
     {
-        case 1:  s = "PING: midiendo..."; break;
-        case 3:  s = "PING: no ha vuelto el click (revisa cables y niveles)"; break;
+        case 1:  s = "PING: measuring..."; break;
+        case 3:  s = "PING: the click did not come back (check cables and levels)"; break;
         default:
-            s = measured.load() >= 0 ? "Ida y vuelta: " + String (measured.load()) + " muestras ("
+            s = measured.load() >= 0 ? "Round trip: " + String (measured.load()) + " samples ("
                                          + String (1000.0 * measured.load() / hostRate, 2) + " ms)"
-                                     : String ("Pulsa PING para medir la ida y vuelta");
+                                     : String ("Press PING to measure the round trip");
     }
-    if (underruns.load() > 0) s << "\nCortes: " << underruns.load() << " (si suena desplazado, repite PING)";
+    if (underruns.load() > 0) s << "\nDropouts: " << underruns.load() << " (if it sounds shifted, PING again)";
     return s;
 }
 
@@ -337,7 +337,7 @@ namespace
                 s->onValueChange = [this] { hw.setGains ((float) sendSl.getValue(), (float) retSl.getValue()); };
                 addAndMakeVisible (s);
             }
-            pingBtn.setTooltip ("Manda un click por la salida y mide cuanto tarda en volver por la entrada");
+            pingBtn.setTooltip ("Sends a click out and times how long it takes to come back in");
             pingBtn.onClick = [this] { hw.startPing(); };
             addAndMakeVisible (pingBtn);
             const auto r = hw.route();
@@ -357,7 +357,7 @@ namespace
             g.drawText ("HW INSERT", 16, 10, 300, 24, Justification::centredLeft);
             g.setColour (ui::textDim);
             g.setFont (ui::Fonts::get().interBold (11.0f));
-            const char* labels[] = { "TIPO", "TARJETA", "SALIDA (SEND)", "ENTRADA (RETURN)", "SEND", "RETURN" };
+            const char* labels[] = { "DRIVER", "INTERFACE", "OUTPUT (SEND)", "INPUT (RETURN)", "SEND", "RETURN" };
             for (int i = 0; i < 6; ++i)
                 g.drawText (labels[i], 16, rowY (i), 130, 26, Justification::centredLeft);
             g.setColour (ui::text);
@@ -395,7 +395,7 @@ namespace
         void fillDevices()
         {
             deviceBox.clear (dontSendNotification);
-            deviceBox.addItem ("(ninguna)", 1);
+            deviceBox.addItem ("(none)", 1);
             if (auto* t = type())
             {
                 t->scanForDevices();

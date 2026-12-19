@@ -37,7 +37,7 @@ namespace
     {
     public:
         ScanWindow (Component* content, std::function<void()> closed)
-            : DocumentWindow (String (CharPointer_UTF8 ("SL\xc3\x98TH - plugins instalados")), Colour (0xff141517), DocumentWindow::closeButton), onClosed (std::move (closed))
+            : DocumentWindow (String (CharPointer_UTF8 ("SL\xc3\x98TH - installed plugins")), Colour (0xff141517), DocumentWindow::closeButton), onClosed (std::move (closed))
         {
             setUsingNativeTitleBar (true);
             setContentOwned (content, false);
@@ -608,7 +608,7 @@ void SlothProcessor::instantiate (int col, int pos, const PluginDescription& des
                     }
                 }
             sl.loading = false;
-            sl.error = err.isNotEmpty() ? err : String ("No se pudo cargar");
+            sl.error = err.isNotEmpty() ? err : String ("Could not load");
             return;
         }
         self->install (col, pos, std::move (inst));
@@ -658,8 +658,8 @@ void SlothProcessor::moveSlot (int col, int from, int to)
         a.runLatency.store (b.runLatency.load());
         b.runLatency.store (la);
         ++a.generation; ++b.generation;   // a load still on its way is dropped (the slot shows it failed to arrive)
-        if (a.loading) { a.loading = false; a.error = "Movido mientras cargaba: vuelve a elegirlo"; }
-        if (b.loading) { b.loading = false; b.error = "Movido mientras cargaba: vuelve a elegirlo"; }
+        if (a.loading) { a.loading = false; a.error = "Moved while loading: pick it again"; }
+        if (b.loading) { b.loading = false; b.error = "Moved while loading: pick it again"; }
     }
     auto* pa = apvts.getParameter (bypassId (col, from));
     auto* pb = apvts.getParameter (bypassId (col, to));
@@ -710,7 +710,7 @@ void SlothProcessor::openScanner()
 {
     if (scanWindow != nullptr) { scanWindow->toFront (true); return; }
     auto* list = new PluginListComponent (formats, knownPlugins, dataDir().getChildFile ("scan-crash.txt"), settings.get(), true);
-    list->setOptionsButtonText ("Opciones / escanear...");
+    list->setOptionsButtonText ("Options / scan...");
     list->setSize (760, 520);
     WeakReference<SlothProcessor> weak (this);
     scanContent.reset (list);
@@ -814,7 +814,7 @@ void SlothProcessor::handleAsyncUpdate()
 void SlothProcessor::startAlign()
 {
     capPos.store (0);
-    alignMsg = "Escuchando: toca algo...";
+    alignMsg = "Listening: play something...";
     alignState.store (1);
 }
 
@@ -887,7 +887,7 @@ void SlothProcessor::analyseAlign()
                 second = jmax (second, std::abs (Y[(size_t) (lag >= 0 ? lag : N + lag)]));
         if (second > 0.8f * std::abs (bestV))
         {
-            report.add (String (c + 1) + ": dudoso, toca algo con mas ataque");
+            report.add (String (c + 1) + ": unsure, play something with more attack");
             continue;
         }
         // polarity and confidence from the plain correlation at that lag
@@ -897,14 +897,14 @@ void SlothProcessor::analyseAlign()
         const double corr = xy / std::sqrt (ex * ey);
         if (std::abs (corr) < 0.15)
         {
-            report.add (String (c + 1) + ": no se parece a la entrada");
+            report.add (String (c + 1) + ": does not resemble the input");
             continue;
         }
         alignOffset[(size_t) c] += best;
         if (corr < 0.0) alignFlip[(size_t) c] = ! alignFlip[(size_t) c];
         alignSign[(size_t) c].store (alignFlip[(size_t) c] ? -1.0f : 1.0f);
-        report.add (String (c + 1) + ": " + (best == 0 ? String ("ok") : (best > 0 ? "+" : "") + String (best) + " muestras")
-                    + (corr < 0.0 ? " fase" : ""));
+        report.add (String (c + 1) + ": " + (best == 0 ? String ("ok") : (best > 0 ? "+" : "") + String (best) + " samples")
+                    + (corr < 0.0 ? " flipped" : ""));
     }
     alignMsg = report.joinIntoString ("  ");
     alignState.store (0);

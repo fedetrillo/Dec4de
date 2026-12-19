@@ -186,9 +186,9 @@ void SlothEditor::SlotRow::refresh()
         || ni.latency != info.latency || b != lastBypass)
     {
         info = ni; lastBypass = b;
-        setTooltip (info.name.isEmpty() ? "Pulsa para cargar un plugin"
-                    : info.maker + " - " + info.format + (info.latency > 0 ? ", latencia " + String (info.latency) + " muestras" : String())
-                      + (info.failed ? "\nNo se pudo cargar: " + info.status : String()));
+        setTooltip (info.name.isEmpty() ? "Click to load a plugin"
+                    : info.maker + " - " + info.format + (info.latency > 0 ? ", latency " + String (info.latency) + " samples" : String())
+                      + (info.failed ? "\nCould not load: " + info.status : String()));
         repaint();
     }
 }
@@ -267,22 +267,22 @@ void SlothEditor::SlotRow::showMenu()
     PopupMenu m;
     if (info.name.isEmpty())
     {
-        if (types.isEmpty()) m.addItem (1, "Escanear plugins instalados...");
-        else { m = list; m.addSeparator(); m.addItem (1, "Escanear / gestionar plugins..."); }
-        m.addItem (7, "HW INSERT (salida y entrada de la tarjeta)");
+        if (types.isEmpty()) m.addItem (1, "Scan installed plugins...");
+        else { m = list; m.addSeparator(); m.addItem (1, "Scan / manage plugins..."); }
+        m.addItem (7, "HW INSERT (audio interface out / in)");
     }
     else
     {
         m.addSectionHeader (info.name);
-        m.addItem (3, "Abrir ventana", info.loaded);
-        m.addItem (4, bypassed() ? "Activar" : "Bypass");
-        if (! types.isEmpty()) m.addSubMenu ("Cambiar por", list);
-        m.addItem (7, "Cambiar por HW INSERT");
-        m.addItem (5, "Subir", pos > 0);
-        m.addItem (6, "Bajar", pos < SlothProcessor::kChain - 1);
+        m.addItem (3, "Open window", info.loaded);
+        m.addItem (4, bypassed() ? "Enable" : "Bypass");
+        if (! types.isEmpty()) m.addSubMenu ("Replace with", list);
+        m.addItem (7, "Replace with HW INSERT");
+        m.addItem (5, "Move up", pos > 0);
+        m.addItem (6, "Move down", pos < SlothProcessor::kChain - 1);
         m.addSeparator();
-        m.addItem (2, "Quitar");
-        m.addItem (1, "Escanear / gestionar plugins...");
+        m.addItem (2, "Remove");
+        m.addItem (1, "Scan / manage plugins...");
     }
 
     SafePointer<SlotRow> safe (this);
@@ -330,17 +330,17 @@ SlothEditor::Column::Column (SlothProcessor& p, int c)
     fader.setSliderStyle (Slider::LinearVertical);
     fader.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
     fader.setDoubleClickReturnValue (true, 0.0);
-    fader.setTooltip ("Nivel de la cadena (doble clic: 0 dB)");
+    fader.setTooltip ("Chain level (double-click: 0 dB)");
     fader.onValueChange = [this] { repaint (valueRect); };
     phaseBtn.setButtonText (String (CharPointer_UTF8 ("\xc3\x98")));
-    soloBtn.setTooltip ("Solo: escuchar esta cadena (y las demas en solo)");
-    muteBtn.setTooltip ("Mute: silenciar la cadena (sus plugins dejan de procesar)");
-    phaseBtn.setTooltip ("Invertir la polaridad de la cadena");
+    soloBtn.setTooltip ("Solo: hear this chain (and any other soloed ones)");
+    muteBtn.setTooltip ("Mute: silence the chain (its plugins stop processing)");
+    phaseBtn.setTooltip ("Invert the polarity of the chain");
     soloBtn.getProperties().set ("key", Colour (0xffe8c547).toString());
     muteBtn.getProperties().set ("key", Colour (0xffe8743c).toString());
     phaseBtn.getProperties().set ("key", Colour (0xff5aa9e6).toString());
-    panL.slider.setTooltip ("Donde va el canal izquierdo de la cadena (doble panorama, como en Pro Tools)");
-    panR.slider.setTooltip ("Donde va el canal derecho de la cadena");
+    panL.slider.setTooltip ("Where the left channel of the chain goes (dual pan, Pro Tools style)");
+    panR.slider.setTooltip ("Where the right channel of the chain goes");
     for (auto* k : { &panL, &panR }) k->slider.setDoubleClickReturnValue (true, k == &panL ? -1.0 : 1.0);
     for (auto* b : { &soloBtn, &muteBtn, &phaseBtn }) b->setClickingTogglesState (true);
     for (Component* x : std::initializer_list<Component*> { &fader, &soloBtn, &muteBtn, &phaseBtn, &panL, &panR })
@@ -408,7 +408,7 @@ void SlothEditor::Column::paint (Graphics& g)
     if (! aligned)
     {
         g.setColour (ui::textDim);
-        drawTracked (g, "CADENA", h.withTrimmedLeft (10.0f), ui::Fonts::get().interBold (11.0f), 0.18f, Justification::centredLeft);
+        drawTracked (g, "CHAIN", h.withTrimmedLeft (10.0f), ui::Fonts::get().interBold (11.0f), 0.18f, Justification::centredLeft);
     }
     auto right = head.withTrimmedLeft (40);
     g.setFont (ui::Fonts::get().interMed (11.0f));
@@ -446,16 +446,16 @@ SlothEditor::SlothEditor (SlothProcessor& p)
         columns[(size_t) c] = std::make_unique<Column> (p, c);
         addAndMakeVisible (*columns[(size_t) c]);
     }
-    dry.slider.setTooltip ("La senal sin procesar, sumada a las cadenas (en fase con ellas)");
-    output.slider.setTooltip ("Nivel de salida de la mezcla");
-    advBtn.setTooltip ("ADVANCED: analizador, filtros, EQ de 6 bandas y limitador / clipper sobre la mezcla final");
+    dry.slider.setTooltip ("The unprocessed signal, added to the chains (in phase with them)");
+    output.slider.setTooltip ("Output level of the mix");
+    advBtn.setTooltip ("ADVANCED: analyser, filters, 6-band EQ and limiter / clipper on the final mix");
     advBtn.onClick = [this] { setAdvanced (! advOpen); };
     addChildComponent (advPanel);
-    alignBtn.setTooltip ("Toca algo con todas las cadenas sonando: SLOTH mide el retardo y la polaridad de cada cadena frente a la senal limpia y las alinea");
+    alignBtn.setTooltip ("Play something with every chain sounding: SLOTH measures the delay and polarity of each chain against the dry signal and lines them up");
     alignBtn.onClick = [this] { proc.startAlign(); };
-    alignReset.setTooltip ("Quitar la correccion de ALIGN");
+    alignReset.setTooltip ("Clear the ALIGN correction");
     alignReset.onClick = [this] { proc.resetAlign(); };
-    saveBtn.setTooltip ("Guardar todo (plugins, sus ajustes y la mezcla) como preset");
+    saveBtn.setTooltip ("Save everything (plugins, their settings and the mix) as a preset");
     saveBtn.onClick = [this] { savePresetDialog(); };
     prevBtn.getProperties().set ("flat", true);
     nextBtn.getProperties().set ("flat", true);
@@ -468,7 +468,7 @@ SlothEditor::SlothEditor (SlothProcessor& p)
     };
     prevBtn.onClick = [step] { step (-1); };
     nextBtn.onClick = [step] { step (1); };
-    presetBox.setTextWhenNothingSelected ("Sin preset");
+    presetBox.setTextWhenNothingSelected ("No preset");
     presetBox.onChange = [this]
     {
         const int i = presetBox.getSelectedItemIndex();
@@ -518,10 +518,10 @@ void SlothEditor::refreshPresets()
 
 void SlothEditor::savePresetDialog()
 {
-    auto* w = new AlertWindow ("Guardar preset", "Nombre del preset:", MessageBoxIconType::NoIcon, this);
+    auto* w = new AlertWindow ("Save preset", "Preset name:", MessageBoxIconType::NoIcon, this);
     w->addTextEditor ("name", proc.currentPreset());
-    w->addButton ("Guardar", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancelar", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
     SafePointer<SlothEditor> safe (this);
     w->enterModalState (true, ModalCallbackFunction::create ([safe, w] (int r)
     {
@@ -549,7 +549,7 @@ void SlothEditor::timerCallback()
     if (as != lastAlignState || as == 1 || proc.alignMessage() != lastAlignMsg)
     {
         lastAlignState = as; lastAlignMsg = proc.alignMessage();
-        alignBtn.setButtonText (as == 1 ? "ESCUCHANDO " + String (roundToInt (proc.alignProgress() * 100.0f)) + "%" : String ("ALIGN"));
+        alignBtn.setButtonText (as == 1 ? "LISTENING " + String (roundToInt (proc.alignProgress() * 100.0f)) + "%" : String ("ALIGN"));
         alignBtn.getProperties().set ("active", as != 0);
         alignBtn.repaint();
         repaint (alignMsgR);
@@ -622,11 +622,11 @@ void SlothEditor::paint (Graphics& g)
     const int lat = proc.totalLatency();
     paintMakerLogo (g, makerArea.toFloat());
 
-    paintCard (g, master, "MEZCLA", true, false);
+    paintCard (g, master, "MIX", true, false);
     g.setColour (lat > 0 ? ui::text : ui::textFaint);
     g.setFont (ui::Fonts::get().interMed (11.0f));
-    g.drawFittedText (lat > 0 ? "Latencia " + String (1000.0 * lat / jmax (1.0, proc.getSampleRate()), 1) + " ms\n(" + String (lat) + " muestras)"
-                              : "Sin latencia",
+    g.drawFittedText (lat > 0 ? "Latency " + String (1000.0 * lat / jmax (1.0, proc.getSampleRate()), 1) + " ms\n(" + String (lat) + " samples)"
+                              : "No latency",
                       latArea, Justification::centred, 2);
     g.setColour (ui::textDim);
     g.setFont (ui::Fonts::get().interMed (10.5f));

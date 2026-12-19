@@ -85,7 +85,7 @@ private:
     std::array<std::unique_ptr<Column>, SlothProcessor::kCols> columns;
     MiniKnob dry, output;
     juce::ComboBox presetBox;
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, saveBtn { "GUARDAR" };
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, saveBtn { "SAVE" };
     juce::TextButton advBtn { "ADVANCED" }, alignBtn { "ALIGN" }, alignReset { "X" };
     AdvancedPanel advPanel;
     bool advOpen = false;
