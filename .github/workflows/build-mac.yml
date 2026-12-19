@@ -49,7 +49,7 @@ jobs:
             fi
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tsl=0; syn=0; tvc=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tsl=0; syn=0; tvc=0; slo=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
@@ -68,6 +68,7 @@ jobs:
               Source/tesla/*|Source/dsp/TeslaCoil.h) tsl=1 ;;
               Source/microsynth/*|Source/dsp/MicroSynth.h) syn=1 ;;
               Source/twovco/*|Source/dsp/TwoVco.h|Source/dsp/SynthFx.h) tvc=1 ;;
+              Source/sloth/*) slo=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tsl=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tsl=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
@@ -79,7 +80,7 @@ jobs:
               Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
               Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tsl=1; syn=1; tvc=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tsl=1; syn=1; tvc=1; slo=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -102,6 +103,7 @@ jobs:
           [ $tsl = 1 ] && targets="$targets Tesla_AU Tesla_VST3" && packs="$packs Tesla:T3SL4:Ts01"
           [ $syn = 1 ] && targets="$targets MicroSynth_AU MicroSynth_VST3" && packs="$packs MicroSynth:S1NT3:Sy01"
           [ $tvc = 1 ] && targets="$targets TwoVco_AU TwoVco_VST3" && packs="$packs TwoVco:2VC0:Tv01"
+          [ $slo = 1 ] && targets="$targets Sloth_AU Sloth_VST3" && packs="$packs Sloth:SL0TH:Sl01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"

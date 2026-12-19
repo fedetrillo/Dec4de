@@ -454,6 +454,30 @@ target_sources(TwoVco PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- SL0TH (SLOTH, Sloth from The Goonies): a small plugin host, three VST3 / AU effects in parallel (plus DRY), latency compensated
+juce_add_plugin(Sloth
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.sloth"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Sl01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "SL0TH"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    PLUGINHOST_AU TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Tools)
+
+target_sources(Sloth PRIVATE
+    Source/sloth/SlothProcessor.cpp
+    Source/sloth/SlothEditor.cpp
+    Source/ui/Common.cpp)
+target_compile_definitions(Sloth PRIVATE JUCE_PLUGINHOST_VST3=1)
+
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
@@ -493,7 +517,7 @@ juce_add_binary_data(AmperImg HEADER_NAME AmperImg.h NAMESPACE AmperImg SOURCES
     Resources/amper/knob.jpg)
 set_target_properties(AmperImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Tesla MicroSynth TwoVco)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Tesla MicroSynth TwoVco Sloth)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -540,6 +564,11 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderTest PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
     target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(TestSloth PRODUCT_NAME "TestSloth")
+    target_sources(TestSloth PRIVATE tests/test_sloth.cpp Source/sloth/SlothProcessor.cpp Source/sloth/SlothEditor.cpp Source/ui/Common.cpp)
+    target_compile_definitions(TestSloth PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="SL0TH")
+    target_link_libraries(TestSloth PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
     target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp)
