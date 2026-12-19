@@ -50,6 +50,10 @@ public:
     juce::String applyRoute (const Route&);    // opens the device; returns an error or {}
     void setGains (float sendDb, float returnDb);
     juce::AudioDeviceManager& devices() { return deviceManager; }
+    std::atomic<float> sendMeter { 0.0f }, returnMeter { 0.0f };
+    int roundTrip() const { return measured.load(); }
+    double hostSampleRate() const { return hostRate; }
+    bool hasRouteError() const { return routeError.isNotEmpty(); }
 
     void startPing();
     int pingState() const { return pingStage.load(); }   // 0 none, 1 running, 2 done, 3 no click came back

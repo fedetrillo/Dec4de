@@ -109,6 +109,7 @@ void HardwareInsert::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         buffer.clear();
     else
         buffer.applyGain (sendGain.load());
+    sendMeter.store (jmax (sendMeter.load() * 0.8f, buffer.getMagnitude (0, n)));
     if (toHw.fifo.getFreeSpace() >= n) toHw.write (l, r, n);
 
     // ---- back from the interface
@@ -144,6 +145,7 @@ void HardwareInsert::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     }
     else
         buffer.applyGain (returnGain.load());
+    returnMeter.store (jmax (returnMeter.load() * 0.8f, buffer.getMagnitude (0, n)));
     clock += n;
 }
 
@@ -320,6 +322,8 @@ void HardwareInsert::setStateInformation (const void* data, int size)
 //==============================================================================
 namespace
 {
+    // HW INSERT window, in the SLOTH style: the interface on top, SEND and RETURN as two modules
+    // (routing, level knob, meter), and PING with a big round-trip readout
     class InsertEditor : public AudioProcessorEditor, private Timer
     {
     public:
@@ -327,53 +331,159 @@ namespace
         {
             setLookAndFeel (&lnf);
             for (auto* b : { &typeBox, &deviceBox, &outBox, &inBox }) { addAndMakeVisible (b); b->onChange = [this, b] { changed (b); }; }
-            for (auto* s : { &sendSl, &retSl })
+            sendKnob.getProperties().set ("accent", sendCol.toString());
+            retKnob.getProperties().set ("accent", retCol.toString());
+            for (auto* k : { &sendKnob, &retKnob })
             {
-                s->setSliderStyle (Slider::LinearHorizontal);
-                s->setRange (-24.0, 24.0, 0.1);
-                s->setTextValueSuffix (" dB");
-                s->setTextBoxStyle (Slider::TextBoxRight, false, 70, 22);
-                s->setDoubleClickReturnValue (true, 0.0);
-                s->onValueChange = [this] { hw.setGains ((float) sendSl.getValue(), (float) retSl.getValue()); };
-                addAndMakeVisible (s);
+                k->setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+                k->setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+                k->setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+                k->setRange (-24.0, 24.0, 0.1);
+                k->setDoubleClickReturnValue (true, 0.0);
+                k->setMouseDragSensitivity (180);
+                k->onValueChange = [this] { hw.setGains ((float) sendKnob.getValue(), (float) retKnob.getValue()); repaint(); };
+                addAndMakeVisible (k);
             }
+            sendKnob.setTooltip ("Level sent to the hardware (double-click: 0 dB)");
+            retKnob.setTooltip ("Level of what comes back (double-click: 0 dB)");
             pingBtn.setTooltip ("Sends a click out and times how long it takes to come back in");
             pingBtn.onClick = [this] { hw.startPing(); };
             addAndMakeVisible (pingBtn);
             const auto r = hw.route();
-            sendSl.setValue (r.sendDb, dontSendNotification);
-            retSl.setValue (r.returnDb, dontSendNotification);
+            sendKnob.setValue (r.sendDb, dontSendNotification);
+            retKnob.setValue (r.returnDb, dontSendNotification);
             fillTypes();
-            setSize (460, 330);
-            startTimerHz (8);
+            setSize (560, 500);
+            startTimerHz (20);
         }
         ~InsertEditor() override { setLookAndFeel (nullptr); }
 
         void paint (Graphics& g) override
         {
             g.fillAll (ui::bg);
-            g.setColour (ui::text);
-            g.setFont (ui::Fonts::get().interBold (15.0f));
-            g.drawText ("HW INSERT", 16, 10, 300, 24, Justification::centredLeft);
+            g.setColour (ui::bar); g.fillRect (top);
+            g.setColour (ui::hair); g.drawHorizontalLine (top.getBottom() - 1, 0.0f, (float) getWidth());
+            paintBrand (g, top.reduced (16, 10).removeFromLeft (170).toFloat(), "HW INSERT", 30.0f);
+            // running light
+            const bool run = hw.isRunning() && ! hw.hasRouteError();
+            auto chip = top.reduced (16, 18).removeFromRight (150).toFloat();
+            g.setColour (run ? Colour (0xff3ccf5a) : (hw.route().device.isEmpty() ? ui::textFaint : ui::led));
+            g.fillEllipse (chip.removeFromLeft (10.0f).withSizeKeepingCentre (9.0f, 9.0f));
             g.setColour (ui::textDim);
             g.setFont (ui::Fonts::get().interBold (11.0f));
-            const char* labels[] = { "DRIVER", "INTERFACE", "OUTPUT (SEND)", "INPUT (RETURN)", "SEND", "RETURN" };
-            for (int i = 0; i < 6; ++i)
-                g.drawText (labels[i], 16, rowY (i), 130, 26, Justification::centredLeft);
-            g.setColour (ui::text);
-            g.setFont (ui::Fonts::get().interMed (12.0f));
-            g.drawFittedText (hw.status(), Rectangle<int> (130, rowY (6), getWidth() - 146, 44), Justification::centredLeft, 3);
+            g.drawText (run ? "RUNNING  " + String (hw.hostSampleRate() / 1000.0, 1) + " kHz" : (hw.route().device.isEmpty() ? "NO INTERFACE" : "STOPPED"),
+                        chip.withTrimmedLeft (8.0f), Justification::centredLeft, false);
+
+            paintCard (g, cIf, "INTERFACE", true, false);
+            label (g, "DRIVER", typeBox);
+            label (g, "DEVICE", deviceBox);
+            paintCard (g, cSend, {}, true, false);
+            paintCard (g, cRet, {}, true, false);
+            moduleHead (g, cSend, "SEND", "to the hardware", sendCol);
+            moduleHead (g, cRet, "RETURN", "from the hardware", retCol);
+            label (g, "OUTPUT", outBox);
+            label (g, "INPUT", inBox);
+            knobValue (g, sendKnob);
+            knobValue (g, retKnob);
+            meter (g, sendMeterR, sendLv);
+            meter (g, retMeterR, retLv);
+
+            paintCard (g, cPing, {}, true, false);
+            auto rd = readout.toFloat();
+            g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (rd, 6.0f);
+            g.setColour (ui::hair); g.drawRoundedRectangle (rd.reduced (0.5f), 6.0f, 1.0f);
+            const int rt = hw.roundTrip();
+            const int st = hw.pingState();
+            String big = rt >= 0 ? String (1000.0 * rt / jmax (1.0, hw.hostSampleRate()), 2) + " ms" : String ("--.-- ms");
+            if (st == 1) big = "...";
+            g.setColour (st == 3 ? ui::led : (rt >= 0 ? ui::text : ui::textFaint));
+            g.setFont (ui::Fonts::get().anton (34.0f));
+            g.drawText (big, rd.reduced (16.0f, 0.0f).withTrimmedBottom (rd.getHeight() * 0.38f), Justification::bottomLeft, false);
+            g.setColour (ui::textDim);
+            g.setFont (ui::Fonts::get().interMed (11.5f));
+            String sub = rt >= 0 ? "ROUND TRIP  " + String (rt) + " samples" : String ("ROUND TRIP");
+            g.drawText (sub, rd.reduced (16.0f, 0.0f).withTrimmedTop (rd.getHeight() * 0.64f).withHeight (16.0f), Justification::centredLeft, false);
+            g.setColour (hw.hasRouteError() || st == 3 ? ui::led : ui::textFaint);
+            g.setFont (ui::Fonts::get().interMed (11.0f));
+            g.drawFittedText (hw.status(), statusR, Justification::centredLeft, 2);
         }
+
         void resized() override
         {
-            Component* c[] = { &typeBox, &deviceBox, &outBox, &inBox, &sendSl, &retSl };
-            for (int i = 0; i < 6; ++i) c[i]->setBounds (150, rowY (i), getWidth() - 166, 26);
-            pingBtn.setBounds (16, rowY (6) + 6, 100, 32);
+            auto r = getLocalBounds();
+            top = r.removeFromTop (54);
+            r = r.reduced (12, 10);
+            cIf = r.removeFromTop (100);
+            {
+                auto c = cIf.reduced (14, 10).withTrimmedTop (30);
+                auto a = c.removeFromLeft (c.getWidth() / 3);
+                typeBox.setBounds (a.withTrimmedTop (18).withHeight (28).withTrimmedRight (8));
+                deviceBox.setBounds (c.withTrimmedTop (18).withHeight (28));
+            }
+            r.removeFromTop (10);
+            cPing = r.removeFromBottom (96);
+            r.removeFromBottom (10);
+            cSend = r.removeFromLeft ((r.getWidth() - 10) / 2);
+            r.removeFromLeft (10);
+            cRet = r;
+            auto module = [] (Rectangle<int> card, ComboBox& route, Slider& knob, Rectangle<int>& meterR)
+            {
+                auto c = card.reduced (14, 10).withTrimmedTop (34);
+                route.setBounds (c.removeFromTop (46).withTrimmedTop (18).withHeight (28));
+                c.removeFromTop (14);
+                meterR = c.removeFromRight (10).withTrimmedBottom (20);
+                knob.setBounds (c.withTrimmedBottom (20).withSizeKeepingCentre (84, 84));
+            };
+            module (cSend, outBox, sendKnob, sendMeterR);
+            module (cRet, inBox, retKnob, retMeterR);
+            auto p = cPing.reduced (14, 12);
+            pingBtn.setBounds (p.removeFromLeft (110));
+            p.removeFromLeft (12);
+            readout = p.removeFromLeft (230);
+            p.removeFromLeft (12);
+            statusR = p;
         }
 
     private:
-        static int rowY (int i) { return 46 + i * 38; }
-        void timerCallback() override { repaint (0, rowY (6), getWidth(), 50); }
+        void label (Graphics& g, const String& t, Component& c)
+        {
+            g.setColour (ui::textDim);
+            drawTracked (g, t, c.getBounds().translated (0, -17).withHeight (14).toFloat(), ui::Fonts::get().interBold (10.0f), 0.16f, Justification::centredLeft);
+        }
+        void moduleHead (Graphics& g, Rectangle<int> card, const String& name, const String& hint, Colour col)
+        {
+            auto h = card.reduced (14, 10).removeFromTop (26).toFloat();
+            g.setColour (col); g.fillRoundedRectangle (h.removeFromLeft (6.0f).withSizeKeepingCentre (6.0f, 20.0f), 2.0f);
+            g.setColour (ui::text);
+            drawTracked (g, name, h.withTrimmedLeft (10.0f), ui::Fonts::get().interBold (13.0f), 0.18f, Justification::centredLeft);
+            g.setColour (ui::textFaint);
+            g.setFont (ui::Fonts::get().interMed (11.0f));
+            g.drawText (hint, h, Justification::centredRight, false);
+        }
+        void knobValue (Graphics& g, Slider& k)
+        {
+            g.setColour (ui::text);
+            g.setFont (ui::Fonts::get().interMed (12.0f));
+            const double v = k.getValue();
+            g.drawText ((v > 0 ? "+" : "") + String (v, 1) + " dB", k.getBounds().withY (k.getBottom() + 2).withHeight (16).expanded (20, 0), Justification::centred, false);
+        }
+        static void meter (Graphics& g, Rectangle<int> r, float lv)
+        {
+            auto rf = r.toFloat();
+            g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (rf, 2.0f);
+            const float pos = jlimit (0.0f, 1.0f, (Decibels::gainToDecibels (lv, -100.0f) + 60.0f) / 66.0f);
+            ColourGradient grad (Colour (0xff3ccf5a), 0.0f, rf.getBottom(), Colour (0xffff2b1c), 0.0f, rf.getY(), false);
+            grad.addColour (42.0 / 66.0, Colour (0xff3ccf5a));
+            grad.addColour (51.0 / 66.0, Colour (0xffe8d43c));
+            grad.addColour (57.0 / 66.0, Colour (0xffff9a2e));
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (rf.withTop (rf.getBottom() - rf.getHeight() * pos), 2.0f);
+        }
+        void timerCallback() override
+        {
+            sendLv = hw.sendMeter.load(); retLv = hw.returnMeter.load();
+            repaint();
+        }
 
         void fillTypes()
         {
@@ -418,8 +528,8 @@ namespace
             auto fill = [] (ComboBox& b, const StringArray& ch)
             {
                 // ids: 1000 + first channel = stereo pair, 2000 + channel = mono
-                for (int i = 0; i + 1 < ch.size(); i += 2) b.addItem (String (i + 1) + "-" + String (i + 2) + "  (" + ch[i] + " / " + ch[i + 1] + ")", 1000 + i);
-                for (int i = 0; i < ch.size(); ++i) b.addItem (String (i + 1) + " mono  (" + ch[i] + ")", 2000 + i);
+                for (int i = 0; i + 1 < ch.size(); i += 2) b.addItem (String (i + 1) + "-" + String (i + 2) + "   " + ch[i] + " / " + ch[i + 1], 1000 + i);
+                for (int i = 0; i < ch.size(); ++i) b.addItem (String (i + 1) + " mono   " + ch[i], 2000 + i);
             };
             fill (outBox, d->getOutputChannelNames());
             fill (inBox, d->getInputChannelNames());
@@ -430,8 +540,12 @@ namespace
         void changed (ComboBox* which)
         {
             if (which == &typeBox) { fillDevices(); }
-            else if (which == &deviceBox) { fillChannels(); if (outBox.getNumItems() > 0 && outBox.getSelectedId() == 0) outBox.setSelectedItemIndex (0, dontSendNotification);
-                                            if (inBox.getNumItems() > 0 && inBox.getSelectedId() == 0) inBox.setSelectedItemIndex (0, dontSendNotification); }
+            else if (which == &deviceBox)
+            {
+                fillChannels();
+                if (outBox.getNumItems() > 0 && outBox.getSelectedId() == 0) outBox.setSelectedItemIndex (0, dontSendNotification);
+                if (inBox.getNumItems() > 0 && inBox.getSelectedId() == 0) inBox.setSelectedItemIndex (0, dontSendNotification);
+            }
             HardwareInsert::Route r;
             if (auto* t = type()) r.type = t->getTypeName();
             const int k = deviceBox.getSelectedId() - 2;
@@ -439,18 +553,21 @@ namespace
             const int o = outBox.getSelectedId(), i = inBox.getSelectedId();
             r.monoOut = o >= 2000; r.outCh = jmax (0, o - (r.monoOut ? 2000 : 1000));
             r.monoIn = i >= 2000;  r.inCh = jmax (0, i - (r.monoIn ? 2000 : 1000));
-            r.sendDb = (float) sendSl.getValue();
-            r.returnDb = (float) retSl.getValue();
+            r.sendDb = (float) sendKnob.getValue();
+            r.returnDb = (float) retKnob.getValue();
             hw.applyRoute (r);
             repaint();
         }
 
         HardwareInsert& hw;
         DecadeLookAndFeel lnf;
+        const Colour sendCol { 0xff5aa9e6 }, retCol { 0xffe6a23c };
         ComboBox typeBox, deviceBox, outBox, inBox;
-        Slider sendSl, retSl;
+        Slider sendKnob, retKnob;
         TextButton pingBtn { "PING" };
         StringArray names;
+        Rectangle<int> top, cIf, cSend, cRet, cPing, readout, statusR, sendMeterR, retMeterR;
+        float sendLv = 0.0f, retLv = 0.0f;
     };
 }
 

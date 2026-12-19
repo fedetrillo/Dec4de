@@ -252,8 +252,13 @@ int main (int argc, char** argv)
         {
             HardwareInsert hw;
             hw.prepareToPlay (48000.0, 512);
+            {
+                XmlElement x ("HWINSERT"); x.setAttribute ("latency", 595); x.setAttribute ("send", -3.0); x.setAttribute ("return", 2.5);
+                MemoryBlock mb; AudioProcessor::copyXmlToBinary (x, mb);
+                hw.setStateInformation (mb.getData(), (int) mb.getSize());
+            }
             std::unique_ptr<AudioProcessorEditor> he (hw.createEditor());
-            auto im = he->createComponentSnapshot (he->getLocalBounds(), true, 2.0f);
+            auto im = he->createComponentSnapshot (he->getLocalBounds(), true, 1.0f);
             File f2 (f.getSiblingFile ("hwinsert.png"));
             f2.deleteFile();
             FileOutputStream os2 (f2);
