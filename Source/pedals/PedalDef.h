@@ -5,7 +5,7 @@
 #include <vector>
 #include <juce_graphics/juce_graphics.h>
 
-constexpr int kKnobs = 8, kSwitches = 2;
+constexpr int kKnobs = 8, kSwitches = 7;
 
 // One pedal's circuit at the oversampled rate, full scale in and out
 class PedalVoice
@@ -28,8 +28,9 @@ struct PedalLook
     const char *panel, *boardPanel;      // on the board, without the maker's logo: the window already shows it
     std::vector<Knob> knobs; float knobCell, knobHit;
     std::vector<Piece> switches; std::vector<juce::Rectangle<float>> switchHit;
-    Piece led; juce::Point<float> foot;
-    bool threeWay = false;               // the two switches are one lever; the third switchHit is where neither is on
+    Piece led; juce::Point<float> foot;      // foot {}: this pedal has none, its switches are its footswitches
+    struct Lever { int first; const char* neither; juce::Rectangle<float> off; };     // switches first and first + 1 are one three-way lever,
+    std::vector<Lever> levers;                                                       // which has neither on when it stands at off, called so
 };
 
 struct PedalDef
@@ -39,10 +40,9 @@ struct PedalDef
     PedalVoice::Controls defaults;
     std::unique_ptr<PedalVoice> (*make)();
     PedalLook look;
-    const char* neither = "";                                            // threeWay: the name of the position with both off
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench };
 
 struct SlotSetting { int type = 0; bool on = true; PedalVoice::Controls controls; };
 struct BoardPreset { const char* name; std::vector<SlotSetting> slots; float output = 0.0f; };      // output, dB: all land near -18 dBFS RMS

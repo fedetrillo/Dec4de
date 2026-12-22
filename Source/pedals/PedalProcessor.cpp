@@ -31,7 +31,7 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
             p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id (s, "k" + String (k + 1)), 1 }, own ? String (own->knobs[(size_t) k]) : pre + "Knob " + String (k + 1),
                 NormalisableRange<float> (0.0f, 10.0f, 0.01f), def.controls.knob[k]));
         for (int k = 0; k < (own ? (int) own->switches.size() : kSwitches); ++k)
-            p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, k == 0 ? "a" : "b"), 1 }, own ? String (own->switches[(size_t) k]) : pre + "Switch " + String (k + 1), def.controls.sw[k]));
+            p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, sw (k)), 1 }, own ? String (own->switches[(size_t) k]) : pre + "Switch " + String (k + 1), def.controls.sw[k]));
     }
     return { p.begin(), p.end() };
 }
@@ -45,7 +45,7 @@ PedalProcessor::PedalProcessor()
     for (int s = 0; s < config.slots; ++s)
     {
         auto& sl = slots[(size_t) s];
-        sl.type = P (id (s, "type")); sl.on = P (id (s, "on")); sl.sw[0] = P (id (s, "a")); sl.sw[1] = P (id (s, "b"));
+        sl.type = P (id (s, "type")); sl.on = P (id (s, "on")); for (int k = 0; k < kSwitches; ++k) sl.sw[k] = P (id (s, sw (k)));
         for (int k = 0; k < kKnobs; ++k) sl.knob[k] = P (id (s, "k" + String (k + 1)));
     }
 }
@@ -67,7 +67,7 @@ void PedalProcessor::setSlot (int s, const SlotSetting& v)
 {
     moveTo (apvts, id (s, "type"), (float) v.type); moveTo (apvts, id (s, "on"), v.on ? 1.0f : 0.0f);
     for (int k = 0; k < kKnobs; ++k) moveTo (apvts, id (s, "k" + String (k + 1)), v.controls.knob[k]);
-    for (int k = 0; k < kSwitches; ++k) moveTo (apvts, id (s, k == 0 ? "a" : "b"), v.controls.sw[k] ? 1.0f : 0.0f);
+    for (int k = 0; k < kSwitches; ++k) moveTo (apvts, id (s, sw (k)), v.controls.sw[k] ? 1.0f : 0.0f);
 }
 void PedalProcessor::putPedal (int s, int type)
 {

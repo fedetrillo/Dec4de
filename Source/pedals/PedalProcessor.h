@@ -34,6 +34,7 @@ public:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     static juce::String id (int slot, const juce::String& what) { return "s" + juce::String (slot + 1) + what; }
+    static juce::String sw (int k) { return juce::String::charToString ((juce::juce_wchar) ('a' + k)); }      // a slot's switches: a, b, c...
 
     // message thread
     SlotSetting slot (int) const;

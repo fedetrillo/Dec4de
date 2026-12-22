@@ -48,9 +48,15 @@ public:
         return (int) res.size() - 1;
     }
 
-    void addCapacitor (const std::string& a, const std::string& b, double farads)
+    int addCapacitor (const std::string& a, const std::string& b, double farads)
     {
         caps.push_back ({ node (a), node (b), farads, 0.0, 0.0 });
+        return (int) caps.size() - 1;
+    }
+    // A capacitor changes size keeping its voltage (no charge step, so no pop); call rebuild() after
+    void setCapacitance (int index, double farads)
+    {
+        auto& c = caps[(size_t) index]; c.J *= farads / c.C; c.C = farads; c.G = 2.0 * farads / T;
     }
 
     // Magnetically coupled windings (a transformer; one winding = a plain inductor).
@@ -185,6 +191,19 @@ public:
         ports.push_back (r);
     }
 
+    // N-channel MOSFET, square law from cutoff through triode: the current is f(Vgate - Vsource) - f(Vgate - Vdrain) with
+    // f(v) = beta / 2 * (v - Vth)^2 above threshold, rounded off below it. No gate current, no body diode.
+    void addNMOS (const std::string& g, const std::string& d, const std::string& s, double beta, double Vth, double n = 1.6, double Vt = 0.02585)
+    {
+        const int ng = node (g), nd = node (d), ns = node (s);
+        for (int k = 0; k < 2; ++k)
+        {
+            Port p; p.type = Port::Square; p.a = ng; p.b = k == 0 ? ns : nd; p.Is = 0.5 * beta; p.A = Vth; p.nVt = 2.0 * n * Vt;
+            p.inj = { { { nd, k == 0 ? -1.0 : 1.0 }, { ns, k == 0 ? 1.0 : -1.0 }, { GND, 0.0 } } };
+            ports.push_back (p);
+        }
+    }
+
     void finalise (double sampleRate)
     {
         N = (int) names.size();
@@ -200,7 +219,7 @@ public:
     void setSampleRate (double sampleRate)
     {
         T = 1.0 / sampleRate;
-        for (auto& c : caps) c.G = c.grp < 0 ? 2.0 * c.C / T : 0.0;
+        for (auto& c : caps) { const double was = c.G; c.G = c.grp < 0 ? 2.0 * c.C / T : 0.0; if (was > 0.0) c.J *= c.G / was; }      // the voltages stay
         for (auto& t : xfmrs)
             for (size_t q = 0; q < t.Y.size(); ++q) t.Y[q] = 0.5 * T * t.gamma[q];
         G.assign ((size_t) N * N, 0.0);
@@ -313,14 +332,17 @@ public:
     }
 
     // One sample. vin drives the Norton input (if any); extPlus is v+ for an op-amp with an external input.
-    // Remember the settled state (after settle()), and go back to it without allocating. Only right while the
-    // controls that moved since then carry no DC.
-    void keepRest() { restJ.clear(); for (auto& c : caps) restJ.push_back (c.J); restV = v; }
-    void toRest()
+    // The settled state (after settle()), to go back to without allocating: right while the controls that moved since
+    // then carry no DC. For one that does, keep the state at a few of its positions and go to a point between two.
+    struct Rest { std::vector<double> J, v; };
+    Rest rest() const { Rest r; for (auto& c : caps) r.J.push_back (c.J); r.v = v; return r; }
+    void toRest (const Rest& r) { toRest (r, r, 0.0); }
+    void toRest (const Rest& p0, const Rest& p1, double t)
     {
-        if (restJ.size() != caps.size()) { reset(); return; }
-        for (size_t k = 0; k < caps.size(); ++k) caps[k].J = restJ[k];
-        std::copy (restV.begin(), restV.end(), v.begin()); std::copy (restV.begin(), restV.end(), vPrev.begin()); xValid = false;
+        if (p0.J.size() != caps.size() || p1.J.size() != caps.size()) { reset(); return; }
+        for (size_t k = 0; k < caps.size(); ++k) caps[k].J = (1.0 - t) * p0.J[k] + t * p1.J[k];
+        for (size_t m = 0; m < v.size(); ++m) vPrev[m] = v[m] = (1.0 - t) * p0.v[m] + t * p1.v[m];
+        xValid = false;
     }
 
     // Works on a reduced state-space form: only capacitor voltages, port voltages and the
@@ -389,7 +411,6 @@ public:
 private:
     static constexpr double kRailG = 1000.0;   // 1 mOhm source resistance
 
-    std::vector<double> restJ, restV;
     struct Res { int a, b; double R; };
     struct Cap { int a, b; double C, G, J; int grp = -1; };   // grp >= 0: a winding of xfmrs[grp]
     struct Xfmr { int n = 0; std::vector<int> idx; std::vector<double> gamma, Y, i; };
@@ -397,7 +418,7 @@ private:
     struct Lin { int plus, minus, out; double A, rout; };
     struct Port
     {
-        enum Type { DiodePair, OpAmp, Junction } type = DiodePair;
+        enum Type { DiodePair, OpAmp, Junction, Square } type = DiodePair;
         int a = GND, b = GND, out = GND;
         bool extPlus = false;
         double Is = 0, nVt = 1, A = 1, vlo = -1, vhi = 1, rout = 1;
@@ -503,6 +524,14 @@ private:
                 di = pt.Is * e / pt.nVt;
                 break;
             }
+            case Port::Square:
+            {
+                const double u = std::clamp ((z - pt.A) / pt.nVt, -60.0, 400.0), e = std::exp (-u), w = pt.nVt * (u > 30.0 ? u : u + std::log1p (e));     // softplus
+                vf = z; dvf = 1.0;
+                i = pt.Is * w * w;
+                di = 2.0 * pt.Is * w / (1.0 + e);
+                break;
+            }
             case Port::OpAmp:
             default:
             {
@@ -570,7 +599,9 @@ private:
                 const auto& pt = ports[(size_t) m];
                 const double zo = v[(size_t) m];
                 double zn = zo - dz[m];
-                if (pt.type != Port::OpAmp)
+                if (pt.type == Port::Square)
+                    zn = std::clamp (zn, zo - 1.0, zo + 1.0);
+                else if (pt.type != Port::OpAmp)
                 {
                     const double nVt = pt.nVt;
                     const double vcrit = nVt * std::log (nVt / (1.41421356 * pt.Is));
@@ -610,7 +641,7 @@ private:
         }
     }
 
-    static constexpr int kMaxPorts = 12;
+    static constexpr int kMaxPorts = 16;
 
     static void invertSmall (std::vector<double>& A, int n)
     {

@@ -32,9 +32,9 @@ public:
     {
         c = CircuitStage(); build(); c.finalise (rate);
         slew = 32.0 / (0.02 * rate); volStep = 1.0 / (0.01 * rate);
-        now = want; apply(); c.settle (rate); c.keepRest(); reset();
+        now = want; apply(); c.settle (rate); rest = c.rest(); reset();
     }
-    void reset() { now = want; apply(); vol = want.volume; c.toRest(); }
+    void reset() { now = want; apply(); vol = want.volume; c.toRest (rest); }
     // every 32 samples or so: the two pots inside the circuit glide
     void set (const Params& p)
     {
@@ -81,7 +81,7 @@ private:
         nVol = k.node ("o"); built = true;
     }
     static constexpr double kLeak = 4.3e6;                       // about 2 uA: Q3 rests at 2.7 V
-    CircuitStage c; Params now, want;
+    CircuitStage c; CircuitStage::Rest rest; Params now, want;
     double slew = 0.05, volStep = 0.001, vol = 0.5; bool built = false;
     int rFuzz = 0, rFull = 0, rThin = 0, nVol = 0;
 };

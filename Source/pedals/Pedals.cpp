@@ -2,9 +2,12 @@
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
 #include "../dsp/BigMuff.h"
+#include "../dsp/BoxOfRock.h"
+#include "../dsp/FuzzFace.h"
 #include "../dsp/ToneBender3.h"
 #include "../dsp/Octaver.h"
 #include "../dsp/Rat.h"
+#include "../dsp/ReverseFuzz.h"
 #include "../dsp/TubeScreamer.h"
 #include "../decade/DecadeParams.h"
 
@@ -130,6 +133,60 @@ struct ScreamerVoice : Voice<ScreamerVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in. VOLUME is the drawing's pot and a gain after it, which does the turning down; BIAS keeps the loudness, which
+// would climb 15 dB towards 0. CHAOS crosses from one output to the other, two circuits, the idle one asleep
+struct FuzzFaceVoice : Voice<FuzzFaceVoice>
+{
+    decade::FuzzFace c[2]; Controls now; double mix = 0.0, step = 0.001, gain = 0.0;      // mix: 0 proper, 1 chaos
+    static decade::FuzzFace::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    static double level (const Controls& k) { return 2.6 * (std::pow (32.0, k.knob[0] / 10.0) - 1.0) / 31.0 * (2.0 + k.knob[2]) / 12.0; }
+    void prepare (double rate, const Controls& k) override { now = k; step = 1.0 / (0.02 * rate); for (int m = 0; m < 2; ++m) { c[m].set (params (k)); c[m].prepare (rate, m == 0); } reset(); }
+    void reset() override { mix = now.sw[0] ? 1.0 : 0.0; gain = level (now); for (auto& f : c) { f.set (params (now)); f.reset(); } }
+    void set (const Controls& k) override
+    {
+        const int to = k.sw[0] ? 1 : 0; const bool turned = k.sw[0] != now.sw[0]; now = k;
+        if (turned && mix == 1.0 - to) { c[to].set (params (k)); c[to].reset(); }                // it was asleep
+        for (int m = 0; m < 2; ++m) if (m == to || mix != (double) to) c[m].set (params (k));
+    }
+    void process (float* x, int n) override
+    {
+        const double to = now.sw[0] ? 1.0 : 0.0, inc = (level (now) - gain) / n;
+        for (int i = 0; i < n; ++i)
+        {
+            const double v = 0.5 * x[i]; double y;
+            if (mix == to) y = c[(int) to].process (v);
+            else { mix = to > mix ? std::min (1.0, mix + step) : std::max (0.0, mix - step); y = (1.0 - mix) * c[0].process (v) + mix * c[1].process (v); }
+            x[i] = (float) ((gain += inc) * y);
+        }
+    }
+};
+
+// 0 dBFS = 0.5 V in and the same out, so with both footswitches off it is a wire. The real one is very loud: VOLUME gets an audio taper
+struct RockStackVoice : Voice<RockStackVoice>
+{
+    decade::BoxOfRock c;
+    static decade::BoxOfRock::Params params (const Controls& k)
+    {
+        using B = decade::BoxOfRock;
+        return { (std::pow (32.0, k.knob[1] / 10.0) - 1.0) / 31.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[0] / 10.0, k.sw[1] ? B::high : k.sw[0] ? B::mid : B::low, k.sw[3] ? B::deep : k.sw[2] ? B::full : B::tight, k.sw[6], k.sw[5], k.sw[4] };
+    }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }      // both off: as it came
+};
+
+// 0 dBFS = 0.5 V in; out so that VOLUME 5 is a little above the bypassed level
+struct TrenchVoice : Voice<TrenchVoice>
+{
+    decade::ReverseFuzz c;
+    static decade::ReverseFuzz::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.5 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -155,11 +212,25 @@ const std::vector<PedalDef>& allPedals()
             {}, {}, { { 376, 584, 48, 48 }, "bender_led_on_jpg", true }, { 280, 608 } } },
         { "R4T", "Op-amp distortion", { "DISTORTION", "FILTER", "VOLUME" }, { "TURBO: red LED clipping", "DIRTY: germanium clipping" }, { { 5, 4, 5 }, {} }, make<RatVoice>,
           { "rat_panel_jpg", "rat_panel_jpg", { { 172, 122, "rat_knob_distortion_jpg" }, { 280, 122, "rat_knob_filter_jpg" }, { 388, 122, "rat_knob_volume_jpg" } }, 80.0f, 76.0f,
-            { { { 150, 198, 260, 76 }, "rat_turbo_on_jpg", true }, { { 150, 198, 260, 76 }, "rat_dirty_on_jpg", true } }, { { 240, 198, 80, 76 }, { 320, 228, 100, 46 }, { 140, 228, 100, 46 } },
-            { { 376, 584, 48, 48 }, "rat_led_on_jpg", true }, { 280, 608 }, true }, "RAT2: silicon clipping" },
+            { { { 150, 198, 260, 76 }, "rat_turbo_on_jpg", true }, { { 150, 198, 260, 76 }, "rat_dirty_on_jpg", true } }, { { 240, 198, 80, 76 }, { 320, 228, 100, 46 } },
+            { { 376, 584, 48, 48 }, "rat_led_on_jpg", true }, { 280, 608 }, { { 0, "RAT2: silicon clipping", { 140, 228, 100, 46 } } } } },
         { "SCR34M3R", "TS808 overdrive", { "OVERDRIVE", "TONE", "LEVEL" }, {}, { { 5, 5, 5 }, {} }, make<ScreamerVoice>,
           { "scream_panel_jpg", "scream_panel_jpg", { { 168, 90, "scream_knob_drive_jpg" }, { 280, 168, "scream_knob_tone_jpg" }, { 392, 90, "scream_knob_level_jpg" } }, 86.0f, 78.0f,
             {}, {}, { { 256, 34, 48, 48 }, "scream_led_on_jpg", true }, { 280, 538 } } },
+        { "SM1L3 FUZZ", "Germanium fuzz, round", { "VOLUME", "FUZZ", "BIAS" }, { "CHAOS: no output cap, as Josh Scott draws it" }, { { 5, 10, 10 }, { true } }, make<FuzzFaceVoice>,
+          { "face_panel_jpg", "face_panel_jpg", { { 174, 266, "face_knob_volume_jpg" }, { 386, 266, "face_knob_fuzz_jpg" }, { 280, 226, "face_knob_bias_jpg" } }, 80.0f, 70.0f,
+            { { { 124, 330, 72, 84 }, "face_chaos_off_jpg", false } }, { { 124, 330, 72, 84 } },
+            { { 376, 348, 48, 48 }, "face_led_on_jpg", true }, { 280, 436 } } },
+        { "R0CK ST4CK", "MOSFET drive + boost", { "BOOST", "VOLUME", "TONE", "DRIVE" },
+          { "HI GAIN: MID", "HI GAIN: HIGH", "SUB: FULL", "SUB: DEEP", "Which comes first", "Boost footswitch", "Rock footswitch" }, { { 3, 5, 5, 5 }, { true, false, false, false, false, false, true } }, make<RockStackVoice>,
+          { "stack_panel_jpg", "stack_panel_jpg", { { 172, 86, "stack_knob_boost_jpg" }, { 388, 86, "stack_knob_level_jpg" }, { 172, 214, "stack_knob_tone_jpg" }, { 388, 214, "stack_knob_gain_jpg" } }, 84.0f, 78.0f,
+            { { { 124, 382, 102, 78 }, "stack_gmid_jpg", true }, { { 124, 382, 102, 78 }, "stack_ghigh_jpg", true }, { { 228, 382, 102, 78 }, "stack_sfull_jpg", true }, { { 228, 382, 102, 78 }, "stack_sdeep_jpg", true },
+              { { 332, 382, 106, 78 }, "stack_boostfirst_jpg", true }, { { 210, 496, 44, 44 }, "stack_booston_jpg", true }, { { 306, 496, 44, 44 }, "stack_driveon_jpg", true } },
+            { { 124, 409, 102, 21 }, { 124, 382, 102, 27 }, { 228, 409, 102, 21 }, { 228, 382, 102, 27 }, { 332, 382, 106, 78 }, { 132, 526, 80, 80 }, { 348, 526, 80, 80 } },
+            {}, {}, { { 0, "HI GAIN: LOW", { 124, 430, 102, 30 } }, { 2, "SUB: TIGHT", { 228, 430, 102, 30 } } } } },
+        { "TR3NCH", "Seven-transistor fuzz", { "FUZZ", "TONE", "VOLUME" }, {}, { { 7, 5, 5 }, {} }, make<TrenchVoice>,
+          { "war_panel_jpg", "war_panel_jpg", { { 186, 206, "war_knob_fuzz_jpg" }, { 374, 206, "war_knob_tone_jpg" }, { 280, 98, "war_knob_volume_jpg" } }, 108.0f, 84.0f,
+            {}, {}, { { 340, 524, 48, 48 }, "war_led_on_jpg", true }, { 280, 548 } } },
     };
     return p;
 }

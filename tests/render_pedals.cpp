@@ -39,6 +39,11 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; const juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory(); const bool gui = std::getenv ("GUI") != nullptr;
     const auto di = load (std::getenv ("DI") ? std::getenv ("DI") : ""); const double secs = di.getNumSamples() / 48000.0; const int programs = PedalProcessor().getNumPrograms();
+    if (const char* board = std::getenv ("BOARD"))      // a picture of these pedals as they come: BOARD="7 8 9"
+    {
+        PedalProcessor p; int s = 0; for (const auto& t : juce::StringArray::fromTokens (board, " ", "")) if (s < p.config.slots) p.putPedal (s++, t.getIntValue());
+        while (s < p.config.slots) p.putPedal (s++, 0); shot (p, dir.getChildFile ("gui_board.png")); return 0;
+    }
     for (int i = 0; i < programs; ++i)
     {
         PedalProcessor p; fresh (p, i); if (i < 2 || gui) shot (p, dir.getChildFile ("gui_" + juce::String (i) + ".png")); if (gui) continue;
@@ -87,7 +92,7 @@ int main (int argc, char** argv)
         shot (p, dir.getChildFile ("gui_moved.png"));
         {   // the RAT's lever while it sounds, and by clicking its three positions
             PedalProcessor o; fresh (o, 0); for (int s = 0; s < 5; ++s) o.putPedal (s, s == 0 ? pedalRat : 0); k = 0;
-            auto lever = [&o] (int way) { for (int w = 0; w < 2; ++w) o.apvts.getParameter (PedalProcessor::id (0, w == 0 ? "a" : "b"))->setValueNotifyingHost (way == w + 1 ? 1.0f : 0.0f); };
+            auto lever = [&o] (int way) { for (int w = 0; w < 2; ++w) o.apvts.getParameter (PedalProcessor::id (0, PedalProcessor::sw (w)))->setValueNotifyingHost (way == w + 1 ? 1.0f : 0.0f); };
             const auto calm = run (o, tone).jump; auto w = run (o, tone, [&] (double t) { if (t > 0.5 * (k + 1)) lever (++k % 3); });
             std::unique_ptr<juce::AudioProcessorEditor> ed (o.createEditor()); std::vector<juce::Button*> at; std::function<void (juce::Component&)> find = [&] (juce::Component& c)
             { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->onClick && b->getTooltip().contains ("clipping")) at.push_back (b); for (auto* d : c.getChildren()) find (*d); };
