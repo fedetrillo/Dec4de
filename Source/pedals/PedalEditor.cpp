@@ -26,7 +26,7 @@ namespace
 // ---------------------------------------------------------------- one pedal
 PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef& d, Rectangle<float> seen) : def (d), part (seen)
 {
-    const auto& l = d.look; panel = picture (l.panel); led = picture (l.led.image);
+    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         strips.push_back (strip (l.knobs[k].strip));

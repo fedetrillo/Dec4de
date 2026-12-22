@@ -25,7 +25,7 @@ struct PedalLook
 {
     struct Knob { float x, y; const char* strip; };
     struct Piece { juce::Rectangle<float> at; const char* image; bool shownWhen; };   // covers the panel in that state
-    const char* panel;
+    const char *panel, *boardPanel;      // on the board, without the maker's logo: the window already shows it
     std::vector<Knob> knobs; float knobCell, knobHit;
     std::vector<Piece> switches; std::vector<juce::Rectangle<float>> switchHit;
     Piece led; juce::Point<float> foot;
