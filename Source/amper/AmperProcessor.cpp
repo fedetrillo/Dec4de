@@ -1,41 +1,17 @@
 #include "AmperProcessor.h"
 #include "AmperEditor.h"
+#include "AmperParams.h"
 #include "../ui/IrLoader.h"
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-
-    // one preset per key of the keypad: 1..9, *, 0, #
-    struct Preset { const char* key; const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "1", "Manos Libres",      { {"micro",0},{"volume",6},{"gain",4},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "2", "Crunch",    { {"micro",0},{"volume",8},{"gain",7},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "3", "A Tope",            { {"micro",0},{"volume",10},{"gain",10},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "4", "Tremolo Lento",     { {"micro",0},{"volume",6},{"gain",4},{"trem",1},{"rate",3},{"depth",6},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "5", "Tremolo Rapido",    { {"micro",0},{"volume",7},{"gain",6},{"trem",1},{"rate",7},{"depth",8},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "6", "Fuente Cansada",      { {"micro",0},{"volume",8},{"gain",8},{"trem",0},{"des",1},{"wear",7},{"outsel",0},{"cabon",1} } },
-            { "7", "Fuente Muerta",       { {"micro",0},{"volume",9},{"gain",10},{"trem",0},{"des",1},{"wear",10},{"outsel",0},{"cabon",1} } },
-            { "8", "Auricular",         { {"micro",0},{"volume",6},{"gain",5},{"trem",0},{"des",0},{"outsel",1},{"cabon",1} } },
-            { "9", "Auricular Micro",   { {"volume",7},{"gain",6},{"trem",0},{"des",0},{"micro",1},{"miclevel",6},{"outsel",0},{"cabon",1} } },
-            { "*", "Linea Directa",     { {"micro",0},{"volume",7},{"gain",6},{"trem",0},{"des",0},{"cabon",0} } },
-            { "0", "Limpio",            { {"micro",0},{"volume",6},{"gain",0},{"trem",0},{"des",0},{"outsel",0},{"cabon",1} } },
-            { "#", "Comunicando",       { {"micro",0},{"volume",9},{"gain",9},{"trem",1},{"rate",8},{"depth",10},{"des",1},{"wear",8},{"outsel",0},{"cabon",1} } },
-        };
-        return p;
-    }
+    using namespace amperkit;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout AmperProcessor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -56,16 +32,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AmperProcessor::createLayout
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
     onoff ("power", "CON", true);
-    knob ("volume", "Volumen", 6.0f);
-    knob ("gain", "Ganancia", 4.0f);
-    onoff ("trem", "SILENC (Tremolo)", false);
-    knob ("rate", "Velocidad", 4.0f);
-    knob ("depth", "Profundidad", 6.0f);
-    onoff ("des", "DES (Fuente gastada)", false);
-    knob ("wear", "Desgaste", 6.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "RLL/TF", StringArray { "RLL Altavoz", "TF Auricular" }, 0));
-    onoff ("micro", "Micro", false);
-    knob ("miclevel", "Micro Nivel", 5.0f);
+    amperkit::addAmpParameters (p);
     onoff ("cabon", "Altavoz", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabmodel", 1 }, "Cab Type", StringArray { "Original", "IR" }, 0));
     onoff ("roomon", "Room", true);
@@ -107,7 +74,7 @@ int AmperProcessor::getNumPrograms() { return (int) presets().size(); }
 const juce::String AmperProcessor::getProgramName (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) presets().size())) return {};
-    return juce::String (presets()[(size_t) i].key) + "  " + presets()[(size_t) i].name;
+    return juce::String::charToString (kKeys[i]) + "  " + presets()[(size_t) i].name;
 }
 void AmperProcessor::setCurrentProgram (int index)
 {
@@ -263,9 +230,9 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         auto next = [n] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, n - 1)); return (double) s.getNextValue(); };
         decade::AmperIntercom::Params c;
         c.volume = next (sVolume); c.gain = next (sGain); c.battery = next (sBatt);
-        amp[q].setParams (c);
         const double rate = next (sRate), depth = next (sDepth);
         c.mic = next (sMic); c.level = next (sMicLevel);
+        amp[q].setParams (c);
 
         float* x = m + start;
         for (int i = 0; i < n; ++i)

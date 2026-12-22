@@ -57,6 +57,7 @@ public:
     void set (const juce::String& id, float value) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (value)); }
     int ownSpeaker (int amp) const { return voices[(size_t) amp]->speaker (config.amps[(size_t) amp].ownSpeaker); }
     std::atomic<float>& supplyOf (int i) { return voices[(size_t) i]->supply; }
+    AmpVoice& voiceOf (int i) { return *voices[(size_t) i]; }
 
     static constexpr int kAmpSlots = 32, kCabSlots = 64;   // room for the future without shifting old automation
 

@@ -10,4 +10,11 @@ public:
     virtual void tick() {}          // from the editor's timer: lamps, dimmed controls
     virtual int pictureHeight() const { return height(); }   // how much of it goes in the gallery of a suite
     virtual int height() const = 0; // the front is always 1320 wide
+
+    // what some fronts show or do besides their knobs; the editor fills these in, and any may be missing
+    const std::atomic<float>* drive = nullptr;     // how hard the output stage works, 1 = clipping
+    const std::atomic<float>* lfo = nullptr;       // where the tremolo is, 0 to 1
+    std::function<void (int)> loadPreset;
+    std::function<int()> presetIndex;
+    std::function<juce::String (int)> presetName;
 };

@@ -2,7 +2,8 @@
 
 const SuiteConfig& suiteConfig()
 {
-    static const SuiteConfig c { JucePlugin_Name, { thunderAmp(), sportsmanAmp(), supremAmp(), decadeAmp() } };
+    static const SuiteConfig c { JucePlugin_Name, { thunderAmp(), sportsmanAmp(), supremAmp(), decadeAmp(),
+                                                     mahaffayAmp(), pignoseAmp(), amperAmp() } };
     return c;
 }
 

@@ -118,6 +118,11 @@ void SuiteProcessor::loadPreset (int amp, int preset)
     const auto& def = config.amps[(size_t) amp];
     if (! juce::isPositiveAndBelow (preset, (int) def.presets().size())) return;
     presetOf[(size_t) amp].store (preset);
+    for (const auto& [id, value] : { std::pair<const char*, float> { "boost", 0.0f }, { "lid", 10.0f }, { "cabon", 1.0f }, { "cabmodel", 0.0f } })
+    {   // what a preset does not mention goes back to rest, instead of staying as the last amp left it
+        const auto& v = def.presets()[(size_t) preset].values;
+        if (std::none_of (v.begin(), v.end(), [&id = id] (auto& kv) { return juce::String (kv.first) == id; })) set (id, value);
+    }
     for (auto& [id, value] : def.presets()[(size_t) preset].values)
     {
         const juce::String key (id);
@@ -311,7 +316,9 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         juce::dsp::AudioBlock<float> up = oversampler[o]->processSamplesUp (block);
         float* u = up.getChannelPointer (0);
         const int un = (int) up.getNumSamples();
-        for (int i = 0; i < un; ++i) volts[i] = boostOn ? boost[o].process (u[i]) : (double) u[i];     // 0 dBFS = 1 V at the jack
+        for (int i = 0; i < un; ++i) volts[i] = (double) u[i];     // 0 dBFS = 1 V at the jack
+        voice.pedals (q, volts, un);
+        if (boostOn) for (int i = 0; i < un; ++i) volts[i] = boost[o].process (volts[i]);
         voice.process (q, volts, u, un);
         oversampler[o]->processSamplesDown (block);
         for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0); }

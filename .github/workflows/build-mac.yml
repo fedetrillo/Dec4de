@@ -63,13 +63,13 @@ jobs:
               Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
               Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
               Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
-              Source/pignose/*) pig=1 ;;
-              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1; gst=1 ;; esac ;;
+              Source/pignose/*|Resources/pignose/*) pig=1; gst=1 ;;
+              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; gst=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;
               Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1; gst=1; case "$f" in Source/dsp/*) spm=1; gst=1 ;; esac ;;
               Source/sportsman/*|Source/dsp/SportsmanAmp.h|Source/dsp/SpringTank.h|Source/dsp/FastTubes.h|Resources/sportsman/*) spm=1; gst=1 ;;
               Source/suprem/*|Source/dsp/SupremAmp.h|Resources/suprem/*) sup=1; gst=1 ;;
               Source/echomini/*|Source/dsp/EchoMini.h|Resources/echomini/*) ecm=1 ;;
-              Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1 ;;
+              Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1; gst=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;

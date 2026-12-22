@@ -271,6 +271,7 @@ juce_add_plugin(Pignose
 target_sources(Pignose PRIVATE
     Source/pignose/PignoseProcessor.cpp
     Source/pignose/PignoseEditor.cpp
+    Source/pignose/PignoseFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -360,6 +361,7 @@ juce_add_plugin(Mahaffay
 target_sources(Mahaffay PRIVATE
     Source/mahaffay/MahaffayProcessor.cpp
     Source/mahaffay/MahaffayEditor.cpp
+    Source/mahaffay/MahaffayFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -419,6 +421,12 @@ set(SUITE_SOURCES
     Source/suite/SportsmanEntry.cpp
     Source/suite/SupremEntry.cpp
     Source/suite/DecadeEntry.cpp
+    Source/suite/MahaffayEntry.cpp
+    Source/suite/PignoseEntry.cpp
+    Source/suite/AmperEntry.cpp
+    Source/mahaffay/MahaffayFace.cpp
+    Source/pignose/PignoseFace.cpp
+    Source/amper/AmperFace.cpp
     Source/suite/AmpGallery.cpp
     Source/decade/DecadeFace.cpp
     Source/thunder/ThunderFace.cpp
@@ -511,6 +519,7 @@ juce_add_plugin(Amper
 target_sources(Amper PRIVATE
     Source/amper/AmperProcessor.cpp
     Source/amper/AmperEditor.cpp
+    Source/amper/AmperFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -590,7 +599,10 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
     Resources/suite/sp.jpg
     Resources/suite/su.jpg
-    Resources/suite/dc.jpg)
+    Resources/suite/dc.jpg
+    Resources/suite/mh.jpg
+    Resources/suite/pg.jpg
+    Resources/suite/am.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -628,7 +640,7 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -712,7 +724,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderB115 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPignose PRODUCT_NAME "RenderPignose")
-    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/pignose/PignoseFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPignose PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPignose PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="P1GNO1SE")
     target_link_libraries(RenderPignose PRIVATE PignoseImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -736,7 +748,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMahaffay PRODUCT_NAME "RenderMahaffay")
-    target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/mahaffay/MahaffayFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderMahaffay PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderMahaffay PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4H4FF4Y")
     target_link_libraries(RenderMahaffay PRIVATE MahaffayImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -757,7 +769,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
@@ -772,7 +784,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSportsman PRIVATE SportsmanImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
-    target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/amper/AmperFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderAmper PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderAmper PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="4MPER")
     target_link_libraries(RenderAmper PRIVATE AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

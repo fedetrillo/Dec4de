@@ -1,38 +1,11 @@
 #include "PignoseProcessor.h"
 #include "PignoseEditor.h"
+#include "PignoseParams.h"
 #include "../ui/IrLoader.h"
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS = 0.11;   // about 6 V peak on the 8 ohm tap flat out -> -3.5 dBFS before the box
-    constexpr double kPreampToFS = 0.08;    // PREAMP OUT: the 16 ohm tap through 33k, about 9 V peak flat out
-    // the DIC4DE muff's output level vs SUSTAIN (measured on the circuit); FUZZ VOLUME 0 dB = level-matched with the clean signal
-    inline double muffMakeup (double sustain)
-    {
-        static const double db[11] = { -5.0, 0.7, 6.3, 10.1, 12.6, 14.2, 15.2, 15.7, 15.9, 16.0, 16.3 };
-        const double x = juce::jlimit (0.0, 1.0, sustain) * 10.0;
-        const int i = juce::jmin (9, (int) x);
-        const double g = db[i] + (db[i + 1] - db[i]) * (x - i);
-        return std::pow (10.0, -g / 20.0);
-    }
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Fresh Batteries Clean",   { {"version",0},{"volume",3.5f},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Germanium Edge",          { {"version",0},{"volume",5.5f},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Germanium Flat Out",      { {"version",0},{"volume",10},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Dying Batteries",         { {"version",0},{"volume",8},{"battery",2.5f},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Lid Shut Practice",       { {"version",0},{"volume",6},{"battery",10},{"lid",1},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Silicon Bark",            { {"version",1},{"volume",4},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Silicon Flat Out",        { {"version",1},{"volume",10},{"battery",10},{"lid",10},{"cabon",1},{"cabtype",0},{"eqon",0} } },
-            { "Preamp Out Fuzz (GE)",    { {"version",0},{"volume",9},{"battery",8},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
-            { "Preamp Out Fuzz (SI)",    { {"version",1},{"volume",7},{"battery",6},{"lid",10},{"cabon",0},{"cabtype",0},{"eqon",0} } },
-        };
-        return p;
-    }
+    using namespace pignosekit;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayout()
@@ -63,10 +36,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
     db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
-    knob ("volume", "Volume", 5.0f);
-    knob ("battery", "Battery", 10.0f);
+    pignosekit::addAmpParameters (p);
     knob ("lid", "Lid", 10.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Version", StringArray { "GE", "SI" }, 0));
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
                                                          StringArray { "Original 5\"", "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
@@ -75,12 +46,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout PignoseProcessor::createLayo
     unit ("roomsize", "Room Size", 0.25f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
-    onoff ("fuzzon", "Fuzz", false);
-    unit ("fuzzdrive", "Fuzz Sustain", 0.6f);
-    unit ("fuzztone", "Fuzz Tone", 0.5f);
-    unit ("fuzzgate", "Fuzz Gate", 0.0f);
-    unit ("fuzzblend", "Fuzz Blend", 1.0f);
-    db ("fuzzvol", "Fuzz Volume", -24.0f, 12.0f, 0.0f);
     onoff ("hq", "HQ", false);
     {
         NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);

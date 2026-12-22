@@ -95,6 +95,7 @@ int main (int argc, char** argv)
     {   // a steady low tone while switching: the largest jump between samples must stay near that of the amps themselves
         SuiteProcessor p; p.set ("roomon", 0); p.set ("limiton", 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
         juce::MidiBuffer midi; long n = 0; float last = 0, steady = 0, sw = 0; bool finite = true;
+        double took[SuiteProcessor::kAmpSlots] {};
         const int amps = (int) p.config.amps.size(), cabs = decade::SpeakerBank::kCount;
         for (int k = 0; k < 6000; ++k)
         {
@@ -106,7 +107,9 @@ int main (int argc, char** argv)
             }
             juce::AudioBuffer<float> io (2, block); io.clear();
             for (int i = 0; i < block; ++i, ++n) io.setSample (0, i, 0.02f * (float) std::sin (n * 6.283185307 * 110.0 / fs));
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
             p.processBlock (io, midi);
+            if (const double ms = juce::Time::getMillisecondCounterHiRes() - t0; k >= 600 && k < 3000 && since < 20) took[p.ampIndex()] = juce::jmax (took[p.ampIndex()], ms);
             for (int i = 0; i < block; ++i)
             {
                 const float v = io.getSample (0, i), d = std::abs (v - last); last = v; finite = finite && std::isfinite (v);
@@ -114,6 +117,9 @@ int main (int argc, char** argv)
                 if (k >= 600 && since < 20) sw = juce::jmax (sw, d); else steady = juce::jmax (steady, d);
             }
         }
+        std::printf ("longest block when an amp comes in (of %.1f ms):", 1000.0 * block / fs);
+        for (int a = 0; a < amps; ++a) std::printf (" %s %.1f", p.config.amps[(size_t) a].name, took[a]);
+        std::printf ("\n");
         std::printf ("largest step: %.4f playing, %.4f around the switches\n", steady, sw);
         check (finite && sw < 1.3f * steady, "no clicks when changing amp or speaker");
     }
@@ -178,6 +184,13 @@ int main (int argc, char** argv)
         ok = ok && ed->getWidth() == 990 && ed->isResizable();
         juce::PropertiesFile prefs (suite::settingsFile());
         ok = ok && std::abs (prefs.getDoubleValue ("windowScale") - 0.75) < 1.0e-3;
+        auto& e = dynamic_cast<SuiteEditor&> (*ed); q.selectAmp (0); e.view.showAmp(); const int low = ed->getHeight();
+        for (int a = 0; a < (int) q.config.amps.size(); ++a)       // the taller fronts take the room they need, and give it back
+        {
+            q.selectAmp (a); e.view.showAmp();
+            const int extra = juce::jmax (0, q.config.amps[(size_t) a].makeFace (q.apvts, q.config.amps[(size_t) a].prefix, q.supplyOf (a))->height() - 300);
+            ok = ok && ed->getWidth() == 990 && std::abs (ed->getHeight() - low - juce::roundToInt (0.75 * extra)) <= 1;
+        }
         prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
         check (ok, "the window scales, keeps its shape and is remembered");
     }

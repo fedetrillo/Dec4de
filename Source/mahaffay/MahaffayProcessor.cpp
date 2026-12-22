@@ -1,28 +1,11 @@
 #include "MahaffayProcessor.h"
 #include "MahaffayEditor.h"
+#include "MahaffayParams.h"
 #include "../ui/IrLoader.h"
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS = 0.5;    // about 1.3 V peak on the 8 ohm secondary flat out -> about -4 dBFS
-    constexpr double kLineToFS = 0.022;     // LINE OUT: the plate through 22n, about 30 V peak flat out
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Quarter Watt Crunch",  { {"gain",6},{"volume",6},{"gainmode",1},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Edge of Breakup",      { {"gain",4},{"volume",4},{"gainmode",1},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Cranked Plexi",        { {"gain",10},{"volume",10},{"gainmode",1},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",6},{"lid",10} } },
-            { "Brite Pad Rhythm",     { {"gain",8},{"volume",8},{"gainmode",0},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Hi Pad Clean",         { {"gain",5},{"volume",7},{"gainmode",2},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",5},{"lid",10} } },
-            { "Boosted Lead",         { {"gain",8},{"volume",9},{"gainmode",1},{"foot",1},{"boost",14},{"outsel",0},{"cabon",1},{"cabmodel",6},{"lid",10} } },
-            { "Line Out Direct",      { {"gain",7},{"volume",6},{"gainmode",1},{"foot",1},{"boost",0},{"tone",4},{"outsel",1},{"cabon",1},{"cabmodel",6},{"lid",10} } },
-            { "Desk Practice",        { {"gain",6},{"volume",5},{"gainmode",1},{"foot",1},{"boost",0},{"outsel",0},{"cabon",1},{"cabmodel",0},{"lid",3} } },
-        };
-        return p;
-    }
+    using namespace mahaffaykit;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MahaffayProcessor::createLayout()
@@ -53,12 +36,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MahaffayProcessor::createLay
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
     db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
-    knob ("gain", "Gain", 6.0f);
-    knob ("volume", "Volume", 6.0f);
-    knob ("tone", "Tone", 5.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "gainmode", 1 }, "Gain Switch", StringArray { "BRITE", "FULL", "HI" }, 1));
-    onoff ("foot", "Footswitch", true);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "outsel", 1 }, "Output", StringArray { "SPEAKER", "LINE" }, 0));
+    mahaffaykit::addAmpParameters (p);
     knob ("lid", "Lid", 10.0f);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabmodel", 1 }, "Cab Type",

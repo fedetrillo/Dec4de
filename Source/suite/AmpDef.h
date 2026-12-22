@@ -25,10 +25,12 @@ public:
     virtual void beginBlock (const Transport&) = 0;               // read the parameters
     virtual void beginChunk (int quality, int offset, int n) = 0; // n samples at the base rate, `offset` into the block
     virtual void before (float*, int) {}                          // base rate, full scale: pedals of its own, ahead of BOOST
+    virtual void pedals (int, double*, int) {}                    // circuit rate, volts: pedals that need it, ahead of BOOST too
     virtual void process (int quality, const double* in, float* out, int n) = 0;   // volts at the jack -> full scale, circuit rate
     virtual void after (float*, int) {}                           // base rate, right after the circuit (fades of its own switches)
     virtual int speaker (int own) const { return own; }           // for the amps whose own speaker follows a switch
     std::atomic<float> supply { 400.0f };                         // high tension, volts: the lamps follow it
+    std::atomic<float> drive { 0.0f }, lfo { 0.5f };              // for the fronts that show them (see AmpFace)
 };
 
 enum AmpTag { tagClean = 1, tagCrunch = 2, tagHighGain = 4 };       // the filters of the gallery
@@ -61,3 +63,6 @@ AmpDef thunderAmp();
 AmpDef sportsmanAmp();
 AmpDef supremAmp();
 AmpDef decadeAmp();
+AmpDef mahaffayAmp();
+AmpDef pignoseAmp();
+AmpDef amperAmp();
