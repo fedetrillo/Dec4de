@@ -89,6 +89,7 @@ AmpDef mvalveAmp();
 AmpDef spectraAmp();
 AmpDef saturnAmp();
 AmpDef crocoAmp();
+AmpDef maderaAmp();
 AmpDef b400Amp();
 AmpDef centuryAmp();
 AmpDef b115Amp();
