@@ -72,11 +72,13 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true));
         di.setSize (1, (int) r->lengthInSamples); r->read (&di, 0, di.getNumSamples(), 0, true, false);
         const juce::String only = juce::String (std::getenv ("AMP"));
-        for (int i = 0; i < SuiteProcessor().getNumPrograms(); ++i)
+        SuiteProcessor list;       // to pass over the other amps without preparing a suite for each of their presets
+        for (int i = 0; i < list.getNumPrograms(); ++i)
         {
+            list.setCurrentProgram (i);
+            if (only.isNotEmpty() && only != list.config.amps[(size_t) list.ampIndex()].name) continue;
             SuiteProcessor p; p.setCurrentProgram (i);
             const auto& def = p.config.amps[(size_t) p.ampIndex()];
-            if (only.isNotEmpty() && only != def.name) continue;
             if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
             if (std::getenv ("ASPLUGIN")) p.set (juce::String (def.prefix) + "level", 0.0f);
             for (const auto& kv : juce::StringArray::fromTokens (juce::String (std::getenv ("SET")), " ", {}))      // SET="id=value id=value"
