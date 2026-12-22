@@ -1,4 +1,4 @@
-// Offline checks of the guitar suite.
+// Offline checks of the suites (RenderSuite: guitar, RenderBassSuite: bass).
 //   RenderSuite outDir            GUI shots of every amp, plus the checks below
 //   RenderSuite outDir thumbs     the pictures of the gallery (Resources/suite)
 //   RenderSuite outDir presets    every preset of every amp through DI=mono48k.wav, to compare with the single plugins
@@ -124,11 +124,11 @@ int main (int argc, char** argv)
         check (finite && sw < 1.3f * steady, "no clicks when changing amp or speaker");
     }
     {   // every amp keeps its own knobs, and all of it survives a save
-        SuiteProcessor a; a.loadPreset (0, 3); a.selectAmp (2); a.loadPreset (2, 6); a.set ("output", 3.0f); a.set ("cabmodel", (float) decade::SpeakerBank::thunder15);
-        const float v0 = a.apvts.getRawParameterValue ("td_volume")->load();
+        SuiteProcessor a; const int other = 2, last = (int) a.config.amps[(size_t) other].presets().size() - 1;
+        a.loadPreset (0, 3); a.selectAmp (other); a.loadPreset (other, last); a.set ("output", 3.0f); a.set ("cabmodel", (float) decade::SpeakerBank::thunder15);
         juce::MemoryBlock mb; a.getStateInformation (mb);
         SuiteProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
-        bool same = b.ampIndex() == 2 && b.presetIndex() == 6 && std::abs (v0 - 8.0f) < 0.01f;
+        bool same = b.ampIndex() == other && b.presetIndex() == last;
         for (auto* q : a.getParameters()) if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (q))
             same = same && std::abs (r->getValue() - b.apvts.getParameter (r->paramID)->getValue()) < 1.0e-4f;
         b.selectAmp (0); same = same && b.presetIndex() == 3 && std::abs (b.apvts.getRawParameterValue ("output")->load() - 3.0f) < 0.01f;
@@ -157,7 +157,7 @@ int main (int argc, char** argv)
         for (int k = 0; k < 2; ++k)
         {
             SuiteProcessor p; p.loadPreset (0, 2); p.set ("limiton", 0); p.set ("spkdrive", 8);
-            if (k == 1) { p.set ("td_level", p.config.amps[0].presetLevels[2] + 6.0f); p.set ("output", -6.0f); }
+            if (k == 1) { p.set (juce::String (p.config.amps[0].prefix) + "level", p.config.amps[0].presetLevels[2] + 6.0f); p.set ("output", -6.0f); }
             p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block); run (p, in, out[k]);
         }
         float e = 0; for (int i = 0; i < 48000; ++i) e = juce::jmax (e, std::abs (out[0].getSample (0, i) - out[1].getSample (0, i)));
@@ -184,11 +184,12 @@ int main (int argc, char** argv)
         ok = ok && ed->getWidth() == 990 && ed->isResizable();
         juce::PropertiesFile prefs (suite::settingsFile());
         ok = ok && std::abs (prefs.getDoubleValue ("windowScale") - 0.75) < 1.0e-3;
+        auto above = [&q] (int a) { const auto& d = q.config.amps[(size_t) a]; return juce::jmax (0, d.makeFace (q.apvts, d.prefix, q.supplyOf (a))->height() - 300); };
         auto& e = dynamic_cast<SuiteEditor&> (*ed); q.selectAmp (0); e.view.showAmp(); const int low = ed->getHeight();
         for (int a = 0; a < (int) q.config.amps.size(); ++a)       // the taller fronts take the room they need, and give it back
         {
             q.selectAmp (a); e.view.showAmp();
-            const int extra = juce::jmax (0, q.config.amps[(size_t) a].makeFace (q.apvts, q.config.amps[(size_t) a].prefix, q.supplyOf (a))->height() - 300);
+            const int extra = above (a) - above (0);
             ok = ok && ed->getWidth() == 990 && std::abs (ed->getHeight() - low - juce::roundToInt (0.75 * extra)) <= 1;
         }
         prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
@@ -201,7 +202,7 @@ int main (int argc, char** argv)
     }
     for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
     {
-        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, i == 3 ? 4 : 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, juce::String (p.config.amps[(size_t) i].prefix) == "dc_" ? 4 : 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
         shot (p, outDir.getChildFile ("gui_" + juce::String (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
         if (i == 0) shot (p, outDir.getChildFile ("gui_advanced.png"), true);
         if (i == 0) shot (p, outDir.getChildFile ("gui_gallery.png"), false, true);
