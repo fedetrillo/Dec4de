@@ -92,6 +92,9 @@ private:
     int effectAmp = -1;                      // the amp whose effect runs after the cab, -1 none
     float effectGain = 0.0f;
     juce::HeapBlock<float> cabBuf, coneBuf, inTap, right;
+    bool anyDirect = false;                  // some amp has a path around the speaker (AmpVoice::direct)
+    juce::HeapBlock<float> directAdd, directKeep;
+    float keepNow = 1.0f;
     double volts[kChunk * 4] {};
     juce::File irFile;
     std::atomic<bool> irLoaded { false };

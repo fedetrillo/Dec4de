@@ -407,4 +407,29 @@ private:
 // Output normalised so full power = 1.0.
 inline double bass400PowerAmp (double v) { return solidStatePowerAmp (v, 1.41) / 1.41; }
 
+// "Valve feel" ahead of the power amp (asked for by Fede, not in the schematic): a supply-sag
+// style compressor, ~2:1 above the knee with a soft onset, fast attack and a slow release so
+// the notes bloom instead of the solid-state power amp slamming into its rails.
+class Bass400Sag
+{
+public:
+    void prepare (double fs)
+    {
+        att = 1.0 - std::exp (-1.0 / (kAttackS * fs));
+        rel = 1.0 - std::exp (-1.0 / (kReleaseS * fs));
+        env = 0.0;
+    }
+    void reset() { env = 0.0; }
+    inline double process (double v)
+    {
+        const double a = std::abs (v);
+        env += (a > env ? att : rel) * (a - env);
+        const double r = env / kKnee;
+        return v * std::pow (1.0 + r * r, -0.25);   // gain -> 1/sqrt(r) far above the knee = 2:1
+    }
+    static constexpr double kKnee = 0.6, kAttackS = 0.006, kReleaseS = 0.16;
+private:
+    double att = 0.01, rel = 0.001, env = 0.0;
+};
+
 } // namespace decade

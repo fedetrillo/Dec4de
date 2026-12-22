@@ -83,6 +83,7 @@ SuiteProcessor::SuiteProcessor()
     for (auto& a : config.amps)
     {
         voices.push_back (a.makeVoice (apvts, a.prefix));
+        anyDirect = anyDirect || voices.back()->hasDirect();
         pLevel.push_back (apvts.getRawParameterValue (juce::String (a.prefix) + "level"));
     }
     adv.bind (apvts);
@@ -199,6 +200,8 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     if (effectAmp >= 0) voices[(size_t) effectAmp]->resetEffect();
     cabBuf.allocate ((size_t) maxBlock, true); coneBuf.allocate ((size_t) maxBlock, true);
     inTap.allocate ((size_t) maxBlock, true); right.allocate ((size_t) maxBlock, true);
+    if (anyDirect) { directAdd.allocate ((size_t) maxBlock, true); directKeep.allocate ((size_t) maxBlock, true); }
+    keepNow = -1.0f;      // wherever the first amp has it
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     for (auto* d : { &wetDelay, &dryDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     dryDelay.setDelay ((float) ampLatency);
@@ -227,7 +230,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numIn = getTotalNumInputChannels();
     tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); coneBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); right.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); coneBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); right.allocate ((size_t) numSamples, true); if (anyDirect) { directAdd.allocate ((size_t) numSamples, true); directKeep.allocate ((size_t) numSamples, true); } }
 
     const int cabType = (int) pCabType->load();
     const bool useIr = cabType == decade::SpeakerBank::ir;
@@ -333,10 +336,21 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         float* xr = right + start;
         std::copy (x, x + n, xr);
         if (voice.stereo()) voice.split (x, xr, n);
-        for (int i = 0; i < n; ++i) { const float g = sLevel.getNextValue(); x[i] *= g; xr[i] *= g; }
+        float* const add = anyDirect ? directAdd + start : nullptr;
+        if (anyDirect)
+        {
+            float* const keep = directKeep + start;
+            std::fill (add, add + n, 0.0f); std::fill (keep, keep + n, 1.0f);
+            if (voice.hasDirect()) voice.direct (add, keep, n);
+            // the speaker is still ringing when the amp changes: 15 ms from one to the other. Slower than that, `keep` as it comes
+            const float step = 1.0f / (0.015f * (float) sr);
+            if (keepNow < 0.0f) keepNow = keep[0];
+            for (int i = 0; i < n; ++i) keep[i] = keepNow = juce::jlimit (keepNow - step, keepNow + step, keep[i]);
+        }
+        for (int i = 0; i < n; ++i) { const float g = sLevel.getNextValue(); x[i] *= g; xr[i] *= g; if (add != nullptr) add[i] *= g; }
         // 15 ms out, 15 ms in around an amp change
         if (const float step = (wanted != active ? -1.0f : 1.0f) / (0.015f * (float) sr); step < 0.0f || ampGain < 1.0f)
-            for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; xr[i] *= ampGain; }
+            for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; xr[i] *= ampGain; if (add != nullptr) add[i] *= ampGain; }
     }
     inLevel.store (inPeak);
 
@@ -372,6 +386,8 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); y[i] = (float) (g * lidFilter[c].process (cabBuf[i]) + (1.0f - g) * y[i]); }
     }
     driveWasOn = driveOn;
+    if (anyDirect)
+        for (int i = 0; i < numSamples; ++i) { m[i] = directKeep[i] * m[i] + directAdd[i]; if (rightOn) r[i] = directKeep[i] * r[i] + directAdd[i]; }
 
     // ---- the amp's own effect. After an amp change the old one fades out first (30 ms)
     const int wantedEffect = voices[(size_t) active]->hasEffect() ? active : -1;

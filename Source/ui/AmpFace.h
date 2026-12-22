@@ -15,6 +15,7 @@ public:
     // what some fronts show or do besides their knobs; the editor fills these in, and any may be missing
     const std::atomic<float>* drive = nullptr;     // how hard the output stage works, 1 = clipping
     const std::atomic<float>* lfo = nullptr;       // where the tremolo is, 0 to 1
+    const std::atomic<float>* gainReduction = nullptr;     // of its compressor, dB
     std::function<void (int)> loadPreset;
     std::function<int()> presetIndex;
     std::function<juce::String (int)> presetName;
@@ -35,20 +36,29 @@ public:
     F face;
 };
 
-// The lamp that also switches the amp: POWER in the suites, BYPASS (dark = bypassed) in the plugins that have it.
+// The lamp that also switches the amp: POWER in the suites, BYPASS (dark = bypassed) in the plugins that have it,
+// always lit in the ones with neither.
 class LampSwitch
 {
 public:
     explicit LampSwitch (juce::AudioProcessorValueTreeState& s)
-        : bypass (s.getParameter ("power") == nullptr), prm (*s.getParameter (bypass ? "bypass" : "power")) {}
-    bool isOn() const { return (prm.getValue() > 0.5f) != bypass; }
+        : bypass (s.getParameter ("power") == nullptr), prm (s.getParameter (bypass ? "bypass" : "power")) {}
+    bool isOn() const { return prm == nullptr || (prm->getValue() > 0.5f) != bypass; }
     void toggle()
     {
-        prm.beginChangeGesture();
-        prm.setValueNotifyingHost (prm.getValue() > 0.5f ? 0.0f : 1.0f);
-        prm.endChangeGesture();
+        if (prm == nullptr) return;
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f);
+        prm->endChangeGesture();
     }
 private:
     const bool bypass;
-    juce::RangedAudioParameter& prm;
+    juce::RangedAudioParameter* const prm;
 };
+
+// Over the rendered pilot of a black faceplate while the amp is off.
+inline void paintDarkLamp (juce::Graphics& g, juce::Rectangle<float> lamp)
+{
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xe05a1c14), lamp.getX() + 4, lamp.getY() + 4, juce::Colour (0xf0200605), lamp.getRight(), lamp.getBottom(), true));
+    g.fillEllipse (lamp);
+}
