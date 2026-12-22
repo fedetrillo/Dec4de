@@ -41,6 +41,12 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
         pieces.push_back (picture (l.switches[k].image)); auto* b = switches.add (new Hit); b->setTooltip (d.switches[k]); b->changed = [this] { repaint(); };
         buttonAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, PedalProcessor::id (slot, k == 0 ? "a" : "b"), *b)); addAndMakeVisible (b);
     }
+    if (l.threeWay)      // click a position to put the lever there
+        for (int k = 0; k < 3; ++k)
+        {
+            auto* b = places.add (new Hit); b->setClickingTogglesState (false); b->setTooltip (k < 2 ? d.switches[(size_t) k] : d.neither); addAndMakeVisible (b);
+            b->onClick = [this, k] { for (int o = 0; o < 2; ++o) if (switches[o]->getToggleState() != (o == k)) switches[o]->setToggleState (o == k, sendNotificationSync); };
+        }
     foot.setTooltip ("Footswitch"); foot.changed = [this] { repaint(); };
     buttonAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, PedalProcessor::id (slot, "on"), foot)); addAndMakeVisible (foot);
     setInterceptsMouseClicks (false, true);
@@ -50,6 +56,7 @@ void PedalView::resized()
     scale = (float) getWidth() / part.getWidth(); const auto& l = def.look;
     for (int k = 0; k < knobs.size(); ++k) knobs[k]->setBounds (place (Rectangle<float> (l.knobHit, l.knobHit).withCentre ({ l.knobs[(size_t) k].x, l.knobs[(size_t) k].y })).getSmallestIntegerContainer());
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
+    for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
     foot.setBounds (place (Rectangle<float> (80, 80).withCentre (l.foot)).getSmallestIntegerContainer());
 }
 void PedalView::paint (Graphics& g)

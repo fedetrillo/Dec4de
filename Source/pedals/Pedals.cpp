@@ -2,7 +2,10 @@
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
 #include "../dsp/BigMuff.h"
+#include "../dsp/ToneBender3.h"
 #include "../dsp/Octaver.h"
+#include "../dsp/Rat.h"
+#include "../dsp/TubeScreamer.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -80,6 +83,53 @@ struct OctaFuzzVoice : Voice<OctaFuzzVoice>
     }
 };
 
+// 0 dBFS = 0.5 V in; the pedal itself never gives more than about 0.1 V RMS, so out so that VOLUME 5 is a little above the bypassed level
+struct ToneBenderVoice : Voice<ToneBenderVoice>
+{
+    decade::ToneBender3 c;
+    static decade::ToneBender3::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[0] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+};
+
+// the C1TY 120B's, levels as there. The diodes cross over in 10 ms, the new circuit starting from rest
+struct RatVoice : Voice<RatVoice>
+{
+    decade::Rat c, old; Controls now; double rate = 48000.0, mix = 1.0;
+    static decade::Rat::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    static int mode (const Controls& k) { return k.sw[1] ? decade::Rat::dirty : k.sw[0] ? decade::Rat::turbo : decade::Rat::rat2; }
+    void prepare (double fs, const Controls& k) override { now = k; rate = fs; c.setParams (params (k)); c.prepare (fs); old = c; reset(); }
+    void reset() override { c.reset(); old.reset(); c.setMode (mode (now)); c.setParams (params (now)); mix = 1.0; }
+    void set (const Controls& k) override
+    {
+        const int was = mode (now); now = k;
+        if (mode (k) != was) { std::swap (c, old); c.reset(); c.setMode (mode (k)); mix = 0.0; }
+        c.setParams (params (k)); if (mix < 1.0) old.setParams (params (k));
+    }
+    void process (float* x, int n) override
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            double y = c.process (x[i]);
+            if (mix < 1.0) { y = mix * y + (1.0 - mix) * old.process (x[i]); mix = std::min (1.0, mix + 100.0 / rate); }
+            x[i] = (float) y;
+        }
+    }
+};
+
+// 0 dBFS = 0.5 V in; LEVEL at noon is about the bypassed level
+struct ScreamerVoice : Voice<ScreamerVoice>
+{
+    decade::TubeScreamer c;
+    static decade::TubeScreamer::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -100,6 +150,16 @@ const std::vector<PedalDef>& allPedals()
                                { 157, 302, "oct_knob_white_jpg" }, { 239, 302, "oct_knob_white_jpg" }, { 321, 302, "oct_knob_white_jpg" }, { 403, 302, "oct_knob_white_jpg" } }, 86.0f, 72.0f,
             { { { 392, 45, 46, 38 }, "oct_octave_on_jpg", true }, { { 392, 207, 46, 38 }, "oct_fuzz_on_jpg", true } }, { { 390, 42, 50, 44 }, { 390, 204, 50, 44 } },
             { { 376, 584, 48, 48 }, "oct_led_on_jpg", true }, { 280, 608 } } },
+        { "T0N3 B3ND3R", "Germanium fuzz", { "SUSTAIN", "VOLUME", "TONE" }, {}, { { 7, 5, 5 }, {} }, make<ToneBenderVoice>,
+          { "bender_panel_jpg", "bender_panel_jpg", { { 187, 180, "bender_knob_sustain_jpg" }, { 373, 180, "bender_knob_volume_jpg" }, { 280, 284, "bender_knob_tone_jpg" } }, 92.0f, 76.0f,
+            {}, {}, { { 376, 584, 48, 48 }, "bender_led_on_jpg", true }, { 280, 608 } } },
+        { "R4T", "Op-amp distortion", { "DISTORTION", "FILTER", "VOLUME" }, { "TURBO: red LED clipping", "DIRTY: germanium clipping" }, { { 5, 4, 5 }, {} }, make<RatVoice>,
+          { "rat_panel_jpg", "rat_panel_jpg", { { 172, 122, "rat_knob_distortion_jpg" }, { 280, 122, "rat_knob_filter_jpg" }, { 388, 122, "rat_knob_volume_jpg" } }, 80.0f, 76.0f,
+            { { { 150, 198, 260, 76 }, "rat_turbo_on_jpg", true }, { { 150, 198, 260, 76 }, "rat_dirty_on_jpg", true } }, { { 240, 198, 80, 76 }, { 320, 228, 100, 46 }, { 140, 228, 100, 46 } },
+            { { 376, 584, 48, 48 }, "rat_led_on_jpg", true }, { 280, 608 }, true }, "RAT2: silicon clipping" },
+        { "SCR34M3R", "TS808 overdrive", { "OVERDRIVE", "TONE", "LEVEL" }, {}, { { 5, 5, 5 }, {} }, make<ScreamerVoice>,
+          { "scream_panel_jpg", "scream_panel_jpg", { { 168, 90, "scream_knob_drive_jpg" }, { 280, 168, "scream_knob_tone_jpg" }, { 392, 90, "scream_knob_level_jpg" } }, 86.0f, 78.0f,
+            {}, {}, { { 256, 34, 48, 48 }, "scream_led_on_jpg", true }, { 280, 538 } } },
     };
     return p;
 }

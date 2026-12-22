@@ -313,6 +313,16 @@ public:
     }
 
     // One sample. vin drives the Norton input (if any); extPlus is v+ for an op-amp with an external input.
+    // Remember the settled state (after settle()), and go back to it without allocating. Only right while the
+    // controls that moved since then carry no DC.
+    void keepRest() { restJ.clear(); for (auto& c : caps) restJ.push_back (c.J); restV = v; }
+    void toRest()
+    {
+        if (restJ.size() != caps.size()) { reset(); return; }
+        for (size_t k = 0; k < caps.size(); ++k) caps[k].J = restJ[k];
+        std::copy (restV.begin(), restV.end(), v.begin()); std::copy (restV.begin(), restV.end(), vPrev.begin()); xValid = false;
+    }
+
     // Works on a reduced state-space form: only capacitor voltages, port voltages and the
     // requested output are computed (O(nC^2) instead of O(N^2) per sample).
     double process (double vin, int outNode, double extPlus = 0.0)
@@ -379,6 +389,7 @@ public:
 private:
     static constexpr double kRailG = 1000.0;   // 1 mOhm source resistance
 
+    std::vector<double> restJ, restV;
     struct Res { int a, b; double R; };
     struct Cap { int a, b; double C, G, J; int grp = -1; };   // grp >= 0: a winding of xfmrs[grp]
     struct Xfmr { int n = 0; std::vector<int> idx; std::vector<double> gamma, Y, i; };

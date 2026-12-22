@@ -29,6 +29,7 @@ struct PedalLook
     std::vector<Knob> knobs; float knobCell, knobHit;
     std::vector<Piece> switches; std::vector<juce::Rectangle<float>> switchHit;
     Piece led; juce::Point<float> foot;
+    bool threeWay = false;               // the two switches are one lever; the third switchHit is where neither is on
 };
 
 struct PedalDef
@@ -38,9 +39,10 @@ struct PedalDef
     PedalVoice::Controls defaults;
     std::unique_ptr<PedalVoice> (*make)();
     PedalLook look;
+    const char* neither = "";                                            // threeWay: the name of the position with both off
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer };
 
 struct SlotSetting { int type = 0; bool on = true; PedalVoice::Controls controls; };
 struct BoardPreset { const char* name; std::vector<SlotSetting> slots; float output = 0.0f; };      // output, dB: all land near -18 dBFS RMS

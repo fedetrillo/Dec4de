@@ -85,6 +85,16 @@ int main (int argc, char** argv)
         auto r = run (p, tone, [&] (double t) { if (t > 0.5 * (k + 1)) { switch (k++) { case 0: p.movePedal (0, 2); break; case 1: p.putPedal (3, pedalGold51); break; case 2: p.movePedal (3, 0); break; case 3: p.putPedal (1, 0); break; case 4: p.movePedal (0, 4); break; default: break; } } });
         printf ("moving pedals: biggest step %.3f (standing still %.3f); board now:", r.jump, still); for (int s = 0; s < 5; ++s) printf (" %d", p.typeOf (s)); printf ("\n");
         shot (p, dir.getChildFile ("gui_moved.png"));
+        {   // the RAT's lever while it sounds, and by clicking its three positions
+            PedalProcessor o; fresh (o, 0); for (int s = 0; s < 5; ++s) o.putPedal (s, s == 0 ? pedalRat : 0); k = 0;
+            auto lever = [&o] (int way) { for (int w = 0; w < 2; ++w) o.apvts.getParameter (PedalProcessor::id (0, w == 0 ? "a" : "b"))->setValueNotifyingHost (way == w + 1 ? 1.0f : 0.0f); };
+            const auto calm = run (o, tone).jump; auto w = run (o, tone, [&] (double t) { if (t > 0.5 * (k + 1)) lever (++k % 3); });
+            std::unique_ptr<juce::AudioProcessorEditor> ed (o.createEditor()); std::vector<juce::Button*> at; std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+            { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->onClick && b->getTooltip().contains ("clipping")) at.push_back (b); for (auto* d : c.getChildren()) find (*d); };
+            find (*ed); juce::String went; for (int q : { 1, 0, 2, 1 }) if ((int) at.size() == 3) { at[(size_t) q]->onClick(); const auto sl = o.slot (0); went << at[(size_t) q]->getTooltip().upToFirstOccurrenceOf (":", false, false) << "=" << (sl.controls.sw[1] ? "DIRTY" : sl.controls.sw[0] ? "TURBO" : "RAT2") << " "; }
+            printf ("clicking the lever: %s\n", went.toRawUTF8());
+            lever (1); const auto turbo = run (o, tone).jump; printf ("RAT lever: biggest step %.3f (RAT2 alone %.3f, TURBO alone %.3f)\n", w.jump, calm, turbo);
+        }
         juce::MemoryBlock st; p.getStateInformation (st); PedalProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); bool same = true;
         for (int s = 0; s < 5; ++s) { const auto a = p.slot (s), b = q.slot (s); same = same && a.type == b.type && a.on == b.on; for (int j = 0; j < kKnobs; ++j) same = same && std::abs (a.controls.knob[j] - b.controls.knob[j]) < 0.011f; }
         printf ("state comes back: %s\n", same ? "yes" : "NO");

@@ -17,7 +17,7 @@ private:
     juce::Rectangle<float> place (juce::Rectangle<float> stage) const { return stage.translated (-part.getX(), -part.getY()) * scale; }
     const PedalDef& def; juce::Rectangle<float> part; float scale = 1.0f;     // part: what is seen of the stage
     juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led;
-    juce::OwnedArray<Film> knobs; juce::OwnedArray<Hit> switches; Hit foot;
+    juce::OwnedArray<Film> knobs; juce::OwnedArray<Hit> switches; Hit foot; juce::OwnedArray<Hit> places;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> knobAtt; juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> buttonAtt;
 };
 
