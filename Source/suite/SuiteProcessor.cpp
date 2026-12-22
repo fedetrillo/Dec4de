@@ -37,6 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout
     db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
     onoff ("power", "Power", true);
     knob ("lid", "Lid", 10.0f);
+    knob ("spkdrive", "Speaker Drive", 0.0f);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "cabmodel", 1 }, "Cab Type", 0, kCabSlots - 1, 0,
         AudioParameterIntAttributes().withStringFromValueFunction ([] (int i, int) { return String (decade::SpeakerBank::name (i)); })));
@@ -75,7 +76,7 @@ SuiteProcessor::SuiteProcessor()
 {
     pAmp = P ("amp");
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pBoost = P ("boost"); pPower = P ("power"); pLid = P ("lid");
+    pBoost = P ("boost"); pPower = P ("power"); pLid = P ("lid"); pDrive = P ("spkdrive");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -156,7 +157,7 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     active = ampIndex(); ampGain = 1.0f;
     sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
-    for (auto* s : { &sInGain, &sOutGain, &sLevel, &sRoomMix, &sRoomGain, &sPower, &sCabGain }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sLevel, &sRoomMix, &sRoomGain, &sPower, &sCabGain, &sDrive }) s->reset (sampleRate, 0.03);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sLevel.setCurrentAndTargetValue (levelGain (active));
@@ -164,6 +165,8 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
     sPower.setCurrentAndTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+
+    sDrive.setCurrentAndTargetValue (pDrive->load() / 10.0f);
 
     {   // settling a circuit takes a while, and there will be many: all at once
         std::vector<std::thread> jobs;
@@ -179,9 +182,10 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     boostWasOn = false;
     lastQ = -1;
     speakers.prepare (sampleRate, maxBlock);
+    spkDrive.prepare (sampleRate);
     lidFilter.prepare (sampleRate);
     lidFilter.setLid (pLid->load() / 10.0);
-    cabBuf.allocate ((size_t) maxBlock, true);
+    cabBuf.allocate ((size_t) maxBlock, true); coneBuf.allocate ((size_t) maxBlock, true);
     inTap.allocate ((size_t) maxBlock, true);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     for (auto* d : { &wetDelay, &dryDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
@@ -211,7 +215,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numIn = getTotalNumInputChannels();
     tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); coneBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     const int cabType = (int) pCabType->load();
     const bool useIr = cabType == decade::SpeakerBank::ir;
@@ -222,6 +226,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
     sPower.setTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setTargetValue (pCabOn->load() > 0.5f && ! (useIr && ! irLoaded) ? 1.0f : 0.0f);
+    sDrive.setTargetValue (pDrive->load() / 10.0f);
     lidFilter.setLid (pLid->load() / 10.0);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
@@ -321,7 +326,21 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // ---- cabinet (crossfaded on/off)
     const int speaker = cabType > 0 && cabType < decade::SpeakerBank::kCount ? cabType : ownSpeaker (active);
-    speakers.process (speaker, m, cabBuf.get(), numSamples);
+    const float* cone = m;
+    if (sDrive.getCurrentValue() > 0.0f || sDrive.isSmoothing())
+    {
+        spkDrive.setDriver (decade::SpeakerBank::driver (speaker));
+        for (int start = 0; start < numSamples; start += kChunk)
+        {
+            const int n = juce::jmin (kChunk, numSamples - start);
+            spkDrive.setDrive (sDrive.skip (n), sLevel.getCurrentValue());
+            for (int i = start; i < start + n; ++i) coneBuf[i] = (float) spkDrive.process (m[i]);
+        }
+        cone = coneBuf.get();
+        driveWasOn = true;
+    }
+    else if (driveWasOn) { spkDrive.reset(); driveWasOn = false; }
+    speakers.process (speaker, cone, cabBuf.get(), numSamples);
     for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (cabBuf[i]) + (1.0f - g) * m[i]); }
 
     // POWER off: the untouched input, in time with the amp

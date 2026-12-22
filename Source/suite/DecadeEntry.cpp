@@ -218,17 +218,17 @@ public:
         paintCard (g, cOct, {}, true, false);
         paintCard (g, cFuzz, "FUZZ", fuzzOn, fuzzOn);
         g.setColour (ui::textFaint); g.setFont (ui::Fonts::get().interMed (10.0f));
-        g.drawText (fuzzOn ? "on - from panel" : "off - press FUZZ on the panel", cFuzz.reduced (14, 10).withHeight (26), juce::Justification::centredRight, false);
+        g.drawText (fuzzOn ? "on - from panel" : "press FUZZ on the panel", cFuzz.reduced (14, 10).withHeight (26), juce::Justification::centredRight, false);
     }
     void resized() override
     {
         auto r = getLocalBounds();
         cOct = r.removeFromLeft (kOct); r.removeFromLeft (10); cFuzz = r;
-        layoutRow (layoutCardHeader (cOct, &octToggle, 96, &octPos, 92), { &down1, &up, &dry }, 64, 100);
-        layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &sustain, &tone, &gate, &blend, &volume }, 62, 100);
+        layoutRow (layoutCardHeader (cOct, &octToggle, 92, &octPos, 80), { &down1, &up, &dry }, 64, 100);
+        layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &sustain, &tone, &gate, &blend, &volume }, 58, 100);
     }
 private:
-    static constexpr int kOct = 226, kFuzz = 326;
+    static constexpr int kOct = 206, kFuzz = 292;
     std::atomic<float>* pMode;
     bool fuzzOn = false;
     juce::ToggleButton octToggle;

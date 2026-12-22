@@ -15,6 +15,7 @@
 #include "BassTools.h"
 #include "Dynamics.h"
 #include "MiniSpeaker.h"
+#include "SpeakerDrive.h"
 
 namespace decade
 {
@@ -33,6 +34,27 @@ public:
             "15\" THUND3R", "2x12\" SP0RTSM4N", "2x12\" SUPR3M", "8\" DIC4DE", "8\" DIC4DE original", "6.5\" M4H4FF4Y", "Oval G2S7", "TUB3 II speaker sim", "4MPER phone",
             "1x12\"", "2x12\"", "4x12\"", "4x12\" V30", "Bass 1x15\"", "Bass 2x10\"", "Bass 4x10\"", "Bass 8x10\"", "4MPER earpiece" };
         return id >= 0 && id < kCount ? n[id] : "-";
+    }
+
+    // how each one takes SPEAKER DRIVE: where its cone resonates, and how hard it is pushed next to a lone 12"
+    // (small cones give up sooner, cabs with several share the work). An IR is taken for a 12".
+    static SpeakerDrive::Driver driver (int id)
+    {
+        switch (id)
+        {
+            case mini2: case amper: case earpiece: return { 260.0, 1.3 };
+            case pig5: case in6: case mahaffay65: case g257oval: return { 130.0, 1.2 };
+            case in8: case decade8: case decade8stock: return { 105.0, 1.15 };
+            case in10: return { 95.0, 1.05 };
+            case thunder15: return { 65.0, 1.0 };
+            case sportsman2x12: case suprem2x12: case open2x12: return { 85.0, 0.8 };
+            case closed4x12: case closed4x12v30: return { 100.0, 0.65 };
+            case bass1x15: return { 50.0, 0.9 };
+            case bass2x10: return { 62.0, 0.8 };
+            case bass4x10: return { 62.0, 0.65 };
+            case bass8x10: return { 62.0, 0.5 };
+            default: return { 85.0, 1.0 };
+        }
     }
 
     struct Group { const char* title; std::vector<int> ids; };

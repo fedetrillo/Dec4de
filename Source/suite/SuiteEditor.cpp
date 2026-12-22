@@ -39,9 +39,11 @@ void CabBox::setOwnSpeaker (int id)
     box.setSelectedId (0, dontSendNotification);        // so that the closed box shows the new text too
     box.setSelectedId (current + 1, dontSendNotification);
 }
+void CabBox::setArrows (bool on) { if (prev.isVisible() != on) { prev.setVisible (on); next.setVisible (on); resized(); } }
 void CabBox::resized()
 {
     auto r = getLocalBounds();
+    if (! prev.isVisible()) { box.setBounds (r); return; }
     prev.setBounds (r.removeFromLeft (32)); next.setBounds (r.removeFromRight (32));
     box.setBounds (r.reduced (4, 0));
 }
@@ -53,7 +55,7 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       gallery (p.config),
-      boostKnob (p.apvts, "boost", "BOOST"), lid (p.apvts, "lid", "LID"),
+      boostKnob (p.apvts, "boost", "BOOST"), drive (p.apvts, "spkdrive", "SPK DRIVE"), lid (p.apvts, "lid", "LID"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
       cabType (p.apvts, "cabmodel"),
@@ -80,12 +82,13 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
                 repaint();
             });
     };
+    drive.slider.setTooltip ("Speaker drive: the cone and the coil working hard. The louder you play the more the lows bend and compress. Works on every cab, IR included. 0 = off");
     lid.slider.setTooltip ("Lid: something in front of the speaker. 0 = closed (muffled, boxy), 10 = open. Works on every cab, IR included");
     boostKnob.slider.setTooltip ("Boost: a one-transistor silicon booster pedal in front of the amp, 0 = bypassed, up to +24 dB");
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &ampBar, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &ampBar, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -193,7 +196,7 @@ void SuiteEditor::timerCallback()
     thrKnob.setAlpha (gateToggle.getToggleState() ? 1.0f : 0.45f);
     for (auto* c : { (Component*) &roomMix, (Component*) &roomSize }) c->setAlpha (roomToggle.getToggleState() ? 1.0f : 0.45f);
     const bool cabOn = cabToggle.getToggleState();
-    for (auto* c : { (Component*) &cabType, (Component*) &irButton, (Component*) &lid }) c->setAlpha (cabOn ? 1.0f : 0.45f);
+    for (auto* c : { (Component*) &cabType, (Component*) &irButton, (Component*) &lid, (Component*) &drive }) c->setAlpha (cabOn ? 1.0f : 0.45f);
     boostKnob.setAlpha (proc.apvts.getRawParameterValue ("boost")->load() > 0.05f ? 1.0f : 0.6f);
 }
 
@@ -293,17 +296,19 @@ void SuiteEditor::resized()
     constexpr int kH = 100;
     auto oneKnob = [] (Rectangle<int> card, Component& k) { k.setBounds (card.reduced (10, 8).withTrimmedTop (26).withSizeKeepingCentre (80, kH)); };
     const bool tight = cards != nullptr && cards->width() > 300;    // the cab keeps room for its menu
-    const int oneW = tight ? 96 : 110;
+    const int oneW = tight ? 84 : 110;
     cBoost = s.removeFromLeft (oneW); s.removeFromLeft (10);
     oneKnob (cBoost, boostKnob);
     if (cards != nullptr) { cards->setBounds (s.removeFromLeft (cards->width())); s.removeFromLeft (10); }
-    cLevel = s.removeFromLeft (124); s.removeFromLeft (10);
+    cLevel = s.removeFromLeft (tight ? 116 : 124); s.removeFromLeft (10);
     if (level != nullptr) oneKnob (cLevel, *level);
-    cRoom = s.removeFromRight (tight ? 154 : 180); s.removeFromRight (10);
+    cRoom = s.removeFromRight (tight ? 146 : 180); s.removeFromRight (10);
     cCab = s;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 64, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
-    lid.setBounds (cb.removeFromRight (74).withSizeKeepingCentre (70, kH));
+    lid.setBounds (cb.removeFromRight (tight ? 66 : 74).withSizeKeepingCentre (tight ? 62 : 70, kH));
+    drive.setBounds (cb.removeFromRight (tight ? 74 : 84).withSizeKeepingCentre (tight ? 70 : 78, kH));
+    cabType.setArrows (! tight);
     cb.removeFromRight (10);
     cb.removeFromTop (12);
     cabType.setBounds (cb.removeFromTop (30).withWidth (jmin (cb.getWidth(), 420)));

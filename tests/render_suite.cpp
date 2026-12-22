@@ -145,6 +145,19 @@ int main (int argc, char** argv)
         std::printf ("IR: peak %.3f, off by %.5f\n", got.getMagnitude (0, 48000), e);
         check (got.getMagnitude (0, 48000) > 0.05f && e < 0.02f, "IR loads and plays"); f.deleteFile();
     }
+    {   // SPEAKER DRIVE follows the amp, not AMP LEVEL: 6 dB more there and 6 less at the output must change nothing
+        juce::AudioBuffer<float> in (1, 48000), out[2];
+        for (int i = 0; i < in.getNumSamples(); ++i) in.setSample (0, i, 0.2f * (float) std::sin (i * 6.283185307 * 98.0 / fs));
+        for (int k = 0; k < 2; ++k)
+        {
+            SuiteProcessor p; p.loadPreset (0, 2); p.set ("limiton", 0); p.set ("spkdrive", 8);
+            if (k == 1) { p.set ("td_level", p.config.amps[0].presetLevels[2] + 6.0f); p.set ("output", -6.0f); }
+            p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block); run (p, in, out[k]);
+        }
+        float e = 0; for (int i = 0; i < 48000; ++i) e = juce::jmax (e, std::abs (out[0].getSample (0, i) - out[1].getSample (0, i)));
+        std::printf ("speaker drive against level: peak %.3f, off by %.6f\n", out[0].getMagnitude (0, 48000), e);
+        check (e < 1.0e-3f, "SPEAKER DRIVE does not depend on AMP LEVEL");
+    }
     {   // a star survives closing the window, and is seen from another one
         Favourites a, b; const bool was = a.has ("dc_"); a.toggle ("dc_"); b.reload();
         const bool ok = b.has ("dc_") == ! was && Favourites().has ("dc_") == ! was; b.toggle ("dc_");

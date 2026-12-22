@@ -13,6 +13,7 @@ class CabBox : public juce::Component
 public:
     CabBox (juce::AudioProcessorValueTreeState&, const juce::String& paramId);
     void setOwnSpeaker (int id);      // the amp's
+    void setArrows (bool);             // without them the menu has more room
     void resized() override;
 private:
     void step (int d);
@@ -58,7 +59,7 @@ private:
     std::unique_ptr<MiniKnob> level;
     std::unique_ptr<AmpCards> cards;                 // the amp's own, or none
 
-    MiniKnob boostKnob, lid, roomMix, roomSize;
+    MiniKnob boostKnob, drive, lid, roomMix, roomSize;
     juce::ToggleButton roomToggle, cabToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment roomAtt, cabAtt;
     CabBox cabType;
