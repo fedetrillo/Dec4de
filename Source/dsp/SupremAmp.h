@@ -56,8 +56,12 @@ namespace suprem
         int nc = 0, active[A] {};
         double M[N][N] {}, Z[N][N] {}, Zaa[A][A] {}, h = 1.0 / 96000.0;
         double J[N] {}, v[N] {}, u[A] {}, capJ[NC] {};      // state: v, u, capJ
+        double step[A];                                     // longest Newton step of each active node, volts
+        int iterations = 14;
+        double tolerance = 1e-3;                            // the step that counts as solved
+        Net() { for (auto& x : step) x = 60.0; }
 
-        void begin (double step) { h = step; for (auto& r : M) for (auto& x : r) x = 0.0; }
+        void begin (double dt) { h = dt; for (auto& r : M) for (auto& x : r) x = 0.0; }
         void res (int a, int b, double r)
         {
             const double g = 1.0 / std::max (r, 50.0);
@@ -91,7 +95,7 @@ namespace suprem
             for (int c = 0; c < nc; ++c) { const auto& k = caps[c]; J[k.a] += capJ[c]; if (k.b >= 0) J[k.b] -= capJ[c]; }
             double u0[A], i[A];
             for (int a = 0; a < A; ++a) { double s = 0.0; for (int j = 0; j < N; ++j) s += Z[active[a]][j] * J[j]; u0[a] = s; }
-            for (int it = 0; it < 14; ++it)
+            for (int it = 0; it < iterations; ++it)
             {
                 double d[A][A] {}, K[A][A + 1];
                 for (auto& x : i) x = 0.0;
@@ -99,15 +103,11 @@ namespace suprem
                 for (int a = 0; a < A; ++a)
                 {
                     double f = u[a] - u0[a];
-                    for (int b = 0; b < A; ++b)
-                    {
-                        f += Zaa[a][b] * i[b];
-                        double s = a == b ? 1.0 : 0.0;
-                        for (int c = 0; c < A; ++c) s += Zaa[a][c] * d[c][b];
-                        K[a][b] = s;
-                    }
+                    for (int b = 0; b < A; ++b) { f += Zaa[a][b] * i[b]; K[a][b] = a == b ? 1.0 : 0.0; }
                     K[a][A] = f;
                 }
+                for (int c = 0; c < A; ++c) for (int b = 0; b < A; ++b)      // most of d is empty
+                    if (const double g = d[c][b]; g != 0.0) for (int a = 0; a < A; ++a) K[a][b] += Zaa[a][c] * g;
                 for (int a = 0; a < A; ++a)
                 {
                     int piv = a; for (int r = a + 1; r < A; ++r) if (std::abs (K[r][a]) > std::abs (K[piv][a])) piv = r;
@@ -117,8 +117,8 @@ namespace suprem
                 }
                 double mx = 0.0, x[A];
                 for (int a = A - 1; a >= 0; --a) { double s = K[a][A]; for (int c = a + 1; c < A; ++c) s -= K[a][c] * x[c]; x[a] = s / K[a][a]; }
-                for (int a = 0; a < A; ++a) { u[a] -= std::clamp (x[a], -60.0, 60.0); mx = std::max (mx, std::abs (x[a])); }
-                if (mx < 1e-3 || it == 13)       // converged: the currents follow the last step linearly
+                for (int a = 0; a < A; ++a) { u[a] -= std::clamp (x[a], -step[a], step[a]) * (it < 14 ? 1.0 : 0.4); mx = std::max (mx, std::abs (x[a])); }
+                if (mx < tolerance || it == iterations - 1)       // converged: the currents follow the last step linearly
                 {
                     for (int a = 0; a < A; ++a) for (int b = 0; b < A; ++b) i[a] -= d[a][b] * x[b];
                     break;
