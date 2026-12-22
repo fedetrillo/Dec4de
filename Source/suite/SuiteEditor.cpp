@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kRowH = 46, kStageH = 300, kClosedH = 86 + kRowH + kStageH + 164, kOpenH = kClosedH + 438; }
+namespace { constexpr int kW = 1320, kRowH = 56, kStageH = 300, kClosedH = 86 + kRowH + kStageH + 164, kOpenH = kClosedH + 438; }
 
 // ---------------------------------------------------------------------------------------------- CabBox
 CabBox::CabBox (AudioProcessorValueTreeState& s, const String& id)
@@ -49,12 +49,12 @@ void CabBox::resized()
 }
 
 // ---------------------------------------------------------------------------------------------- editor
-SuiteEditor::SuiteEditor (SuiteProcessor& p)
-    : AudioProcessorEditor (&p), proc (p),
+SuiteView::SuiteView (SuiteProcessor& p)
+    : proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      gallery (p.config),
+      title (String (p.config.name).fromFirstOccurrenceOf ("ZURR4 ", false, false)), gallery (p.config),
       boostKnob (p.apvts, "boost", "BOOST"), drive (p.apvts, "spkdrive", "SPK DRIVE"), lid (p.apvts, "lid", "LID"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
@@ -88,7 +88,7 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &ampBar, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &ampBar, &title, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -110,21 +110,17 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
     autoBtn.onClick = [this] { proc.startAutoInput(); };
 
     addAndMakeVisible (sizeBtn);
-    sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
-    sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
     advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
     setAdvanced (advOpen);
     showAmp();
-    if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
-        setScaleFactor (sc);
     tuner.attach (*this);
     startTimerHz (30);
 }
 
-SuiteEditor::~SuiteEditor() { setLookAndFeel (nullptr); }
+SuiteView::~SuiteView() { setLookAndFeel (nullptr); }
 
 // swaps in the front, level, cards and presets of the amp that plays
-void SuiteEditor::showAmp()
+void SuiteView::showAmp()
 {
     const int a = proc.ampIndex();
     if (a == shown) return;
@@ -148,30 +144,31 @@ void SuiteEditor::showAmp()
     repaint();
 }
 
-void SuiteEditor::setGallery (bool open)
+void SuiteView::setGallery (bool open)
 {
     if (open) gallery.open (shown); else gallery.setVisible (false);
     ampBar.show (proc.config.amps[(size_t) shown].name, open);
     if (tuner.isOpen()) tuner.big.toFront (false);
 }
 
-void SuiteEditor::stepPreset (int d)
+void SuiteView::stepPreset (int d)
 {
     const int n = (int) proc.config.amps[(size_t) shown].presets().size();
     proc.loadPreset (shown, (proc.presetIndex() + d + n) % n);
     presetBox.setSelectedItemIndex (proc.presetIndex(), dontSendNotification);
 }
 
-void SuiteEditor::setAdvanced (bool open)
+void SuiteView::setAdvanced (bool open)
 {
     advOpen = open;
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setToggleState (open, dontSendNotification);
     advPanel.setVisible (open);
     setSize (kW, open ? kOpenH : kClosedH);
+    if (onHeight) onHeight();
 }
 
-void SuiteEditor::timerCallback()
+void SuiteView::timerCallback()
 {
     inLv = jmax (proc.inLevel.load(), inLv * 0.85f);
     outLv = jmax (proc.outLevel.load(), outLv * 0.85f);
@@ -200,7 +197,7 @@ void SuiteEditor::timerCallback()
     boostKnob.setAlpha (proc.apvts.getRawParameterValue ("boost")->load() > 0.05f ? 1.0f : 0.6f);
 }
 
-void SuiteEditor::paint (Graphics& g)
+void SuiteView::paint (Graphics& g)
 {
     auto& F = ui::Fonts::get();
     g.fillAll (ui::bg);
@@ -220,8 +217,6 @@ void SuiteEditor::paint (Graphics& g)
     g.drawVerticalLine (gateToggle.getX() - 20, (float) topBar.getY() + 20, (float) topBar.getBottom() - 20);
 
     g.setColour (Colour (0xff131416)); g.fillRect (ampRow);
-    g.setFont (F.anton (15.0f).withExtraKerningFactor (0.08f)); g.setColour (Colour (0xff6d7075));
-    g.drawText (proc.config.name, ampRow.withTrimmedRight (22).withTrimmedTop (2), Justification::centredRight);
     g.setGradientFill (ColourGradient (Colour (0xff1d1e21), 0, (float) stage.getY(), Colour (0xff0d0e0f), 0, (float) stage.getBottom(), false)); g.fillRect (stage);
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
@@ -236,13 +231,14 @@ void SuiteEditor::paint (Graphics& g)
     g.drawText (ir.isNotEmpty() ? ir : "no IR loaded", irNameRect, Justification::centredLeft, true);
 }
 
-void SuiteEditor::resized()
+void SuiteView::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
     ampRow = r.removeFromTop (kRowH);
     stage = r.removeFromTop (kStageH);
-    ampBar.setBounds (ampRow.withSizeKeepingCentre (380, kRowH - 2));
+    ampBar.setBounds (ampRow.withSizeKeepingCentre (440, 40));
+    title.setBounds (Rectangle<int> (18, ampRow.getY(), 132, ampRow.getHeight()));     // right under the ZURR4 of the top bar: the two read as one
     gallery.setBounds (0, ampRow.getBottom(), getWidth(), kClosedH - ampRow.getBottom());
 
     // ---- top bar (same as the rest of the family)

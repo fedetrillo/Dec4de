@@ -17,7 +17,7 @@ static void shot (SuiteProcessor& p, const juce::File& f, bool adv, bool gallery
 {
     p.apvts.state.setProperty ("advOpen", adv, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-    if (gallery) dynamic_cast<SuiteEditor&> (*ed).setGallery (true);
+    if (gallery) dynamic_cast<SuiteEditor&> (*ed).view.setGallery (true);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -157,6 +157,29 @@ int main (int argc, char** argv)
         float e = 0; for (int i = 0; i < 48000; ++i) e = juce::jmax (e, std::abs (out[0].getSample (0, i) - out[1].getSample (0, i)));
         std::printf ("speaker drive against level: peak %.3f, off by %.6f\n", out[0].getMagnitude (0, 48000), e);
         check (e < 1.0e-3f, "SPEAKER DRIVE does not depend on AMP LEVEL");
+    }
+    {   // the window: any size keeps the shape, the drawer keeps the scale, and the session remembers it
+        SuiteProcessor p; bool ok = true;
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<SuiteEditor&> (*ed);
+            const double shape = (double) e.view.getWidth() / e.view.getHeight();
+            ed->setSize (990, juce::roundToInt (990 / shape));           // what dragging the corner does
+            ok = ok && std::abs (e.getScale() - 0.75f) < 1.0e-3f && std::abs (e.view.getTransform().mat00 - 0.75f) < 1.0e-3f;
+            const int shut = ed->getHeight();
+            for (auto* c : e.view.getChildren()) if (auto* b = dynamic_cast<AdvancedTab*> (c)) b->onClick();
+            ok = ok && ed->getWidth() == 990 && std::abs (ed->getHeight() - shut - 328) <= 1;
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            auto f = outDir.getChildFile ("gui_scaled75.png"); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+            for (auto* c : e.view.getChildren()) if (auto* b = dynamic_cast<AdvancedTab*> (c)) b->onClick();
+            ok = ok && std::abs (ed->getHeight() - shut) <= 1;
+        }
+        juce::MemoryBlock mb; p.getStateInformation (mb); SuiteProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        std::unique_ptr<juce::AudioProcessorEditor> ed (q.createEditor());
+        ok = ok && ed->getWidth() == 990 && ed->isResizable();
+        juce::PropertiesFile prefs (suite::settingsFile());
+        ok = ok && std::abs (prefs.getDoubleValue ("windowScale") - 0.75) < 1.0e-3;
+        prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
+        check (ok, "the window scales, keeps its shape and is remembered");
     }
     {   // a star survives closing the window, and is seen from another one
         Favourites a, b; const bool was = a.has ("dc_"); a.toggle ("dc_"); b.reload();

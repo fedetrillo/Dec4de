@@ -4,12 +4,7 @@
 using namespace juce;
 
 // ---------------------------------------------------------------------------------------------- Favourites
-Favourites::Favourites() : file ([]
-    {
-        PropertiesFile::Options o;
-        o.applicationName = "ZURR4 suites"; o.filenameSuffix = "settings"; o.folderName = "Zurra"; o.osxLibrarySubFolder = "Application Support";
-        return o;
-    }())
+Favourites::Favourites() : file (suite::settingsFile())
 {
     reload();
 }
@@ -20,39 +15,6 @@ void Favourites::toggle (const String& prefix)
     if (list.contains (prefix)) list.removeString (prefix); else list.add (prefix);
     file.setValue ("favourites", list.joinIntoString (" "));
     file.saveIfNeeded();
-}
-
-// ---------------------------------------------------------------------------------------------- AmpBar
-AmpBar::AmpBar()
-{
-    for (auto* b : { &prev, &next }) { b->getProperties().set ("flat", true); addAndMakeVisible (*b); }
-    prev.setTooltip ("Previous amp"); next.setTooltip ("Next amp");
-    prev.onClick = [this] { if (onStep) onStep (-1); };
-    next.onClick = [this] { if (onStep) onStep (1); };
-    name.setMouseCursor (MouseCursor::PointingHandCursor);
-    name.setTooltip ("Click for every amp");
-    name.onClick = [this] { if (onOpen) onOpen(); };
-    addAndMakeVisible (name);
-}
-void AmpBar::show (const String& ampName, bool open) { name.text = ampName; name.open = open; name.repaint(); }
-void AmpBar::resized()
-{
-    auto r = getLocalBounds();
-    prev.setBounds (r.removeFromLeft (36)); next.setBounds (r.removeFromRight (36));
-    name.setBounds (r.reduced (4, 4));
-}
-void AmpBar::Name::paint (Graphics& g)
-{
-    auto r = getLocalBounds().toFloat();
-    const bool hot = open || isMouseOver();
-    g.setColour (hot ? Colour (0xff2c2d31) : Colour (0xff202124)); g.fillRoundedRectangle (r.reduced (0.5f), 6.0f);
-    g.setColour (open ? ui::accent : Colour (0xff36383d)); g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
-    g.setColour (Colours::white);
-    g.setFont (ui::Fonts::get().anton (21.0f).withExtraKerningFactor (0.05f));
-    g.drawText (text, r.reduced (30.0f, 0.0f), Justification::centred);
-    Path p; const float x = r.getRight() - 20.0f, y = r.getCentreY(), d = open ? -2.5f : 2.5f;
-    p.startNewSubPath (x - 5.0f, y - d); p.lineTo (x, y + d); p.lineTo (x + 5.0f, y - d);
-    g.setColour (Colour (0xffb0b3b8)); g.strokePath (p, PathStrokeType (1.8f, PathStrokeType::curved, PathStrokeType::rounded));
 }
 
 // ---------------------------------------------------------------------------------------------- AmpGallery
@@ -94,9 +56,9 @@ public:
             if (fav) g.fillPath (star); else g.strokePath (star, PathStrokeType (1.3f));
         }
         foot.removeFromRight (40);
-        g.setColour (Colours::white); g.setFont (F.anton (18.0f).withExtraKerningFactor (0.04f));
+        g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f));
         g.drawText (def.name, foot.removeFromTop (24), Justification::centredLeft);
-        g.setColour (Colour (0xff9a9da3)); g.setFont (F.interMed (11.5f));
+        g.setColour (Colour (0xffb4b7bd)); g.setFont (F.interMed (12.5f));
         g.drawText (def.blurb, foot, Justification::topLeft, true);
     }
     void mouseDown (const MouseEvent& e) override

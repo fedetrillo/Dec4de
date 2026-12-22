@@ -6,6 +6,7 @@
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
 #include "../ui/TunerKit.h"
+#include "../ui/SuiteKit.h"
 
 // The CAB menu: the amp's own speaker, every other one of the family by groups, and the user's IR.
 class CabBox : public juce::Component
@@ -24,15 +25,18 @@ private:
     juce::ParameterAttachment att;
 };
 
-class SuiteEditor : public juce::AudioProcessorEditor, private juce::Timer
+// Everything in the window, laid out for 1320 points of width; SuiteEditor scales it.
+class SuiteView : public juce::Component, private juce::Timer
 {
 public:
-    explicit SuiteEditor (SuiteProcessor&);
-    ~SuiteEditor() override;
+    explicit SuiteView (SuiteProcessor&);
+    ~SuiteView() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
     void setGallery (bool open);
+    std::function<void()> onHeight;      // the ADVANCED drawer opened or closed
+    SizeButton sizeBtn;
 
 private:
     void timerCallback() override;
@@ -48,11 +52,11 @@ private:
     juce::ToggleButton hqToggle, gateToggle, limitToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment hqAtt, gateAtt, limitAtt;
     juce::TextButton autoBtn { "AUTO" };
-    SizeButton sizeBtn;
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
-    AmpBar ampBar;
+    suite::Picker ampBar { "Previous amp", "Next amp", "Click for every amp" };
+    suite::Title title;
     AmpGallery gallery;
     int shown = -1;                                  // the amp on screen
     std::unique_ptr<AmpFace> face;                   // only the one on screen exists
@@ -74,5 +78,16 @@ private:
 
     tuner::Kit tuner { proc.tunerFeed, proc.apvts.state };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SuiteEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SuiteView)
+};
+
+class SuiteEditor : public suite::ScaledEditor
+{
+public:
+    explicit SuiteEditor (SuiteProcessor& p) : ScaledEditor (p, p.apvts), view (p)
+    {
+        view.onHeight = [this] { viewResized(); };
+        attach (view, &view.sizeBtn);
+    }
+    SuiteView view;
 };

@@ -130,13 +130,14 @@ void paintMakerLogo (juce::Graphics&, juce::Rectangle<float> area);
 void layoutRow (juce::Rectangle<int> row, std::initializer_list<juce::Component*> items, int itemW, int itemH);
 juce::Rectangle<int> layoutCardHeader (juce::Rectangle<int> card, juce::Component* toggle, int toggleW, juce::Component* selector, int selectorW);
 
-// Small gear button that offers 50 / 75 / 100 / 125 % editor sizes.
+// Small gear button that offers a few editor sizes (50 / 75 / 100 / 125 % unless told otherwise).
 class SizeButton : public juce::Button
 {
 public:
     SizeButton() : juce::Button ("size") { setTooltip ("Plugin window size"); }
     std::function<float()> getScale;
     std::function<void (float)> setScale;
+    std::vector<float> sizes { 0.5f, 0.75f, 1.0f, 1.25f };
     void paintButton (juce::Graphics&, bool over, bool down) override;
     void clicked() override;
 };
