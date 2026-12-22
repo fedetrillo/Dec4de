@@ -1,8 +1,10 @@
 // Offline checks of the guitar suite.
 //   RenderSuite outDir            GUI shots of every amp, plus the checks below
+//   RenderSuite outDir thumbs     the pictures of the gallery (Resources/suite)
 //   RenderSuite outDir presets    every preset of every amp through DI=mono48k.wav, to compare with the single plugins
 // Checks: idle amps cost nothing, no clicks when switching amp or speaker, state round trip, prepare time.
 #include "../Source/suite/SuiteProcessor.h"
+#include "../Source/suite/SuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
 #include "limiter_shot.h"
@@ -11,10 +13,11 @@ static const double fs = 48000; static const int block = 256;
 static int bad = 0;
 static void check (bool ok, const char* what) { std::printf ("%-6s %s\n", ok ? "ok" : "FAIL", what); if (! ok) ++bad; }
 
-static void shot (SuiteProcessor& p, const juce::File& f, bool adv)
+static void shot (SuiteProcessor& p, const juce::File& f, bool adv, bool gallery = false)
 {
     p.apvts.state.setProperty ("advOpen", adv, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    if (gallery) dynamic_cast<SuiteEditor&> (*ed).setGallery (true);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -37,6 +40,23 @@ int main (int argc, char** argv)
     juce::WavAudioFormat wav;
     if (std::getenv ("LIMITER")) return limiterShots<SuiteProcessor> (outDir, 1);
 
+    if (argc > 2 && juce::String (argv[2]) == "thumbs")
+    {
+        SuiteProcessor p;
+        for (size_t i = 0; i < p.config.amps.size(); ++i)
+        {
+            const auto& def = p.config.amps[i];
+            p.loadPreset ((int) i, 0);
+            auto face = def.makeFace (p.apvts, def.prefix, p.supplyOf ((int) i));
+            DecadeLookAndFeel lnf; face->setLookAndFeel (&lnf);
+            face->setSize (1320, face->height()); face->tick();
+            auto img = face->createComponentSnapshot (face->getLocalBounds().withHeight (face->pictureHeight()), true, 0.6f).convertedToFormat (juce::Image::RGB);
+            auto f = outDir.getChildFile (juce::String (def.prefix).removeCharacters ("_") + ".jpg"); f.deleteFile();
+            juce::FileOutputStream os (f); juce::JPEGImageFormat jpg; jpg.setQuality (0.88f); jpg.writeImageToStream (img, os);
+            face->setLookAndFeel (nullptr);
+        }
+        return 0;
+    }
     if (argc > 2)
     {
         juce::AudioBuffer<float> di;
@@ -49,6 +69,10 @@ int main (int argc, char** argv)
             const auto& def = p.config.amps[(size_t) p.ampIndex()];
             if (only.isNotEmpty() && only != def.name) continue;
             if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
+            if (std::getenv ("ASPLUGIN")) p.set (juce::String (def.prefix) + "level", 0.0f);
+            for (const auto& kv : juce::StringArray::fromTokens (juce::String (std::getenv ("SET")), " ", {}))      // SET="id=value id=value"
+                p.set (kv.upToFirstOccurrenceOf ("=", false, false), kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+            p.setNonRealtime (std::getenv ("OFFLINE") != nullptr);
             p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
             juce::AudioBuffer<float> out; const double t0 = juce::Time::getMillisecondCounterHiRes();
             run (p, di, out);
@@ -121,11 +145,17 @@ int main (int argc, char** argv)
         std::printf ("IR: peak %.3f, off by %.5f\n", got.getMagnitude (0, 48000), e);
         check (got.getMagnitude (0, 48000) > 0.05f && e < 0.02f, "IR loads and plays"); f.deleteFile();
     }
+    {   // a star survives closing the window, and is seen from another one
+        Favourites a, b; const bool was = a.has ("dc_"); a.toggle ("dc_"); b.reload();
+        const bool ok = b.has ("dc_") == ! was && Favourites().has ("dc_") == ! was; b.toggle ("dc_");
+        check (ok && Favourites().has ("dc_") == was, "favourites are kept and shared");
+    }
     for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
     {
-        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, i == 3 ? 4 : 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
         shot (p, outDir.getChildFile ("gui_" + juce::String (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
         if (i == 0) shot (p, outDir.getChildFile ("gui_advanced.png"), true);
+        if (i == 0) shot (p, outDir.getChildFile ("gui_gallery.png"), false, true);
     }
     return bad;
 }

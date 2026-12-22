@@ -8,5 +8,6 @@ class AmpFace : public juce::Component
 {
 public:
     virtual void tick() {}          // from the editor's timer: lamps, dimmed controls
+    virtual int pictureHeight() const { return height(); }   // how much of it goes in the gallery of a suite
     virtual int height() const = 0; // the front is always 1320 wide
 };

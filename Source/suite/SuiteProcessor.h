@@ -9,7 +9,7 @@
 #include "../ui/TunerKit.h"
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
-// in -> INPUT -> gate -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB (SpeakerBank, + LID)
+// in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB (SpeakerBank, + LID)
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
 // Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
 class SuiteProcessor : public juce::AudioProcessor
@@ -55,6 +55,7 @@ public:
     int presetIndex() const { return presetOf[(size_t) ampIndex()].load(); }
     void loadPreset (int amp, int preset);
     void set (const juce::String& id, float value) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (value)); }
+    int ownSpeaker (int amp) const { return voices[(size_t) amp]->speaker (config.amps[(size_t) amp].ownSpeaker); }
     std::atomic<float>& supplyOf (int i) { return voices[(size_t) i]->supply; }
 
     static constexpr int kAmpSlots = 32, kCabSlots = 64;   // room for the future without shifting old automation
@@ -76,9 +77,12 @@ private:
     int active = 0;                      // the amp that sounds; a change fades out, switches, fades in
     float ampGain = 1.0f;
 
-    decade::PignoseBoost boost[2];       // [quality]
+    // everything oversampled is kept ready at each order (1x, 2x, 4x); order() is the one an amp runs at
+    static constexpr int kOrders = 3;
+    int order (int amp, int quality) const { return quality + (config.amps[(size_t) amp].plainRate || sr >= 80000.0 ? 0 : 1); }
+    decade::PignoseBoost boost[kOrders];
     bool boostWasOn = false;
-    int lastQ = -1, qualityPad[2] {};
+    int lastQ = -1, pad[kOrders] {};
     decade::SpeakerBank speakers;
     decade::PignoseLid lidFilter;
     juce::HeapBlock<float> cabBuf, inTap;
@@ -86,13 +90,13 @@ private:
     juce::File irFile;
     std::atomic<bool> irLoaded { false };
 
-    // both qualities are padded to the same latency; the dry signal (POWER off) waits for them
+    // every order is padded to the same latency; the dry signal (POWER off) waits for them
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> wetDelay { 64 }, dryDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler[2];   // [quality]: 2x / 4x below 80 kHz, 1x / 2x above
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler[kOrders];
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

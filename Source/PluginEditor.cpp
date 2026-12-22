@@ -1,41 +1,7 @@
 #include "PluginEditor.h"
+#include "decade/DecadeParams.h"
 
 using namespace juce;
-
-// ============================================================ ModeButtons
-ModeButtons::ModeButtons (AudioProcessorValueTreeState& s)
-    : att (*s.getParameter ("mode"), [this] (float v) { mode = roundToInt (v); repaint(); }, nullptr)
-{
-    att.sendInitialUpdate();
-}
-Rectangle<int> ModeButtons::buttonRect (int i) const
-{
-    return Rectangle<int> (26, 26).withCentre ({ getWidth() / 2, 18 + i * 58 });
-}
-void ModeButtons::paint (Graphics& g)
-{
-    const char* names[] = { "SATURATION", "FUZZ" };
-    for (int i = 0; i < 2; ++i)
-    {
-        const bool on = (mode == i + 1);
-        auto r = buttonRect (i).toFloat();
-        g.setColour (Colours::black.withAlpha (0.7f)); g.fillRoundedRectangle (r.translated (0, on ? 1.0f : 3.0f), 3.0f);
-        g.setGradientFill (ColourGradient (on ? Colours::white : Colour (0xffb5b8bc), r.getX(), r.getY(),
-                                           on ? Colour (0xffd6d8db) : Colour (0xff8a8e93), r.getX(), r.getBottom(), false));
-        g.fillRoundedRectangle (r.translated (0, on ? 1.0f : 0.0f), 3.0f);
-        g.setColour (Colours::black); g.drawRoundedRectangle (r.translated (0, on ? 1.0f : 0.0f), 3.0f, 1.0f);
-        if (on) { g.setColour (Colours::white.withAlpha (0.25f)); g.drawRoundedRectangle (r.expanded (3.0f), 5.0f, 2.0f); }
-        g.setColour (ui::text);
-        drawTracked (g, names[i], Rectangle<float> (0, r.getBottom() + 5.0f, (float) getWidth(), 14.0f),
-                     ui::Fonts::get().narrow (12.5f), 0.03f, Justification::centred);
-    }
-}
-void ModeButtons::mouseDown (const MouseEvent& e)
-{
-    for (int i = 0; i < 2; ++i)
-        if (buttonRect (i).expanded (6).contains (e.getPosition()))
-            att.setValueAsCompleteGesture ((float) (mode == i + 1 ? 0 : i + 1));
-}
 
 // ============================================================ LidSlider
 void LidSlider::Lnf::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
@@ -65,11 +31,10 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "poweramp", powerToggle),
-      pre (p.apvts, "pre", "PRE", Colour (0xffece5d3)), post (p.apvts, "post", "POST", Colour (0xff62acea)),
-      low (p.apvts, "low", "LOW", Colour (0xffbcbfc3)), mid (p.apvts, "mid", "MID", Colour (0xffbcbfc3)),
-      high (p.apvts, "high", "HIGH", Colour (0xffbcbfc3)), modeButtons (p.apvts),
+      face (p.apvts, {}),
       octAtt (p.apvts, "octon", octToggle), roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
       octPos (p.apvts, "octpos", { "PRE", "POST" }), cabType (p.apvts, "cabmodel", { "ORIG", "2\"", "5\" PIG", "6\"", "8\"", "10\"", "12\"", "IR" }),
+      voicing (p.apvts, "voicing", { "MOD", "ORIGINAL" }),
       down2 (p.apvts, "down2", "-2"), down1 (p.apvts, "down1", "-1"), up (p.apvts, "up", "+1"), dry (p.apvts, "dry", "DRY"),
       fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
       fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
@@ -97,9 +62,9 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &pre, &post, &low, &mid, &high, &modeButtons,
+             &face,
              &octToggle, &roomToggle, &cabToggle, &octPos, &cabType,
-             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &lowCut, &highCut, &irButton, &lid })
+             &down1, &up, &dry, &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol, &roomMix, &roomSize, &lowCut, &highCut, &irButton, &lid, &voicing })
         addAndMakeVisible (c);
 
     // presets
@@ -145,6 +110,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     setAdvanced (advOpen);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
+    tuner.attach (*this);
     startTimerHz (30);
 }
 
@@ -184,7 +150,7 @@ void DecadeOctEditor::timerCallback()
     if (presetBox.getSelectedItemIndex() != proc.getCurrentProgram())
         presetBox.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification);
     // cards dim when off
-    const bool fuzzOn = modeButtons.mode == DecadeOctProcessor::modeFuzz;
+    const bool fuzzOn = face.mode() == decadekit::modeFuzz;
     const float a = fuzzOn ? 1.0f : 0.4f;
     if (fzDrive.getAlpha() != a) { for (auto* k : { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }) k->setAlpha (a); repaint (cFuzz); }
     auto dim = [] (bool on, std::initializer_list<Component*> cs) { for (auto* c : cs) c->setAlpha (on ? 1.0f : 0.45f); };
@@ -193,64 +159,7 @@ void DecadeOctEditor::timerCallback()
     dim (cabToggle.getToggleState(), { &cabType, &irButton, &lid });
     dim (gateToggle.getToggleState(), { &thrKnob });
     static int lastMode = -1;
-    if (lastMode != modeButtons.mode) { lastMode = modeButtons.mode; repaint (cFuzz); }
-}
-
-void DecadeOctEditor::paintPanel (Graphics& g)
-{
-    auto pf = panel.toFloat();
-    // panel body + silver frame
-    g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (pf.translated (0, 8).expanded (4), 10.0f);
-    g.setColour (Colour (0xff080808)); g.fillRoundedRectangle (pf.expanded (4.0f), 9.0f);
-    g.setColour (ui::silver); g.fillRoundedRectangle (pf.expanded (1.5f), 7.5f);
-    g.setGradientFill (ColourGradient (Colour (0xff2c2d30), pf.getCentreX(), pf.getY(), Colour (0xff1d1e20), pf.getCentreX(), pf.getBottom(), false));
-    g.fillRoundedRectangle (pf, 6.0f);
-
-    // section dividers
-    g.setColour (Colour (0xffbfc2c6));
-    for (auto x : { secGain.getX(), secEq.getX(), secBrand.getX() })
-        g.drawVerticalLine (x, pf.getY() + 4.0f, pf.getBottom() - 4.0f);
-
-    auto& F = ui::Fonts::get();
-    g.setColour (ui::text);
-    // INPUT
-    drawTracked (g, "INPUT", secInput.toFloat().withHeight (30.0f).translated (0, 12.0f), F.narrow (19.0f), 0.04f, Justification::centred);
-    auto jack = jackRect.toFloat();
-    g.setColour (Colours::black.withAlpha (0.7f)); g.fillEllipse (jack.translated (0, 3));
-    g.setGradientFill (ColourGradient (Colour (0xffeceef0), jack.getX(), jack.getY(), Colour (0xff6d7075), jack.getRight(), jack.getBottom(), false));
-    g.fillEllipse (jack);
-    g.setColour (Colour (0xff8b8f94)); g.drawEllipse (jack.reduced (6.0f), 2.0f);
-    g.setColour (Colour (0xff030303)); g.fillEllipse (jack.reduced (13.0f));
-
-    // brackets
-    auto bracket = [&] (Rectangle<int> sec, const String& t, int width)
-    {
-        auto r = Rectangle<float> ((float) width, 22.0f).withCentre ({ (float) sec.getCentreX(), (float) panel.getY() + 22.0f });
-        auto f = F.narrow (16.5f).withExtraKerningFactor (0.04f);
-        const float tw = GlyphArrangement::getStringWidth (f, t) + 16.0f;
-        const float y = r.getCentreY() + 1.0f;
-        g.setColour (Colour (0xffe6e6e6));
-        Path p;
-        p.startNewSubPath (r.getX(), y + 7.0f); p.lineTo (r.getX(), y); p.lineTo (r.getCentreX() - tw * 0.5f, y);
-        p.startNewSubPath (r.getCentreX() + tw * 0.5f, y); p.lineTo (r.getRight(), y); p.lineTo (r.getRight(), y + 7.0f);
-        g.strokePath (p, PathStrokeType (1.5f));
-        g.setFont (f);
-        g.drawText (t, r.withSizeKeepingCentre (tw, 22.0f).translated (0, -1), Justification::centred, false);
-    };
-    bracket (secGain, "GAIN", secGain.getWidth() - 40);
-    bracket (secEq, "EQUALIZATION", secEq.getWidth() - 40);
-
-    // brand + power
-    auto br = secBrand.toFloat();
-    auto word = br.withSizeKeepingCentre (br.getWidth(), 56.0f).translated (0, -14.0f);
-    paintBrand (g, word, "DIC4DE", 52.0f);
-    auto led = ledRect.toFloat();
-    g.setColour (Colour (0xff2fcf62).withAlpha (0.35f)); g.fillEllipse (led.expanded (4.0f));
-    g.setGradientFill (ColourGradient (Colour (0xffd8ffe4), led.getX() + 3, led.getY() + 3, Colour (0xff2fcf62), led.getRight(), led.getBottom(), true));
-    g.fillEllipse (led);
-    g.setColour (Colour (0xff0a0a0a)); g.drawEllipse (led, 1.5f);
-    g.setColour (ui::text);
-    drawTracked (g, "POWER", Rectangle<float> (led.getRight() + 8.0f, led.getY() - 4.0f, 70.0f, 18.0f), F.narrow (14.0f), 0.04f, Justification::centredLeft);
+    if (lastMode != face.mode()) { lastMode = face.mode(); repaint (cFuzz); }
 }
 
 void DecadeOctEditor::paint (Graphics& g)
@@ -276,14 +185,10 @@ void DecadeOctEditor::paint (Graphics& g)
     g.setColour (ui::hair);
     g.drawVerticalLine (gateToggle.getX() - 20, (float) topBar.getY() + 20, (float) topBar.getBottom() - 20);
 
-    // stage
-    g.drawImageAt (tolex, stage.getX(), stage.getY());
-    paintPanel (g);
-
     // strip
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
-    const bool fuzzOn = modeButtons.mode == DecadeOctProcessor::modeFuzz;
+    const bool fuzzOn = face.mode() == decadekit::modeFuzz;
     paintCard (g, cOct, {}, true, false);
     paintCard (g, cFuzz, "FUZZ", fuzzOn, fuzzOn);
     paintCard (g, cRoom, {}, true, false);
@@ -307,8 +212,6 @@ void DecadeOctEditor::resized()
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
     stage = r.removeFromTop (206);
-    if (tolex.getWidth() != stage.getWidth() || tolex.getHeight() != stage.getHeight())
-        tolex = makeTolex (stage.getWidth(), stage.getHeight());
 
     // ---- top bar: [logo slot] | meter INPUT | GATE pill THRESHOLD |   < preset >   | OUTPUT meter
     auto t = topBar.reduced (20, 8);
@@ -344,28 +247,17 @@ void DecadeOctEditor::resized()
         hqToggle.setBounds (col.removeFromBottom (26).removeFromRight (70));
     }
     t.removeFromRight (14);
-    presetArea = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 36);
+    // presets on top, the tuner strip under them
+    auto tcol = t.withSizeKeepingCentre (jmin (290, t.getWidth()), 60);
+    presetArea = tcol.removeFromTop (32);
+    tuner.mini.setBounds (tcol.removeFromBottom (22));
+    tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (jmax (stage.getHeight(), 340)));
     auto pa = presetArea;
     prevBtn.setBounds (pa.removeFromLeft (32));
     nextBtn.setBounds (pa.removeFromRight (32));
     presetBox.setBounds (pa.reduced (4, 0));
 
-    // ---- faceplate
-    panel = stage.reduced (18, 14);
-    auto pnl = panel;
-    secInput = pnl.removeFromLeft (110);
-    secGain = pnl.removeFromLeft (124 + 84 + 124 + 28);
-    secEq = pnl.removeFromLeft (124 * 3 + 28);
-    secBrand = pnl;
-    jackRect = Rectangle<int> (52, 52).withCentre ({ secInput.getCentreX(), panel.getY() + 104 });
-    auto knobRow = [&] (Rectangle<int> sec) { return sec.withTrimmedTop (38).withHeight (140).reduced (14, 0); };
-    auto gr = knobRow (secGain);
-    pre.setBounds (gr.removeFromLeft (124).withHeight (136));
-    post.setBounds (gr.removeFromRight (124).withHeight (136));
-    modeButtons.setBounds (gr.withTrimmedTop (22).withHeight (110));
-    auto er = knobRow (secEq);
-    for (auto* k : { &low, &mid, &high }) k->setBounds (er.removeFromLeft (124).withHeight (136));
-    ledRect = Rectangle<int> (10, 10).withCentre ({ secBrand.getCentreX() - 26, panel.getY() + panel.getHeight() / 2 + 40 });
+    face.setBounds (stage);
 
     // ---- control strip: OCTAVE | FUZZ | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), 170).reduced (14, 10);
@@ -383,7 +275,7 @@ void DecadeOctEditor::resized()
     layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
 
-    auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
+    auto cb = layoutCardHeader (cCab, &cabToggle, 84, &voicing, 190);
     cb.removeFromTop (12);
     cabType.setBounds (cb.removeFromTop (30));
     cb.removeFromTop (16);

@@ -15,12 +15,13 @@ public:
         { int i = 0; for (auto* id : { "volume", "bass", "treble", "master", "hall", "tempo", "vibrato" }) pKnob[i++] = P (id); }
         pModel = P ("model"); pVibOn = P ("vibon"); pVibSync = P ("vibsync"); pStandby = P ("standby");
     }
-    void prepare (double sampleRate, const double (&rate)[2]) override
+    void prepare (const Spec& s) override
     {
+        const double sampleRate = s.sampleRate;
         sr = sampleRate;
-        for (auto& s : sKnob) s.reset (sampleRate, 0.05);
+        for (auto& k : sKnob) k.reset (sampleRate, 0.05);
         snap();
-        for (int q = 0; q < 2; ++q) { amp[q].setModel (model); amp[q].setParams (c); amp[q].prepare (rate[q]); }
+        for (int q = 0; q < 2; ++q) { amp[q].setModel (model); amp[q].setParams (c); amp[q].prepare (s.circuitRate[q]); }
     }
     void reset (int q) override { snap(); amp[q].setModel (model); amp[q].setParams (c); amp[q].reset(); }
     void beginBlock (const Transport& tr) override
@@ -81,10 +82,9 @@ private:
 
 AmpDef supremAmp()
 {
-    return { "su_", "SUPR3M", "SUPR3M: two German EL34 heads, SUPER 80 and LUXOR 30, closed 2x12\"", decade::SpeakerBank::suprem2x12,
+    return { "su_", "SUPR3M", "Two German EL34 heads, SUPER 80 and LUXOR 30, 2x12\"", tagClean | tagCrunch, decade::SpeakerBank::suprem2x12,
              { -1.5f, 9.5f, -13, 2.5f, 8, 2, -6.5f, -12, -1, -14.5f, -0.5f },
              &supremkit::presets, &supremkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SupremVoice> (s, p); },
-             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<SupremFace> (s, p, v); },
-             {} };
+             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<SupremFace> (s, p, v); } };
 }

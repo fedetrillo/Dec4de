@@ -5,6 +5,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../dsp/FactoryPreset.h"
 #include "../ui/AmpFace.h"
+#include "AmpCards.h"
 
 struct Transport { double bpm = 120.0, ppq = -1.0e9; double sampleRate = 48000.0; };   // ppq < -1e8: stopped or unknown
 
@@ -12,22 +13,32 @@ struct Transport { double bpm = 120.0, ppq = -1.0e9; double sampleRate = 48000.0
 class AmpVoice
 {
 public:
+    struct Spec
+    {
+        double sampleRate;       // of the session
+        double circuitRate[2];   // what the circuit runs at in normal and HQ quality (both are kept ready)
+        int latency[2], total;   // samples each quality takes to come back, and what both are padded to before after()
+    };
     virtual ~AmpVoice() = default;
-    // base rate, and the rate the circuit runs at in normal and HQ quality (both are kept ready)
-    virtual void prepare (double sampleRate, const double (&circuitRate)[2]) = 0;
+    virtual void prepare (const Spec&) = 0;
     virtual void reset (int quality) = 0;                         // back at rest, knobs where they are now
     virtual void beginBlock (const Transport&) = 0;               // read the parameters
     virtual void beginChunk (int quality, int offset, int n) = 0; // n samples at the base rate, `offset` into the block
+    virtual void before (float*, int) {}                          // base rate, full scale: pedals of its own, ahead of BOOST
     virtual void process (int quality, const double* in, float* out, int n) = 0;   // volts at the jack -> full scale, circuit rate
     virtual void after (float*, int) {}                           // base rate, right after the circuit (fades of its own switches)
+    virtual int speaker (int own) const { return own; }           // for the amps whose own speaker follows a switch
     std::atomic<float> supply { 400.0f };                         // high tension, volts: the lamps follow it
 };
+
+enum AmpTag { tagClean = 1, tagCrunch = 2, tagHighGain = 4 };       // the filters of the gallery
 
 struct AmpDef
 {
     const char* prefix;       // of its parameter ids, e.g. "td_"
     const char* name;
-    const char* blurb;        // tooltip
+    const char* blurb;        // one line for the gallery
+    int tags;                 // AmpTag, any of them
     int ownSpeaker;           // SpeakerBank::Id
     // LEVEL of each preset inside the suite, in place of its OUTPUT: every one lands on -17 LUFS with the same
     // guitar DI, so changing amps does not jump (the bass presets keep theirs). The first is LEVEL's default.
@@ -36,7 +47,11 @@ struct AmpDef
     void (*addParameters) (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&, const juce::String& prefix, const juce::String& label);
     std::unique_ptr<AmpVoice> (*makeVoice) (juce::AudioProcessorValueTreeState&, const juce::String& prefix);
     std::unique_ptr<AmpFace> (*makeFace) (juce::AudioProcessorValueTreeState&, const juce::String& prefix, std::atomic<float>& supply);
-    struct Extra { const char* title = nullptr; const char* param = nullptr; juce::StringArray labels; int width = 0; } extra;   // its own card in the strip
+    // its own cards in the strip under the front, if it has any
+    std::unique_ptr<AmpCards> (*makeCards) (juce::AudioProcessorValueTreeState&, const juce::String& prefix) = nullptr;
+    // true: the circuit runs at the session rate, 2x in HQ, as its plugin does. false: 2x and 4x (1x and 2x from 88.2 kHz up)
+    bool plainRate = false;
+    bool dcBlock = true;      // 10 Hz high-pass after the circuit
 };
 
 struct SuiteConfig { const char* name; std::vector<AmpDef> amps; };    // amps: saved by position, only ever add at the end
@@ -45,3 +60,4 @@ const SuiteConfig& suiteConfig();       // one per suite: GuitarSuite.cpp
 AmpDef thunderAmp();
 AmpDef sportsmanAmp();
 AmpDef supremAmp();
+AmpDef decadeAmp();

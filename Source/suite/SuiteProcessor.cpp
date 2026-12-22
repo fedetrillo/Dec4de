@@ -110,7 +110,7 @@ void SuiteProcessor::setCurrentProgram (int index)
 }
 
 // A plugin's preset inside the suite: its OUTPUT becomes the amp's own LEVEL, so changing amps leaves
-// the output alone; boost, cab and lid are the shared ones; the rest are the amp's knobs.
+// the output alone; what is not a knob of the amp (boost, cab, lid, and gate or room if it has them) is the shared one.
 void SuiteProcessor::loadPreset (int amp, int preset)
 {
     if (! juce::isPositiveAndBelow (amp, (int) config.amps.size())) return;
@@ -120,10 +120,11 @@ void SuiteProcessor::loadPreset (int amp, int preset)
     for (auto& [id, value] : def.presets()[(size_t) preset].values)
     {
         const juce::String key (id);
-        if (key == "output") { set (juce::String (def.prefix) + "level", def.presetLevels[(size_t) preset]); continue; }
-        const bool shared = key == "boost" || key == "cabon" || key == "cabmodel" || key == "lid";
-        set (shared ? key : def.prefix + key, value);
+        if (key == "output") continue;
+        const bool own = apvts.getParameter (def.prefix + key) != nullptr;
+        set (own ? def.prefix + key : key, value);
     }
+    set (juce::String (def.prefix) + "level", def.presetLevels[(size_t) preset]);
 }
 
 bool SuiteProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -140,17 +141,18 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     tunerFeed.prepare (sampleRate);
     sr = sampleRate; transport.sampleRate = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
-    int latency[2] {};
-    double rate[2] {};
-    for (int q = 0; q < 2; ++q)
+    int latency[kOrders] {};
+    double rate[kOrders] {};
+    for (int o = 0; o < kOrders; ++o)
     {
-        oversampler[q] = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 1, (size_t) (q + (sampleRate < 80000.0 ? 1 : 0)),
+        oversampler[o] = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 1, (size_t) o,
             juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
-        oversampler[q]->initProcessing ((size_t) kChunk);
-        latency[q] = (int) std::round (oversampler[q]->getLatencyInSamples());
-        rate[q] = sampleRate * (double) oversampler[q]->getOversamplingFactor();
+        oversampler[o]->initProcessing ((size_t) kChunk);
+        latency[o] = (int) std::round (oversampler[o]->getLatencyInSamples());
+        rate[o] = sampleRate * (double) oversampler[o]->getOversamplingFactor();
     }
-    const int ampLatency = juce::jmax (latency[0], latency[1]);
+    const int ampLatency = latency[sampleRate < 80000.0 ? 2 : 1];
+    for (int o = 0; o < kOrders; ++o) pad[o] = juce::jmax (0, ampLatency - latency[o]);
 
     active = ampIndex(); ampGain = 1.0f;
     sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
@@ -165,10 +167,15 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     {   // settling a circuit takes a while, and there will be many: all at once
         std::vector<std::thread> jobs;
-        for (auto& v : voices) jobs.emplace_back ([&v, &rate, sampleRate] { v->prepare (sampleRate, rate); });
+        for (int a = 0; a < (int) voices.size(); ++a)
+        {
+            const int o0 = order (a, 0), o1 = order (a, 1);
+            const AmpVoice::Spec spec { sampleRate, { rate[o0], rate[o1] }, { latency[o0], latency[o1] }, ampLatency };
+            jobs.emplace_back ([this, a, spec] { voices[(size_t) a]->prepare (spec); });
+        }
         for (auto& j : jobs) j.join();
     }
-    for (int q = 0; q < 2; ++q) { boost[q].prepare (rate[q]); boost[q].setBoostDb (pBoost->load()); }
+    for (int o = 0; o < kOrders; ++o) { boost[o].prepare (rate[o]); boost[o].setBoostDb (pBoost->load()); }
     boostWasOn = false;
     lastQ = -1;
     speakers.prepare (sampleRate, maxBlock);
@@ -178,7 +185,6 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     inTap.allocate ((size_t) maxBlock, true);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     for (auto* d : { &wetDelay, &dryDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
-    for (int q = 0; q < 2; ++q) qualityPad[q] = ampLatency - latency[q];
     dryDelay.setDelay ((float) ampLatency);
 
     gate.prepare (sampleRate);
@@ -252,9 +258,10 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
-    // below 80 kHz the circuit runs 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up)
+    // below 80 kHz the circuits run 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up, or if its plugin does so)
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
-    if (q != lastQ) { if (lastQ >= 0) { voices[(size_t) active]->reset (q); boost[q].reset(); oversampler[q]->reset(); } lastQ = q; wetDelay.setDelay ((float) qualityPad[q]); }
+    int o = order (active, q);
+    if (q != lastQ) { if (lastQ >= 0) { voices[(size_t) active]->reset (q); boost[o].reset(); oversampler[o]->reset(); } lastQ = q; wetDelay.setDelay ((float) pad[o]); }
 
     const int wanted = ampIndex();
     voices[(size_t) active]->beginBlock (transport);
@@ -270,15 +277,16 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             voices[(size_t) active]->reset (q);
             voices[(size_t) active]->beginBlock (transport);
             sLevel.setCurrentAndTargetValue (levelGain (active));
-            oversampler[q]->reset(); wetDelay.reset(); dcBlock.reset();
+            if (const int now = order (active, q); now != o) { o = now; boost[o].reset(); wetDelay.setDelay ((float) pad[o]); }
+            oversampler[o]->reset(); wetDelay.reset(); dcBlock.reset();
         }
         auto& voice = *voices[(size_t) active];
         voice.beginChunk (q, start, n);
         sBoost.skip (juce::jmax (0, n - 1));
         const double boostDb = sBoost.getNextValue();
         const bool boostOn = boostDb > 0.05 || boostWasOn;
-        if (boostOn) boost[q].setBoostDb (boostDb);
-        if (boostDb <= 0.05 && boostWasOn) boost[q].reset();
+        if (boostOn) boost[o].setBoostDb (boostDb);
+        if (boostDb <= 0.05 && boostWasOn) boost[o].reset();
         boostWasOn = boostDb > 0.05;
 
         float* x = m + start;
@@ -291,17 +299,20 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             x[i] = (float) v;
         }
 
+        voice.before (x, n);
+
         float* chans[] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
-        juce::dsp::AudioBlock<float> up = oversampler[q]->processSamplesUp (block);
+        juce::dsp::AudioBlock<float> up = oversampler[o]->processSamplesUp (block);
         float* u = up.getChannelPointer (0);
         const int un = (int) up.getNumSamples();
-        for (int i = 0; i < un; ++i) volts[i] = boostOn ? boost[q].process (u[i]) : (double) u[i];     // 0 dBFS = 1 V at the jack
+        for (int i = 0; i < un; ++i) volts[i] = boostOn ? boost[o].process (u[i]) : (double) u[i];     // 0 dBFS = 1 V at the jack
         voice.process (q, volts, u, un);
-        oversampler[q]->processSamplesDown (block);
+        oversampler[o]->processSamplesDown (block);
         for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0); }
         voice.after (x, n);
-        for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]) * sLevel.getNextValue();
+        if (config.amps[(size_t) active].dcBlock) for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
+        for (int i = 0; i < n; ++i) x[i] *= sLevel.getNextValue();
         // 15 ms out, 15 ms in around an amp change
         if (const float step = (wanted != active ? -1.0f : 1.0f) / (0.015f * (float) sr); step < 0.0f || ampGain < 1.0f)
             for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; }
@@ -309,7 +320,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     inLevel.store (inPeak);
 
     // ---- cabinet (crossfaded on/off)
-    const int speaker = cabType > 0 && cabType < decade::SpeakerBank::kCount ? cabType : config.amps[(size_t) active].ownSpeaker;
+    const int speaker = cabType > 0 && cabType < decade::SpeakerBank::kCount ? cabType : ownSpeaker (active);
     speakers.process (speaker, m, cabBuf.get(), numSamples);
     for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (cabBuf[i]) + (1.0f - g) * m[i]); }
 

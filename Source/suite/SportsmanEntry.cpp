@@ -16,11 +16,12 @@ public:
         pChannel = P ("channel"); pStdJack = P ("stdjack"); pFxJack = P ("fxjack"); pPhase = P ("phase");
         pTremSw = P ("tremsw"); pRevSw = P ("revsw"); pStandby = P ("standby");
     }
-    void prepare (double sampleRate, const double (&rate)[2]) override
+    void prepare (const Spec& s) override
     {
-        for (auto& s : sKnob) s.reset (sampleRate, 0.05);
+        const double sampleRate = s.sampleRate;
+        for (auto& k : sKnob) k.reset (sampleRate, 0.05);
         snap();
-        for (int q = 0; q < 2; ++q) { amp[q].setParams (c); amp[q].prepare (rate[q]); }
+        for (int q = 0; q < 2; ++q) { amp[q].setParams (c); amp[q].prepare (s.circuitRate[q]); }
     }
     void reset (int q) override { snap(); amp[q].setParams (c); amp[q].reset(); }
     void beginBlock (const Transport&) override
@@ -67,10 +68,10 @@ private:
 
 AmpDef sportsmanAmp()
 {
-    return { "sp_", "SP0RTSM4N", "SP0RTSM4N: two channels, tremolo and spring reverb, 2x12\"", decade::SpeakerBank::sportsman2x12,
+    return { "sp_", "SP0RTSM4N", "Two channels, tremolo and spring reverb, 2x12\"", tagClean | tagCrunch, decade::SpeakerBank::sportsman2x12,
              { 1, 1.5f, 0.5f, 1.5f, 3.5f, -3, -9, -10.5f, -3.5f, 2, 0 },
              &sportsmankit::presets, &sportsmankit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SportsmanVoice> (s, p); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<SportsmanFace> (s, p, v); },
-             { "INPUT", "channel", { "STANDARD", "TREM-REV", "BOTH" }, 270 } };
+             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpCards> { return std::make_unique<SwitchCard> (s, p + "channel", "INPUT", juce::StringArray { "STANDARD", "TREM-REV", "BOTH" }, 270); } };
 }

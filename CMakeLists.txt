@@ -54,6 +54,7 @@ juce_add_plugin(DecadeOct
 target_sources(DecadeOct PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/decade/DecadeFace.cpp
     Source/ui/Common.cpp
     Source/ui/AdvancedPanel.cpp)
 
@@ -417,6 +418,9 @@ set(SUITE_SOURCES
     Source/suite/ThunderEntry.cpp
     Source/suite/SportsmanEntry.cpp
     Source/suite/SupremEntry.cpp
+    Source/suite/DecadeEntry.cpp
+    Source/suite/AmpGallery.cpp
+    Source/decade/DecadeFace.cpp
     Source/thunder/ThunderFace.cpp
     Source/sportsman/SportsmanFace.cpp
     Source/suprem/SupremFace.cpp
@@ -428,7 +432,7 @@ juce_add_plugin(GuitarSuite
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Gs01
     FORMATS ${FORMATS}
-    PRODUCT_NAME "S1X STR1NGS"
+    PRODUCT_NAME "ZURR4 GU1T4R"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -581,6 +585,21 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
+juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
+    Resources/suite/td.jpg
+    Resources/suite/sp.jpg
+    Resources/suite/su.jpg
+    Resources/suite/dc.jpg)
+set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
+    Resources/decade/panel.jpg
+    Resources/decade/knob_pre.jpg
+    Resources/decade/knob_post.jpg
+    Resources/decade/knob_eq.jpg)
+set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
@@ -601,6 +620,7 @@ target_link_libraries(${t}
         juce::juce_recommended_lto_flags)
 endforeach()
 
+target_link_libraries(DecadeOct PRIVATE DecadeImg)
 target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
@@ -608,7 +628,7 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE ThunderImg SportsmanImg SupremImg)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -629,10 +649,16 @@ target_link_libraries(Denoise
 option(DECADE_BUILD_TESTS "Build offline render test" OFF)
 if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderTest PRIVATE tests/render_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/decade/DecadeFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTest PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
-    target_link_libraries(RenderTest PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTest PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(ProcessDic4de PRODUCT_NAME "ProcessDic4de")
+    target_sources(ProcessDic4de PRIVATE tests/process_dic4de.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/decade/DecadeFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(ProcessDic4de PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(ProcessDic4de PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Decade Oct")
+    target_link_libraries(ProcessDic4de PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
     target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp)
@@ -730,8 +756,8 @@ if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderSuite PRODUCT_NAME "RenderSuite")
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S1X STR1NGS")
-    target_link_libraries(RenderSuite PRIVATE ThunderImg SportsmanImg SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

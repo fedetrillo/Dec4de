@@ -2,28 +2,10 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "SuiteProcessor.h"
+#include "AmpGallery.h"
 #include "../ui/Common.h"
 #include "../ui/AdvancedPanel.h"
 #include "../ui/TunerKit.h"
-
-// The row of amps under the top bar: click a name to play through that amp.
-class AmpTabs : public juce::Component, public juce::TooltipClient
-{
-public:
-    explicit AmpTabs (const SuiteConfig& c) : config (c) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
-    std::function<void (int)> onSelect;
-    void setSelected (int i) { if (i != selected) { selected = i; repaint(); } }
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent& e) override { if (const int i = tabAt (e.x); i >= 0 && onSelect) onSelect (i); }
-    void mouseMove (const juce::MouseEvent& e) override { if (const int i = tabAt (e.x); i != over) { over = i; repaint(); } }
-    void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
-    juce::String getTooltip() override { return over >= 0 ? juce::String (config.amps[(size_t) over].blurb) : juce::String(); }
-private:
-    int tabWidth() const { return juce::jmin (170, getWidth() / juce::jmax (1, (int) config.amps.size())); }
-    int tabAt (int x) const { const int i = x / juce::jmax (1, tabWidth()); return x >= 0 && i < (int) config.amps.size() ? i : -1; }
-    const SuiteConfig& config;
-    int selected = 0, over = -1;
-};
 
 // The CAB menu: the amp's own speaker, every other one of the family by groups, and the user's IR.
 class CabBox : public juce::Component
@@ -49,6 +31,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void setGallery (bool open);
 
 private:
     void timerCallback() override;
@@ -68,11 +51,12 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" };
 
-    AmpTabs tabs;
+    AmpBar ampBar;
+    AmpGallery gallery;
     int shown = -1;                                  // the amp on screen
     std::unique_ptr<AmpFace> face;                   // only the one on screen exists
     std::unique_ptr<MiniKnob> level;
-    std::unique_ptr<Segmented> extra;
+    std::unique_ptr<AmpCards> cards;                 // the amp's own, or none
 
     MiniKnob boostKnob, lid, roomMix, roomSize;
     juce::ToggleButton roomToggle, cabToggle;
@@ -81,7 +65,7 @@ private:
     juce::TextButton irButton { "LOAD IR" };
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Rectangle<int> topBar, tabBar, stage, logoSlot, inMeter, outMeter, grRect, cBoost, cLevel, cExtra, cRoom, cCab, irNameRect;
+    juce::Rectangle<int> topBar, ampRow, stage, logoSlot, inMeter, outMeter, grRect, cBoost, cLevel, cRoom, cCab, irNameRect;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;

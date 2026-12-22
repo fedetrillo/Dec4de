@@ -2,23 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kTabH = 38, kStageH = 300, kClosedH = 86 + kTabH + kStageH + 164, kOpenH = kClosedH + 438; }
-
-// ---------------------------------------------------------------------------------------------- AmpTabs
-void AmpTabs::paint (Graphics& g)
-{
-    const int w = tabWidth();
-    for (int i = 0; i < (int) config.amps.size(); ++i)
-    {
-        auto r = Rectangle<int> (i * w, 0, w, getHeight()).toFloat();
-        const bool on = i == selected;
-        if (on || i == over) { g.setColour (on ? Colour (0xff2a2b2f) : Colour (0xff1e1f22)); g.fillRoundedRectangle (r.reduced (2.0f, 0.0f).withTrimmedTop (4.0f).withBottom (r.getBottom() + 6.0f), 6.0f); }
-        if (on) { g.setColour (ui::accent); g.fillRect (r.reduced (2.0f, 0.0f).removeFromBottom (2.5f)); }
-        g.setColour (on ? Colours::white : i == over ? Colour (0xffc9cbce) : Colour (0xff8d9095));
-        g.setFont (ui::Fonts::get().anton (17.0f).withExtraKerningFactor (0.04f));
-        g.drawText (config.amps[(size_t) i].name, r.withTrimmedTop (3.0f), Justification::centred);
-    }
-}
+namespace { constexpr int kW = 1320, kRowH = 46, kStageH = 300, kClosedH = 86 + kRowH + kStageH + 164, kOpenH = kClosedH + 438; }
 
 // ---------------------------------------------------------------------------------------------- CabBox
 CabBox::CabBox (AudioProcessorValueTreeState& s, const String& id)
@@ -68,7 +52,7 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      tabs (p.config),
+      gallery (p.config),
       boostKnob (p.apvts, "boost", "BOOST"), lid (p.apvts, "lid", "LID"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
@@ -101,14 +85,18 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &tabs, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &ampBar, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
     advPanel.setWaveView (true);
-    tabs.onSelect = [this] (int i) { proc.selectAmp (i); showAmp(); };
+    ampBar.onStep = [this] (int d) { const int n = (int) proc.config.amps.size(); proc.selectAmp ((shown + d + n) % n); showAmp(); };
+    ampBar.onOpen = [this] { setGallery (! gallery.isVisible()); };
+    gallery.onPick = [this] (int i) { proc.selectAmp (i); showAmp(); setGallery (false); };
+    gallery.onClose = [this] { setGallery (false); };
+    addChildComponent (gallery);
 
     prevBtn.getProperties().set ("flat", true);
     nextBtn.getProperties().set ("flat", true);
@@ -132,32 +120,36 @@ SuiteEditor::SuiteEditor (SuiteProcessor& p)
 
 SuiteEditor::~SuiteEditor() { setLookAndFeel (nullptr); }
 
-// swaps in the front, level, card and presets of the amp that plays
+// swaps in the front, level, cards and presets of the amp that plays
 void SuiteEditor::showAmp()
 {
     const int a = proc.ampIndex();
     if (a == shown) return;
     shown = a;
     const auto& def = proc.config.amps[(size_t) a];
-    tabs.setSelected (a);
+    ampBar.show (def.name, gallery.isVisible());
     face = def.makeFace (proc.apvts, def.prefix, proc.supplyOf (a));
     addAndMakeVisible (*face);
-    level = std::make_unique<MiniKnob> (proc.apvts, String (def.prefix) + "level", "LEVEL");
-    level->slider.setTooltip ("Level of this amp, after its circuit. Each amp keeps its own, so you can match them and compare");
+    level = std::make_unique<MiniKnob> (proc.apvts, String (def.prefix) + "level", "VOLUME");
+    level->slider.setTooltip ("Volume of this amp in the suite, after its circuit: it does not change the drive. Each amp remembers its own, so you can match them");
     addAndMakeVisible (*level);
-    extra.reset();
-    if (def.extra.param != nullptr)
-    {
-        extra = std::make_unique<Segmented> (proc.apvts, String (def.prefix) + def.extra.param, def.extra.labels);
-        addAndMakeVisible (*extra);
-    }
+    cards = def.makeCards != nullptr ? def.makeCards (proc.apvts, def.prefix) : nullptr;
+    if (cards != nullptr) addAndMakeVisible (*cards);
     presetBox.clear (dontSendNotification);
     { int i = 0; for (auto& pr : def.presets()) presetBox.addItem (pr.name, ++i); }
     presetBox.setSelectedItemIndex (proc.presetIndex(), dontSendNotification);
-    cabType.setOwnSpeaker (def.ownSpeaker);
+    cabType.setOwnSpeaker (proc.ownSpeaker (a));
+    if (gallery.isVisible()) gallery.open (a);
     if (tuner.isOpen()) tuner.big.toFront (false);
     resized();
     repaint();
+}
+
+void SuiteEditor::setGallery (bool open)
+{
+    if (open) gallery.open (shown); else gallery.setVisible (false);
+    ampBar.show (proc.config.amps[(size_t) shown].name, open);
+    if (tuner.isOpen()) tuner.big.toFront (false);
 }
 
 void SuiteEditor::stepPreset (int d)
@@ -184,6 +176,8 @@ void SuiteEditor::timerCallback()
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     showAmp();
     face->tick();
+    if (cards != nullptr) cards->tick();
+    cabType.setOwnSpeaker (proc.ownSpeaker (shown));
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -222,16 +216,15 @@ void SuiteEditor::paint (Graphics& g)
     g.setColour (ui::hair);
     g.drawVerticalLine (gateToggle.getX() - 20, (float) topBar.getY() + 20, (float) topBar.getBottom() - 20);
 
-    g.setColour (Colour (0xff131416)); g.fillRect (tabBar);
+    g.setColour (Colour (0xff131416)); g.fillRect (ampRow);
     g.setFont (F.anton (15.0f).withExtraKerningFactor (0.08f)); g.setColour (Colour (0xff6d7075));
-    g.drawText (proc.config.name, tabBar.withTrimmedRight (22).withTrimmedTop (2), Justification::centredRight);
+    g.drawText (proc.config.name, ampRow.withTrimmedRight (22).withTrimmedTop (2), Justification::centredRight);
     g.setGradientFill (ColourGradient (Colour (0xff1d1e21), 0, (float) stage.getY(), Colour (0xff0d0e0f), 0, (float) stage.getBottom(), false)); g.fillRect (stage);
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
     paintCard (g, cBoost, "BOOST", true, false);
-    if (extra != nullptr) paintCard (g, cExtra, proc.config.amps[(size_t) shown].extra.title, true, false);
-    paintCard (g, cLevel, "AMP", true, false);
+    paintCard (g, cLevel, "AMP LEVEL", true, false);
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
     const String ir = proc.getIrName();
@@ -244,9 +237,10 @@ void SuiteEditor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    tabBar = r.removeFromTop (kTabH);
+    ampRow = r.removeFromTop (kRowH);
     stage = r.removeFromTop (kStageH);
-    tabs.setBounds (tabBar.withTrimmedLeft (18).withTrimmedRight (200));
+    ampBar.setBounds (ampRow.withSizeKeepingCentre (380, kRowH - 2));
+    gallery.setBounds (0, ampRow.getBottom(), getWidth(), kClosedH - ampRow.getBottom());
 
     // ---- top bar (same as the rest of the family)
     auto t = topBar.reduced (20, 8);
@@ -282,7 +276,7 @@ void SuiteEditor::resized()
         auto tcol = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 60);
         auto pa = tcol.removeFromTop (32);
         tuner.mini.setBounds (tcol.removeFromBottom (22));
-        tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (kTabH + kStageH));
+        tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (kRowH + kStageH));
         prevBtn.setBounds (pa.removeFromLeft (32));
         nextBtn.setBounds (pa.removeFromRight (32));
         presetBox.setBounds (pa.reduced (4, 0));
@@ -291,23 +285,21 @@ void SuiteEditor::resized()
     // every front is 1320 wide; the shorter ones sit in the middle
     if (face != nullptr) face->setBounds (stage.withSizeKeepingCentre (kW, face->height()));
 
-    // ---- strip: BOOST | the amp's own card | AMP LEVEL | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
+    // ---- strip: BOOST | the amp's own cards | AMP LEVEL | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
     advButton.setBounds (s.removeFromRight (40));
     s.removeFromRight (10);
     advPanel.setBounds (getLocalBounds().withTop (kClosedH));
     constexpr int kH = 100;
     auto oneKnob = [] (Rectangle<int> card, Component& k) { k.setBounds (card.reduced (10, 8).withTrimmedTop (26).withSizeKeepingCentre (80, kH)); };
-    cBoost = s.removeFromLeft (110); s.removeFromLeft (10);
+    const bool tight = cards != nullptr && cards->width() > 300;    // the cab keeps room for its menu
+    const int oneW = tight ? 96 : 110;
+    cBoost = s.removeFromLeft (oneW); s.removeFromLeft (10);
     oneKnob (cBoost, boostKnob);
-    if (extra != nullptr)
-    {
-        cExtra = s.removeFromLeft (proc.config.amps[(size_t) shown].extra.width); s.removeFromLeft (10);
-        extra->setBounds (cExtra.reduced (12, 0).withHeight (30).withY (cExtra.getY() + 58));
-    }
-    cLevel = s.removeFromLeft (110); s.removeFromLeft (10);
+    if (cards != nullptr) { cards->setBounds (s.removeFromLeft (cards->width())); s.removeFromLeft (10); }
+    cLevel = s.removeFromLeft (124); s.removeFromLeft (10);
     if (level != nullptr) oneKnob (cLevel, *level);
-    cRoom = s.removeFromRight (180); s.removeFromRight (10);
+    cRoom = s.removeFromRight (tight ? 154 : 180); s.removeFromRight (10);
     cCab = s;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 64, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);

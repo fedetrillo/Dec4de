@@ -15,12 +15,13 @@ public:
         auto P = [&] (const char* id) { return s.getRawParameterValue (pre + id); };
         pVolume = P ("volume"); pTone = P ("tone"); pJack = P ("jack"); pVersion = P ("version"); pStandby = P ("standby");
     }
-    void prepare (double sampleRate, const double (&rate)[2]) override
+    void prepare (const Spec& s) override
     {
+        const double sampleRate = s.sampleRate;
         sVolume.reset (sampleRate, 0.05); sTone.reset (sampleRate, 0.05); sSwitch.reset (sampleRate, 0.008);
         snap();
         for (int q = 0; q < 2; ++q)
-            for (int y = 0; y < 2; ++y) { c.y66 = y == 1; amp[q][y].setParams (c); amp[q][y].prepare (rate[q]); }
+            for (int y = 0; y < 2; ++y) { c.y66 = y == 1; amp[q][y].setParams (c); amp[q][y].prepare (s.circuitRate[q]); }
     }
     void reset (int q) override { snap(); amp[q][version].reset(); }
     void beginBlock (const Transport&) override
@@ -64,10 +65,10 @@ private:
 
 AmpDef thunderAmp()
 {
-    return { "td_", "THUND3R", "THUND3R: 1965 two-knob 35 W combo, 1x15\"", decade::SpeakerBank::thunder15,
+    return { "td_", "THUND3R", "1965 two-knob 35 W combo, 1x15\"", tagClean | tagCrunch, decade::SpeakerBank::thunder15,
              { 4.5f, 9.5f, -10.5f, -10.5f, -0.5f, 9, 3, -17, 2, -1, 4, -14 },
              &thunderkit::presets, &thunderkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<ThunderVoice> (s, p); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<ThunderFace> (s, p, v); },
-             { "CIRCUIT", "version", { "1965", "1966" }, 136 } };
+             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpCards> { return std::make_unique<SwitchCard> (s, p + "version", "CIRCUIT", juce::StringArray { "1965", "1966" }, 136); } };
 }

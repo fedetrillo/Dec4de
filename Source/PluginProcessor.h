@@ -10,6 +10,7 @@
 #include "dsp/PignosePreamp.h"
 #include "dsp/MiniSpeaker.h"
 #include "ui/Advanced.h"
+#include "ui/TunerKit.h"
 
 class DecadeOctProcessor : public juce::AudioProcessor
 {
@@ -46,7 +47,6 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    enum Mode { modeNormal = 0, modeSaturation, modeFuzz };
     // CAB, by size: the combo's own 8", the 2" and 5" from P1GNO1SE, the generic 6..12", IR
     enum Cab { cabOriginal = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
@@ -54,6 +54,7 @@ public:
     decade::Advanced adv;
 
     // metering for the UI (peak, linear)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, gateOpen { 0.0f }, limitGR { 0.0f };
 
     // AUTO input: listen to the raw input for a few seconds, then set INPUT so
@@ -76,6 +77,7 @@ private:
     decade::NoiseGate gate;
     decade::CabVoicing cab;
     decade::DecadeSpeaker speaker;
+    decade::DecadeSpeakerStock stockSpeaker;   // ORIGINAL voicing
     decade::MiniSpeaker mini;
     decade::PignoseSpeaker pig;
     decade::PignoseLid lidFilter;
@@ -103,7 +105,7 @@ private:
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pPre, *pMode, *pPost, *pLow, *pMid, *pHigh,
                        *pOctOn, *pOctPos, *pDry, *pUp, *pD1, *pD2, *pTrack, *pOctTone,
-                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLid, *pLimit, *pPowerAmp, *pHQ;
+                       *pFzDrive, *pFzGate, *pFzTone, *pFzBlend, *pFzVol, *pRoomOn, *pRoomMix, *pRoomSize, *pCabOn, *pCabType, *pLid, *pLimit, *pPowerAmp, *pHQ, *pVoicing;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DecadeOctProcessor)
 };
