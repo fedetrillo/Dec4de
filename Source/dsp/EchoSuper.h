@@ -70,6 +70,52 @@ namespace echosuper
             return ((c3 * t + c2) * t + c1) * t + y1;
         }
     };
+
+    // motor, capstan and the state of the tape, for the machines with two speeds (cm, seconds)
+    struct Deck
+    {
+        double fs = 96000.0, h = 1.0 / 96000.0, motor = 1.0, cms = 44.0, speed = 44.0, S = 0.0, stopped = 0.0, stretch = 1.0, p1 = 0.1, p2 = 0.4, p3 = 0.7;
+        double drop = 1.0, dropTo = 1.0, dropT = 0.0, splice = 0.0;
+        bool dirty = false;
+        OnePole d1, d2; tape::Noise n, rnd;
+        static constexpr double kLoop = 51.0;
+        void prepare (double f) { fs = f; h = 1.0 / f; d1.setLowPass (f, 1.2); d2.setLowPass (f, 1.2); n.s = 0x6200u; rnd.s = 0x5EED62u; }
+        void reset (double want, bool on, double str)
+        {
+            motor = on ? 1.0 : 0.0; cms = want; speed = motor * cms; S = stopped = 0.0; stretch = str; d1.reset(); d2.reset();
+            drop = dropTo = 1.0; dropT = splice = 0.0; dirty = false;
+        }
+        // true: stood still for three seconds, wipe the tape
+        inline bool step (double want, bool on, double str, double wow, double wear)
+        {
+            cms += (want - cms) * 9.0 / fs;                            // pole-changing motor: a tenth of a second and a bit
+            motor = std::clamp (motor + (on ? 1.0 / 0.15 : -1.0 / 0.35) / fs, 0.0, 1.0);
+            auto osc = [this] (double& p, double hz) { p += hz / fs; if (p >= 1.0) p -= 1.0; return std::sin (2.0 * kPi * p); };
+            const double d = d2.lowPass (d1.lowPass (n.next())) * std::sqrt (fs / 1.2) * 0.9;
+            const double w = 0.45 * osc (p1, cms / kLoop) + 0.30 * osc (p2, cms * 0.105) + 0.08 * osc (p3, 24.9) + 0.35 * std::clamp (d, -2.0, 2.0);
+            speed = motor * motor * (3.0 - 2.0 * motor) * cms * (1.0 + 0.01 * (wow * 1.2 + wear * 0.5) * w);
+            stretch += (str - stretch) * 7.0 / fs;
+            if (speed >= 0.4) { S += speed * h; stopped = 0.0; dirty = true; return false; }
+            speed = 0.0;
+            if ((stopped += h) > 3.0 && dirty) { dirty = false; return true; }
+            return false;
+        }
+        // worn oxide: short dips, and one at the splice each time the loop comes round
+        inline double dropout (double wear)
+        {
+            if (wear < 0.01 || speed <= 0.0) return 1.0;
+            dropT -= speed / (cms * fs); splice += speed * h;
+            if (dropT <= 0.0)
+            {
+                const double r = 0.5 * (rnd.next() + 1.0);
+                if (dropTo < 1.0) { dropTo = 1.0; dropT = (0.05 + 1.6 * r) * (1.3 - wear); }
+                else { dropTo = 1.0 - wear * (0.15 + 0.65 * r); dropT = 0.008 + 0.05 * r; }
+            }
+            if (splice > kLoop) { splice = 0.0; dropTo = 1.0 - 0.6 * wear; dropT = 0.012; }
+            drop += (dropTo - drop) * 250.0 / fs;
+            return drop;
+        }
+    };
 }
 
 class EchoSuper
@@ -96,8 +142,7 @@ public:
     void prepare (double sampleRate)
     {
         fs = sampleRate; h = 1.0 / fs;
-        drift1.setLowPass (fs, 1.2); drift2.setLowPass (fs, 1.2);
-        nTr.s = 0x6200u; rnd.s = 0x5EED62u;
+        deck.prepare (fs);
         for (int c = 0; c < 2; ++c)
         {
             auto& s = ch[c];
@@ -112,8 +157,7 @@ public:
     }
     void reset()
     {
-        motor = par.motor ? 1.0 : 0.0; cms = par.presto ? kFast : kSlow; speed = motor * cms; S = 0.0; stopped = 0.0; stretchNow = par.stretch;
-        drift1.reset(); drift2.reset(); drop = dropTo = 1.0; dropT = splice = 0.0; meter = 0.0; dirty = false;
+        deck.reset (par.presto ? kFast : kSlow, par.motor, par.stretch); meter = 0.0;
         for (int k = 0; k < 3; ++k) gHead[k] = wantHead (k);
         gB = par.reverb ? 1.0 : 0.0; gSend = par.send ? 1.0 : 0.0;
         setLoss();
@@ -142,7 +186,7 @@ public:
         if (first || a || b || c) last = k;
         first = false;
         if (std::abs (p.wear - wearNow) > 1e-3) { wearNow = p.wear; for (auto& s : ch) s.wearLp.setLowPass (fs, 20000.0 * std::pow (0.14, p.wear), 0.6); }
-        if (std::abs (cms - lossAt) > 0.2) setLoss();
+        if (std::abs (deck.cms - lossAt) > 0.2) setLoss();
     }
 
     // volts at the INSTR. 1 jack -> volts at the output socket
@@ -150,14 +194,14 @@ public:
     {
         transport();
         const int n = par.stereo ? 2 : 1;
-        const double dp = dropout();
+        const double dp = deck.dropout (par.wear);
         for (int c = 0; c < n; ++c) out[c] = side (ch[c], in[c], dp);
         if (n == 1) out[1] = out[0];
     }
 
     double recordLevel() const { return meter / kNominal; }      // 1 = the magic band just closes
-    double tapeSpeed() const { return speed; }                   // cm/s
-    bool running() const { return speed > 0.4; }
+    double tapeSpeed() const { return deck.speed; }                   // cm/s
+    bool running() const { return deck.speed > 0.4; }
     static constexpr double kNominal = 11.0;                     // peak volts at the record heads: 22 V behind the doubler shut an EM84
 
     struct Idle { double p1, p5a, k5a, p5b, p3b, k3b, p3a; };
@@ -273,22 +317,14 @@ private:
 
     void setLoss()
     {   // spacing and gap losses go with the wavelength: at 22 cm/s they start an octave lower
-        lossAt = cms; const double r = std::max (0.2, cms / kFast);
+        lossAt = deck.cms; const double r = std::max (0.2, deck.cms / kFast);
         for (auto& s : ch) { s.l1.setLowPass (fs, kLossHz * r); s.loss.setLowPass (fs, std::min (12000.0 * r, 0.4 * fs), 0.72); }
     }
 
     inline void transport()
     {
-        const double want = par.presto ? kFast : kSlow;
-        cms += (want - cms) * 9.0 / fs;                            // pole-changing motor: a tenth of a second and a bit
-        motor = std::clamp (motor + (par.motor ? 1.0 / 0.15 : -1.0 / 0.35) / fs, 0.0, 1.0);
-        auto osc = [this] (double& p, double hz) { p += hz / fs; if (p >= 1.0) p -= 1.0; return std::sin (2.0 * kPi * p); };
-        const double d = drift2.lowPass (drift1.lowPass (nTr.next())) * std::sqrt (fs / 1.2) * 0.9;
-        const double w = 0.45 * osc (p1, cms / 51.0) + 0.30 * osc (p2, cms * 0.105) + 0.08 * osc (p3, 24.9) + 0.35 * std::clamp (d, -2.0, 2.0);
-        speed = motor * motor * (3.0 - 2.0 * motor) * cms * (1.0 + 0.01 * (par.wow * 1.2 + par.wear * 0.5) * w);
-        stretchNow += (par.stretch - stretchNow) * 7.0 / fs;
-        if (speed < 0.4) { speed = 0.0; if ((stopped += h) > 3.0 && dirty) { for (auto& s : ch) { s.tape.reset(); for (auto& q : s.p) q = 0; } dirty = false; } }
-        else { S += speed * h; stopped = 0.0; dirty = true; }
+        if (deck.step (par.presto ? kFast : kSlow, par.motor, par.stretch, par.wow, par.wear))
+            for (auto& s : ch) { s.tape.reset(); for (auto& q : s.p) q = 0; }
         for (int k = 0; k < 3; ++k) gHead[k] += (wantHead (k) - gHead[k]) * 200.0 / fs;       // keys: no clicks
         gB += ((par.reverb ? 1.0 : 0.0) - gB) * 200.0 / fs; gSend += ((par.send ? 1.0 : 0.0) - gSend) * 200.0 / fs;
     }
@@ -302,23 +338,23 @@ private:
         const double orig = s.rec.v[4];
         s.last = heads; meter = std::max (meter * (1.0 - 6.0 / fs), std::abs (heads));
         double v = 0.0;
-        if (speed > 0.0)
+        if (deck.speed > 0.0)
         {
             const double worn = 1.0 + 0.8 * par.wear, at = kOxide / worn;
-            s.tape.record (s.oxide.process (heads * gSend / at) * at, S);
+            s.tape.record (s.oxide.process (heads * gSend / at) * at, deck.S);
             // the tape passes ECHO 3's head first, then 2, then 1; each one that is on wipes part of what is there
             const double keep1 = 1.0 - 0.35 * std::min (1.0, gHead[0]), keep2 = keep1 * (1.0 - 0.35 * std::min (1.0, gHead[1]));
             const double g[3] { gHead[0], gHead[1] * keep1, gHead[2] * keep2 };
             for (int k = 0; k < 3; ++k)
             {
-                const double a = s.tape.play (S - stretchNow * (kPlayA + kStep * k), s.p[k]);
+                const double a = s.tape.play (deck.S - deck.stretch * (kPlayA + kStep * k), s.p[k]);
                 v += g[k] * a;
-                if (gB > 1e-3) v += g[k] * gB * s.tape.play (S - stretchNow * (kPlayB + kStep * k), s.p[3 + k]);
+                if (gB > 1e-3) v += g[k] * gB * s.tape.play (deck.S - deck.stretch * (kPlayB + kStep * k), s.p[3 + k]);
                 else s.p[3 + k] = s.p[k] > 0 ? std::min (s.p[3 + k], s.p[k]) : 0;
             }
-            v *= dp * std::min (1.0, speed / kSlow) * (1.0 - 0.3 * gB);
+            v *= dp * std::min (1.0, deck.speed / kSlow) * (1.0 - 0.3 * gB);
         }
-        v += s.hissHp.process (s.noise.next()) * par.hiss * par.hiss * 0.45 * (speed > 0.0 ? 1.0 : 0.3);
+        v += s.hissHp.process (s.noise.next()) * par.hiss * par.hiss * 0.45 * (deck.speed > 0.0 ? 1.0 : 0.3);
         v = s.head.highPass (s.loss.process (s.l1.lowPass (v)));
         if (par.wear > 1e-3) v = s.wearLp.process (v);
         const double o = playAmp (s, echomini::rails (-v * kHead, 90.0, 35.0));
@@ -332,29 +368,13 @@ private:
         n.solve ([] (const double*, double*, double (&)[1][1]) {});
         return n.v[3];
     }
-    inline double dropout()
-    {
-        if (par.wear < 0.01 || speed <= 0.0) return 1.0;
-        const double step = speed / (cms * fs); dropT -= step; splice += speed * h;
-        if (dropT <= 0.0)
-        {
-            const double r = 0.5 * (rnd.next() + 1.0);
-            if (dropTo < 1.0) { dropTo = 1.0; dropT = (0.05 + 1.6 * r) * (1.3 - par.wear); }
-            else { dropTo = 1.0 - par.wear * (0.15 + 0.65 * r); dropT = 0.008 + 0.05 * r; }
-        }
-        if (splice > 51.0) { splice = 0.0; dropTo = 1.0 - 0.6 * par.wear; dropT = 0.012; }
-        drop += (dropTo - drop) * 250.0 / fs;
-        return drop;
-    }
-
     static constexpr double kDryG = 0.305, kTrim = 0.35;
     Params par;
     std::array<double, 5> last {};
-    bool first = true, dirty = false;
+    bool first = true;
     double fs = 96000.0, h = 1.0 / 96000.0, rTop = 250e3, wearNow = -1.0, lossAt = 0.0, meter = 0.0;
-    double motor = 1.0, cms = kFast, speed = kFast, S = 0.0, stopped = 0.0, stretchNow = 1.0, p1 = 0.1, p2 = 0.4, p3 = 0.7;
-    double gHead[3] {}, gB = 0.0, gSend = 1.0, drop = 1.0, dropTo = 1.0, dropT = 0.0, splice = 0.0;
-    OnePole drift1, drift2; tape::Noise nTr, rnd;
+    double gHead[3] {}, gB = 0.0, gSend = 1.0;
+    echosuper::Deck deck;
     Side ch[2];
 };
 
