@@ -16,7 +16,8 @@ namespace decade
 class SpringTank
 {
 public:
-    void prepare (double sampleRate)
+    // hold, size: a shorter tank keeps less on each trip and has less spring to travel
+    void prepare (double sampleRate, double hold = 1.0, double size1 = 1.0)
     {
         ratio = std::max (1, (int) std::lround (sampleRate / 24000.0));
         fs = sampleRate / ratio;
@@ -33,8 +34,9 @@ public:
             line[s].assign ((size_t) size, 0.0);
             // one trip takes about T; the chains already hold part of it
             const double lag = kStretch * (1.0 - kA) / (1.0 + kA);
-            pre[s] = travel[s] * fs - kIn * lag;
-            loop[s] = 2.0 * travel[s] * fs - kLoop * lag;
+            pre[s] = std::max (1.0, travel[s] * size1 * fs - kIn * lag);
+            loop[s] = 2.0 * travel[s] * size1 * fs - kLoop * lag;
+            keep[s] = (s ? 0.80 : 0.83) * hold;
         }
         outHp.setHighPass (fs, 90.0, 0.7);
         reset();
@@ -99,7 +101,7 @@ private:
         for (int s = 0; s < 2; ++s)
         {
             r[s] = loopHp[s].process (loopLp[s].process (r[s]));
-            y[s] = v[s] - (s ? 0.80 : 0.83) * r[s];           // the ends reflect with the sign turned over
+            y[s] = v[s] - keep[s] * r[s];           // the ends reflect with the sign turned over
         }
         line[0][(size_t) (w & (size - 1))] = y[0] + 0.06 * y[1];   // a little crosstalk through the frame
         line[1][(size_t) (w & (size - 1))] = y[1] + 0.06 * y[0];
@@ -113,6 +115,6 @@ private:
     Ap in[kIn], back[kLoop];
     std::vector<double> line[2];
     double inLine[2][kInLine] {};
-    double pre[2] {}, loop[2] {}, wob[2] {}, goal[2] {}, last = 0.0, next = 0.0;
+    double pre[2] {}, loop[2] {}, keep[2] { 0.83, 0.80 }, wob[2] {}, goal[2] {}, last = 0.0, next = 0.0;
 };
 } // namespace decade

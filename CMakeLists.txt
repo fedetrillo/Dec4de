@@ -471,8 +471,10 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/suite/CameranoEntry.cpp
     Source/camerano/CameranoFace.cpp
     Source/suite/Tr70Entry.cpp
-    Source/tr70/Tr70Face.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img)
+    Source/tr70/Tr70Face.cpp
+    Source/suite/MvalveEntry.cpp
+    Source/mvalve/MvalveFace.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
@@ -763,6 +765,12 @@ juce_add_binary_data(Tr70Img HEADER_NAME Tr70Img.h NAMESPACE Tr70Img SOURCES
     Resources/tr70/knob.jpg)
 set_target_properties(Tr70Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(MvalveImg HEADER_NAME MvalveImg.h NAMESPACE MvalveImg SOURCES
+    Resources/mvalve/panel.jpg
+    Resources/mvalve/panel_on.jpg
+    Resources/mvalve/knob.jpg)
+set_target_properties(MvalveImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
 juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
@@ -786,7 +794,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/b1.jpg
     Resources/suite/cm.jpg
     Resources/suite/bk.jpg
-    Resources/suite/sf.jpg)
+    Resources/suite/sf.jpg
+    Resources/suite/mv.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
