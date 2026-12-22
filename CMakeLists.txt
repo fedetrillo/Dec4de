@@ -426,10 +426,22 @@ target_sources(Suprem PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
-# ---- Guitar suite: every guitar amp in one plugin (Source/suite; the list is in GuitarSuite.cpp)
-set(SUITE_SOURCES
+# ---- The suites: every guitar amp in one plugin, every bass amp in another (Source/suite; the lists are in GuitarSuite.cpp
+# and BassSuite.cpp)
+set(SUITE_SOURCES       # the plugin itself, and the amps that are in both
     Source/suite/SuiteProcessor.cpp
     Source/suite/SuiteEditor.cpp
+    Source/suite/AmpGallery.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp
+    Source/suite/Ps41Entry.cpp
+    Source/ps41/Ps41Face.cpp
+    Source/suite/CityEntry.cpp
+    Source/city/CityFace.cpp
+    Source/suite/SansEntry.cpp
+    Source/sans/SansFace.cpp)
+set(SUITE_IMAGES SuiteImg Ps41Data CityImg SansImg)
+set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/suite/ThunderEntry.cpp
     Source/suite/SportsmanEntry.cpp
     Source/suite/SupremEntry.cpp
@@ -441,12 +453,6 @@ set(SUITE_SOURCES
     Source/suite/Tube2Entry.cpp
     Source/suite/RockAceEntry.cpp
     Source/suite/G257Entry.cpp
-    Source/suite/Ps41Entry.cpp
-    Source/ps41/Ps41Face.cpp
-    Source/suite/CityEntry.cpp
-    Source/city/CityFace.cpp
-    Source/suite/SansEntry.cpp
-    Source/sans/SansFace.cpp
     Source/g257/G257Face.cpp
     Source/rockace/RockAceFace.cpp
     Source/honey/HoneyFace.cpp
@@ -454,13 +460,13 @@ set(SUITE_SOURCES
     Source/mahaffay/MahaffayFace.cpp
     Source/pignose/PignoseFace.cpp
     Source/amper/AmperFace.cpp
-    Source/suite/AmpGallery.cpp
     Source/decade/DecadeFace.cpp
     Source/thunder/ThunderFace.cpp
     Source/sportsman/SportsmanFace.cpp
-    Source/suprem/SupremFace.cpp
-    Source/ui/AdvancedPanel.cpp
-    Source/ui/Common.cpp)
+    Source/suprem/SupremFace.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
+set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES})
+set(BASS_IMAGES ${SUITE_IMAGES})
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -477,7 +483,25 @@ juce_add_plugin(GuitarSuite
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Distortion)
 
-target_sources(GuitarSuite PRIVATE Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+target_sources(GuitarSuite PRIVATE ${GUITAR_SOURCES})
+
+juce_add_plugin(BassSuite
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.basssuite"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Bu01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "ZURR4 B4SS"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(BassSuite PRIVATE ${BASS_SOURCES})
 
 # ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
 juce_add_plugin(EchoMini
@@ -716,7 +740,7 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -751,7 +775,8 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data Ps41Data CityImg SansImg)
+target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
+target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -877,10 +902,16 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSuite PRODUCT_NAME "RenderSuite")
-    target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+    target_sources(RenderSuite PRIVATE tests/render_suite.cpp ${GUITAR_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data Ps41Data CityImg SansImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE ${GUITAR_IMAGES} DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderBassSuite PRODUCT_NAME "RenderBassSuite")
+    target_sources(RenderBassSuite PRIVATE tests/render_suite.cpp ${BASS_SOURCES})
+    target_compile_options(RenderBassSuite PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderBassSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 B4SS")
+    target_link_libraries(RenderBassSuite PRIVATE ${BASS_IMAGES} DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
