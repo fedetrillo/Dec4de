@@ -62,10 +62,10 @@ public:
 private:
     static constexpr int kChunk = 32;
 
-    decade::ThunderAmp amp[2];          // [quality]
+    decade::ThunderAmp amp[2][2];        // [quality][0 = 1965, 1 = 1966]: both settled in prepare, so switching is instant
     decade::PignoseBoost boost[2];       // [quality]
     bool boostWasOn = false;
-    int lastQ = -1, qualityPad[2] {};
+    int lastQ = -1, version = 0, qualityPad[2] {};
     decade::ThunderSpeaker speaker;
     decade::PignoseSpeaker pig;
     decade::PignoseLid lidFilter;
@@ -93,10 +93,10 @@ private:
     double sr = 48000.0;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sBoost, sVolume, sTone, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain;
+    juce::SmoothedValue<float> sBoost, sVolume, sTone, sInGain, sOutGain, sRoomMix, sRoomGain, sSwitch, sPower, sCabGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
-    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pVolume, *pTone, *pJack, *pStandby, *pPower, *pLid,
+    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pVolume, *pTone, *pJack, *pVersion, *pStandby, *pPower, *pLid,
                        *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThunderProcessor)

@@ -17,6 +17,12 @@
 //
 // The voltage chart on the drawing (plates 247 / 172 / 210 V, 6L6 cathodes 31.5 V) is what this model
 // is checked against; the drawing's own estimates for nodes A and B do not agree with that chart.
+//
+// The 1966 version comes from C. J. Poulos' tracing of his own amp (2004) and two redraws that agree with it:
+//   silicon rectifier, 380 V at idle; V1 cathode 3k3; 110k at the top of TONE;
+//   V2a 3k9 UNbypassed, V2b 2k2 || 35u - the other way round from 1965. V2b then has far more gain than
+//   the 12k / 282k divider takes away, so V4 is driven well over twice as hard as V3 and clips long before it.
+//
 // Not on the drawing, chosen here: transformer inductance (12 H per half) and winding resistance,
 // valve input capacitances, the rectifier's regulation (set for 425 V at idle), the guitar's
 // source resistance (10k), how the LO jack is switched, and the speaker's impedance curve (with no feedback the amp follows it).
@@ -107,6 +113,7 @@ public:
     {
         double volume = 0.5, tone = 0.5;   // knob travel 0..1
         bool lo = false;                   // LO jack: the other jack's 47k goes to ground (about -7 dB)
+        bool y66 = false;                  // 1966 circuit instead of 1965 (settles again: call only when it changes)
         bool standby = false;              // high tension off: the amp dies away and swells back
     };
 
@@ -116,7 +123,10 @@ public:
         buildNet();
         leak.setLowPass (fs, std::min (14000.0, 0.4 * fs), 0.6);   // transformer capacitance
         s = State();
-        s.v2b.Rk = 3.9e3; s.v2b.Ck = 0.0; s.v2b.Rl = 470e3;
+        s.v2b.Rl = 470e3;
+        auto& open = cur.y66 ? s.v2a : s.v2b;          // the half with 3k9 and no bypass capacitor
+        open.Rk = 3.9e3; open.Ck = 0.0;
+        rk1 = cur.y66 ? 3.3e3 : 3.9e3;
         s.v2b.ip = 0.5e-3; s.v2b.vc = s.v2b.vp = 210.0;
         settle();
         idle = s;
@@ -127,8 +137,9 @@ public:
 
     void setParams (const Params& p)
     {
-        const bool net = p.volume != cur.volume || p.tone != cur.tone;
+        const bool net = p.volume != cur.volume || p.tone != cur.tone, version = p.y66 != cur.y66;
         cur = p;
+        if (version && fs > 0.0) { prepare (fs); return; }
         if (net && fs > 0.0) buildNet();
     }
 
@@ -184,7 +195,7 @@ public:
             s.capJ[c] = k.trap ? 2.0 * k.G * vv - s.capJ[c] : k.G * vv;
         }
         s.ip1 = I; s.g2 = U; s.vp1 = v[0];
-        s.vk1 += h / 35e-6 * (I - s.vk1 / 3.9e3);
+        s.vk1 += h / 35e-6 * (I - s.vk1 / rk1);
 
         // ---- V2a drives V3 and, through 270k / 12k, the inverter V2b, which drives V4
         s.v2a.process (U, s.B, s.vkP, h);
@@ -199,11 +210,17 @@ public:
 
         // ---- supply
         {
-            const double drop = std::max (0.0, kRaw - s.D);       // k I^(2/3) + R I = drop
-            double x = s.rx;
-            for (int it = 0; it < 3; ++it) x = std::max (1e-3, x - (kRrect * x * x * x + kRectK * x * x - drop) / (3.0 * kRrect * x * x + 2.0 * kRectK * x + 1e-9));
-            s.rx = x;
-            const double iRect = drop > 0.0 && ! cur.standby ? x * x * x : 0.0;
+            double iRect = 0.0;
+            if (cur.y66) iRect = std::max (0.0, 401.0 - s.D) / 150.0;      // silicon: only the windings' resistance
+            else
+            {
+                const double drop = std::max (0.0, kRaw - s.D);            // 5U4: k I^(2/3) + R I = drop
+                double x = s.rx;
+                for (int it = 0; it < 3; ++it) x = std::max (1e-3, x - (kRrect * x * x * x + kRectK * x * x - drop) / (3.0 * kRrect * x * x + 2.0 * kRectK * x + 1e-9));
+                s.rx = x;
+                iRect = drop > 0.0 ? x * x * x : 0.0;
+            }
+            if (cur.standby) iRect = 0.0;
             const double iDC = (s.D - s.C) / 1e3, iCB = (s.C - s.B) / 27e3, iBA = (s.B - s.A) / 100e3;
             s.D += h / 20e-6 * (iRect - s.i1 - s.i2 - iDC);
             s.C += h / 30e-6 * (iDC - s.is - iCB);
@@ -247,7 +264,7 @@ private:
         const double vol = mahaffay::aTaper (cur.volume), ton = mahaffay::aTaper (cur.tone);
         res (0, -1, 100e3);
         res (1, 2, 500e3 * (1.0 - vol)); res (2, -1, 500e3 * vol);
-        res (2, 4, 150e3); res (3, -1, 100e3);
+        res (2, 4, 150e3); res (3, -1, cur.y66 ? 110e3 : 100e3);
         res (3, 5, 500e3 * (1.0 - ton)); res (5, 4, 500e3 * ton);
         for (auto& c : caps) { c.G = (c.trap ? 2.0 : 1.0) * c.C / h; add (c.a, c.b, c.G); }
         for (int i = 0; i < kN; ++i) G[i][kN + i] = 1.0;
@@ -306,14 +323,15 @@ private:
             const double q = 20.0 * h;
             s.A += q * (s.B - 100e3 * iBA - s.A);
             s.B += q * (s.C - 27e3 * (iBA + iV2) - s.B);
-            s.vk1 += q * (s.ip1 * 3.9e3 - s.vk1);
-            s.v2a.vk += q * (s.v2a.ip * 2.2e3 - s.v2a.vk);
+            s.vk1 += q * (s.ip1 * rk1 - s.vk1);
+            for (auto* t : { &s.v2a, &s.v2b }) if (t->Ck > 0.0) t->vk += q * (t->ip * t->Rk - t->vk);
         }
     }
 
     double fs = 0.0, h = 1.0 / 96000.0;
     double Z[kN][kN] {};
     Params cur;
+    double rk1 = 3.9e3;
     State s, idle;
     Biquad leak;
 };

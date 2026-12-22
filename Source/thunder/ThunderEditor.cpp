@@ -147,6 +147,7 @@ ThunderEditor::ThunderEditor (ThunderProcessor& p)
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       volume (p.apvts, "volume", "VOL", true), tone (p.apvts, "tone", "TONE", true), lid (p.apvts, "lid", "LID"),
       jacks (p.apvts, "jack"), standby (p.apvts, "standby", true), power (p.apvts, "power", false),
+      version (p.apvts, "version", { "1965", "1966" }),
       boostKnob (p.apvts, "boost", "BOOST"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
@@ -202,7 +203,7 @@ ThunderEditor::ThunderEditor (ThunderProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &jacks, &volume, &tone, &standby, &power, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &jacks, &volume, &tone, &standby, &power, &version, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -346,6 +347,7 @@ void ThunderEditor::paint (Graphics& g)
 
     g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom()));
     g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) getWidth());
+    paintCard (g, cYear, "CIRCUIT", true, false);
     paintCard (g, cBoost, "BOOST", true, false);
     paintCard (g, cRoom, {}, true, false);
     paintCard (g, cCab, {}, true, false);
@@ -419,7 +421,9 @@ void ThunderEditor::resized()
     s.removeFromRight (10);
     drawer = getLocalBounds().withTop (kClosedH);
     advPanel.setBounds (drawer);
-    cBoost = s.removeFromLeft (150); s.removeFromLeft (10);
+    cYear = s.removeFromLeft (136); s.removeFromLeft (10);
+    version.setBounds (cYear.reduced (12, 0).withHeight (30).withY (cYear.getY() + 54));
+    cBoost = s.removeFromLeft (130); s.removeFromLeft (10);
     cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
     constexpr int kH = 100;

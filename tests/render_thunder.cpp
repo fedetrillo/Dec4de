@@ -50,7 +50,7 @@ int main (int argc, char** argv)
     std::vector<Scene> scenes {
         { "01_crunch",       { {"volume",6},{"tone",7} } },
         { "02_edge",         { {"volume",4},{"tone",7.5f} } },
-        { "03_flat_out",     { {"volume",10},{"tone",7} } },
+        { "03_flat_out",     { {"output",-8},{"volume",10},{"tone",7} } },
         { "04_tone_dark",    { {"volume",7},{"tone",3} } },
         { "05_tone_bright",  { {"volume",5},{"tone",10} } },
         { "06_lo_clean",     { {"volume",3.5f},{"tone",9.5f},{"jack",1} } },
@@ -58,6 +58,8 @@ int main (int argc, char** argv)
         { "08_collapse",     { {"volume",10},{"tone",9},{"boost",20} } },
         { "09_12in",         { {"volume",6.5f},{"tone",7.5f},{"cabmodel",6} } },
         { "10_no_cab",       { {"volume",6},{"tone",7},{"cabon",0} } },
+        { "12_1966_crunch",  { {"version",1},{"volume",6.5f},{"tone",7} } },
+        { "13_1966_flat_out",{ {"output",-8},{"version",1},{"volume",10},{"tone",7} } },
         { "11_power_off",    { {"power",0} } },
     };
 
@@ -97,6 +99,24 @@ int main (int argc, char** argv)
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 2, 24, {}, 0));
         w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
+    }
+    {   // switching 1965 / 1966 while playing: no bursts, no NaNs
+        ThunderProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi; float steady = 0.0f, step = 0.0f, last = 0.0f; bool finite = true;
+        for (int b = 0; b < 600; ++b)
+        {
+            if (b % 60 == 59) setP (proc, "version", (float) ((b / 60) % 2 == 0));
+            juce::AudioBuffer<float> io (2, block);
+            for (int i = 0; i < block; ++i) { io.setSample (0, i, 0.1f * std::sin ((float) ((b * block + i) % 48000) * 0.0288f)); io.setSample (1, i, 0.0f); }
+            proc.processBlock (io, midi);
+            for (int i = 0; i < block; ++i)
+            {
+                const float y = io.getSample (0, i), d = std::abs (y - last); last = y;
+                finite = finite && std::isfinite (y);
+                if (b > 20 && b < 59) steady = juce::jmax (steady, d); else if (b >= 59) step = juce::jmax (step, d);
+            }
+        }
+        printf ("version switch: largest step %.4f (steady tone %.4f) finite=%d %s\n", step, steady, finite, finite && step < 2.0f * steady ? "OK" : "FAILED");
     }
     // also the dry DI for reference
     { auto f = outDir.getChildFile ("00_DI.wav"); f.deleteFile(); juce::WavAudioFormat wav;
