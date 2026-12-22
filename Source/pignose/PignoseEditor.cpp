@@ -21,6 +21,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
       advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
+    face.drive = &p.drive;
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
@@ -108,7 +109,7 @@ void PignoseEditor::timerCallback()
     outLv = jmax (proc.outLevel.load(), outLv * 0.85f);
     grLv = jmax (proc.limitGR.load(), grLv * 0.85f);
     repaint (grRect.expanded (2)); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
-    face.tick (proc.drive.load());
+    face.tick();
 
     float autoDb;
     if (proc.takeAutoResult (autoDb))
@@ -166,7 +167,7 @@ void PignoseEditor::resized()
 {
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
-    stage = r.removeFromTop (PignoseFace::kHeight);
+    stage = r.removeFromTop (face.height());
 
     // ---- top bar (same as the rest of the family)
     auto t = topBar.reduced (20, 8);

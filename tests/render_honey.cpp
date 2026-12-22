@@ -1,7 +1,9 @@
 // Offline render: synthesised plucked-string riff through the full plugin chain.
 #include "../Source/honey/HoneyProcessor.h"
+#include "../Source/ui/AdvancedPanel.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
+#include "tuner_shots.h"
 
 static juce::AudioBuffer<float> makeRiff (double fs)
 {
@@ -47,7 +49,8 @@ int main (int argc, char** argv)
         { "05_dying_battery",   { {"drive",7.5f},{"volume",8},{"battery",1} } },
         { "06_tone0",           { {"drive",6},{"tone",0} } },
         { "07_tone10",          { {"drive",6},{"tone",10} } },
-        { "08_cab12_room",      { {"drive",6},{"cabtype",4},{"roommix",0.3f} } },
+        { "08_cab12_room",      { {"drive",6},{"cabtype",5},{"roommix",0.3f} } },
+        { "09_cab5_pig",        { {"drive",6},{"cabtype",1},{"roommix",0.2f} } },
         { "09_nocab",           { {"drive",6},{"cabon",0},{"roomon",0} } },
         { "10_hq_full",         { {"hq",1},{"drive",10},{"volume",8} } },
     };
@@ -89,5 +92,26 @@ int main (int argc, char** argv)
         auto f = outDir.getChildFile ("gui.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
+    {   // GUI snapshot with the ADVANCED drawer open while the riff plays (EQ, cut slopes, clipper)
+        HoneyProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block);
+        for (auto [id, v] : std::vector<std::pair<const char*, float>> { {"eqon",1},{"eq1gain",3},{"eq2gain",-4},{"eq3gain",4},{"eq3freq",800},
+                                                                      {"eq5gain",-3},{"eq6gain",-5},{"eq6freq",7000},{"lowcut",40},{"lowslope",3},{"highcut",9000},
+                                                                      {"limmode",1},{"limgain",4} })
+            setP (proc, id, v);
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi;
+        for (int s = 0; s + block <= juce::jmin (riff.getNumSamples(), (int) (fs * 3.0)); s += block)
+        { juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        for (auto* c : ed->getChildren())
+            if (auto* pnl = dynamic_cast<AdvancedPanel*> (c))
+                for (auto* a : pnl->getChildren())
+                    if (auto* an = dynamic_cast<AdvancedAnalyzer*> (a)) { for (int k = 0; k < 40; ++k) an->updateSpectrum(); }
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    { HoneyProcessor proc; tunerShots (proc, fs, block, outDir); }
     return 0;
 }

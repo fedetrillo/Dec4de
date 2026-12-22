@@ -140,7 +140,7 @@ void SuiteView::showAmp()
     level->slider.setTooltip ("Volume of this amp in the suite, after its circuit: it does not change the drive. Each amp remembers its own, so you can match them");
     addAndMakeVisible (*level);
     cards = def.makeCards != nullptr ? def.makeCards (proc.apvts, def.prefix) : nullptr;
-    if (cards != nullptr) addAndMakeVisible (*cards);
+    if (cards != nullptr) { cards->supply = &proc.supplyOf (a); addAndMakeVisible (*cards); }
     presetBox.clear (dontSendNotification);
     { int i = 0; for (auto& pr : def.presets()) presetBox.addItem (pr.name, ++i); }
     presetBox.setSelectedItemIndex (proc.presetIndex(), dontSendNotification);

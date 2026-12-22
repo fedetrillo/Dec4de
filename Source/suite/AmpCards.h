@@ -7,6 +7,7 @@ class AmpCards : public juce::Component
 public:
     virtual int width() const = 0;
     virtual void tick() {}          // from the editor's timer: dimmed controls
+    const std::atomic<float>* supply = nullptr;    // the amp's supply, in volts; the editor fills it in
 };
 
 // The simplest one: a card with a title and one selector.

@@ -245,9 +245,9 @@ PignoseFace::PignoseFace (AudioProcessorValueTreeState& s, const String& pre, st
     for (Component* c : std::initializer_list<Component*> { &volume, &battery, &lid, &boostKnob, &version }) addAndMakeVisible (c);
 }
 
-void PignoseFace::tick (float drive)
+void PignoseFace::tick()
 {
-    driveLv = jmax (drive, driveLv * 0.8f);
+    driveLv = jmax (drive != nullptr ? drive->load() : 0.0f, driveLv * 0.8f);
     repaint (ledRect.expanded (14).withTrimmedRight (-60));
     if (const float l = apvts.getRawParameterValue ("lid")->load(); l != lidShown) { lidShown = l; repaint (grille.expanded (8)); }
     lid.setAlpha (apvts.getRawParameterValue ("cabon")->load() > 0.5f ? 1.0f : 0.45f);

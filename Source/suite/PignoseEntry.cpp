@@ -114,21 +114,6 @@ private:
     std::atomic<float> *pVolume, *pBattery, *pVersion, *pFzOn, *pFzDrive, *pFzTone, *pFzGate, *pFzBlend, *pFzVol, *pCabOn;
 };
 
-class PignoseSuiteFace : public AmpFace
-{
-public:
-    PignoseSuiteFace (juce::AudioProcessorValueTreeState& s, const juce::String& pre, std::atomic<float>& v) : face (s, pre, v)
-    {
-        face.setBounds (0, 0, PignoseFace::kWidth, PignoseFace::kHeight);
-        face.setTransform (juce::AffineTransform::scale (1320.0f / (float) PignoseFace::kWidth));
-        addAndMakeVisible (face);
-    }
-    int height() const override { return PignoseFace::kHeight * 1320 / PignoseFace::kWidth; }
-    void tick() override { face.tick (drive != nullptr ? drive->load() : 0.0f); }
-private:
-    PignoseFace face;
-};
-
 class PignoseCards : public AmpCards
 {
 public:
@@ -158,6 +143,6 @@ AmpDef pignoseAmp()
              { 2, -7, -16, -9.5f, -6.5f, -10, -14, -12, -8.5f },
              &pignosekit::presets, &pignosekit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<PignoseVoice> (s, p); },
-             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<PignoseSuiteFace> (s, p, v); },
+             [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<FittedFace<PignoseFace>> (s, p, v); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpCards> { return std::make_unique<PignoseCards> (s, p); } };
 }

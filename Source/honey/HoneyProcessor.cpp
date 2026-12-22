@@ -1,35 +1,17 @@
 #include "HoneyProcessor.h"
 #include "HoneyEditor.h"
+#include "HoneyParams.h"
 #include "../ui/IrLoader.h"
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS = 0.045;  // a fresh battery flat out (about 8 V peak) = about -9 dBFS after the cab
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Bedroom Clean",   { {"drive",1},{"tone",6},{"volume",5},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.15f},{"roomsize",0.25f},{"gateon",0} } },
-            { "Honey Crunch",    { {"drive",6.5f},{"tone",5},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",0} } },
-            { "Dying Battery",   { {"drive",7.5f},{"tone",4},{"volume",8},{"battery",2},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.2f},{"roomsize",0.3f},{"gateon",1},{"gatethr",-62} } },
-            { "Full Fuzz",       { {"drive",10},{"tone",6.5f},{"volume",7},{"battery",8},{"cabon",1},{"cabtype",0},{"roomon",1},{"roommix",0.25f},{"roomsize",0.4f},{"gateon",1},{"gatethr",-60} } },
-            { "Big Box 12",      { {"drive",7.5f},{"tone",5.5f},{"volume",6},{"battery",10},{"cabon",1},{"cabtype",4},{"roomon",1},{"roommix",0.2f},{"roomsize",0.45f},{"gateon",1},{"gatethr",-62} } },
-            { "Lo-Fi 8",         { {"drive",5},{"tone",3},{"volume",7},{"battery",5},{"cabon",1},{"cabtype",2},{"roomon",0},{"gateon",0} } },
-        };
-        return p;
-    }
+    using namespace honeykit;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout HoneyProcessor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -49,14 +31,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout HoneyProcessor::createLayout
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    knob ("drive", "Overdrive", 5.0f);
-    knob ("tone", "Tone", 5.0f);
-    knob ("volume", "Volume", 5.0f);
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "battery", 1 }, "Battery", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 10.0f,
-        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (6.8f + 0.24f * v, 1) + " V"; })));
+    honeykit::addAmpParameters (p);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
-                                                         StringArray { "2\" Mini", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
+                                                         StringArray { "2\" Mini", "5\" Pig", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.3f);
@@ -73,6 +51,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HoneyProcessor::createLayout
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -86,6 +65,7 @@ HoneyProcessor::HoneyProcessor()
     pDrive = P ("drive"); pTone = P ("tone"); pVol = P ("volume"); pBatt = P ("battery");
     pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int HoneyProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -113,6 +93,7 @@ bool HoneyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void HoneyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -144,20 +125,21 @@ void HoneyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     gate.prepare (sampleRate);
     mini.prepare (sampleRate);
+    pig.prepare (sampleRate);
     cab.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
 
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
     convolution.prepare (spec);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void HoneyProcessor::loadImpulseResponse (const juce::File& file)
@@ -173,8 +155,9 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     sDrive.setTargetValue (pDrive->load() / 10.0f);
     sTone.setTargetValue (pTone->load() / 10.0f);
@@ -231,6 +214,7 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -263,14 +247,14 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < numSamples; ++i)
         {
             const float g = noCab ? 0.0f : sCabGain.getNextValue();
-            const float c = (float) (cabType == cabMini ? mini.process (m[i]) : cab.process (m[i]));
+            const float c = (float) (cabType == cabMini ? mini.process (m[i]) : cabType == cabPig ? pig.process (m[i]) : cab.process (m[i]));
             m[i] = g * c + (1.0f - g) * m[i];
         }
     }
 
     // ---- room + output filter + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -279,16 +263,18 @@ void HoneyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void HoneyProcessor::getStateInformation (juce::MemoryBlock& destData)

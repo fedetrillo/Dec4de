@@ -66,3 +66,5 @@ AmpDef decadeAmp();
 AmpDef mahaffayAmp();
 AmpDef pignoseAmp();
 AmpDef amperAmp();
+AmpDef honeyAmp();
+AmpDef tube2Amp();

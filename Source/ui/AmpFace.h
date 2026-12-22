@@ -18,3 +18,18 @@ public:
     std::function<int()> presetIndex;
     std::function<juce::String (int)> presetName;
 };
+
+// A front drawn at another width (F::kWidth), brought to the 1320 of the suites.
+template <class F> class FittedFace : public AmpFace
+{
+public:
+    template <typename... Args> explicit FittedFace (Args&&... args) : face (std::forward<Args> (args)...)
+    {
+        face.setBounds (0, 0, F::kWidth, face.height());
+        face.setTransform (juce::AffineTransform::scale (1320.0f / (float) F::kWidth));
+        addAndMakeVisible (face);
+    }
+    int height() const override { return face.height() * 1320 / F::kWidth; }
+    void tick() override { AmpFace& f = face; f.drive = drive; f.lfo = lfo; f.tick(); }
+    F face;
+};

@@ -161,6 +161,8 @@ juce_add_plugin(Honey
 target_sources(Honey PRIVATE
     Source/honey/HoneyProcessor.cpp
     Source/honey/HoneyEditor.cpp
+    Source/honey/HoneyFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- TUB3 II: three-channel desktop valve preamp
@@ -183,6 +185,8 @@ juce_add_plugin(Tube2
 target_sources(Tube2 PRIVATE
     Source/tube2/Tube2Processor.cpp
     Source/tube2/Tube2Editor.cpp
+    Source/tube2/Tube2Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- S4NS CL4SSIC: all-op-amp amp-in-a-box with its own speaker emulation
@@ -424,6 +428,10 @@ set(SUITE_SOURCES
     Source/suite/MahaffayEntry.cpp
     Source/suite/PignoseEntry.cpp
     Source/suite/AmperEntry.cpp
+    Source/suite/HoneyEntry.cpp
+    Source/suite/Tube2Entry.cpp
+    Source/honey/HoneyFace.cpp
+    Source/tube2/Tube2Face.cpp
     Source/mahaffay/MahaffayFace.cpp
     Source/pignose/PignoseFace.cpp
     Source/amper/AmperFace.cpp
@@ -541,6 +549,15 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(HoneyImg HEADER_NAME HoneyImg.h NAMESPACE HoneyImg SOURCES
+    Resources/honey/panel.jpg
+    Resources/honey/knob.jpg)
+set_target_properties(HoneyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(Tube2Img HEADER_NAME Tube2Img.h NAMESPACE Tube2Img SOURCES
+    Resources/tube2/panel.jpg
+    Resources/tube2/knob_strip.jpg)
+set_target_properties(Tube2Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SOURCES
     Resources/pignose/panel.jpg
     Resources/pignose/knob_big.jpg
@@ -602,7 +619,9 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/dc.jpg
     Resources/suite/mh.jpg
     Resources/suite/pg.jpg
-    Resources/suite/am.jpg)
+    Resources/suite/am.jpg
+    Resources/suite/hy.jpg
+    Resources/suite/t2.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -634,13 +653,15 @@ endforeach()
 
 target_link_libraries(DecadeOct PRIVATE DecadeImg)
 target_link_libraries(Pignose PRIVATE PignoseImg)
+target_link_libraries(Honey PRIVATE HoneyImg)
+target_link_libraries(Tube2 PRIVATE Tube2Img)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -688,10 +709,10 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderCity PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C1TY 120")
     target_link_libraries(RenderCity PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderHoney PRODUCT_NAME "RenderHoney")
-    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/honey/HoneyFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderHoney PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderHoney PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="HON3Y")
-    target_link_libraries(RenderHoney PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderHoney PRIVATE HoneyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
     target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp)
@@ -700,10 +721,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderTube2 PRODUCT_NAME "RenderTube2")
-    target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/tube2/Tube2Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTube2 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTube2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TUB3 II")
-    target_link_libraries(RenderTube2 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTube2 PRIVATE Tube2Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
     target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp)
@@ -769,7 +790,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

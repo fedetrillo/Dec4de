@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "../ui/Common.h"
+#include "../ui/AmpFace.h"
 
 // Knurled black skirt, chrome ring, black cap with machined rings and a white dot (the B1-15R knob).
 class PigKnob : public juce::Component
@@ -47,14 +48,15 @@ private:
 
 // The front of the P1GNO1SE: leatherette case, control plate and round grille. LID and BOOST are ids
 // without prefix: in the suite they are the ones every amp shares.
-class PignoseFace : public juce::Component
+class PignoseFace : public AmpFace
 {
 public:
-    static constexpr int kWidth = 1440, kHeight = 444;
+    static constexpr int kWidth = 1440;      // the plugin's own size
+    int height() const override { return 444; }
     PignoseFace (juce::AudioProcessorValueTreeState&, const juce::String& prefix, std::atomic<float>& supply);
     void paint (juce::Graphics&) override;
     void resized() override;
-    void tick (float drive);        // from the editor's timer
+    void tick() override;
 private:
     void paintPilot (juce::Graphics&);
     juce::AudioProcessorValueTreeState& apvts;
