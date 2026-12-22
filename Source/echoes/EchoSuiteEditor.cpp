@@ -14,7 +14,7 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     setLookAndFeel (&lnf);
     limitToggle.setButtonText ("LIMIT"); syncToggle.setButtonText ("SYNC"); sendToggle.setButtonText ("SEND"); motorToggle.setButtonText ("MOTOR");
     syncToggle.setTooltip ("Echo time from the host's tempo. On a machine with several heads the last echo falls on the division and the others keep their places");
-    sendToggle.setTooltip ("The machine's echo footswitch. Off = nothing more goes to tape; the last echo rings out");
+    sendToggle.setTooltip ("The machine's echo footswitch. Off = nothing more goes to tape and the last echo rings out (on 3C0 B4BY it silences the echo at once, as its plan has it)");
     motorToggle.setTooltip ("Tape motor. Off = the tape runs down and the echo dies with it. What was on the tape is still there if you start it again within 3 seconds");
     length.setTooltip ("Original: the times of the machine. Long: a tape path four times as long");
     dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
@@ -54,7 +54,7 @@ void EchoSuiteView::showMachine()
     auto& f = faces[(size_t) m];
     if (! f) { f = makeEchoFace (m, proc); f->setBounds (0, stage.getY() + (kStageH - f->height()) / 2, kW, f->height()); addChildComponent (*f); }
     for (auto& o : faces) if (o) o->setVisible (o == f);
-    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (m != echoes::ng4); repaint();
+    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (m != echoes::ng4 && m != echoes::baby); repaint();
 }
 void EchoSuiteView::machineMenu()
 {
@@ -81,7 +81,7 @@ void EchoSuiteView::timerCallback()
     auto v = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
     const bool sync = v ("sync") > 0.5f; division.setAlpha (sync ? 1.0f : 0.45f);
     length.setAlpha (sync && shown != echoes::mini ? 0.45f : 1.0f);
-    in2.setAlpha (shown == echoes::ng4 ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
+    in2.setAlpha (shown == echoes::ng4 || shown == echoes::baby ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
 }
 
 void EchoSuiteView::paint (Graphics& g)

@@ -6,15 +6,16 @@
 #include "../dsp/EchoMini.h"
 #include "../dsp/EchoSuper.h"
 #include "../dsp/EchoNg4.h"
+#include "../dsp/EcoBaby.h"
 #include "../echomini/EchoWidgets.h"
 
 namespace echoes
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { mini, super62, ng4, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head" }; return n; }
+enum Model { mini, super62, ng4, baby, kModels };
+inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4", "3C0 B4BY" }; return n; }
+inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head", "Spanish valve echo, one head that moves" }; return n; }
 
 // what every machine shares, read once per block
 struct Common
@@ -151,9 +152,38 @@ private:
     Glide head[3], strength, duration, echoTone; std::atomic<float>* speed;
 };
 
+class BabyMachine : public Machine
+{
+public:
+    explicit BabyMachine (State& s)
+    {
+        record.bind (s, "eb_record"); repeats.bind (s, "eb_repeats"); echo.bind (s, "eb_echo"); tone.bind (s, "eb_tone"); time = s.getRawParameterValue ("eb_time");
+    }
+    void prepare (double fs, const Common& c) override { set (c, 1.0); e.prepare (fs); }
+    void reset (const Common& c) override { set (c, 1.0); e.reset(); }
+    void set (const Common& c, double g) override
+    {
+        decade::EcoBaby::Params p;
+        p.record = record.go (g); p.repeats = repeats.go (g); p.echo = echo.go (g); p.tone = tone.go (g);
+        p.timeMs = c.sync ? c.syncMs : time->load() * (c.longTape ? echotime::kLong : 1.0f);
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        times[0] = p.timeMs; e.set (p);
+    }
+    void process (const double (&a)[2], const double (&)[2], double (&o)[2]) override      // one input
+    {
+        const double x[2] { a[0] * kIn, a[1] * kIn };
+        e.process (x, o); o[0] *= kOut; o[1] *= kOut;
+    }
+    double recordLevel() const override { return e.recordLevel(); }
+private:
+    static constexpr double kIn = 0.12, kOut = 0.14;
+    decade::EcoBaby e;
+    Glide record, repeats, echo, tone; std::atomic<float>* time;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s) };
+    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s), std::make_unique<BabyMachine> (s) };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace echoes

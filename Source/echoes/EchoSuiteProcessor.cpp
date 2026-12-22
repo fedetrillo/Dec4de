@@ -19,7 +19,8 @@ namespace
             { {"mi_vol1",5},{"mi_vol2",0},{"mi_tone",5},{"mi_strength",5},{"mi_duration",4},{"mi_echotone",7},{"mi_time",210},{"mi_out",MONO} },
             { {"su_vol1",6},{"su_tone1",6.6f},{"su_vol2",0},{"su_tone2",6},{"su_original",6},{"su_rev12",8.4f},{"su_rev34",7.2f},{"su_rev56",6},{"su_strength",6},{"su_duration",4},{"su_echotone",8},
               {"su_echo1",0},{"su_echo2",0},{"su_echo3",1},{"su_reverb",0},{"su_speed",1},{"outmode",MONO} },
-            { {"ng_head1",0},{"ng_head2",8},{"ng_head3",0},{"ng_strength",5.5f},{"ng_duration",5},{"ng_echotone",9},{"ng_speed",2},{"outmode",MONO} } };
+            { {"ng_head1",0},{"ng_head2",8},{"ng_head3",0},{"ng_strength",5.5f},{"ng_duration",5},{"ng_echotone",9},{"ng_speed",2},{"outmode",MONO} },
+            { {"eb_record",5},{"eb_repeats",4},{"eb_echo",6},{"eb_tone",9},{"eb_time",263},{"outmode",MONO} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -49,6 +50,13 @@ namespace
             { "Gold Preamp",        ng4, 0.8f, { {"ng_speed",0},{"ng_strength",0} } },
 
             { "Aux Send",           super62, 0, { {"su_reverb",1},{"su_strength",8},{"dry",OFF},{"outmode",STEREO} } },
+
+            { "Baby Original",      baby, -1.8f, {} },
+            { "Baby Slapback",      baby, -2.3f, { {"eb_time",125},{"eb_repeats",1},{"eb_echo",7},{"eb_tone",10} } },
+            { "Summer Dance",       baby, -1.4f, { {"eb_time",340},{"eb_repeats",6},{"eb_echo",5.5f},{"eb_tone",7},{"wow",3} } },
+            { "Magic Eye Shut",     baby, -5.9f, { {"eb_record",9},{"eb_repeats",5},{"eb_echo",7},{"eb_tone",8} } },
+            { "Baby Dotted Eighth", baby, -1.1f, { {"eb_repeats",5},{"eb_echo",6.5f},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Baby Runaway",       baby, -2.7f, { {"eb_repeats",8.4f},{"eb_echo",6},{"eb_tone",5},{"sync",1},{"div",d4},{"dry",CLEAN},{"wow",3.5f},{"wear",3} } },
         };
         return v;
     }
@@ -80,6 +88,11 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
     knob ("ng_head1", "NG4 Head 1", 0); knob ("ng_head2", "NG4 Head 2", 8); knob ("ng_head3", "NG4 Head 3", 0);
     choice ("ng_speed", "NG4 Keys", { "0: Echo Off", "1: Slow", "2: Fast" }, 2);
     knob ("ng_strength", "NG4 Reverb Control", 5.5f); knob ("ng_duration", "NG4 Reverb Duration", 5); knob ("ng_echotone", "NG4 Tone Control", 9);
+
+    knob ("eb_record", "B4BY Record", 5); knob ("eb_repeats", "B4BY Repeats", 4); knob ("eb_echo", "B4BY Echo", 6); knob ("eb_tone", "B4BY Tone", 9);
+    NormalisableRange<float> ms (100.0f, 500.0f, 0.1f); ms.setSkewForCentre (223.6f);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eb_time", 1 }, "B4BY Head Distance", ms, (float) decade::EcoBaby::kStockMs,
+        AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLayout()

@@ -182,11 +182,104 @@ private:
     void push (int i, const char* tip, std::function<bool()> d, std::function<void()> c) { key (Rectangle<float> (68, 42).withCentre ({ 548.0f + 70.0f * (float) i, 236.0f }), tip, std::move (d), std::move (c)); }
     const Rectangle<float> plate { 962, 128, 116, 42 };
 };
+
+// ------------------------------------------------------------------------------- 3C0 B4BY
+class BabyFace : public EchoFace
+{
+public:
+    explicit BabyFace (EchoSuiteProcessor& p) : EchoFace (p), needle (*this)
+    {
+        panel = picture ("baby_panel_jpg"); panelDown = picture ("baby_off_jpg"); wheel = picture ("baby_wheel_png"); head = picture ("baby_head_png");
+        const auto strip = film (picture ("baby_knob_jpg"));
+        knob ("eb_record", strip, 530, kY, 92, "Record: how much goes to tape. When the magic eye closes the record valve and the tape are full");
+        knob ("eb_repeats", strip, 690, kY, 92, "Repeats: how many times it comes back. Past 7.5 it feeds on itself, held by the valves");
+        knob ("eb_echo", strip, 850, kY, 92, "Echo: how loud the echo is");
+        knob ("eb_tone", strip, 1010, kY, 92, "Tone: darker to the left. It acts on the echo and takes a little edge off the original");
+        lever (72, 334, "Power off: the untouched input goes through (ADVANCED and OUTPUT stay on)", "power"); lever (72, 440, "Tape motor (MOTOR below): off, the tape runs down and the echo dies with it", "tape");
+        lever (1130, kY, "The machine's pedal (SEND below): off = no echo", "send");
+        needle.arm = picture ("baby_needle_png"); needle.setBounds (Rectangle<int> (340, 216).withPosition (130, 294)); addAndMakeVisible (needle);
+        needle.setTooltip ("Head distance: slides the playback head along the tape, 100 to 500 ms. The red mark is our guess of where it stood (263 ms). In SYNC it steps through the divisions");
+    }
+    int height() const override { return 540; }
+    void tick() override
+    {
+        for (auto* q : keys) q->refresh();
+        const float was = eye; eye = jmax (proc.recLevel.load(), eye * 0.88f); if (std::abs (was - eye) > 0.002f) repaint (glass.toNearestInt().expanded (3));
+        String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
+        // the head goes where the needle says; the wheels turn with the tape
+        const float ms = proc.headMs[0].load(), at = jlimit (100.0f, 500.0f, on ("sync") || ! on ("long") ? ms : ms / echotime::kLong);
+        if (std::abs (at - shownMs) > 0.2f) { shownMs = shownMs == 0.0f || std::abs (at - shownMs) < 0.5f ? at : shownMs + (at - shownMs) * 0.45f; needle.angle = swing (shownMs); needle.repaint(); repaint (240, 60, 390, 70); }
+        speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.12f;
+        if (speed > 0.01f) { turn = std::fmod (turn + 0.23f * speed, MathConstants<float>::twoPi); for (auto c : wheels) repaint (Rectangle<float> (60, 60).withCentre (c).toNearestInt()); }
+        if (on ("power") != powered) { powered = on ("power"); repaint(); }
+    }
+    void paint (Graphics& g) override
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
+        if (! powered) g.drawImage (panelDown.getClippedImage (lamp * 2), lamp.toFloat());
+        for (auto c : wheels) g.drawImageTransformed (wheel, AffineTransform::translation (-0.5f * (float) wheel.getWidth(), -0.5f * (float) wheel.getHeight()).scaled (0.5f).rotated (turn).translated (c.x, c.y));
+        const auto h = Rectangle<float> ((float) head.getWidth() * 0.5f, (float) head.getHeight() * 0.5f).withCentre ({ 175.0f + 0.8f * shownMs, kHeadY });
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (h.reduced (9, 12).translated (4, 5), 4.0f); g.setOpacity (1.0f); g.drawImage (head, h);
+        if (powered)
+        {   // the magic eye: two bars that grow until they meet
+            const float half = glass.getHeight() * 0.5f, w = half * jlimit (0.0f, 1.0f, 0.30f + 0.70f * eye);
+            for (int s = 0; s < 2; ++s)
+            {
+                const auto bar = s == 0 ? glass.withHeight (w) : glass.withTop (glass.getBottom() - w);
+                g.setColour (Colour (0xff35d98a).withAlpha (0.16f)); g.fillRect (bar.expanded (2.5f)); g.setColour (Colour (0xff8df7b8)); g.fillRect (bar);
+            }
+            if (eye > 1.0f) { g.setColour (Colour (0xffe9fff2)); g.fillRect (glass.withSizeKeepingCentre (glass.getWidth(), jmin (half, 30.0f * (eye - 1.0f) + 6.0f))); }
+        }
+        auto& F = ui::Fonts::get(); g.setColour (Colour (0xff2a2015).withAlpha (powered ? 1.0f : 0.5f));
+        auto r = plate.reduced (3, 2); if (shownDivision.isNotEmpty()) { g.setFont (F.interBold (13.0f)); g.drawText (shownDivision, r.removeFromTop (17), Justification::centred); }
+        g.setFont (F.interBold (shownDivision.isEmpty() ? 24.0f : 18.0f)); g.drawText (shownText, r, Justification::centred);
+    }
+private:
+    static constexpr float kY = 384.0f, kHeadY = 288.5f - 28.0f - 86.0f;
+    static float place (float ms) { return std::log (ms / 100.0f) / std::log (5.0f); }
+    static float swing (float ms) { return degreesToRadians (-52.0f + 104.0f * place (ms)); }
+    void lever (float x, float y, const char* tip, const char* id) { key (Rectangle<float> (x > 1000 ? 110.0f : 48.0f, 78).withCentre ({ x, y }), tip, [this, id] { return ! on (id); }, [this, id] { toggle (id); }); }
+
+    struct Needle : Component, SettableTooltipClient
+    {
+        explicit Needle (BabyFace& f) : face (f), time (*f.proc.apvts.getParameter ("eb_time"), [] (float) {}), div (*f.proc.apvts.getParameter ("div"), [] (float) {}) { setMouseCursor (MouseCursor::PointingHandCursor); }
+        static Point<float> pivot() { return { 170, 186 }; }
+        void paint (Graphics& g) override
+        {
+            g.setImageResamplingQuality (Graphics::highResamplingQuality);
+            auto put = [&] (Point<float> c, float alpha, bool shade)
+            {
+                g.setColour (Colours::black.withAlpha (alpha));
+                g.drawImageTransformed (arm, AffineTransform::translation (-0.5f * (float) arm.getWidth(), -0.5f * (float) arm.getHeight()).scaled (0.5f).rotated (angle).translated (c.x, c.y), shade);
+            };
+            put (pivot() + Point<float> (5, 7), 0.28f, true); put (pivot(), 1.0f, false);
+        }
+        bool hitTest (int x, int y) override { const auto d = Point<int> (x, y).toFloat() - pivot(); return d.getDistanceFromOrigin() < 172.0f && d.y < 14.0f; }
+        void mouseDown (const MouseEvent& e) override { synced = face.on ("sync"); (synced ? div : time).beginGesture(); if (! synced) grab = place (face.value ("eb_time")) - at (e); mouseDrag (e); }
+        void mouseDrag (const MouseEvent& e) override
+        {
+            if (synced) div.setValueAsPartOfGesture ((float) roundToInt (jlimit (0.0f, 1.0f, at (e)) * (float) (echotime::kDivs - 1)));
+            else time.setValueAsPartOfGesture (100.0f * std::pow (5.0f, jlimit (0.0f, 1.0f, at (e) + grab)));
+        }
+        void mouseUp (const MouseEvent&) override { (synced ? div : time).endGesture(); }
+        void mouseDoubleClick (const MouseEvent&) override { if (! face.on ("sync")) time.setValueAsCompleteGesture ((float) decade::EcoBaby::kStockMs); }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { if (! face.on ("sync")) time.setValueAsCompleteGesture (100.0f * std::pow (5.0f, jlimit (0.0f, 1.0f, place (face.value ("eb_time")) + w.deltaY * 0.25f))); }
+        static float at (const MouseEvent& e) { const auto d = e.position - pivot(); return (radiansToDegrees (std::atan2 (d.x, jmax (1.0f, -d.y))) + 52.0f) / 104.0f; }
+        BabyFace& face; ParameterAttachment time, div; Image arm; float angle = 0.0f, grab = 0.0f; bool synced = false;
+    } needle;
+
+    Image wheel, head;
+    const Point<float> wheels[3] { { 110, 176 }, { 690, 176 }, { 400, 72 } };
+    const Rectangle<float> glass { 818, 62, 22, 142 }, plate { 1096, 166, 160, 46 };
+    const Rectangle<int> lamp { 102, 314, 40, 40 };
+    float eye = 0.0f, turn = 0.0f, speed = 0.0f, shownMs = 0.0f;
+};
 }
 
 std::unique_ptr<EchoFace> makeEchoFace (int model, EchoSuiteProcessor& p)
 {
     if (model == echoes::super62) return std::make_unique<SuperFace> (p);
     if (model == echoes::ng4) return std::make_unique<Ng4Face> (p);
+    if (model == echoes::baby) return std::make_unique<BabyFace> (p);
     return std::make_unique<MiniFace> (p);
 }

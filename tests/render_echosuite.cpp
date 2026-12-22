@@ -44,6 +44,9 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_super_off.png"), [] (Proc& p) { p.setCurrentProgram (8); setP (p, "power", 0); });
         shot (dir.getChildFile ("gui_ng4.png"), [] (Proc& p) { p.setCurrentProgram (15); });
         shot (dir.getChildFile ("gui_adv.png"), [] (Proc& p) { p.setCurrentProgram (16); p.apvts.state.setProperty ("advOpen", true, nullptr); });
+        shot (dir.getChildFile ("gui_baby.png"), [] (Proc& p) { p.setCurrentProgram (20); });
+        shot (dir.getChildFile ("gui_baby_sync.png"), [] (Proc& p) { p.setCurrentProgram (24); });
+        shot (dir.getChildFile ("gui_baby_off.png"), [] (Proc& p) { p.setCurrentProgram (22); setP (p, "power", 0); setP (p, "tape", 0); setP (p, "send", 0); });
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -63,20 +66,33 @@ int main (int argc, char** argv)
     }
 
     {   // POWER off is the input
-        double err = 0; for (int m = 0; m < 3; ++m) { Proc p; setP (p, "model", (float) m); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); for (int i = 4000; i < 24000; ++i) err = std::max (err, (double) std::abs (y.getSample (0, i) - x.getSample (0, i - p.getLatencySamples()))); }
-        printf ("power off: error %.2g\n", err);
+        for (int m = 0; m < echoes::kModels; ++m) { double err = 0; Proc p; setP (p, "model", (float) m); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); for (int i = 4000; i < 24000; ++i) err = std::max (err, (double) std::abs (y.getSample (0, i) - x.getSample (0, i - p.getLatencySamples())));
+        printf ("power off, machine %d: error %.2g\n", m, err); }
     }
     {   // changing machine while playing: no click, and it works with every one
-        Proc p; setP (p, "hiss", 0); start (p); const auto y = run (p, sine (110, 0.2f, 6), 288000, [&] (double t) { setP (p, "model", (float) ((int) (t / 0.7) % 3)); });
+        Proc p; setP (p, "hiss", 0); start (p); const auto y = run (p, sine (110, 0.2f, 6), 288000, [&] (double t) { setP (p, "model", (float) ((int) (t / 0.7) % echoes::kModels)); });
         float step = 0; for (int i = 1; i < 288000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1))); printf ("machine changes: largest step %.3f, peak %.3f\n", step, y.getMagnitude (0, 288000));
     }
-    for (int prog : { 7, 9, 11, 16 })      // where the last echo falls, without and with SYNC (120 bpm)
+    for (int prog : { 7, 9, 11, 16, 20 })      // where the last echo falls, without and with SYNC (120 bpm)
         for (int sync : { 0, 1 })
         {
-            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); start (p);
+            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); setP (p, "eb_repeats", 0); start (p);
             auto x = sine (1000, 0.2f, 0.01); const auto y = run (p, x, 60000); int last = 0; const float pk = y.getMagnitude (0, 60000); for (int i = 0; i < 60000; ++i) if (std::abs (y.getSample (0, i)) > 0.3f * pk) last = i;
             printf ("%-16s sync %d: last echo ends at %.0f ms, shown %.0f %.0f %.0f\n", p.getProgramName (prog).toRawUTF8(), sync, last / fs * 1000 - 10, p.headMs[0].load(), p.headMs[1].load(), p.headMs[2].load());
         }
+    {   // 3C0 B4BY: the mouse reaches every control of its front
+        Proc p; p.setCurrentProgram (20); start (p); EchoSuiteView view (p); juce::Component* f = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<EchoFace*> (c); q && q->isVisible()) f = q;
+        auto mouse = [&] (float x, float y, float dx, float dy)
+        {
+            auto* c = f->getComponentAt ((int) x, (int) y); if (c == nullptr || c == f) return; const auto a = c->getLocalPoint (f, juce::Point<float> (x, y)), b = a + juce::Point<float> (dx, dy); const auto src = juce::Desktop::getInstance().getMainMouseSource(); const auto now = juce::Time::getCurrentTime();
+            auto ev = [&] (juce::Point<float> at) { return juce::MouseEvent (src, at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, a, now, 1, at != a); };
+            c->mouseDown (ev (a)); if (dx != 0 || dy != 0) c->mouseDrag (ev (b)); c->mouseUp (ev (b));
+        };
+        struct C { const char* id; float x, y, dx, dy; };
+        for (const C& c : { C { "eb_record", 530, 384, 0, -60 }, C { "eb_repeats", 690, 384, 0, -60 }, C { "eb_echo", 850, 384, 0, -60 }, C { "eb_tone", 1010, 384, 0, 60 }, C { "eb_time", 300, 340, 60, 10 }, C { "power", 72, 334, 0, 0 }, C { "tape", 72, 440, 0, 0 }, C { "send", 1130, 384, 0, 0 } })
+        { const float was = p.apvts.getRawParameterValue (c.id)->load(); mouse (c.x, c.y, c.dx, c.dy); const float is = p.apvts.getRawParameterValue (c.id)->load(); printf ("mouse on %-10s %.2f -> %.2f %s\n", c.id, was, is, std::abs (was - is) > 0.01f ? "ok" : "DEAD"); }
+        setP (p, "sync", 1); const float was = p.apvts.getRawParameterValue ("div")->load(); mouse (300, 340, 100, 10); printf ("mouse on the needle in SYNC: division %.0f -> %.0f\n", was, p.apvts.getRawParameterValue ("div")->load());
+    }
     {   // INSTR. 2 of the SUP3R 62 hears the side-chain
         for (int src : { 0, 1 })
         {
@@ -89,6 +105,6 @@ int main (int argc, char** argv)
         Proc p; p.setCurrentProgram (15); setP (p, "ng_head1", 3.5f); juce::MemoryBlock mb; p.getStateInformation (mb); Proc q; q.setStateInformation (mb.getData(), (int) mb.getSize());
         printf ("state %s\n", q.model() == 2 && std::abs (q.apvts.getRawParameterValue ("ng_head1")->load() - 3.5f) < 0.01f && q.getCurrentProgram() == 15 ? "ok" : "LOST");
     }
-    for (double rate : { 44100.0, 96000.0, 192000.0 }) { Proc p; p.setPlayConfigDetails (2, 2, rate, 512); for (int m = 0; m < 3; ++m) { setP (p, "model", (float) m); p.prepareToPlay (rate, 512); const auto y = run (p, sine (220, 0.2f, 0.3), 14000); printf ("%.0f Hz machine %d: peak %.3f latency %d\n", rate, m, y.getMagnitude (0, 14000), p.getLatencySamples()); } }
+    for (double rate : { 44100.0, 96000.0, 192000.0 }) { Proc p; p.setPlayConfigDetails (2, 2, rate, 512); for (int m = 0; m < echoes::kModels; ++m) { setP (p, "model", (float) m); p.prepareToPlay (rate, 512); const auto y = run (p, sine (220, 0.2f, 0.3), 14000); printf ("%.0f Hz machine %d: peak %.3f latency %d\n", rate, m, y.getMagnitude (0, 14000), p.getLatencySamples()); } }
     return 0;
 }

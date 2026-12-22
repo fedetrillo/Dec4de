@@ -1,6 +1,6 @@
 #pragma once
 // EchoFaces.h - the fronts of the echo suite, 1320 points wide. Coordinates are those of their Blender scripts
-// (echo_front.py, super_front.py, ng4_front.py), whose y starts 86 higher.
+// (echo_front.py, super_front.py, ng4_front.py, baby_front.py), whose y starts 86 higher.
 #include "EchoSuiteProcessor.h"
 
 class EchoFace : public juce::Component
