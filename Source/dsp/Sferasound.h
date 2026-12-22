@@ -43,16 +43,22 @@ public:
         lp.setLowPass (fs, 6702.0, 0.99);
         aHp = 1.0 - std::exp (-h * 6.283185307 * 25.5); aOut = 1.0 - std::exp (-h * 6.283185307 * 40e3);
         aMute = 1.0 - std::exp (-h / 0.008); aCtl = 1.0 - std::exp (-h / (2.0 * dt));
+        const Params keep = cur;
+        for (int f = 0; f < 2; ++f)           // two seconds of each speed, kept: reset() starts from there, already turning
+        {
+            cur.fast = f == 1; s = State(); s.ramp = cur.fast ? kFull : 0.0; since = 0.0; hz = cur.fast ? 5.6 : 0.55;
+            s.q[0] = 0.25; s.q[1] = 0.45; s.q[2] = 1.4;
+            for (int i = 0; i < 12000; ++i) lfo();
+            s.ctl = s.v17; idle[f] = s; idleHz[f] = hz;
+        }
+        cur = keep;
         reset();
     }
     void reset()
     {
-        s = State(); std::fill (line.begin(), line.end(), 0.0); lp.reset();
-        s.ramp = cur.fast ? kFull : 0.0; s.on = cur.on ? 1.0 : 0.0;
-        w = 0; count = 0; since = 0.0; hz = 0.0;
-        s.q[0] = 0.25; s.q[1] = 0.45; s.q[2] = 1.4;           // some way into a cycle, so it starts turning at once
-        if (fs > 0.0) for (int i = 0; i < 12000; ++i) lfo();
-        s.ctl = s.v17;
+        const int f = cur.fast ? 1 : 0;
+        s = idle[f]; s.on = cur.on ? 1.0 : 0.0; hz = idleHz[f]; since = 0.0; depth = cur.depth;
+        std::fill (line.begin(), line.end(), 0.0); lp.reset(); w = 0; count = 0;
     }
     // Cheap; call it as often as you like.
     void setParams (const Params& p) { cur = p; }
@@ -98,7 +104,6 @@ public:
     double rate() const { return hz; }                  // Hz, measured on the last turn
     double sweep() const { return s.ctl - kMid; }       // volts
     double delay() const { return s.delay; }            // seconds
-    double depth = 1.0;                                 // follows Params::depth
 
 private:
     static constexpr double kMid = 6.4, kVref = 7.0, kRail = 13.3;       // rail: 15 V behind the 680 ohm
@@ -108,7 +113,7 @@ private:
     {
         double c22 = 0, tone = 0, hp = 0, out = 0, on = 1, ctl = kMid, delay = 0.004, phase = 0;
         double q[3] {}, v17 = kMid, ramp = 0, last = 0;
-    } s;
+    } s, idle[2];
 
     // soft limit at -lo / +hi, straight up to about two thirds of the way
     static inline double clip (double x, double lo, double hi)
@@ -172,8 +177,9 @@ private:
         s.phase = p - std::floor (p);
     }
 
-    double fs = 0.0, h = 1.0 / 96000.0, dt = 1.0 / 6000.0, aHp = 0, aOut = 1, aMute = 1, aCtl = 1, since = 0, hz = 0;
+    double fs = 0.0, h = 1.0 / 96000.0, dt = 1.0 / 6000.0, aHp = 0, aOut = 1, aMute = 1, aCtl = 1, since = 0, hz = 0, idleHz[2] {};
     int every = 16, count = 0, size = 0, w = 0;
+    double depth = 1.0;             // follows Params::depth
     std::vector<double> line;
     Biquad lp;
     Params cur;

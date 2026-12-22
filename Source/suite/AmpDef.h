@@ -84,6 +84,7 @@ AmpDef g257Amp();
 AmpDef ps41Amp();
 AmpDef cityAmp();
 AmpDef sansAmp();
+AmpDef tr70Amp();
 AmpDef b400Amp();
 AmpDef centuryAmp();
 AmpDef b115Amp();
