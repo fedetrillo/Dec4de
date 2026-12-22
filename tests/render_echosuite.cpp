@@ -1,0 +1,94 @@
+// Offline render (ZURR4 3CH0): a take through every preset, a few checks and pictures of the window.
+// RenderEchoSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only
+#include "../Source/echoes/EchoSuiteEditor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+
+using Proc = EchoSuiteProcessor;
+static constexpr double fs = 48000; static constexpr int block = 256;
+static void setP (Proc& p, const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); }
+static void start (Proc& p) { p.setPlayConfigDetails (2, 2, fs, block); p.prepareToPlay (fs, block); }
+static juce::AudioBuffer<float> run (Proc& p, const juce::AudioBuffer<float>& in, int total, std::function<void (double)> move = {}, double* cpu = nullptr)
+{
+    juce::AudioBuffer<float> out (2, total); juce::MidiBuffer midi; const double t0 = juce::Time::getMillisecondCounterHiRes();
+    for (int s = 0; s < total; s += block)
+    {
+        const int n = juce::jmin (block, total - s), have = juce::jlimit (0, n, in.getNumSamples() - s); juce::AudioBuffer<float> io (2, n); io.clear();
+        if (have > 0) for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, in, 0, s, have);
+        if (move) move (s / fs);
+        p.processBlock (io, midi); for (int c = 0; c < 2; ++c) out.copyFrom (c, s, io, c, 0, n);
+    }
+    if (cpu) *cpu = (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0 / (total / fs);
+    return out;
+}
+static void save (const juce::File& f, const juce::AudioBuffer<float>& b)
+{
+    f.deleteFile(); juce::WavAudioFormat wav; std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, (unsigned) b.getNumChannels(), 24, {}, 0)); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+}
+static juce::AudioBuffer<float> sine (double hz, float amp, double seconds) { juce::AudioBuffer<float> b (1, (int) (seconds * fs)); for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, amp * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / fs)); return b; }
+static void shot (const juce::File& f, std::function<void (Proc&)> prep, float level = 0.25f)
+{
+    Proc p; start (p); prep (p); run (p, sine (220, level, 0.6), 28800);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init; juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory();
+    const bool check = std::getenv ("CHECK") != nullptr; const char* one = std::getenv ("PRESET");
+    if (! check && ! one)
+    {
+        shot (dir.getChildFile ("gui_mini.png"), [] (Proc& p) { p.setCurrentProgram (3); });
+        shot (dir.getChildFile ("gui_super.png"), [] (Proc& p) { p.setCurrentProgram (8); });
+        shot (dir.getChildFile ("gui_super_reverb_sync.png"), [] (Proc& p) { p.setCurrentProgram (9); setP (p, "sync", 1); }, 0.7f);
+        shot (dir.getChildFile ("gui_super_off.png"), [] (Proc& p) { p.setCurrentProgram (8); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_ng4.png"), [] (Proc& p) { p.setCurrentProgram (15); });
+        shot (dir.getChildFile ("gui_adv.png"), [] (Proc& p) { p.setCurrentProgram (16); p.apvts.state.setProperty ("advOpen", true, nullptr); });
+        if (std::getenv ("GUI")) return 0;
+    }
+    if (! check)
+    {
+        juce::AudioBuffer<float> di; { juce::WavAudioFormat wav; std::unique_ptr<juce::AudioFormatReader> rd (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true)); di.setSize (1, (int) rd->lengthInSamples); rd->read (&di, 0, di.getNumSamples(), 0, true, false); }
+        const int total = di.getNumSamples() + (int) (fs * 3);
+        const float in = juce::Decibels::gainToDecibels (di.getRMSLevel (0, 0, di.getNumSamples()));
+        Proc names;
+        for (int i = one ? atoi (one) : 0; i < (one ? atoi (one) + 1 : names.getNumPrograms()); ++i)
+        {
+            Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const auto out = run (p, di, total, {}, &cpu); bool finite = true;
+            for (int c = 0; c < 2; ++c) for (int s = 0; s < total; ++s) finite = finite && std::isfinite (out.getSample (c, s));
+            printf ("%02d %-20s peak %.3f  rms %.1f dB (DI %.1f)  finite %d  cpu %.1f%%\n", i, p.getProgramName (i).toRawUTF8(), out.getMagnitude (0, total), juce::Decibels::gainToDecibels (out.getRMSLevel (0, 0, di.getNumSamples())), in, finite, cpu);
+            save (dir.getChildFile (juce::String (i).paddedLeft ('0', 2) + "_" + p.getProgramName (i).toLowerCase().replaceCharacters (" -", "__") + ".wav"), out);
+        }
+        if (one) return 0;
+    }
+
+    {   // POWER off is the input
+        double err = 0; for (int m = 0; m < 3; ++m) { Proc p; setP (p, "model", (float) m); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); for (int i = 4000; i < 24000; ++i) err = std::max (err, (double) std::abs (y.getSample (0, i) - x.getSample (0, i - p.getLatencySamples()))); }
+        printf ("power off: error %.2g\n", err);
+    }
+    {   // changing machine while playing: no click, and it works with every one
+        Proc p; setP (p, "hiss", 0); start (p); const auto y = run (p, sine (110, 0.2f, 6), 288000, [&] (double t) { setP (p, "model", (float) ((int) (t / 0.7) % 3)); });
+        float step = 0; for (int i = 1; i < 288000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1))); printf ("machine changes: largest step %.3f, peak %.3f\n", step, y.getMagnitude (0, 288000));
+    }
+    for (int prog : { 7, 9, 11, 16 })      // where the last echo falls, without and with SYNC (120 bpm)
+        for (int sync : { 0, 1 })
+        {
+            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); start (p);
+            auto x = sine (1000, 0.2f, 0.01); const auto y = run (p, x, 60000); int last = 0; const float pk = y.getMagnitude (0, 60000); for (int i = 0; i < 60000; ++i) if (std::abs (y.getSample (0, i)) > 0.3f * pk) last = i;
+            printf ("%-16s sync %d: last echo ends at %.0f ms, shown %.0f %.0f %.0f\n", p.getProgramName (prog).toRawUTF8(), sync, last / fs * 1000 - 10, p.headMs[0].load(), p.headMs[1].load(), p.headMs[2].load());
+        }
+    {   // INSTR. 2 of the SUP3R 62 hears the side-chain
+        for (int src : { 0, 1 })
+        {
+            Proc p; auto l = p.getBusesLayout(); l.inputBuses.getReference (1) = juce::AudioChannelSet::stereo(); p.setBusesLayout (l); p.setCurrentProgram (7); setP (p, "su_vol1", 0); setP (p, "su_vol2", 6); setP (p, "in2", 1); setP (p, "hiss", 0); p.setRateAndBufferSizeDetails (fs, block); p.prepareToPlay (fs, block);
+            juce::MidiBuffer midi; float mag = 0; for (int k = 0; k < 60; ++k) { juce::AudioBuffer<float> io (4, block); io.clear(); for (int i = 0; i < block; ++i) for (int c = 0; c < 2; ++c) io.setSample (2 * src + c, i, 0.2f * std::sin (0.05f * (float) (k * block + i))); p.processBlock (io, midi); if (k > 30) mag = std::max (mag, io.getMagnitude (0, 0, block)); }
+            printf ("INSTR. 2 from the %s: %.4f\n", src ? "side-chain" : "main input", mag);
+        }
+    }
+    {
+        Proc p; p.setCurrentProgram (15); setP (p, "ng_head1", 3.5f); juce::MemoryBlock mb; p.getStateInformation (mb); Proc q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        printf ("state %s\n", q.model() == 2 && std::abs (q.apvts.getRawParameterValue ("ng_head1")->load() - 3.5f) < 0.01f && q.getCurrentProgram() == 15 ? "ok" : "LOST");
+    }
+    for (double rate : { 44100.0, 96000.0, 192000.0 }) { Proc p; p.setPlayConfigDetails (2, 2, rate, 512); for (int m = 0; m < 3; ++m) { setP (p, "model", (float) m); p.prepareToPlay (rate, 512); const auto y = run (p, sine (220, 0.2f, 0.3), 14000); printf ("%.0f Hz machine %d: peak %.3f latency %d\n", rate, m, y.getMagnitude (0, 14000), p.getLatencySamples()); } }
+    return 0;
+}

@@ -1,5 +1,6 @@
 #include "EchoMiniProcessor.h"
 #include "EchoMiniEditor.h"
+#include "EchoWidgets.h"
 
 namespace
 {
@@ -33,23 +34,9 @@ namespace
     }
 }
 
-const juce::StringArray& EchoMiniProcessor::divisionNames()
-{
-    static const juce::StringArray n { "1/32", "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2" };
-    return n;
-}
-double EchoMiniProcessor::divisionBeats (int i)
-{
-    static const double b[kDivs] { 0.125, 0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0 };
-    return b[juce::jlimit (0, kDivs - 1, i)];
-}
-double EchoMiniProcessor::syncedMs (int division, double bpm)
-{
-    double ms = divisionBeats (division) * 60000.0 / juce::jlimit (20.0, 400.0, bpm);
-    while (ms > 2000.0) ms *= 0.5;       // longer than the tape allows: an octave of the rhythm below
-    while (ms < 25.0) ms *= 2.0;
-    return ms;
-}
+const juce::StringArray& EchoMiniProcessor::divisionNames() { return echotime::divisionNames(); }
+double EchoMiniProcessor::divisionBeats (int i) { return echotime::divisionBeats (i); }
+double EchoMiniProcessor::syncedMs (int division, double bpm) { return echotime::syncedMs (division, bpm); }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoMiniProcessor::createLayout()
 {

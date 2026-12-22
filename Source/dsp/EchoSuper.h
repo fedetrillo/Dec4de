@@ -55,7 +55,7 @@ namespace echosuper
         std::vector<float> y; std::vector<double> at;
         int64_t w = 0; size_t mask = 0;
         void prepare (double seconds, double fs) { size_t n = 1; while ((double) n < seconds * fs) n <<= 1; y.assign (n, 0.0f); at.assign (n, 0.0); mask = n - 1; reset(); }
-        void reset() { w = 0; std::fill (y.begin(), y.end(), 0.0f); std::fill (at.begin(), at.end(), 0.0); }
+        void reset() { w = 0; }                                  // nothing past w is ever read: safe and quick on the audio thread
         inline void record (double v, double s) { y[(size_t) w & mask] = (float) v; at[(size_t) w & mask] = s; ++w; }
         // p: this head's own place in the store
         inline double play (double s, int64_t& p) const
@@ -124,6 +124,7 @@ public:
     struct Params
     {
         double volume = 0.5, tone = 0.5;                         // INSTR. 1, 0..1
+        double volume2 = 0.0, tone2 = 0.5;                       // INSTR. 2; at 0 it costs nothing
         double strength = 0.5, duration = 0.4, echoTone = 1.0;   // echoTone: 1 = open
         bool head[3] { true, false, false };                     // ECHO 1, 2, 3
         bool reverb = false;                                     // NACHHALL: overrides them
@@ -163,7 +164,7 @@ public:
         setLoss();
         for (auto& s : ch)
         {
-            s.in.set (s.in0); s.rec.set (s.rec0); s.iL = s.iL0; s.play.set (s.play0); std::copy (s.rec.u, s.rec.u + 4, s.uRec); std::copy (s.play.u, s.play.u + 5, s.uPlay); s.out.guess ({}); s.fb = 0.0; s.last = 0.0;
+            s.in.set (s.in0); s.in2.set (s.in0); s.rec.set (s.rec0); s.iL = s.iL0; s.play.set (s.play0); std::copy (s.rec.u, s.rec.u + 4, s.uRec); std::copy (s.play.u, s.play.u + 5, s.uPlay); s.out.guess ({}); s.fb = 0.0; s.last = 0.0;
             s.tape.reset(); s.oxide.reset(); s.hpDry.y = s.rec0.v[4]; s.head.reset(); s.hissHp.reset(); s.wearLp.reset(); s.loss.reset(); s.l1.reset();
             for (auto& a : s.p) a = 0;
         }
@@ -173,29 +174,32 @@ public:
     void set (const Params& p)
     {
         par = p;
-        const std::array<double, 5> k { std::clamp (p.volume, 0.0, 1.0), std::clamp (p.tone, 0.0, 1.0), std::clamp (p.strength, 0.0, 1.0), std::clamp (p.echoTone, 0.0, 1.0), headLoad() };
+        const std::array<double, 7> k { std::clamp (p.volume, 0.0, 1.0), std::clamp (p.tone, 0.0, 1.0), std::clamp (p.strength, 0.0, 1.0), std::clamp (p.echoTone, 0.0, 1.0), headLoad(),
+                                        std::clamp (p.volume2, 0.0, 1.0), std::clamp (p.tone2, 0.0, 1.0) };
         auto moved = [&] (int i) { return first || std::abs (k[(size_t) i] - last[(size_t) i]) > 1e-4; };
-        const bool a = moved (0) || moved (1), b = moved (2) || moved (3), c = moved (4);
+        const bool a = moved (0) || moved (1), b = moved (2) || moved (3), c = moved (4), a2 = moved (5) || moved (6);
         for (auto& s : ch)
         {
-            if (a) inputNet (s, echomini::logPot (k[0]), k[1]);
+            if (a) inputNet (s.in, echomini::logPot (k[0]), k[1]);
+            if (a2) inputNet (s.in2, echomini::logPot (k[5]), k[6]);
             if (b) outputNet (s, k[2], k[3]);
             if (c) recordNet (s, k[4]);
             if (first) playNet (s);
         }
-        if (first || a || b || c) last = k;
+        if (first || a || b || c || a2) last = k;
         first = false;
         if (std::abs (p.wear - wearNow) > 1e-3) { wearNow = p.wear; for (auto& s : ch) s.wearLp.setLowPass (fs, 20000.0 * std::pow (0.14, p.wear), 0.6); }
         if (std::abs (deck.cms - lossAt) > 0.2) setLoss();
     }
 
     // volts at the INSTR. 1 jack -> volts at the output socket
-    inline void process (const double (&in)[2], double (&out)[2])
+    inline void process (const double (&in)[2], double (&out)[2]) { process (in, in, out); }
+    inline void process (const double (&in)[2], const double (&in2)[2], double (&out)[2])
     {
         transport();
         const int n = par.stereo ? 2 : 1;
         const double dp = deck.dropout (par.wear);
-        for (int c = 0; c < n; ++c) out[c] = side (ch[c], in[c], dp);
+        for (int c = 0; c < n; ++c) out[c] = side (ch[c], in[c], in2[c], dp);
         if (n == 1) out[1] = out[0];
     }
 
@@ -219,7 +223,7 @@ private:
 
     struct Side
     {
-        suprem::Net<6, 1, 2> in;
+        suprem::Net<6, 1, 2> in, in2;
         suprem::Net<8, 4, 6> rec;
         suprem::Net<10, 5, 7> play;
         suprem::Net<4, 1, 1> out;
@@ -236,9 +240,9 @@ private:
     double wantHead (int k) const { return par.reverb ? std::clamp (par.hall[k], 0.0, 1.0) : par.head[k] ? 1.0 : 0.0; }
     double headLoad() const { int n = 0; for (bool b : par.head) n += b; return par.reverb ? 90e3 : n ? 150e3 / n : 2.0e6; }
 
-    void inputNet (Side& s, double vol, double t)
+    void inputNet (suprem::Net<6, 1, 2>& n, double vol, double t)
     {   // 0 plate, 1 behind the 4n7, 2 / 3 ends of the tone pot, 4 top of VOLUME, 5 its wiper
-        auto& n = s.in; n.begin (h); n.active[0] = 0; n.nc = 0;
+        n.begin (h); n.active[0] = 0; n.nc = 0;
         n.res (0, -1, 51e3); n.res (1, 4, 100e3); n.res (1, 2, 22e3); n.res (2, -1, 2e6 * (1.0 - t)); n.res (3, -1, 2e6 * t);
         n.res (4, 5, 500e3 * (1.0 - vol)); n.res (5, -1, 500e3 * vol); n.res (5, -1, 385e3);
         n.cap (0, 1, 4.7e-9); n.cap (4, 3, 2.2e-9);
@@ -277,13 +281,13 @@ private:
     {
         s.in.guess ({ 125, 0, 0, 0, 0, 0 }); s.rec.guess ({ 75, 0.6, 0, 125, 125, 0, 0, 0 }); s.play.guess ({ 0, 0, 0, 0, 105, 0.8, 0, 0, 105, 0 });
         s.iL = 1.2e-3; std::copy (s.rec.u, s.rec.u + 4, s.uRec); std::copy (s.play.u, s.play.u + 5, s.uPlay);
-        for (int i = 0; i < (int) (0.8 * fs); ++i) { input (s, 0.0); recordAmp (s, 0.0); playAmp (s, 0.0); }
+        for (int i = 0; i < (int) (0.8 * fs); ++i) { input (s.in, 0.0); recordAmp (s, 0.0); playAmp (s, 0.0); }
         s.in0 = s.in.get(); s.rec0 = s.rec.get(); s.play0 = s.play.get(); s.iL0 = s.iL;
     }
 
-    inline double input (Side& s, double x)
+    inline double input (suprem::Net<6, 1, 2>& n, double x)
     {
-        auto& n = s.in; n.start(); n.J[0] = kB1 / 51e3;
+        n.start(); n.J[0] = kB1 / 51e3;
         n.solve ([x] (const double* u, double* i, double (&d)[1][1]) { echosuper::valve<1> (u, i, d, -1, 0, -1, x, kVk1); });
         return n.v[5];
     }
@@ -329,9 +333,9 @@ private:
         gB += ((par.reverb ? 1.0 : 0.0) - gB) * 200.0 / fs; gSend += ((par.send ? 1.0 : 0.0) - gSend) * 200.0 / fs;
     }
 
-    inline double side (Side& s, double x, double dp)
+    inline double side (Side& s, double x, double x2, double dp)
     {
-        const double w = input (s, x);
+        const double w = input (s.in, x) + (par.volume2 > 0.0 ? input (s.in2, x2) : 0.0);
         // six resistors of about 330k meet here, the others at rest
         const double bus = (w * 0.98 + s.fb * 0.86) / 6.0 * 1.02;
         const double heads = recordAmp (s, bus);
@@ -370,7 +374,7 @@ private:
     }
     static constexpr double kDryG = 0.305, kTrim = 0.35;
     Params par;
-    std::array<double, 5> last {};
+    std::array<double, 7> last {};
     bool first = true;
     double fs = 96000.0, h = 1.0 / 96000.0, rTop = 250e3, wearNow = -1.0, lossAt = 0.0, meter = 0.0;
     double gHead[3] {}, gB = 0.0, gSend = 1.0;

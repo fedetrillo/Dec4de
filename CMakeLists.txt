@@ -491,8 +491,35 @@ juce_add_plugin(EchoMini
 target_sources(EchoMini PRIVATE
     Source/echomini/EchoMiniProcessor.cpp
     Source/echomini/EchoMiniEditor.cpp
+    Source/echomini/EchoWidgets.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
+
+# ---- ZURR4 3CH0: the tape echoes in one plugin
+juce_add_plugin(EchoSuite
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.echosuite"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Es01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "ZURR4 3CH0"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Delay)
+
+set(ECHO_SOURCES
+    Source/echoes/EchoSuiteProcessor.cpp
+    Source/echoes/EchoSuiteEditor.cpp
+    Source/echoes/EchoFaces.cpp
+    Source/echomini/EchoWidgets.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+target_sources(EchoSuite PRIVATE ${ECHO_SOURCES})
 
 # ---- SP0RTSM4N: two-channel 2x 6L6, 2x12" valve amp with tremolo and spring reverb (S6698), whole circuit
 juce_add_plugin(Sportsman
@@ -608,6 +635,17 @@ juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg
     Resources/echomini/slider.png)
 set_target_properties(EchoMiniImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(EchoSuiteImg HEADER_NAME EchoSuiteImg.h NAMESPACE EchoSuiteImg SOURCES
+    Resources/echoes/super_panel.jpg
+    Resources/echoes/super_down.jpg
+    Resources/echoes/super_small.jpg
+    Resources/echoes/super_big.jpg
+    Resources/echoes/ng4_panel.jpg
+    Resources/echoes/ng4_down.jpg
+    Resources/echoes/ng4_top.jpg
+    Resources/echoes/ng4_bottom.jpg)
+set_target_properties(EchoSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE SportsmanImg SOURCES
     Resources/sportsman/panel.jpg
     Resources/sportsman/knob.jpg
@@ -631,7 +669,7 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51 EchoSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -659,6 +697,7 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
+target_link_libraries(EchoSuite PRIVATE EchoSuiteImg EchoMiniImg)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
@@ -801,10 +840,16 @@ if(DECADE_BUILD_TESTS)
             PUBLIC juce::juce_recommended_config_flags)
     endforeach()
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
-    target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/echomini/EchoWidgets.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderEchoMini PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderEchoMini PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="3CH0 M1N1")
     target_link_libraries(RenderEchoMini PRIVATE EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderEchoSuite PRODUCT_NAME "RenderEchoSuite")
+    target_sources(RenderEchoSuite PRIVATE tests/render_echosuite.cpp ${ECHO_SOURCES})
+    target_compile_options(RenderEchoSuite PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderEchoSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 3CH0")
+    target_link_libraries(RenderEchoSuite PRIVATE EchoSuiteImg EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSportsman PRODUCT_NAME "RenderSportsman")
     target_sources(RenderSportsman PRIVATE tests/render_sportsman.cpp Source/sportsman/SportsmanProcessor.cpp Source/sportsman/SportsmanEditor.cpp Source/sportsman/SportsmanFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

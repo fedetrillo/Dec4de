@@ -162,7 +162,7 @@ namespace echomini
         std::vector<float> y; std::vector<double> at;   // sample, and the tape position at which it is heard
         int64_t w = 0, p = 0; size_t mask = 0;
         void prepare (double seconds, double fs) { size_t n = 1; while ((double) n < seconds * fs) n <<= 1; y.assign (n, 0.0f); at.assign (n, 0.0); mask = n - 1; reset(); }
-        void reset() { w = p = 0; std::fill (y.begin(), y.end(), 0.0f); std::fill (at.begin(), at.end(), 0.0); }
+        void reset() { w = p = 0; }                              // nothing past w is ever read: safe and quick on the audio thread
         inline void record (double v, double place)
         {
             if (w > 0) place = std::max (place, at[(size_t) (w - 1) & mask] + 1.0e-3);
