@@ -385,6 +385,29 @@ target_sources(Thunder PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- SP0RTSM4N: two-channel 2x 6L6, 2x12" valve amp with tremolo and spring reverb (S6698), whole circuit
+juce_add_plugin(Sportsman
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.sp0rtsm4n"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Sm01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "SP0RTSM4N"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Sportsman PRIVATE
+    Source/sportsman/SportsmanProcessor.cpp
+    Source/sportsman/SportsmanEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
 # ---- 4MPER: a 1 W battery amp inside an 80s Amper push-button telephone (hands-free speaker / handset)
 juce_add_plugin(Amper
     COMPANY_NAME "Zurra"
@@ -454,7 +477,15 @@ juce_add_binary_data(ThunderImg HEADER_NAME ThunderImg.h NAMESPACE ThunderImg SO
     Resources/thunder/toggle.jpg)
 set_target_properties(ThunderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder)
+juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE SportsmanImg SOURCES
+    Resources/sportsman/panel.jpg
+    Resources/sportsman/knob.jpg
+    Resources/sportsman/jack.jpg
+    Resources/sportsman/rocker.jpg
+    Resources/sportsman/lamp.jpg)
+set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Sportsman)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -478,6 +509,7 @@ target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
+target_link_libraries(Sportsman PRIVATE SportsmanImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -589,6 +621,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderThunder PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderThunder PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="THUND3R")
     target_link_libraries(RenderThunder PRIVATE ThunderImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderSportsman PRODUCT_NAME "RenderSportsman")
+    target_sources(RenderSportsman PRIVATE tests/render_sportsman.cpp Source/sportsman/SportsmanProcessor.cpp Source/sportsman/SportsmanEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderSportsman PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderSportsman PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SP0RTSM4N")
+    target_link_libraries(RenderSportsman PRIVATE SportsmanImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
     target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
