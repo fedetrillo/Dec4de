@@ -13,11 +13,19 @@ static const double fs = 48000; static const int block = 256;
 static int bad = 0;
 static void check (bool ok, const char* what) { std::printf ("%-6s %s\n", ok ? "ok" : "FAIL", what); if (! ok) ++bad; }
 
+// DRIVE=0.5: with the meter of the amp at work
+static void showDrive (AmpFace& face)
+{
+    const char* d = std::getenv ("DRIVE"); if (d == nullptr) return;
+    std::atomic<float> v { (float) std::atof (d) }; auto* keep = face.drive;
+    face.drive = &v; for (int k = 0; k < 60; ++k) face.tick(); face.drive = keep;
+}
 static void shot (SuiteProcessor& p, const juce::File& f, bool adv, bool gallery = false)
 {
     p.apvts.state.setProperty ("advOpen", adv, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     if (gallery) dynamic_cast<SuiteEditor&> (*ed).view.setGallery (true);
+    for (auto* c : dynamic_cast<SuiteEditor&> (*ed).view.getChildren()) if (auto* face = dynamic_cast<AmpFace*> (c)) showDrive (*face);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -50,6 +58,7 @@ int main (int argc, char** argv)
             auto face = def.makeFace (p.apvts, def.prefix, p.supplyOf ((int) i));
             DecadeLookAndFeel lnf; face->setLookAndFeel (&lnf);
             face->setSize (1320, face->height()); face->tick();
+            showDrive (*face);
             auto img = face->createComponentSnapshot (face->getLocalBounds().withHeight (face->pictureHeight()), true, 0.6f).convertedToFormat (juce::Image::RGB);
             auto f = outDir.getChildFile (juce::String (def.prefix).removeCharacters ("_") + ".jpg"); f.deleteFile();
             juce::FileOutputStream os (f); juce::JPEGImageFormat jpg; jpg.setQuality (0.88f); jpg.writeImageToStream (img, os);
