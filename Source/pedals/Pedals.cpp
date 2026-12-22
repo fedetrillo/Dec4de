@@ -1,6 +1,7 @@
 #include "PedalDef.h"
 #include "../dsp/MicroSynth.h"
 #include "../dsp/OilCan.h"
+#include "../dsp/StageSprings.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -279,6 +280,19 @@ struct OilCanVoice : Voice<OilCanVoice>
     float turn() const override { return (float) c.phase(); }
 };
 
+// 0 dBFS = 0.5 V in
+struct SpringVoice : Voice<SpringVoice>
+{
+    decade::StageSprings c; bool pad = false;
+    static decade::StageSprings::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); pad = k.sw[2]; }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); if (k.sw[2] != pad) { pad = k.sw[2]; c.kick(); } }       // each change of the pad is one kick
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    // the pictures start with the springs at rest, go to one end of the swing, and come back round from the other
+    float turn() const override { const float d = 0.4375f * (float) std::clamp (c.swinging(), -1.0, 1.0); return d < 0.0f ? 1.0f + d : d; }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -351,6 +365,11 @@ const std::vector<PedalDef>& allPedals()
           { "oil_panel_jpg", "oil_panel_jpg", { { 176, 206, "oil_knob_jpg" }, { 286, 206, "oil_knob_jpg" }, { 508, 206, "oil_knob_jpg" }, { 176, 388, "oil_knob_aqua_jpg" }, { 286, 388, "oil_knob_aqua_jpg" } }, 84.0f, 84.0f,
             { { { 342, 154, 40, 80 }, "oil_long_jpg", true }, { { 412, 154, 40, 80 }, "oil_short_jpg", true } }, { { 338, 130, 48, 106 }, { 408, 130, 48, 106 } },
             { { 482, 554, 48, 48 }, "oil_led_on_jpg", true }, { 426, 578 }, {}, { { 542, 208, 184, 184 }, "oil_can_jpg", 16 }, { 86, 0, 680, 700 } } },
+        { "SPR1NG K1CK", "Spring reverb to kick", { "DIRECT", "REVERB", "DWELL: how hard the springs are driven", "TENSION: slack and long to tight and short", "KICK: how hard the pad hits" }, { "1976 / 2017", "KILL: no springs", "KICK: every click is a kick" },
+          { { 5.5f, 6, 5, 5, 6 }, {} }, make<SpringVoice>,
+          { "spring_panel_jpg", "spring_panel_jpg", { { 170, 338, "spring_knob_jpg" }, { 283, 338, "spring_knob_jpg" }, { 396, 338, "spring_knob_jpg" }, { 509, 338, "spring_knob_jpg" }, { 622, 338, "spring_knob_jpg" } }, 78.0f, 78.0f,
+            { { { 530, 530, 68, 126 }, "spring_1976_jpg", true }, { { 598, 530, 76, 126 }, "spring_kill_jpg", true } }, { { 532, 518, 60, 112 }, { 602, 518, 60, 112 }, { 314, 490, 164, 164 } },
+            { { 162, 484, 48, 48 }, "spring_led_on_jpg", true }, { 186, 586 }, {}, { { 128, 52, 536, 190 }, "spring_window_jpg", 16 }, { 86, 0, 620, 700 } } },
     };
     return p;
 }

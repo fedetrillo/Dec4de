@@ -68,6 +68,17 @@ int main (int argc, char** argv)
         PedalProcessor p; fresh (p, 0); const auto a = run (p, tone); auto* v = p.apvts.getParameter ("s1a"); const auto b = run (p, tone, [&] (double t) { v->setValueNotifyingHost (std::fmod (t, 1.0) < 0.5 ? 1.0f : 0.0f); });
         printf ("switching VOLTS: peak %.3f, biggest step %.3f (left alone %.3f, %.3f)\n", b.out.getMagnitude (0, b.out.getNumSamples()), b.jump, a.out.getMagnitude (0, a.out.getNumSamples()), a.jump);
     }
+    if (PedalProcessor().config.fixed == 0)
+    {   // the springs are kicked, at rest and over the playing: only then do they sound by themselves
+        const auto kicked = [] (PedalProcessor& p, const juce::AudioBuffer<float>& in, double first)
+        {
+            auto* pad = p.apvts.getParameter (PedalProcessor::id (0, "c")); double next = first;
+            return run (p, in, [pad, next] (double t) mutable { if (t >= next) { pad->setValueNotifyingHost (1.0f - pad->getValue()); next += 2.5; } });
+        };
+        juce::AudioBuffer<float> hush (1, 48000 * 4); hush.clear(); PedalProcessor p; for (int i = 0; i < programs; ++i) if (p.getProgramName (i) == "Stage Center") fresh (p, i);
+        const auto r = kicked (p, hush, 1.0); printf ("kicking the springs: before %.1f dB, after %.1f dB\n", juce::Decibels::gainToDecibels (r.out.getMagnitude (0, 48000)), juce::Decibels::gainToDecibels (r.out.getMagnitude (48000, 48000 * 2)));
+        const auto d = kicked (p, di, 1.2); save (dir.getChildFile ("kicks.wav"), d.out);
+    }
     {   // the window: any size keeps the shape and is remembered with the session; a pedal is dragged right at 75 %
         PedalProcessor p; fresh (p, 0); bool ok = true;
         {
