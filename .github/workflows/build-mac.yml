@@ -65,6 +65,7 @@ jobs:
               Source/tube2/*|Source/dsp/Tube2Preamp.h|Resources/tube2/*) tb2=1; gst=1 ;;
               Source/sans/*|Resources/sans/*|Source/dsp/SansPreamp.h) sns=1; gst=1; bst=1 ;;
               Source/ps41/*|Resources/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1; gst=1; bst=1 ;;
+              Source/bassking/*|Source/dsp/BassKingAmp.h|Resources/bassking/*) bst=1 ;;
               Source/b115/*|Source/dsp/B115Preamp.h|Resources/b115/*) b15=1; bst=1 ;;
               Source/pignose/*|Resources/pignose/*) pig=1; gst=1 ;;
               Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; gst=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;
