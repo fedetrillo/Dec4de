@@ -362,6 +362,29 @@ target_sources(Mahaffay PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- THUND3R: 1965 two-knob 35 W 1x15" valve combo (2x 6L6GC, 5U4), whole circuit
+juce_add_plugin(Thunder
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.thund3r"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Td01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "THUND3R"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Thunder PRIVATE
+    Source/thunder/ThunderProcessor.cpp
+    Source/thunder/ThunderEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
 # ---- 4MPER: a 1 W battery amp inside an 80s Amper push-button telephone (hands-free speaker / handset)
 juce_add_plugin(Amper
     COMPANY_NAME "Zurra"
@@ -424,7 +447,14 @@ juce_add_binary_data(AmperImg HEADER_NAME AmperImg.h NAMESPACE AmperImg SOURCES
     Resources/amper/knob.jpg)
 set_target_properties(AmperImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper)
+juce_add_binary_data(ThunderImg HEADER_NAME ThunderImg.h NAMESPACE ThunderImg SOURCES
+    Resources/thunder/panel.jpg
+    Resources/thunder/knob.jpg
+    Resources/thunder/jack.jpg
+    Resources/thunder/toggle.jpg)
+set_target_properties(ThunderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -447,6 +477,7 @@ endforeach()
 target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
+target_link_libraries(Thunder PRIVATE ThunderImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -552,6 +583,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderMahaffay PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderMahaffay PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4H4FF4Y")
     target_link_libraries(RenderMahaffay PRIVATE MahaffayImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderThunder PRODUCT_NAME "RenderThunder")
+    target_sources(RenderThunder PRIVATE tests/render_thunder.cpp Source/thunder/ThunderProcessor.cpp Source/thunder/ThunderEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderThunder PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderThunder PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="THUND3R")
+    target_link_libraries(RenderThunder PRIVATE ThunderImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
     target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
