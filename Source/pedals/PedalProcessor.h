@@ -7,7 +7,7 @@
 
 // ZURR4 P3D4LS and the single pedals (PedalConfig says which): slots in series, each one holding any pedal of allPedals().
 // in -> INPUT -> gate -> 2x / 4x (slot 1 -> ... -> slot 5) -> OUTPUT; with every pedal off, the untouched input.
-// The parameters belong to the slots ("s1type", "s1on", "s1k1".."s1k8", "s1a", "s1b"), so a pedal can be on the board twice
+// The parameters belong to the slots ("s1type", "s1on", "s1k1".."s1k12", "s1a", "s1b"), so a pedal can be on the board twice
 // and moving one just moves its values. Only the pedals that are on cost CPU.
 class PedalProcessor : public juce::AudioProcessor
 {
@@ -53,7 +53,7 @@ public:
     std::array<std::atomic<float>, 5> turn {};     // of each slot's pedal (PedalVoice::turn)
 
 private:
-    static constexpr int kChunk = 32, kOrders = 3;
+    static constexpr int kChunk = 32, kOrders = 3, kFirstKnobs = 8;
     struct Slot
     {
         std::atomic<float> *type, *on, *knob[kKnobs], *sw[kSwitches];

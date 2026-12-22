@@ -28,9 +28,10 @@ static Result run (PedalProcessor& p, const juce::AudioBuffer<float>& in, std::f
     }
     return { std::move (out), t, jump };
 }
-static void shot (PedalProcessor& p, const juce::File& f)
+static void shot (PedalProcessor& p, const juce::File& f, int scrolled = 0)
 {
-    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); for (auto* c : dynamic_cast<PedalEditor&> (*ed).view.getChildren()) if (auto* v = dynamic_cast<juce::Viewport*> (c)) v->setViewPosition (scrolled, 0);
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
 static void fresh (PedalProcessor& p, int preset) { p.setPlayConfigDetails (2, 2, 48000, 256); p.setCurrentProgram (preset); p.prepareToPlay (48000, 256); }
@@ -39,12 +40,15 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; const juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory(); const bool gui = std::getenv ("GUI") != nullptr;
     const auto di = load (std::getenv ("DI") ? std::getenv ("DI") : ""); const double secs = di.getNumSamples() / 48000.0; const int programs = PedalProcessor().getNumPrograms();
-    if (const char* board = std::getenv ("BOARD"))      // a picture of these pedals as they come: BOARD="7 8 9"
+    if (const char* board = std::getenv ("BOARD"))      // a picture of these pedals as they come: BOARD="7 8 9", sounding if there is a DI, MODE=1 or 2 for the coil in slot 1, AT=pixels to scroll
     {
         PedalProcessor p; int s = 0; for (const auto& t : juce::StringArray::fromTokens (board, " ", "")) if (s < p.config.slots) p.putPedal (s++, t.getIntValue());
-        while (s < p.config.slots) p.putPedal (s++, 0); shot (p, dir.getChildFile ("gui_board.png")); return 0;
+        while (s < p.config.slots) p.putPedal (s++, 0);
+        if (const char* m = std::getenv ("MODE")) p.apvts.getParameter (PedalProcessor::id (0, juce::String (m) == "1" ? "a" : "b"))->setValueNotifyingHost (1.0f);
+        p.setPlayConfigDetails (2, 2, 48000, 256); p.prepareToPlay (48000, 256); juce::AudioBuffer<float> some (1, juce::jmin (48000, di.getNumSamples())); some.copyFrom (0, 0, di, 0, 0, some.getNumSamples()); run (p, some);
+        shot (p, dir.getChildFile ("gui_board.png"), std::getenv ("AT") ? juce::String (std::getenv ("AT")).getIntValue() : 0); return 0;
     }
-    for (int i = 0; i < programs; ++i)
+    for (int i = std::getenv ("FROM") ? juce::String (std::getenv ("FROM")).getIntValue() : 0; i < programs; ++i)      // FROM=35: the presets from there on
     {
         PedalProcessor p; fresh (p, i); if (i < 2 || gui) shot (p, dir.getChildFile ("gui_" + juce::String (i) + ".png")); if (gui) continue;
         auto r = run (p, di); const float rms = r.out.getRMSLevel (0, 0, r.out.getNumSamples());
@@ -71,7 +75,7 @@ int main (int argc, char** argv)
             ed->setSize (w, juce::roundToInt (0.75 * e.view.getHeight())); ok = std::abs (e.getScale() - 0.75f) < 2.0e-3f;
             if (p.config.slots > 1)
             {
-                std::vector<juce::Component*> slots; for (auto* c : e.view.getChildren()) if (c->getHeight() > 300) slots.push_back (c);
+                std::vector<juce::Component*> slots; for (auto* v : e.view.getChildren()) if (auto* board = dynamic_cast<juce::Viewport*> (v)) for (auto* c : board->getViewedComponent()->getChildren()) slots.push_back (c);
                 const int was[2] { p.typeOf (0), p.typeOf (2) }; const auto now = juce::Time::getCurrentTime(); const juce::Point<float> from (60, 10), to (from.x + (float) (slots[2]->getX() - slots[0]->getX()), 10);
                 auto ev = [&] (juce::Point<float> at, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, slots[0], slots[0], now, from, now, 1, moved); };
                 auto* s = slots[0]; s->mouseDown (ev (from, false)); s->mouseDrag (ev (to, true)); const float went = s->getTransform().mat02; s->mouseUp (ev (from, true));

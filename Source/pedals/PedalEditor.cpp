@@ -1,12 +1,13 @@
 #include "PedalEditor.h"
 #include "PedalImg.h"
+#include "Arcs.h"
 
 using namespace juce;
 
 namespace
 {
-    constexpr int kBar = 86, kSlotW = 224, kHead = 30, kSlotH = 404, kGap = 8;
-    const Rectangle<float> kWhole (0, 0, 560, 700), kPedal (86, 0, 388, 700);   // the stage, and the pedal alone
+    constexpr int kBar = 86, kSlotW = 224, kHead = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
+    const Rectangle<float> kWhole (0, 0, 560, 700);     // the stage of a single pedal
 
     Image picture (const char* name)
     {
@@ -29,9 +30,9 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
     const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
-        strips.push_back (strip (l.knobs[k].strip));
-        auto* sl = knobs.add (new Film); sl->setSliderStyle (Slider::RotaryHorizontalVerticalDrag); sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0); sl->setMouseDragSensitivity (220);
-        sl->moved = [this, k] { repaint (place (Rectangle<float> (def.look.knobCell, def.look.knobCell).withCentre ({ def.look.knobs[k].x, def.look.knobs[k].y })).getSmallestIntegerContainer()); };
+        const bool fader = l.knobs[k].travel > 0.0f; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
+        auto* sl = knobs.add (new Film); sl->setSliderStyle (fader ? Slider::RotaryVerticalDrag : Slider::RotaryHorizontalVerticalDrag); sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0); sl->setMouseDragSensitivity (220);
+        sl->moved = [this, k] { repaint (place (knobArea (k)).getSmallestIntegerContainer()); };
         sl->setPopupDisplayEnabled (true, true, nullptr); sl->setTooltip (d.knobs[k]);
         knobAtt.add (new AudioProcessorValueTreeState::SliderAttachment (s, PedalProcessor::id (slot, "k" + String (k + 1)), *sl));
         sl->setNumDecimalPlacesToDisplay (1); sl->setDoubleClickReturnValue (true, d.defaults.knob[k]); addAndMakeVisible (sl);
@@ -51,16 +52,32 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
     buttonAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, PedalProcessor::id (slot, "on"), foot)); if (! l.foot.isOrigin()) addAndMakeVisible (foot);
     setInterceptsMouseClicks (false, true);
 }
+Rectangle<float> PedalView::knobArea (size_t k) const
+{
+    const auto& n = def.look.knobs[k]; const float c = def.look.knobCell;
+    return n.travel > 0.0f ? Rectangle<float> (60, n.travel + 60).withCentre ({ n.x, n.y }) : Rectangle<float> (c, c).withCentre ({ n.x, n.y });
+}
 void PedalView::resized()
 {
     scale = (float) getWidth() / part.getWidth(); const auto& l = def.look;
-    for (int k = 0; k < knobs.size(); ++k) knobs[k]->setBounds (place (Rectangle<float> (l.knobHit, l.knobHit).withCentre ({ l.knobs[(size_t) k].x, l.knobs[(size_t) k].y })).getSmallestIntegerContainer());
+    for (int k = 0; k < knobs.size(); ++k)
+    {
+        const auto& n = l.knobs[(size_t) k]; const bool fader = n.travel > 0.0f;
+        knobs[k]->setBounds (place (fader ? knobArea ((size_t) k) : Rectangle<float> (l.knobHit, l.knobHit).withCentre ({ n.x, n.y })).getSmallestIntegerContainer());
+        if (fader) knobs[k]->setMouseDragSensitivity (jmax (1, roundToInt (n.travel * scale)));      // the cap stays under the mouse
+    }
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
     for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (k % 3 == 2 ? l.levers[(size_t) k / 3].off : l.switchHit[(size_t) (l.levers[(size_t) k / 3].first + k % 3)]).getSmallestIntegerContainer());
     foot.setBounds (place (Rectangle<float> (80, 80).withCentre (l.foot)).getSmallestIntegerContainer());
 }
 void PedalView::setTurn (float t)
 {
+    if (def.look.arcs.rx > 0.0f)
+    {
+        const float now = foot.getToggleState() ? jlimit (0.0f, 1.0f, t) : 0.0f, was = std::exchange (turned, now);
+        if (jmax (now, was) > 0.01f) repaint (place (def.look.spin.at).getSmallestIntegerContainer());      // no two flashes alike
+        return;
+    }
     if (spin.isNull() || ! foot.getToggleState() || std::abs (t - turned) < 0.004f) return;
     turned = t; repaint (place (def.look.spin.at).getSmallestIntegerContainer());
 }
@@ -70,7 +87,13 @@ void PedalView::paint (Graphics& g)
     if (panel.isValid()) g.drawImage (panel, 0, 0, getWidth(), getHeight(), roundToInt (part.getX() * 2), roundToInt (part.getY() * 2), roundToInt (part.getWidth() * 2), roundToInt (part.getHeight() * 2));
     for (size_t k = 0; k < l.switches.size(); ++k) if (switches[(int) k]->getToggleState() == l.switches[k].shownWhen && pieces[k].isValid()) g.drawImage (pieces[k], place (l.switches[k].at));
     if (foot.getToggleState() == l.led.shownWhen && led.isValid()) g.drawImage (led, place (l.led.at));
-    if (spin.isValid() && foot.getToggleState())       // between two places the light passes from one picture to the next
+    if (l.arcs.rx > 0.0f && foot.getToggleState())      // the window glows with the coil
+    {
+        if (spin.isValid()) { g.setOpacity (0.35f + 0.65f * turned); g.drawImage (spin, place (l.spin.at)); g.setOpacity (1.0f); }
+        auto at = [this] (Point<float> p) { return place (Rectangle<float> (p, p)).getPosition(); }; const Point<float> balls[] { at (l.arcs.balls[0]), at (l.arcs.balls[1]) };
+        arcs::draw (g, place (l.arcs.room), at (l.arcs.top), l.arcs.rx * scale, l.arcs.ry * scale, balls, scale, switches[0]->getToggleState() ? 1 : switches[1]->getToggleState() ? 2 : 0, turned, dice);
+    }
+    else if (spin.isValid() && foot.getToggleState())       // between two places the light passes from one picture to the next
     {
         const int n = l.spin.frames, h = spin.getHeight() / n; const float at = turned * (float) n; const int i = (int) at % n; const auto r = place (l.spin.at);
         for (int k = 0; k < 2; ++k) { g.setOpacity (k == 0 ? 1.0f : at - std::floor (at)); g.drawImage (spin.getClippedImage ({ 0, (i + k) % n * h, spin.getWidth(), h }), r); }
@@ -79,7 +102,15 @@ void PedalView::paint (Graphics& g)
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const auto& im = strips[k]; if (im.isNull()) continue;
+        if (l.knobs[k].travel > 0.0f)
+        {
+            const auto cap = place (Rectangle<float> ((float) im.getWidth() / 2, (float) im.getHeight() / 2).withCentre ({ l.knobs[k].x, l.knobs[k].y + l.knobs[k].travel * (0.5f - (float) knobs[(int) k]->getValue() / 10.0f) }));
+            for (int i = 4; i > 0; --i) { g.setColour (Colours::black.withAlpha (0.13f)); g.fillRoundedRectangle (cap.expanded ((float) i * 0.8f * scale).translated (3.0f * scale, 5.0f * scale), 5.0f * scale); }
+            Graphics::ScopedSaveState keep (g); Path p; p.addRoundedRectangle (cap, 4.0f * scale); g.reduceClipRegion (p); g.setOpacity (1.0f); g.drawImage (im, cap);
+            continue;
+        }
         const int cell = im.getWidth(), frames = im.getHeight() / cell, f = jlimit (0, frames - 1, roundToInt (knobs[(int) k]->getValue() / 10.0 * (frames - 1)));
+        g.setOpacity (1.0f);
         const auto r = place (Rectangle<float> (l.knobCell, l.knobCell).withCentre ({ l.knobs[k].x, l.knobs[k].y }));
         Graphics::ScopedSaveState keep (g); g.reduceClipRegion (r.getSmallestIntegerContainer());
         g.drawImageTransformed (im.getClippedImage ({ 0, f * cell, cell, cell }), AffineTransform::scale (r.getWidth() / (float) cell).translated (r.getPosition()));
@@ -95,7 +126,8 @@ void PedalWindow::SlotView::show (int t)
 {
     if (t == type) return;
     type = t; view.reset();
-    if (t > 0) { view = std::make_unique<PedalView> (ed.proc.apvts, index, allPedals()[(size_t) t - 1], kPedal); addAndMakeVisible (*view); }
+    if (t > 0) { view = std::make_unique<PedalView> (ed.proc.apvts, index, allPedals()[(size_t) t - 1], allPedals()[(size_t) t - 1].look.part); addAndMakeVisible (*view); }
+    setSize (t > 0 ? PedalView::widthFor (allPedals()[(size_t) t - 1], kSlotH) : kSlotW, kHead + kSlotH); ed.layBoard();
     remove.setVisible (t > 0); resized(); repaint();
 }
 void PedalWindow::SlotView::resized()
@@ -119,12 +151,16 @@ void PedalWindow::SlotView::paint (Graphics& g)
     g.setFont (suite::Picker::font (15.0f)); g.drawText ("ADD PEDAL", box.withY (c.y + 10).withHeight (20), Justification::centred);
 }
 void PedalWindow::SlotView::mouseMove (const MouseEvent& e) { setMouseCursor (type > 0 ? (e.y < kHead ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor) : MouseCursor::PointingHandCursor); if (type <= 0) repaint(); }
-void PedalWindow::SlotView::mouseDown (const MouseEvent& e) { dragging = type > 0 && e.y < kHead; downX = e.getEventRelativeTo (&ed).x; if (type > 0) toFront (false); }
+void PedalWindow::SlotView::mouseDown (const MouseEvent& e) { dragging = type > 0 && e.y < kHead; downX = atX = e.getEventRelativeTo (&ed.rail).x; if (type > 0) toFront (false); }
 void PedalWindow::SlotView::mouseDrag (const MouseEvent& e)
 {
     if (! dragging || e.getDistanceFromDragStart() < 6) return;
-    const int x = e.getEventRelativeTo (&ed).x, to = jlimit (0, ed.slots.size() - 1, (x - ed.stage.getX() - kGap) / (kSlotW + kGap));
-    setTransform (AffineTransform::translation ((float) (x - downX), 0.0f)); setAlpha (0.8f);
+    atX = e.getEventRelativeTo (&ed.rail).x; follow();
+}
+void PedalWindow::SlotView::follow()       // the pedal goes with the mouse; the slot under it is where it would land
+{
+    int to = 0; for (int i = 1; i < ed.slots.size(); ++i) if (atX > ed.slots[i]->getBoundsInParent().getX() - (i == index ? atX - downX : 0)) to = i;
+    setTransform (AffineTransform::translation ((float) (atX - downX), 0.0f)); setAlpha (0.8f);
     if (to != ed.dropAt) { ed.dropAt = to; ed.repaint(); for (auto* s : ed.slots) s->repaint(); }
 }
 void PedalWindow::SlotView::mouseUp (const MouseEvent& e)
@@ -139,7 +175,7 @@ void PedalWindow::SlotView::menu()
     PopupMenu m; m.addSectionHeader (type > 0 ? "CHANGE PEDAL" : "ADD PEDAL"); const auto& all = allPedals();
     for (int i = 0; i < (int) all.size(); ++i) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
     m.setLookAndFeel (&ed.lnf);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) safe->ed.proc.putPedal (safe->index, r); });
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.putPedal (safe->index, r); } });
 }
 
 // ---------------------------------------------------------------- the window
@@ -156,12 +192,19 @@ PedalWindow::PedalWindow (PedalProcessor& p)
     else
     {
         addAndMakeVisible (title);      // a single pedal has its name on the panel
-        for (int i = 0; i < proc.config.slots; ++i) { auto* s = slots.add (new SlotView (*this, i)); addAndMakeVisible (s); s->show (proc.typeOf (i)); }
-        setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kSlotH + 2 * kGap);
+        addAndMakeVisible (board); board.setViewedComponent (&rail, false); board.setScrollBarsShown (false, true); board.setScrollBarThickness (kScroll); board.getHorizontalScrollBar().setColour (ScrollBar::thumbColourId, Colour (0xff5a5d64));
+        for (int i = 0; i < proc.config.slots; ++i) { auto* s = slots.add (new SlotView (*this, i)); rail.addAndMakeVisible (s); }
+        for (int i = 0; i < proc.config.slots; ++i) slots[i]->show (proc.typeOf (i));
+        setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kSlotH + 2 * kGap + kScroll);
     }
-    startTimerHz (30);
+    timerCallback(); startTimerHz (30);
 }
-void PedalWindow::showPreset() { shownPreset = proc.getCurrentProgram(); presets.show (proc.getProgramName (shownPreset), false); }
+void PedalWindow::layBoard()
+{
+    int x = kGap; for (auto* s : slots) { s->setTopLeftPosition (x, kGap); x += s->getWidth() + kGap; }
+    rail.setSize (x, kHead + kSlotH + 2 * kGap);
+}
+void PedalWindow::showPreset() { if (std::exchange (shownPreset, proc.getCurrentProgram()) != shownPreset) board.setViewPosition (0, 0); presets.show (proc.getProgramName (shownPreset), false); }
 void PedalWindow::presetMenu()
 {
     PopupMenu m; for (int i = 0; i < proc.getNumPrograms(); ++i) m.addItem (i + 1, proc.getProgramName (i), true, i == proc.getCurrentProgram());
@@ -173,6 +216,19 @@ void PedalWindow::timerCallback()
     inLv = jmax (proc.inLevel.load(), inLv * 0.85f); outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
     for (int i = 0; i < slots.size(); ++i) { slots[i]->show (proc.typeOf (i)); if (slots[i]->view) slots[i]->view->setTurn (proc.turn[(size_t) i].load()); }
     if (single) single->setTurn (proc.turn[0].load());
+    if (dropAt >= 0)       // carried to an edge: the board comes along
+    {
+        for (auto* s : slots) if (s->dragging)
+        {
+            const int left = board.getViewPositionX(), in = s->atX - left, d = in < 40 ? -14 : in > board.getWidth() - 40 ? 14 : 0;
+            board.setViewPosition (left + d, 0); if (const int went = board.getViewPositionX() - left; went != 0) { s->atX += went; s->follow(); }
+        }
+    }
+    if (reveal >= 0 && slots[reveal]->type > 0)      // a pedal just added is seen whole
+    {
+        const auto r = slots[reveal]->getBounds().expanded (kGap, 0); const int left = board.getViewPositionX();
+        board.setViewPosition (r.getRight() > left + board.getWidth() ? r.getRight() - board.getWidth() : jmin (left, r.getX()), 0); reveal = -1;
+    }
     if (float db; proc.takeAutoResult (db)) if (auto* prm = proc.apvts.getParameter ("input")) prm->setValueNotifyingHost (prm->convertTo0to1 (db));
     const bool listening = proc.isAutoInputRunning(); if (const String t = listening ? "LISTEN" : "AUTO"; autoBtn.getButtonText() != t) autoBtn.setButtonText (t);
     autoBtn.getProperties().set ("active", listening);
@@ -199,5 +255,5 @@ void PedalWindow::resized()
     sizeBtn.setBounds (b.removeFromRight (20).withSizeKeepingCentre (18, 18)); b.removeFromRight (18); outMeter = b.removeFromRight (4).withSizeKeepingCentre (4, 56); b.removeFromRight (8);
     outKnob.setBounds (b.removeFromRight (64).withSizeKeepingCentre (64, 76));
     if (single) single->setBounds (stage);
-    for (int i = 0; i < slots.size(); ++i) slots[i]->setBounds (stage.getX() + kGap + i * (kSlotW + kGap), stage.getY() + kGap, kSlotW, kHead + kSlotH);
+    else board.setBounds (stage);
 }

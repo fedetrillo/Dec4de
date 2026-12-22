@@ -1,4 +1,6 @@
 #include "PedalDef.h"
+#include "../dsp/MicroSynth.h"
+#include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
 #include "../dsp/BigMuff.h"
@@ -224,6 +226,46 @@ struct WaspVoice : Voice<WaspVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 1 V in, as in its own plugin
+struct SynthVoice : Voice<SynthVoice>
+{
+    decade::MicroSynth c;
+    static decade::MicroSynth::Params params (const Controls& k)
+    {
+        auto v = [&] (int i) { return k.knob[i] / 10.0; }; decade::MicroSynth::Params p;
+        p.bass = k.sw[0]; p.trigger = v (0); p.sub = v (1); p.guitar = v (2); p.octave = v (3); p.square = v (4); p.attackDelay = v (5);
+        p.resonance = v (6); p.start = v (7); p.stop = v (8); p.rate = v (9); p.squelch = v (10); return p;
+    }
+    void prepare (double rate, const Controls& k) override { c.prepare (rate); c.setParams (params (k)); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.setParams (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (6.3 * c.process (x[i])); }
+};
+
+// 0 dBFS = 1 V in, the levels of the three coils and the air up to the microphone as in its own plugin. That one ends in a limiter;
+// here the microphone gives in by itself, or a bang would go 12 dB over full scale
+struct TeslaVoice : Voice<TeslaVoice>
+{
+    decade::TeslaCoil c; decade::OnePole air[2]; double fs = 96000.0, dist = -1.0, level = 0.0, wanted = 0.0, mix = 1.0, glide = 0.0;
+    static double skewed (float knob, double lo, double hi, double mid) { return lo + (hi - lo) * std::pow (knob / 10.0, std::log ((mid - lo) / (hi - lo)) / std::log (0.5)); }
+    void set (const Controls& k) override
+    {
+        decade::TeslaCoil::Params p; p.mode = k.sw[0] ? 1 : k.sw[1] ? 2 : 0; p.power = k.knob[0] / 10.0; p.arc = k.knob[1] / 10.0; mix = k.knob[3] / 10.0;
+        p.onTimeUs = skewed (k.knob[4], 20, 400, 120); p.bpsMax = skewed (k.knob[5], 100, 2000, 600); p.track = k.knob[6] / 10.0; p.dyn = k.knob[7] / 10.0;
+        p.bias = 0.05 + 0.6 * k.knob[8] / 10.0; p.gap = k.knob[9] / 10.0; p.mains60 = k.sw[2]; c.setParams (p);
+        if (const double d = k.knob[2] / 10.0; std::abs (d - dist) > 1.0e-3) { dist = d; air[0].setLowPass (fs, 18000.0 * std::pow (0.25, d)); air[1].setLowPass (fs, 22000.0 * std::pow (7.0 / 18.0, d)); }
+        static constexpr double gain[] { 7.0, 0.6, 12.0 }; wanted = 0.32 * gain[p.mode] / (0.6 + 0.8 * dist);
+    }
+    static double mic (double v) { const double a = std::abs (v); return a < 0.5 ? v : std::copysign (0.5 + 0.45 * std::tanh ((a - 0.5) / 0.45), v); }
+    void prepare (double rate, const Controls& k) override { fs = rate; glide = 1.0 - std::exp (-1.0 / (0.01 * rate)); c.prepare (rate); dist = -1.0; set (k); reset(); }
+    void reset() override { c.reset(); for (auto& a : air) a.reset(); level = wanted; }
+    void process (float* x, int n) override
+    {
+        for (int i = 0; i < n; ++i) { level += glide * (wanted - level); const double dry = x[i], wet = mic (level * air[1].lowPass (air[0].lowPass (c.process (dry)))); x[i] = (float) (dry + mix * (wet - dry)); }
+    }
+    float turn() const override { return (float) std::min (1.0, c.sparkActivity()); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -257,7 +299,7 @@ const std::vector<PedalDef>& allPedals()
         { "SM1L3 FUZZ", "Germanium fuzz, round", { "VOLUME", "FUZZ", "BIAS" }, { "CHAOS: no output cap, as Josh Scott draws it" }, { { 5, 10, 10 }, { true } }, make<FuzzFaceVoice>,
           { "face_panel_jpg", "face_panel_jpg", { { 174, 266, "face_knob_volume_jpg" }, { 386, 266, "face_knob_fuzz_jpg" }, { 280, 226, "face_knob_bias_jpg" } }, 80.0f, 70.0f,
             { { { 124, 330, 72, 84 }, "face_chaos_off_jpg", false } }, { { 124, 330, 72, 84 } },
-            { { 376, 348, 48, 48 }, "face_led_on_jpg", true }, { 280, 436 } } },
+            { { 376, 348, 48, 48 }, "face_led_on_jpg", true }, { 280, 436 }, {}, {}, { 70, 109, 420, 480 } } },
         { "R0CK ST4CK", "MOSFET drive + boost", { "BOOST", "VOLUME", "TONE", "DRIVE" },
           { "HI GAIN: MID", "HI GAIN: HIGH", "SUB: FULL", "SUB: DEEP", "Which comes first", "Boost footswitch", "Rock footswitch" }, { { 3, 5, 5, 5 }, { true, false, false, false, false, false, true } }, make<RockStackVoice>,
           { "stack_panel_jpg", "stack_panel_jpg", { { 172, 86, "stack_knob_boost_jpg" }, { 388, 86, "stack_knob_level_jpg" }, { 172, 214, "stack_knob_tone_jpg" }, { 388, 214, "stack_knob_gain_jpg" } }, 84.0f, 78.0f,
@@ -266,18 +308,31 @@ const std::vector<PedalDef>& allPedals()
             { { 124, 409, 102, 21 }, { 124, 382, 102, 27 }, { 228, 409, 102, 21 }, { 228, 382, 102, 27 }, { 332, 382, 106, 78 }, { 132, 526, 80, 80 }, { 348, 526, 80, 80 } },
             {}, {}, { { 0, "HI GAIN: LOW", { 124, 430, 102, 30 } }, { 2, "SUB: TIGHT", { 228, 430, 102, 30 } } } } },
         { "TR3NCH", "Seven-transistor fuzz", { "FUZZ", "TONE", "VOLUME" }, {}, { { 7, 5, 5 }, {} }, make<TrenchVoice>,
-          { "war_panel_jpg", "war_panel_jpg", { { 186, 206, "war_knob_fuzz_jpg" }, { 374, 206, "war_knob_tone_jpg" }, { 280, 98, "war_knob_volume_jpg" } }, 108.0f, 84.0f,
-            {}, {}, { { 340, 524, 48, 48 }, "war_led_on_jpg", true }, { 280, 548 } } },
+          { "war_panel_jpg", "war_panel_jpg", { { 223.7f, 202, "war_knob_fuzz_jpg" }, { 496.5f, 202, "war_knob_tone_jpg" }, { 363, 94, "war_knob_volume_jpg" } }, 128.0f, 100.0f,
+            {}, {}, { { 443, 524, 48, 48 }, "war_led_on_jpg", true }, { 363, 548 }, {}, {}, { 86, 0, 554, 700 } } },
         { "0RB1T4", "Rotating speaker", { "SPEED", "DEPTH" }, { "SLOW / FAST" }, { { 4, 10 }, { false } }, make<OrbitVoice>,
           { "orbit_panel_jpg", "orbit_panel_jpg", { { 196, 172, "orbit_knob_speed_jpg" }, { 364, 172, "orbit_knob_depth_jpg" } }, 88.0f, 80.0f,
             { { { 296, 522, 44, 44 }, "orbit_fast_on_jpg", true } }, { { 342, 538, 80, 80 } },
             { { 220, 522, 44, 44 }, "orbit_led_on_jpg", true }, { 178, 578 }, {}, { { 228, 302, 104, 104 }, "orbit_ball_jpg", 16 } } },
         { "W4V3 CUTT3R", "One-741 distortion", { "OUTPUT", "INTENSITY" }, {}, { { 5, 6 }, {} }, make<WaveCutterVoice>,
-          { "wave_panel_jpg", "wave_panel_jpg", { { 188, 146, "wave_knob_output_jpg" }, { 372, 146, "wave_knob_intensity_jpg" } }, 124.0f, 92.0f,
-            {}, {}, { { 256, 410, 48, 48 }, "wave_led_on_jpg", true }, { 280, 524 } } },
+          { "wave_panel_jpg", "wave_panel_jpg", { { 219.5f, 150, "wave_knob_output_jpg" }, { 477.5f, 150, "wave_knob_intensity_jpg" } }, 150.0f, 110.0f,
+            {}, {}, { { 324, 410, 48, 48 }, "wave_led_on_jpg", true }, { 348.5f, 524 }, {}, {}, { 86, 0, 525, 700 } } },
         { "W4SP", "1.5 volt fuzz", { "GAIN", "EFFECT" }, {}, { { 7, 8 }, {} }, make<WaspVoice>,
           { "buzz_panel_jpg", "buzz_panel_jpg", { { 182, 266, "buzz_knob_gain_jpg" }, { 378, 266, "buzz_knob_effect_jpg" } }, 96.0f, 84.0f,
             {}, {}, { { 240, 66, 110, 108 }, "buzz_on_jpg", true }, { 280, 118 } } },
+        { "S1NT3", "Analog guitar synthesizer", { "TRIGGER", "SUB OCTAVE", "GUITAR", "OCTAVE", "SQUARE WAVE", "ATTACK DELAY", "RESONANCE", "START FREQ", "STOP FREQ", "RATE", "SQUELCH" }, { "GUITAR / BASS" },
+          { { 6, 7, 0, 0, 6, 0, 5, 9, 2, 5, 3 }, { false } }, make<SynthVoice>,
+          { "synth_panel_jpg", "synth_panel_jpg", { { 166, 268, "synth_cap_jpg", 280 }, { 258, 268, "synth_cap_jpg", 280 }, { 332, 268, "synth_cap_jpg", 280 }, { 406, 268, "synth_cap_jpg", 280 }, { 480, 268, "synth_cap_jpg", 280 },
+                               { 572, 268, "synth_cap_jpg", 280 }, { 664, 268, "synth_cap_jpg", 280 }, { 728, 268, "synth_cap_jpg", 280 }, { 792, 268, "synth_cap_jpg", 280 }, { 856, 268, "synth_cap_jpg", 280 }, { 624, 564, "synth_knob_jpg" } }, 70.0f, 70.0f,
+            { { { 484, 514, 72, 106 }, "synth_bass_jpg", true } }, { { 484, 514, 72, 106 } },
+            { { 712, 550, 48, 48 }, "synth_led_on_jpg", true }, { 836, 574 }, {}, {}, { 86, 0, 840, 700 } } },
+        { "T3SL4", "Singing Tesla coil", { "POWER", "ARC", "DISTANCE", "MIX", "ON TIME: how long each burst lasts", "MAX RATE: of the bursts", "TRACK: up, only the fundamental fires", "DYNAMICS", "BIAS: the arc at rest", "GAP: wider, fewer and bigger bangs" },
+          { "PLASMA: the arc is the loudspeaker", "SPARK GAP: your playing works the mains", "50 / 60 Hz" }, { { 6, 4, 3, 10, 4.7f, 6.2f, 7, 3, 4, 4 }, {} }, make<TeslaVoice>,
+          { "tesla_panel_jpg", "tesla_panel_jpg", { { 160, 378, "tesla_knob_jpg" }, { 250, 378, "tesla_knob_jpg" }, { 542, 378, "tesla_knob_jpg" }, { 632, 378, "tesla_knob_jpg" },
+                               { 162, 498, "tesla_knob_jpg" }, { 243, 498, "tesla_knob_jpg" }, { 324, 498, "tesla_knob_jpg" }, { 405, 498, "tesla_knob_jpg" }, { 493, 498, "tesla_knob_jpg" }, { 582, 498, "tesla_knob_jpg" } }, 66.0f, 66.0f,
+            { { { 116, 426, 560, 138 }, "tesla_plasma_jpg", true }, { { 116, 426, 560, 138 }, "tesla_gap_jpg", true }, { { 622, 471, 42, 54 }, "tesla_60hz_jpg", true } }, { { 452, 430, 82, 32 }, { 540, 430, 132, 32 }, { 618, 464, 52, 74 } },
+            { { 454, 588, 48, 48 }, "tesla_led_on_jpg", true }, { 396, 612 }, { { 0, "INTERRUPTER: a burst for every cycle of the note", { 120, 430, 326, 32 } } }, { { 118, 42, 556, 286 }, "tesla_lit_jpg", 1 },
+            { 86, 0, 620, 700 }, { { 128, 52, 536, 266 }, { 396, 97 }, 72, 30, { { 190, 166 }, { 602, 166 } } } } },
     };
     return p;
 }

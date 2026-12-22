@@ -5,7 +5,7 @@
 #include <vector>
 #include <juce_graphics/juce_graphics.h>
 
-constexpr int kKnobs = 8, kSwitches = 7;
+constexpr int kKnobs = 12, kSwitches = 7;
 
 // One pedal's circuit at the oversampled rate, full scale in and out
 class PedalVoice
@@ -18,13 +18,13 @@ public:
     virtual void reset() = 0;
     virtual void set (const Controls&) = 0;                              // every chunk, before process
     virtual void process (float*, int n) = 0;
-    virtual float turn() const { return 0.0f; }                          // 0..1, for a pedal with something that goes round
+    virtual float turn() const { return 0.0f; }                          // 0..1, for a pedal with something that goes round, or how much it sparks
 };
 
-// Where things are on the rendered pedal, in the 560 x 700 stage (the pictures are at 2x)
+// Where things are on the rendered pedal, on its stage: 700 high and 560 wide, or more for a wide pedal (the pictures are at 2x)
 struct PedalLook
 {
-    struct Knob { float x, y; const char* strip; };
+    struct Knob { float x, y; const char* strip; float travel = 0.0f; };    // with travel it is a slider: x, y the middle of its way, strip the picture of its cap
     struct Piece { juce::Rectangle<float> at; const char* image; bool shownWhen; };   // covers the panel in that state
     const char *panel, *boardPanel;      // on the board, without the maker's logo: the window already shows it
     std::vector<Knob> knobs; float knobCell, knobHit;
@@ -32,7 +32,9 @@ struct PedalLook
     Piece led; juce::Point<float> foot;      // foot {}: this pedal has none, its switches are its footswitches
     struct Lever { int first; const char* neither; juce::Rectangle<float> off; };     // switches first and first + 1 are one three-way lever,
     std::vector<Lever> levers;                                                       // which has neither on when it stands at off, called so
-    struct Spin { juce::Rectangle<float> at; const char* strip = nullptr; int frames = 0; } spin;       // pictures of a light at each place of its turn, drawn while the pedal is on
+    struct Spin { juce::Rectangle<float> at; const char* strip = nullptr; int frames = 0; } spin {};    // pictures of a light at each place of its turn, drawn while the pedal is on
+    juce::Rectangle<float> part { 86, 0, 388, 700 };      // what the board shows of the stage, as high as its slot: a wider part makes a wider pedal
+    struct Arcs { juce::Rectangle<float> room; juce::Point<float> top; float rx = 0, ry = 0; juce::Point<float> balls[2]; } arcs {};      // the window of the Tesla coil: its toroid, and the balls it strikes. Its spin picture is the window lit
 };
 
 struct PedalDef
@@ -44,7 +46,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla };
 
 struct SlotSetting { int type = 0; bool on = true; PedalVoice::Controls controls; };
 struct BoardPreset { const char* name; std::vector<SlotSetting> slots; float output = 0.0f; };      // output, dB: all land near -18 dBFS RMS

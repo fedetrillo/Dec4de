@@ -14,6 +14,12 @@ const PedalConfig& pedalConfig()
     static auto orbit = [] (float s, float d, bool fast) { return SlotSetting { pedalOrbit, true, { { s, d }, { fast } } }; };
     static auto wave = [] (float o, float i) { return SlotSetting { pedalWaveCutter, true, { { o, i }, {} } }; };
     static auto wasp = [] (float g, float e) { return SlotSetting { pedalWasp, true, { { g, e }, {} } }; };
+    // sliders in the order of the panel, squelch last
+    static auto synth = [] (float trig, float sub, float dry, float oct, float square, float delay, float res, float start, float stop, float rate, bool bass = false)
+        { return SlotSetting { pedalSynth, true, { { trig, sub, dry, oct, square, delay, res, start, stop, rate, 3 }, { bass } } }; };
+    enum Coil { interrupter, plasma, sparkGap };
+    static auto tesla = [] (Coil coil, float power, float arc, float dist, float mix, float ontime = 4.7f, float rate = 6.2f, float track = 7, float dyn = 3, float bias = 4, float gap = 4, bool hz60 = false)
+        { return SlotSetting { pedalTesla, true, { { power, arc, dist, mix, ontime, rate, track, dyn, bias, gap }, { coil == plasma, coil == sparkGap, hz60 } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
         { "Gold Push",     { gold (7.5f, 6, 10, true) }, 0 },
@@ -49,6 +55,15 @@ const PedalConfig& pedalConfig()
         { "Square Orbit",  { wave (5, 7), orbit (4, 8, true) }, 2.4f },
         { "Dying Battery", { wasp (7, 9) }, 0.8f },
         { "Wasp Sting",    { wasp (9, 6), gold (6, 5, 10, true) }, 3.6f },
-        { "Wasp In Orbit", { wasp (7, 10), orbit (4, 10, false) }, -2.5f } } };
+        { "Wasp In Orbit", { wasp (7, 10), orbit (4, 10, false) }, -2.5f },
+        { "Classic Synth", { synth (6, 7, 0, 0, 6, 0, 5, 9, 2, 5) }, 1.7f },
+        { "Backwards Sweep", { synth (6, 4, 2, 0, 8, 0, 6, 1, 9, 4) }, -0.6f },
+        { "Bowed Strings", { synth (6, 3, 7, 0, 0, 6, 2, 6.5f, 6.5f, 5) }, 5.7f },
+        { "Bass Synth",    { synth (6, 8, 0, 0, 6, 0, 6, 8, 1.5f, 5, true) }, 1 },
+        { "Zeus Lead",     { tesla (interrupter, 6, 4, 3, 10) }, -0.6f },
+        { "Half Thunder",  { tesla (interrupter, 6, 4, 3, 5, 5, 6.2f, 7, 4) }, 4 },
+        { "Burning Plasma", { tesla (plasma, 6, 7, 3, 10, 4.7f, 6.2f, 7, 3, 3) }, -3.4f },
+        { "Mains Spark",   { tesla (sparkGap, 7, 4, 5, 10) }, -1.4f },
+        { "Synth In A Storm", { synth (6, 6, 3, 0, 5, 0, 5, 8, 3, 5), tesla (interrupter, 6, 4, 3, 5) }, 2.6f } } };
     return c;
 }

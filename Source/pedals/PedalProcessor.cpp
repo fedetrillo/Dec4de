@@ -27,12 +27,16 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
             p.push_back (std::make_unique<AudioParameterInt> (ParameterID { id (s, "type"), 1 }, pre + "Pedal", 0, 31, def.type, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
                 { return v <= 0 ? String ("Empty") : v <= (int) allPedals().size() ? String (allPedals()[(size_t) v - 1].name) : String ("-"); })));
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, "on"), 1 }, pre + "Footswitch", def.on));
-        for (int k = 0; k < (own ? (int) own->knobs.size() : kKnobs); ++k)
+        for (int k = 0; k < (own ? (int) own->knobs.size() : kFirstKnobs); ++k)
             p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id (s, "k" + String (k + 1)), 1 }, own ? String (own->knobs[(size_t) k]) : pre + "Knob " + String (k + 1),
                 NormalisableRange<float> (0.0f, 10.0f, 0.01f), def.controls.knob[k]));
         for (int k = 0; k < (own ? (int) own->switches.size() : kSwitches); ++k)
             p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, sw (k)), 1 }, own ? String (own->switches[(size_t) k]) : pre + "Switch " + String (k + 1), def.controls.sw[k]));
     }
+    if (c.fixed == 0)       // at the end, so that the ones from before the wide pedals keep their place in the host's list
+        for (int s = 0; s < c.slots; ++s) for (int k = kFirstKnobs; k < kKnobs; ++k)
+            p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id (s, "k" + String (k + 1)), 1 }, "Slot " + String (s + 1) + " Knob " + String (k + 1), NormalisableRange<float> (0.0f, 10.0f, 0.01f),
+                s < (int) first.size() ? first[(size_t) s].controls.knob[k] : 0.0f));
     return { p.begin(), p.end() };
 }
 
