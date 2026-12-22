@@ -6,7 +6,8 @@ const SuiteConfig& suiteConfig()
                                                      mahaffayAmp(), pignoseAmp(), amperAmp(),
                                                      honeyAmp(), tube2Amp(), rockAceAmp(), g257Amp(),
                                                      ps41Amp(), cityAmp(), sansAmp(),
-                                                     commanderAmp(), cameranoAmp(), tr70Amp(), mvalveAmp(), saturnAmp() } };
+                                                     commanderAmp(), cameranoAmp(), tr70Amp(), mvalveAmp(),
+                                                     spectraAmp(), saturnAmp() } };
     return c;
 }
 

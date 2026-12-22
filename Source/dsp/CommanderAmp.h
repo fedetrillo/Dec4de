@@ -100,6 +100,7 @@ namespace commander
     template <int N, int A, int NC> struct Loop : suprem::Net<N, A, NC>
     {
         double reach[A] {};
+        double tolerance = 2e-3;
         template <typename Dev> inline void solve (Dev&& dev)
         {
             auto& t = *this;
@@ -116,9 +117,12 @@ namespace commander
                 {
                     double f = t.u[a] - u0[a]; auto& row = K[a];
                     for (int b = 0; b < A; ++b) row[b] = 0.0;
-                    for (int c = 0; c < A; ++c) { const double z = t.Zaa[a][c]; f += z * i[c]; for (int b = 0; b < A; ++b) row[b] += z * d[c][b]; }
-                    row[a] += 1.0; row[A] = f;
+                    for (int c = 0; c < A; ++c) f += t.Zaa[a][c] * i[c];
+                    row[A] = f;
                 }
+                for (int c = 0; c < A; ++c) for (int b = 0; b < A; ++b)      // most of d is empty
+                    if (const double g = d[c][b]; g != 0.0) for (int a = 0; a < A; ++a) K[a][b] += t.Zaa[a][c] * g;
+                for (int a = 0; a < A; ++a) K[a][a] += 1.0;
                 for (int a = 0; a < A; ++a)
                 {
                     int piv = a; for (int r = a + 1; r < A; ++r) if (std::abs (K[r][a]) > std::abs (K[piv][a])) piv = r;
@@ -134,7 +138,7 @@ namespace commander
                 }
                 const double k = big > 1.0 ? 1.0 / big : 1.0;
                 for (int a = 0; a < A; ++a) t.u[a] -= k * x[a];
-                if (mx < 2e-3) { for (int a = 0; a < A; ++a) for (int b = 0; b < A; ++b) i[a] -= d[a][b] * x[b]; break; }
+                if (mx < tolerance) { for (int a = 0; a < A; ++a) for (int b = 0; b < A; ++b) i[a] -= d[a][b] * x[b]; break; }
             }
             for (int r = 0; r < N; ++r) { double v = open[r]; for (int a = 0; a < A; ++a) v -= t.Z[r][t.active[a]] * i[a]; t.v[r] = v; }
             for (int c = 0; c < t.nc; ++c)
