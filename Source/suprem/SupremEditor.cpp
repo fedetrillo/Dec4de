@@ -82,7 +82,7 @@ void SuKnob::paint (Graphics& g)
     }
     g.setFont (ui::Fonts::get().interMed (10.5f));
     g.setColour (ink.withAlpha (0.8f));
-    g.drawText (String (slider.getValue(), 1), getLocalBounds().withTop (getHeight() - 15), Justification::centred);
+    g.drawText (valueText ? valueText (slider.getValue()) : String (slider.getValue(), 1), getLocalBounds().withTop (getHeight() - 15), Justification::centred);
 }
 
 // ---------------------------------------------------------------------------------------------- SuToggle
@@ -122,7 +122,7 @@ SupremEditor::SupremEditor (SupremProcessor& p)
       volume (p.apvts, "volume"), bass (p.apvts, "bass"), treble (p.apvts, "treble"), hall (p.apvts, "hall"), master (p.apvts, "master"),
       vibrato (p.apvts, "vibrato"), tempo (p.apvts, "tempo"), lid (p.apvts, "lid", "LID"),
       vibOn (p.apvts, "vibon", false), standby (p.apvts, "standby", true), power (p.apvts, "power", false),
-      modelSel (p.apvts, "model", { "SUPER 80", "LUXOR 30" }),
+      modelSel (p.apvts, "model", { "SUPER 80", "LUXOR 30" }), syncAtt (p.apvts, "vibsync", syncBtn),
       boostKnob (p.apvts, "boost", "BOOST"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle),
@@ -160,6 +160,11 @@ SupremEditor::SupremEditor (SupremProcessor& p)
     vibrato.slider.setTooltip ("Vibrato: depth of the tremolo. The SUPER 80 modulates the driver valves, the LUXOR 30 the bias of the EL34s (deeper)");
     tempo.slider.setTooltip ("Tempo: speed of the vibrato, 2 to 10 Hz");
     vibOn.setTooltip ("Vibrato on / off (the footswitch on the real amps)");
+    syncBtn.setTooltip ("Sync: the vibrato follows the DAW's tempo. TEMPO then picks a note length, one per mark, from 1/1 to 1/16T, and the loudest point falls on the beat while the DAW plays");
+    syncBtn.setClickingTogglesState (true);
+    syncBtn.setLookAndFeel (&syncLnf);
+    syncBtn.onStateChange = [this] { tempo.repaint(); };
+    tempo.valueText = [this] (double v) { return syncBtn.getToggleState() ? String (SupremProcessor::divName (SupremProcessor::divIndex ((float) v))) : String (v, 1); };
     lid.slider.setTooltip ("Lid: something in front of the speaker. 0 = closed (muffled, boxy), 10 = open. Works on every cab, IR included");
     standby.setTooltip ("Vollbetrieb / Standby: lever down cuts the high tension. The note dies away as the capacitors drain, and swells back when you lift it");
     power.setTooltip ("Power: off = the amp is bypassed and the untouched input goes through (ROOM, ADVANCED and OUTPUT stay on)");
@@ -179,7 +184,7 @@ SupremEditor::SupremEditor (SupremProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &volume, &bass, &treble, &hall, &master, &vibrato, &tempo, &vibOn, &standby, &power, &modelSel, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &volume, &bass, &treble, &hall, &master, &vibrato, &tempo, &vibOn, &syncBtn, &standby, &power, &modelSel, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -217,7 +222,7 @@ SupremEditor::SupremEditor (SupremProcessor& p)
     startTimerHz (30);
 }
 
-SupremEditor::~SupremEditor() { setLookAndFeel (nullptr); }
+SupremEditor::~SupremEditor() { syncBtn.setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
 
 void SupremEditor::showModel()
 {
@@ -283,6 +288,20 @@ void SupremEditor::paintAmp (Graphics& g)
     g.setColour (Colour (0xff17181a)); g.fillRoundedRectangle (modelSel.getBounds().toFloat().expanded (1.0f), 6.0f);
     paintBrand (g, brandRect.toFloat(), "SUPR3M", 30.0f);
     paintLamps (g);
+}
+
+// a small black key printed on the front, lit in the accent colour when on
+void SupremEditor::SyncLnf::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool)
+{
+    const auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (b.getToggleState() ? ui::accent : Colour (over ? 0xff2a2b2e : 0xff17181a)); g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (r, 3.0f, 1.0f);
+}
+void SupremEditor::SyncLnf::drawButtonText (Graphics& g, TextButton& b, bool, bool)
+{
+    g.setColour (b.getToggleState() ? Colour (0xff101113) : Colour (0xffd6d7d9));
+    g.setFont (ui::Fonts::get().interMed (10.0f));
+    g.drawText (b.getButtonText(), b.getLocalBounds(), Justification::centred);
 }
 
 // square jewels: green = high tension up (it dips as the supply sags), red = mains
@@ -395,6 +414,7 @@ void SupremEditor::resized()
         for (int i = 0; i < 7; ++i) k[i]->setBounds (x[i] - 48, 110, 96, 116);
     }
     vibOn.setBounds (942 - 26, 166 - 30, 52, 60);
+    syncBtn.setBounds (942 - 24, 203, 48, 17);
     standby.setBounds (1168 - 26, 152 - 30, 52, 60);
     power.setBounds (1250 - 26, 152 - 30, 52, 60);
     modelSel.setBounds (1034, 280, 224, 26);

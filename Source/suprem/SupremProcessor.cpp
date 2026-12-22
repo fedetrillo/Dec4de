@@ -64,6 +64,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SupremProcessor::createLayou
     onoff ("vibon", "Vibrato On", false);
     knob ("vibrato", "Vibrato", 5.0f);
     knob ("tempo", "Tempo", 5.0f);
+    onoff ("vibsync", "Vibrato Sync", false);
     onoff ("standby", "Standby", false);
     onoff ("power", "Power", true);
     knob ("lid", "Lid", 10.0f);
@@ -98,7 +99,7 @@ SupremProcessor::SupremProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pBoost = P ("boost"); pVolume = P ("volume"); pBass = P ("bass"); pTreble = P ("treble"); pMaster = P ("master"); pHall = P ("hall");
-    pModel = P ("model"); pTempo = P ("tempo"); pVibrato = P ("vibrato"); pVibOn = P ("vibon"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
+    pModel = P ("model"); pTempo = P ("tempo"); pVibrato = P ("vibrato"); pVibOn = P ("vibon"); pVibSync = P ("vibsync"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -229,6 +230,18 @@ void SupremProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const int wantModel = pModel->load() > 0.5f ? 1 : 0;
     const bool standby = pStandby->load() > 0.5f, vibOn = pVibOn->load() > 0.5f;
 
+    // vibrato in time with the DAW: its rate always, its place in the bar too while the transport runs
+    const bool sync = pVibSync->load() > 0.5f;
+    double ppq = -1.0e9;
+    if (sync)
+        if (auto* ph = getPlayHead())
+            if (const auto pos = ph->getPosition())
+            {
+                if (const auto b = pos->getBpm(); b && *b > 1.0) bpm = *b;
+                if (const auto q0 = pos->getPpqPosition(); q0 && pos->getIsPlaying()) ppq = *q0;
+            }
+    const double divQ = divQuarters (divIndex (pTempo->load()));
+
     float* m = mono.getWritePointer (0);
     for (int i = 0; i < numSamples; ++i)
     {
@@ -264,6 +277,7 @@ void SupremProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         decade::SupremAmp::Params c;
         c.volume = next (sVolume); c.bass = next (sBass); c.treble = next (sTreble); c.master = next (sMaster);
         c.hall = next (sHall); c.tempo = next (sTempo); c.vibrato = next (sVibrato); c.vibOn = vibOn;
+        c.syncHz = sync ? bpm / 60.0 / divQ : 0.0;
         if (wantModel != model && modelGain <= 0.0f)
         {
             model = wantModel;
@@ -271,6 +285,8 @@ void SupremProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         }
         c.standby = model == 0 && standby;
         amp[q].setParams (c);
+        if (ppq > -1.0e8)
+            amp[q].steerVibrato ((ppq + start / sr * bpm / 60.0) / divQ, juce::jmin (1.0, n / (0.03 * sr)));
         const double boostDb = next (sBoost);
         const bool boostOn = boostDb > 0.05 || boostWasOn;
         if (boostOn) boost[q].setBoostDb (boostDb);

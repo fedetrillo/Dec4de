@@ -264,6 +264,7 @@ public:
     {
         double volume = 0.5, bass = 0.5, treble = 0.5, master = 0.5;   // knob travel 0..1 (master: SUPER 80 only)
         double hall = 0.0, tempo = 0.5, vibrato = 0.0;
+        double syncHz = 0.0;               // above 0: the DAW's tempo sets the vibrato rate, not the TEMPO knob
         bool vibOn = false, standby = false;
     };
 
@@ -289,11 +290,21 @@ public:
     void setParams (const Params& p)
     {
         const bool net = p.volume != cur.volume || p.bass != cur.bass || p.treble != cur.treble, ms = p.master != cur.master;
-        if (p.tempo != cur.tempo) rate = 2.2 * std::pow (4.5, std::clamp (p.tempo, 0.0, 1.0));      // 2.2 ... 9.9 Hz
+        if (p.tempo != cur.tempo || p.syncHz != cur.syncHz)
+            rate = p.syncHz > 0.0 ? p.syncHz : 2.2 * std::pow (4.5, std::clamp (p.tempo, 0.0, 1.0));      // 2.2 ... 9.9 Hz
         cur = p;
         if (fs <= 0.0) return;
         if (net) buildTone();
         if (ms && model == super80) buildMaster();
+    }
+
+    // pull the vibrato towards a position in its cycle (0 = the loudest point, so 0 on the beat), a bit per call
+    void steerVibrato (double cycle, double amount)
+    {
+        // the SUPER 80's coupling capacitors make the loudness lag its oscillator, more so at high rates (measured, fitted)
+        const double d = cycle + (model == super80 ? 0.75 + 0.42 * rate / (rate + 4.2) : 0.25) - s.phase;
+        s.phase += amount * (d - std::round (d));
+        s.phase -= std::floor (s.phase);
     }
 
     // guitar volts in -> speaker volts out (8 ohm secondary)
