@@ -298,6 +298,8 @@ juce_add_plugin(RockAce
 target_sources(RockAce PRIVATE
     Source/rockace/RockAceProcessor.cpp
     Source/rockace/RockAceEditor.cpp
+    Source/rockace/RockAceFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- M4ST3RS: the late-80s German half-rack valve preamps (Crunch / Cream / Metal / Bass) with a model selector
@@ -430,6 +432,8 @@ set(SUITE_SOURCES
     Source/suite/AmperEntry.cpp
     Source/suite/HoneyEntry.cpp
     Source/suite/Tube2Entry.cpp
+    Source/suite/RockAceEntry.cpp
+    Source/rockace/RockAceFace.cpp
     Source/honey/HoneyFace.cpp
     Source/tube2/Tube2Face.cpp
     Source/mahaffay/MahaffayFace.cpp
@@ -558,6 +562,39 @@ juce_add_binary_data(Tube2Img HEADER_NAME Tube2Img.h NAMESPACE Tube2Img SOURCES
     Resources/tube2/knob_strip.jpg)
 set_target_properties(Tube2Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(RockAceImg HEADER_NAME RockAceImg.h NAMESPACE RockAceImg SOURCES
+    Resources/rockace/btn_down_fetman.jpg
+    Resources/rockace/btn_down_guitar.jpg
+    Resources/rockace/btn_down_metal.jpg
+    Resources/rockace/btn_down_mockman.jpg
+    Resources/rockace/btn_down_x100.jpg
+    Resources/rockace/btn_up_fetman.jpg
+    Resources/rockace/btn_up_guitar.jpg
+    Resources/rockace/btn_up_metal.jpg
+    Resources/rockace/btn_up_mockman.jpg
+    Resources/rockace/btn_up_x100.jpg
+    Resources/rockace/led_on_fetman.jpg
+    Resources/rockace/led_on_guitar.jpg
+    Resources/rockace/led_on_metal.jpg
+    Resources/rockace/led_on_mockman.jpg
+    Resources/rockace/led_on_x100.jpg
+    Resources/rockace/lid_strip_fetman.jpg
+    Resources/rockace/lid_strip_guitar.jpg
+    Resources/rockace/lid_strip_metal.jpg
+    Resources/rockace/lid_strip_mockman.jpg
+    Resources/rockace/lid_strip_x100.jpg
+    Resources/rockace/panel_fetman.jpg
+    Resources/rockace/panel_guitar.jpg
+    Resources/rockace/panel_metal.jpg
+    Resources/rockace/panel_mockman.jpg
+    Resources/rockace/panel_x100.jpg
+    Resources/rockace/volume_strip_fetman.jpg
+    Resources/rockace/volume_strip_guitar.jpg
+    Resources/rockace/volume_strip_metal.jpg
+    Resources/rockace/volume_strip_mockman.jpg
+    Resources/rockace/volume_strip_x100.jpg)
+set_target_properties(RockAceImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SOURCES
     Resources/pignose/panel.jpg
     Resources/pignose/knob_big.jpg
@@ -621,7 +658,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/pg.jpg
     Resources/suite/am.jpg
     Resources/suite/hy.jpg
-    Resources/suite/t2.jpg)
+    Resources/suite/t2.jpg
+    Resources/suite/ra.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -655,13 +693,14 @@ target_link_libraries(DecadeOct PRIVATE DecadeImg)
 target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Honey PRIVATE HoneyImg)
 target_link_libraries(Tube2 PRIVATE Tube2Img)
+target_link_libraries(RockAce PRIVATE RockAceImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -751,10 +790,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderPignose PRIVATE PignoseImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderRockAce PRODUCT_NAME "RenderRockAce")
-    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/rockace/RockAceFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderRockAce PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderRockAce PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="R0CK 4CE")
-    target_link_libraries(RenderRockAce PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderRockAce PRIVATE RockAceImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMasters PRODUCT_NAME "RenderMasters")
     target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp)
@@ -790,7 +829,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

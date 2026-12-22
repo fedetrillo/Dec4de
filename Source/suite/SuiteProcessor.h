@@ -10,6 +10,7 @@
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
 // in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB ([SPEAKER DRIVE] -> SpeakerBank, + LID)
+//       (twice, left and right, for the amps with a stereo output)
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
 // Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
 class SuiteProcessor : public juce::AudioProcessor
@@ -84,11 +85,11 @@ private:
     decade::PignoseBoost boost[kOrders];
     bool boostWasOn = false;
     int lastQ = -1, pad[kOrders] {};
-    decade::SpeakerBank speakers;
-    bool driveWasOn = false;
-    decade::SpeakerDrive spkDrive;           // ahead of the bank, on the cab's signal only; bypassed at 0
-    decade::PignoseLid lidFilter;
-    juce::HeapBlock<float> cabBuf, coneBuf, inTap;
+    decade::SpeakerBank speakers[2];         // left (and every mono amp), right
+    bool driveWasOn = false, rightWasOn = false;
+    decade::SpeakerDrive spkDrive[2];         // ahead of the bank, on the cab's signal only; bypassed at 0
+    decade::PignoseLid lidFilter[2];
+    juce::HeapBlock<float> cabBuf, coneBuf, inTap, right;
     double volts[kChunk * 4] {};
     juce::File irFile;
     std::atomic<bool> irLoaded { false };
@@ -110,7 +111,7 @@ private:
     double sr = 48000.0;
     Transport transport;
 
-    juce::SmoothedValue<float> sBoost, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain, sDrive;
+    juce::SmoothedValue<float> sBoost, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain, sDrive, sSides;      // sSides: 0 = the right is a copy of the left, 1 = it has its own cab
     float levelGain (int amp) const { return juce::Decibels::decibelsToGain (pLevel[(size_t) amp]->load()); }
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }

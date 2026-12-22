@@ -162,7 +162,7 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     active = ampIndex(); ampGain = 1.0f;
     sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
-    for (auto* s : { &sInGain, &sOutGain, &sLevel, &sRoomMix, &sRoomGain, &sPower, &sCabGain, &sDrive }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sInGain, &sOutGain, &sLevel, &sRoomMix, &sRoomGain, &sPower, &sCabGain, &sDrive, &sSides }) s->reset (sampleRate, 0.03);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sLevel.setCurrentAndTargetValue (levelGain (active));
@@ -172,6 +172,7 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
 
     sDrive.setCurrentAndTargetValue (pDrive->load() / 10.0f);
+    sSides.setCurrentAndTargetValue (voices[(size_t) active]->stereo() ? 1.0f : 0.0f);
 
     {   // settling a circuit takes a while, and there will be many: all at once
         std::vector<std::thread> jobs;
@@ -186,12 +187,16 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int o = 0; o < kOrders; ++o) { boost[o].prepare (rate[o]); boost[o].setBoostDb (pBoost->load()); }
     boostWasOn = false;
     lastQ = -1;
-    speakers.prepare (sampleRate, maxBlock);
-    spkDrive.prepare (sampleRate);
-    lidFilter.prepare (sampleRate);
-    lidFilter.setLid (pLid->load() / 10.0);
+    for (int c = 0; c < 2; ++c)
+    {
+        speakers[c].prepare (sampleRate, maxBlock);
+        spkDrive[c].prepare (sampleRate);
+        lidFilter[c].prepare (sampleRate);
+        lidFilter[c].setLid (pLid->load() / 10.0);
+    }
+    rightWasOn = false;
     cabBuf.allocate ((size_t) maxBlock, true); coneBuf.allocate ((size_t) maxBlock, true);
-    inTap.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true); right.allocate ((size_t) maxBlock, true);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
     for (auto* d : { &wetDelay, &dryDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     dryDelay.setDelay ((float) ampLatency);
@@ -203,14 +208,14 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples (ampLatency + speakers.convolution.getLatency() + adv.latency());
+    setLatencySamples (ampLatency + speakers[0].convolution.getLatency() + adv.latency());
 }
 
 void SuiteProcessor::loadImpulseResponse (const juce::File& file)
 {
     if (! file.existsAsFile()) return;
     irFile = file;
-    if (decade::loadCabIR (speakers.convolution, file)) irLoaded = true;
+    if (decade::loadCabIR (speakers[0].convolution, file) && decade::loadCabIR (speakers[1].convolution, file)) irLoaded = true;
 }
 
 void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -220,7 +225,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numIn = getTotalNumInputChannels();
     tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); coneBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); coneBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); right.allocate ((size_t) numSamples, true); }
 
     const int cabType = (int) pCabType->load();
     const bool useIr = cabType == decade::SpeakerBank::ir;
@@ -232,7 +237,6 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     sPower.setTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
     sCabGain.setTargetValue (pCabOn->load() > 0.5f && ! (useIr && ! irLoaded) ? 1.0f : 0.0f);
     sDrive.setTargetValue (pDrive->load() / 10.0f);
-    lidFilter.setLid (pLid->load() / 10.0);
     room.setSize (pRoomSize->load());
     gate.setThresholdDb (pGateThr->load());
     const bool gateOn = pGateOn->load() > 0.5f;
@@ -324,31 +328,50 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0); }
         voice.after (x, n);
         if (config.amps[(size_t) active].dcBlock) for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
-        for (int i = 0; i < n; ++i) x[i] *= sLevel.getNextValue();
+        float* xr = right + start;
+        std::copy (x, x + n, xr);
+        if (voice.stereo()) voice.split (x, xr, n);
+        for (int i = 0; i < n; ++i) { const float g = sLevel.getNextValue(); x[i] *= g; xr[i] *= g; }
         // 15 ms out, 15 ms in around an amp change
         if (const float step = (wanted != active ? -1.0f : 1.0f) / (0.015f * (float) sr); step < 0.0f || ampGain < 1.0f)
-            for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; }
+            for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; xr[i] *= ampGain; }
     }
     inLevel.store (inPeak);
 
-    // ---- cabinet (crossfaded on/off)
+    // ---- cabinet (crossfaded on/off). The right side only gets its own for the amps with a stereo output
+    float* const r = right.get();
+    sSides.setTargetValue (voices[(size_t) active]->stereo() ? 1.0f : 0.0f);
+    const bool rightOn = sSides.getTargetValue() > 0.0f || sSides.isSmoothing();
     const int speaker = cabType > 0 && cabType < decade::SpeakerBank::kCount ? cabType : ownSpeaker (active);
-    const float* cone = m;
-    if (sDrive.getCurrentValue() > 0.0f || sDrive.isSmoothing())
+    if (rightOn && ! rightWasOn) { speakers[1].restart (speaker); spkDrive[1].reset(); lidFilter[1].reset(); }
+    rightWasOn = rightOn;
+
+    const bool driveOn = sDrive.getCurrentValue() > 0.0f || sDrive.isSmoothing();
+    const auto cabGain = sCabGain; const auto coneDrive = sDrive;       // both sides run through the same ramps
+    for (int c = 0; c < (rightOn ? 2 : 1); ++c)
     {
-        spkDrive.setDriver (decade::SpeakerBank::driver (speaker));
-        for (int start = 0; start < numSamples; start += kChunk)
+        float* const y = c == 0 ? m : r;
+        const float* cone = y;
+        sCabGain = cabGain; sDrive = coneDrive;
+        if (driveOn)
         {
-            const int n = juce::jmin (kChunk, numSamples - start);
-            spkDrive.setDrive (sDrive.skip (n), sLevel.getCurrentValue());
-            for (int i = start; i < start + n; ++i) coneBuf[i] = (float) spkDrive.process (m[i]);
+            spkDrive[c].setDriver (decade::SpeakerBank::driver (speaker));
+            for (int start = 0; start < numSamples; start += kChunk)
+            {
+                const int n = juce::jmin (kChunk, numSamples - start);
+                spkDrive[c].setDrive (sDrive.skip (n), sLevel.getCurrentValue());
+                for (int i = start; i < start + n; ++i) coneBuf[i] = (float) spkDrive[c].process (y[i]);
+            }
+            cone = coneBuf.get();
         }
-        cone = coneBuf.get();
-        driveWasOn = true;
+        else if (driveWasOn) spkDrive[c].reset();
+        lidFilter[c].setLid (speaker == decade::SpeakerBank::headphones ? 1.0 : pLid->load() / 10.0);
+        speakers[c].process (speaker, cone, cabBuf.get(), numSamples);
+        for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); y[i] = (float) (g * lidFilter[c].process (cabBuf[i]) + (1.0f - g) * y[i]); }
     }
-    else if (driveWasOn) { spkDrive.reset(); driveWasOn = false; }
-    speakers.process (speaker, cone, cabBuf.get(), numSamples);
-    for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (cabBuf[i]) + (1.0f - g) * m[i]); }
+    driveWasOn = driveOn;
+    if (rightOn) for (int i = 0; i < numSamples; ++i) { const float g = sSides.getNextValue(); r[i] = g * r[i] + (1.0f - g) * m[i]; }
+    else std::copy (m, m + numSamples, r);
 
     // POWER off: the untouched input, in time with the amp
     for (int i = 0; i < numSamples; ++i)
@@ -356,6 +379,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         dryDelay.pushSample (0, inTap[i]);
         const float dry = dryDelay.popSample (0), g = sPower.getNextValue();
         m[i] = g * m[i] + (1.0f - g) * dry;
+        r[i] = g * r[i] + (1.0f - g) * dry;
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
@@ -365,15 +389,15 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     {
         double wl = 0.0, wr = 0.0;
         const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
-        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
+        if (mix > 0.0 || roomTail > 0) { room.process (0.5 * (m[i] + r[i]), wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
-        const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
-        adv.finish (l, r, limitOn, inTap[i]);
-        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
-        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
-        peak = juce::jmax (peak, std::abs (l), std::abs (r));
+        const double dry = 1.0 - 0.35 * mix;
+        float outL = (float) (g * adv.cut (m[i] * dry + 1.1 * mix * wl, 0));
+        float outR = (float) (g * adv.cut (r[i] * dry + 1.1 * mix * wr, 1));
+        adv.finish (outL, outR, limitOn, inTap[i]);
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = outL; buffer.getWritePointer (1)[i] = outR; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (outL + outR);
+        peak = juce::jmax (peak, std::abs (outL), std::abs (outR));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     adv.endBlock();

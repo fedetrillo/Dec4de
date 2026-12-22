@@ -2,6 +2,7 @@
 #include "../Source/rockace/RockAceProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
+#include "tuner_shots.h"
 
 static juce::AudioBuffer<float> makeRiff (double fs)
 {
@@ -38,6 +39,13 @@ int main (int argc, char** argv)
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
     auto riff = makeRiff (fs);
+    if (const char* inw = std::getenv ("INWAV"))   // render a given file (mono, 48 kHz) instead of the riff
+    {
+        juce::AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (juce::File (inw)));
+        if (rd) { riff.setSize (1, (int) rd->lengthInSamples); rd->read (&riff, 0, (int) rd->lengthInSamples, 0, true, false); }
+    }
+    if (const char* g = std::getenv ("RIFFGAIN")) riff.applyGain ((float) std::atof (g));   // e.g. 0.25 = a quieter DI
     struct Scene { const char* name; std::vector<std::pair<const char*, float>> p; };
     std::vector<Scene> scenes {
         { "01_ga_clean",        { {"model",0},{"dist",0},{"roomon",0} } },
@@ -70,6 +78,10 @@ int main (int argc, char** argv)
         { "29_x100_dist",       { {"model",4},{"dist",1},{"heavy",1},{"roomon",0} } },
         { "30_x100_cln1_chorus",{ {"model",4},{"dist",0},{"heavy",0},{"chorus",1},{"roomon",1} } },
         { "31_x100_cln2_chorus_pig", { {"model",4},{"dist",0},{"heavy",1},{"chorus",1},{"cabtype",2},{"roomon",1} } },
+        { "32_x100_dist_sus10", { {"model",4},{"dist",1},{"heavy",1},{"sustain",10},{"roomon",0} } },
+        { "33_x100_cln1_sus10", { {"model",4},{"dist",0},{"heavy",0},{"sustain",10},{"roomon",0} } },
+        { "34_ma_heavy_sus10",  { {"model",1},{"dist",1},{"heavy",1},{"sustain",10},{"roomon",0} } },
+        { "35_mock_classic_12", { {"model",2},{"heavy",0},{"cabtype",6},{"roomon",0} } },
         { "11_vol10_ma_heavy",  { {"model",1},{"dist",1},{"heavy",1},{"volume",10},{"roomon",0} } },
     };
 
@@ -111,5 +123,17 @@ int main (int argc, char** argv)
         auto f = outDir.getChildFile (name); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
+    {   // the ADVANCED drawer open
+        RockAceProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (13); proc.prepareToPlay (fs, block);
+        juce::MidiBuffer midi;
+        for (int s = 0; s + block <= riff.getNumSamples(); s += block)
+        {   juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
+        proc.apvts.state.setProperty ("advOpen", true, nullptr);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        auto f = outDir.getChildFile ("gui_advanced.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+    { RockAceProcessor proc; tunerShots (proc, fs, block, outDir); }
     return 0;
 }

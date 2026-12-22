@@ -1,49 +1,12 @@
 #include "RockAceProcessor.h"
 #include "RockAceEditor.h"
+#include "RockAceParams.h"
 #include "../ui/IrLoader.h"
 #include <cstring>
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.25;     // LM386 flat out (about 3.6 V) = -1 dBFS
-    // Fetman [EDGE, FULL][FAT, TIGHT]
-    constexpr float kFetDb[2][2] { { 13.7f, 18.9f }, { 10.7f, 13.4f } };
-    // X100 [CLN, DRIVE][1 / EDGE, 2 / DIST]
-    constexpr float kX100Db[2][2] { { 20.3f, 26.8f }, { 28.0f, 29.3f } };
-    // TONE fully up: level change of the distortion modes, taken back out [model]
-    constexpr float kToneDb[2][3] { { 0.0f, -13.3f, -9.5f }, { 0.0f, -13.8f, -16.1f } };
-    // level match per board and mode [model][clean, semi, heavy]; the Mockman has no clean mode
-    constexpr float kMakeupDb[3][3] { { 17.5f, 11.5f, 10.1f }, { 17.5f, 22.4f, 19.7f }, { 0.0f, 8.4f, 8.2f } };
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Guitar Ace Clean",      { {"chorus",1},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.22f} } },
-            { "Guitar Ace Semi",       { {"chorus",1},{"model",0},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.2f} } },
-            { "Guitar Ace Heavy",      { {"chorus",0},{"model",0},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
-            { "Metal Ace Clean",       { {"chorus",0},{"model",1},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.18f} } },
-            { "Metal Ace Semi",        { {"chorus",0},{"model",1},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Metal Ace Heavy",       { {"chorus",0},{"model",1},{"dist",1},{"heavy",1},{"volume",6},{"sustain",6.5f},{"gateon",1},{"gatethr",-60},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Classic",       { {"chorus",0},{"model",2},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Mockman Modern",        { {"chorus",0},{"model",2},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
-            { "Fetman Edge",           { {"chorus",0},{"model",3},{"dist",0},{"heavy",0},{"volume",6},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.15f} } },
-            { "Fetman Full Tight",     { {"chorus",0},{"model",3},{"dist",1},{"heavy",1},{"volume",6},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.15f} } },
-            { "X100 Clean 1",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
-            { "X100 Clean 2",          { {"chorus",1},{"chmix",0.5f},{"model",4},{"dist",0},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",0},{"roomon",1},{"roommix",0.25f} } },
-            { "X100 Edge",             { {"chorus",0},{"model",4},{"dist",1},{"heavy",0},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-64},{"roomon",1},{"roommix",0.2f} } },
-            { "X100 Distortion",       { {"chorus",0},{"model",4},{"dist",1},{"heavy",1},{"volume",6},{"sustain",5.75f},{"gateon",1},{"gatethr",-62},{"roomon",1},{"roommix",0.2f} } },
-            { "Endless Sustain Clean", { {"chorus",1},{"chmix",0.6f},{"model",0},{"dist",0},{"heavy",0},{"volume",6},{"sustain",10},{"gateon",0},{"roomon",1},{"roommix",0.3f},{"roomsize",0.5f} } },
-        };
-        return p;
-    }
-}
-
-const juce::StringArray& RockAceProcessor::modelNames()
-{
-    static const juce::StringArray n { "Guitar Ace", "Metal Ace", "Mockman 2.0", "Fetman", "X100" };
-    return n;
+    using namespace rockacekit;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayout()
@@ -73,24 +36,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "model", 1 }, "Model", modelNames(), 0));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "dist", 1 }, "CLN / DIST", true,
-        AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool v, int) { return v ? String ("DIST") : String ("CLN"); })));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "heavy", 1 }, "SEMI / HVY", false,
-        AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool v, int) { return v ? String ("HVY") : String ("SEMI"); })));
-    knob ("volume", "Volume", 6.0f);
-    knob ("sustain", "Sustain Trim", 5.75f);   // TP1 11k5 of 20k, as found in a real unit
-    onoff ("comp", "Compressor (TJ1)", true);
-    knob ("tone", "Tone (mod)", 0.0f);
+    rockacekit::addAmpParameters (p);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab",
                                                          StringArray { "Original", "2\" Mini", "5\" Pig Box", "6\"", "8\"", "10\"", "12\"", "IR" }, 0));
     knob ("lid", "Lid", 10.0f);
-    onoff ("chorus", "Chorus", false);
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "chrate", 1 }, "Chorus Rate", NormalisableRange<float> (0.1f, 4.0f, 0.01f, 0.5f), 0.7f,
-        AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return String (v, 2) + " Hz"; })));
-    unit ("chdepth", "Chorus Depth", 0.5f);
-    unit ("chmix", "Chorus Mix", 0.5f);
-    onoff ("chstereo", "Chorus Stereo", true);
+    rockacekit::addChorusParameters (p);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.2f);
     unit ("roomsize", "Room Size", 0.35f);
@@ -107,6 +57,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RockAceProcessor::createLayo
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -120,6 +71,7 @@ RockAceProcessor::RockAceProcessor()
     pModel = P ("model"); pDist = P ("dist"); pHeavy = P ("heavy"); pVol = P ("volume"); pSustain = P ("sustain"); pTone = P ("tone"); pComp = P ("comp");
     pCabType = P ("cabtype"); pChOn = P ("chorus"); pChRate = P ("chrate"); pChDepth = P ("chdepth"); pChMix = P ("chmix"); pChStereo = P ("chstereo"); pLid = P ("lid"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int RockAceProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -131,6 +83,7 @@ void RockAceProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
     currentProgram = index;
+    if (auto* cabP = apvts.getParameter ("cabtype")) cabP->setValueNotifyingHost (0.0f);   // ORIG unless the preset names a cab
     for (auto& [id, value] : presets()[(size_t) index].values)
         if (auto* prm = apvts.getParameter (id))
             prm->setValueNotifyingHost (prm->convertTo0to1 (value));
@@ -159,6 +112,7 @@ void RockAceProcessor::updatePreamp (int q)
 
 void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -198,12 +152,12 @@ void RockAceProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     rBuf.allocate ((size_t) maxBlock, true);
     convolution.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
+    inTap.allocate ((size_t) maxBlock, true);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void RockAceProcessor::loadImpulseResponse (const juce::File& file)
@@ -219,8 +173,9 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples * 2, true); rBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples * 2, true); rBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     sVol.setTargetValue ((float) decade::RockAcePreamp::audioTaper (pVol->load() / 10.0f));
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
@@ -255,17 +210,11 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
-    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    // the op-amp / LED clippers alias badly at 1x: always oversampled below 80 kHz (as in P1GNO1SE); HQ matters above
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f || sr < 80000.0) ? 1 : 0;
     updatePreamp (q);
-    // each board / mode lands at about the same loudness for the same VOLUME (the real units differ by up to 25 dB)
-    const int mdl = juce::jlimit (0, 4, (int) pModel->load());
-    // [model][mode]: Ace boards clean / semi / heavy; Mockman - / classic / modern (the Fetman has its own table)
-    const int mode = pDist->load() < 0.5f && mdl != 2 ? 0 : (pHeavy->load() > 0.5f ? 2 : 1);
-    const int dI = pDist->load() > 0.5f ? 1 : 0, hI = pHeavy->load() > 0.5f ? 1 : 0;
-    const float lvlDb = mdl == 4 ? kX100Db[dI][hI] : mdl == 3 ? kFetDb[dI][hI] : kMakeupDb[mdl][mode];
-    const double makeup = kOutToFS * juce::Decibels::decibelsToGain (lvlDb);
-    // TONE: taken back out in front of the LM386, so it changes the colour and not how hard the power amp is hit
-    const double toneTrim = mdl < 2 && mode > 0 ? juce::Decibels::decibelsToGain (kToneDb[mdl][mode] * std::sqrt (pTone->load() / 10.0f)) : 1.0;
+    const auto level = match ((int) pModel->load(), pDist->load() > 0.5f, pHeavy->load() > 0.5f, pTone->load() / 10.0);
+    const double makeup = level.makeup, toneTrim = level.toneTrim;
 
     float inPeak = 0.0f, grMax = 0.0f, ledPk = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
@@ -276,6 +225,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -352,7 +302,7 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- room, fed with both sides
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -361,16 +311,18 @@ void RockAceProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (mix > 0.0 || roomTail > 0) { room.process (0.5 * (m[i] + rr[i]), wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryL = m[i] * (1.0 - 0.35 * mix), dryR = rr[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryL + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryR + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryL + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryR + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void RockAceProcessor::getStateInformation (juce::MemoryBlock& destData)
