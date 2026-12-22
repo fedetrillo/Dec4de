@@ -59,7 +59,7 @@ void SbToggle::paint (Graphics& g)
 SiberiaFace::SiberiaFace (AudioProcessorValueTreeState& s, const String& pre, std::atomic<float>&)
     : apvts (s), panel (picture ("panel_jpg")), lit (picture ("panel_on_jpg")), knobFilm (strip ("knob_jpg")), toggleFilm (strip ("toggle_jpg")),
       volume (s, pre + "volume", knobFilm), bass (s, pre + "bass", knobFilm), lomid (s, pre + "lomid", knobFilm), himid (s, pre + "himid", knobFilm), treble (s, pre + "treble", knobFilm),
-      bright (s, pre + "bright", toggleFilm, false), standby (s, pre + "standby", toggleFilm, true), power (s, "power", toggleFilm, false)
+      bright (s, pre + "bright", strip ("bright_jpg"), false), standby (s, pre + "standby", toggleFilm, true), power (s, "power", toggleFilm, false)
 {
     volume.slider.setTooltip ("Volume, between the valve and the transistors. High settings reach the 50 V rails, where the power amp clips hard");
     bass.slider.setTooltip ("Bass: how much of everything up to the low mids goes through. Nothing in this amp boosts: each knob lets its own band in");

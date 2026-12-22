@@ -764,7 +764,8 @@ juce_add_binary_data(SiberiaImg HEADER_NAME SiberiaImg.h NAMESPACE SiberiaImg SO
     Resources/siberia/panel.jpg
     Resources/siberia/panel_on.jpg
     Resources/siberia/knob.jpg
-    Resources/siberia/toggle.jpg)
+    Resources/siberia/toggle.jpg
+    Resources/siberia/bright.jpg)
 set_target_properties(SiberiaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
