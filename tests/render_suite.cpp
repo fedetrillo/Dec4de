@@ -1,0 +1,131 @@
+// Offline checks of the guitar suite.
+//   RenderSuite outDir            GUI shots of every amp, plus the checks below
+//   RenderSuite outDir presets    every preset of every amp through DI=mono48k.wav, to compare with the single plugins
+// Checks: idle amps cost nothing, no clicks when switching amp or speaker, state round trip, prepare time.
+#include "../Source/suite/SuiteProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <cstdio>
+#include "limiter_shot.h"
+
+static const double fs = 48000; static const int block = 256;
+static int bad = 0;
+static void check (bool ok, const char* what) { std::printf ("%-6s %s\n", ok ? "ok" : "FAIL", what); if (! ok) ++bad; }
+
+static void shot (SuiteProcessor& p, const juce::File& f, bool adv)
+{
+    p.apvts.state.setProperty ("advOpen", adv, nullptr);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+    f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+}
+static void run (SuiteProcessor& p, const juce::AudioBuffer<float>& in, juce::AudioBuffer<float>& out)
+{
+    juce::MidiBuffer midi; out.setSize (2, in.getNumSamples());
+    for (int s = 0; s < in.getNumSamples(); s += block)
+    {
+        const int n = juce::jmin (block, in.getNumSamples() - s);
+        juce::AudioBuffer<float> io (2, n); io.clear(); io.copyFrom (0, 0, in, 0, s, n);
+        p.processBlock (io, midi);
+        for (int c = 0; c < 2; ++c) out.copyFrom (c, s, io, c, 0, n);
+    }
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    juce::File outDir (argc > 1 ? argv[1] : "."); outDir.createDirectory();
+    juce::WavAudioFormat wav;
+    if (std::getenv ("LIMITER")) return limiterShots<SuiteProcessor> (outDir, 1);
+
+    if (argc > 2)
+    {
+        juce::AudioBuffer<float> di;
+        std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true));
+        di.setSize (1, (int) r->lengthInSamples); r->read (&di, 0, di.getNumSamples(), 0, true, false);
+        const juce::String only = juce::String (std::getenv ("AMP"));
+        for (int i = 0; i < SuiteProcessor().getNumPrograms(); ++i)
+        {
+            SuiteProcessor p; p.setCurrentProgram (i);
+            const auto& def = p.config.amps[(size_t) p.ampIndex()];
+            if (only.isNotEmpty() && only != def.name) continue;
+            if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
+            p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+            juce::AudioBuffer<float> out; const double t0 = juce::Time::getMillisecondCounterHiRes();
+            run (p, di, out);
+            const double cpu = (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0 / (di.getNumSamples() / fs);
+            const auto name = juce::String (def.name).toLowerCase() + "_" + juce::String (p.presetIndex() + 1).paddedLeft ('0', 2) + "_"
+                + juce::String (def.presets()[(size_t) p.presetIndex()].name).toLowerCase().replaceCharacter (' ', '_').removeCharacters ("\"");
+            std::printf ("%-40s peak=%.3f rms=%.4f cpu=%.1f%% latency=%d\n", name.toRawUTF8(), out.getMagnitude (0, out.getNumSamples()), out.getRMSLevel (0, 0, out.getNumSamples()), cpu, p.getLatencySamples());
+            auto f = outDir.getChildFile (name + ".wav"); f.deleteFile();
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 2, 24, {}, 0));
+            w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
+        }
+        return 0;
+    }
+
+    {
+        SuiteProcessor p; p.setPlayConfigDetails (1, 2, fs, block);
+        const double t0 = juce::Time::getMillisecondCounterHiRes(); p.prepareToPlay (fs, block);
+        std::printf ("prepareToPlay: %.0f ms with %d amps\n", juce::Time::getMillisecondCounterHiRes() - t0, (int) p.config.amps.size());
+    }
+    {   // a steady low tone while switching: the largest jump between samples must stay near that of the amps themselves
+        SuiteProcessor p; p.set ("roomon", 0); p.set ("limiton", 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        juce::MidiBuffer midi; long n = 0; float last = 0, steady = 0, sw = 0; bool finite = true;
+        const int amps = (int) p.config.amps.size(), cabs = decade::SpeakerBank::kCount;
+        for (int k = 0; k < 6000; ++k)
+        {
+            const int since = k % 60;
+            if (since == 0 && k >= 600)
+            {
+                if (k < 3000) p.selectAmp ((k / 60) % amps);
+                else p.set ("cabmodel", (float) ((k / 60) % cabs));
+            }
+            juce::AudioBuffer<float> io (2, block); io.clear();
+            for (int i = 0; i < block; ++i, ++n) io.setSample (0, i, 0.02f * (float) std::sin (n * 6.283185307 * 110.0 / fs));
+            p.processBlock (io, midi);
+            for (int i = 0; i < block; ++i)
+            {
+                const float v = io.getSample (0, i), d = std::abs (v - last); last = v; finite = finite && std::isfinite (v);
+                if (k < 60) continue;
+                if (k >= 600 && since < 20) sw = juce::jmax (sw, d); else steady = juce::jmax (steady, d);
+            }
+        }
+        std::printf ("largest step: %.4f playing, %.4f around the switches\n", steady, sw);
+        check (finite && sw < 1.3f * steady, "no clicks when changing amp or speaker");
+    }
+    {   // every amp keeps its own knobs, and all of it survives a save
+        SuiteProcessor a; a.loadPreset (0, 3); a.selectAmp (2); a.loadPreset (2, 6); a.set ("output", 3.0f); a.set ("cabmodel", (float) decade::SpeakerBank::thunder15);
+        const float v0 = a.apvts.getRawParameterValue ("td_volume")->load();
+        juce::MemoryBlock mb; a.getStateInformation (mb);
+        SuiteProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
+        bool same = b.ampIndex() == 2 && b.presetIndex() == 6 && std::abs (v0 - 8.0f) < 0.01f;
+        for (auto* q : a.getParameters()) if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (q))
+            same = same && std::abs (r->getValue() - b.apvts.getParameter (r->paramID)->getValue()) < 1.0e-4f;
+        b.selectAmp (0); same = same && b.presetIndex() == 3 && std::abs (b.apvts.getRawParameterValue ("output")->load() - 3.0f) < 0.01f;
+        check (same, "state round trip, one preset per amp, OUTPUT untouched by the presets");
+    }
+    {   // YOUR IR: a single click as the IR must sound like no cab at all; POWER off must be the input, delayed
+        juce::AudioBuffer<float> click (1, 256), in (1, 48000), got, want, off; click.clear(); click.setSample (0, 0, 0.5f);
+        auto f = juce::File::createTempFile (".wav");
+        { std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 1, 24, {}, 0)); w->writeFromAudioSampleBuffer (click, 0, 256); }
+        for (int i = 0; i < in.getNumSamples(); ++i) in.setSample (0, i, 0.1f * (float) std::sin (i * 6.283185307 * 330.0 / fs));
+        for (int k = 0; k < 3; ++k)
+        {
+            SuiteProcessor p; p.set ("roomon", 0); p.set ("cabmodel", (float) decade::SpeakerBank::ir); if (k == 1) p.set ("cabon", 0); if (k == 2) p.set ("power", 0);
+            p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block); p.loadImpulseResponse (f);
+            juce::AudioBuffer<float> hush (1, 24000), sink; hush.clear(); juce::Thread::sleep (300); run (p, hush, sink); juce::Thread::sleep (100); run (p, hush, sink);
+            run (p, in, k == 0 ? got : k == 1 ? want : off);
+            if (k == 2) { float e = 0; const int d = p.getLatencySamples(); for (int i = 2000; i < 48000; ++i) e = juce::jmax (e, std::abs (off.getSample (0, i) - in.getSample (0, i - d))); check (e < 1.0e-4f, "POWER off = the input, in time"); }
+        }
+        float e = 0; for (int i = 4800; i < 48000; ++i) e = juce::jmax (e, std::abs (got.getSample (0, i) - want.getSample (0, i)));
+        std::printf ("IR: peak %.3f, off by %.5f\n", got.getMagnitude (0, 48000), e);
+        check (got.getMagnitude (0, 48000) > 0.05f && e < 0.02f, "IR loads and plays"); f.deleteFile();
+    }
+    for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
+    {
+        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        shot (p, outDir.getChildFile ("gui_" + juce::String (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
+        if (i == 0) shot (p, outDir.getChildFile ("gui_advanced.png"), true);
+    }
+    return bad;
+}

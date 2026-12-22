@@ -410,6 +410,36 @@ target_sources(Suprem PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- Guitar suite: every guitar amp in one plugin (Source/suite; the list is in GuitarSuite.cpp)
+set(SUITE_SOURCES
+    Source/suite/SuiteProcessor.cpp
+    Source/suite/SuiteEditor.cpp
+    Source/suite/ThunderEntry.cpp
+    Source/suite/SportsmanEntry.cpp
+    Source/suite/SupremEntry.cpp
+    Source/thunder/ThunderFace.cpp
+    Source/sportsman/SportsmanFace.cpp
+    Source/suprem/SupremFace.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+juce_add_plugin(GuitarSuite
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.guitarsuite"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Gs01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "S1X STR1NGS"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(GuitarSuite PRIVATE Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+
 # ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
 juce_add_plugin(EchoMini
     COMPANY_NAME "Zurra"
@@ -551,7 +581,7 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -578,6 +608,7 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
+target_link_libraries(GuitarSuite PRIVATE ThunderImg SportsmanImg SupremImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -695,6 +726,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderSuprem PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuprem PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SUPR3M")
     target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderSuite PRODUCT_NAME "RenderSuite")
+    target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+    target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S1X STR1NGS")
+    target_link_libraries(RenderSuite PRIVATE ThunderImg SportsmanImg SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

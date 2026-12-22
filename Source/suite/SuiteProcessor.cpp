@@ -1,0 +1,385 @@
+#include "SuiteProcessor.h"
+#include "SuiteEditor.h"
+#include "../ui/IrLoader.h"
+#include <thread>
+
+juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout()
+{
+    using namespace juce;
+    std::vector<std::unique_ptr<RangedAudioParameter>> p;
+    auto knob = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
+    };
+    auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
+            AudioParameterFloatAttributes().withLabel ("dB")
+                .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
+    };
+    auto onoff = [&] (const char* id, const char* name, bool def)
+    {
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
+    };
+    auto unit = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; })));
+    };
+
+    {
+        auto names = [] (int i, int) { const auto& a = suiteConfig().amps; return i < (int) a.size() ? String (a[(size_t) i].name) : String ("-"); };
+        p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "amp", 1 }, "Amp", 0, kAmpSlots - 1, 0, AudioParameterIntAttributes().withStringFromValueFunction (names)));
+    }
+    db ("input", "Input", -24.0f, 24.0f, 0.0f);
+    onoff ("gateon", "Gate", false);
+    db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
+    db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
+    onoff ("power", "Power", true);
+    knob ("lid", "Lid", 10.0f);
+    onoff ("cabon", "Cab", true);
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "cabmodel", 1 }, "Cab Type", 0, kCabSlots - 1, 0,
+        AudioParameterIntAttributes().withStringFromValueFunction ([] (int i, int) { return String (decade::SpeakerBank::name (i)); })));
+    onoff ("roomon", "Room", true);
+    unit ("roommix", "Room Mix", 0.15f);
+    unit ("roomsize", "Room Size", 0.25f);
+    db ("output", "Output", -24.0f, 24.0f, 0.0f);
+    onoff ("limiton", "Limiter", true);
+    onoff ("hq", "HQ", false);
+    {
+        NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; })));
+        NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
+            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
+            { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
+    }
+    decade::Advanced::addParameters (p);
+    for (auto& a : suiteConfig().amps)
+    {
+        db ((String (a.prefix) + "level").toRawUTF8(), (String (a.name) + " Level").toRawUTF8(), -24.0f, 24.0f, a.presetLevels.front());
+        a.addParameters (p, a.prefix, String (a.name) + " ");
+    }
+    return { p.begin(), p.end() };
+}
+
+SuiteProcessor::SuiteProcessor()
+    : AudioProcessor (BusesProperties()
+                        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      config (suiteConfig()),
+      apvts (*this, nullptr, "PARAMS", createLayout()),
+      presetOf (config.amps.size())
+{
+    pAmp = P ("amp");
+    pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
+    pBoost = P ("boost"); pPower = P ("power"); pLid = P ("lid");
+    pCabOn = P ("cabon"); pCabType = P ("cabmodel");
+    pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
+    pLimit = P ("limiton"); pHQ = P ("hq");
+    for (auto& a : config.amps)
+    {
+        voices.push_back (a.makeVoice (apvts, a.prefix));
+        pLevel.push_back (apvts.getRawParameterValue (juce::String (a.prefix) + "level"));
+    }
+    adv.bind (apvts);
+}
+
+int SuiteProcessor::getNumPrograms() { return firstProgram ((int) config.amps.size()); }
+const juce::String SuiteProcessor::getProgramName (int i)
+{
+    for (auto& a : config.amps)
+    {
+        const int n = (int) a.presets().size();
+        if (juce::isPositiveAndBelow (i, n)) return juce::String (a.name) + ": " + a.presets()[(size_t) i].name;
+        i -= n;
+    }
+    return {};
+}
+void SuiteProcessor::setCurrentProgram (int index)
+{
+    if (index < 0) return;
+    for (int a = 0; a < (int) config.amps.size(); ++a)
+    {
+        const int n = (int) config.amps[(size_t) a].presets().size();
+        if (index < n) { selectAmp (a); loadPreset (a, index); return; }
+        index -= n;
+    }
+}
+
+// A plugin's preset inside the suite: its OUTPUT becomes the amp's own LEVEL, so changing amps leaves
+// the output alone; boost, cab and lid are the shared ones; the rest are the amp's knobs.
+void SuiteProcessor::loadPreset (int amp, int preset)
+{
+    if (! juce::isPositiveAndBelow (amp, (int) config.amps.size())) return;
+    const auto& def = config.amps[(size_t) amp];
+    if (! juce::isPositiveAndBelow (preset, (int) def.presets().size())) return;
+    presetOf[(size_t) amp].store (preset);
+    for (auto& [id, value] : def.presets()[(size_t) preset].values)
+    {
+        const juce::String key (id);
+        if (key == "output") { set (juce::String (def.prefix) + "level", def.presetLevels[(size_t) preset]); continue; }
+        const bool shared = key == "boost" || key == "cabon" || key == "cabmodel" || key == "lid";
+        set (shared ? key : def.prefix + key, value);
+    }
+}
+
+bool SuiteProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto in = layouts.getMainInputChannelSet();
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    if (in != juce::AudioChannelSet::mono() && in != juce::AudioChannelSet::stereo()) return false;
+    return true;
+}
+
+void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    tunerFeed.prepare (sampleRate);
+    sr = sampleRate; transport.sampleRate = sampleRate;
+    const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
+    int latency[2] {};
+    double rate[2] {};
+    for (int q = 0; q < 2; ++q)
+    {
+        oversampler[q] = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 1, (size_t) (q + (sampleRate < 80000.0 ? 1 : 0)),
+            juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        oversampler[q]->initProcessing ((size_t) kChunk);
+        latency[q] = (int) std::round (oversampler[q]->getLatencyInSamples());
+        rate[q] = sampleRate * (double) oversampler[q]->getOversamplingFactor();
+    }
+    const int ampLatency = juce::jmax (latency[0], latency[1]);
+
+    active = ampIndex(); ampGain = 1.0f;
+    sBoost.reset (sampleRate, 0.05); sBoost.setCurrentAndTargetValue (pBoost->load());
+    for (auto* s : { &sInGain, &sOutGain, &sLevel, &sRoomMix, &sRoomGain, &sPower, &sCabGain }) s->reset (sampleRate, 0.03);
+    sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sLevel.setCurrentAndTargetValue (levelGain (active));
+    sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
+    sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sPower.setCurrentAndTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setCurrentAndTargetValue (pCabOn->load() > 0.5f ? 1.0f : 0.0f);
+
+    {   // settling a circuit takes a while, and there will be many: all at once
+        std::vector<std::thread> jobs;
+        for (auto& v : voices) jobs.emplace_back ([&v, &rate, sampleRate] { v->prepare (sampleRate, rate); });
+        for (auto& j : jobs) j.join();
+    }
+    for (int q = 0; q < 2; ++q) { boost[q].prepare (rate[q]); boost[q].setBoostDb (pBoost->load()); }
+    boostWasOn = false;
+    lastQ = -1;
+    speakers.prepare (sampleRate, maxBlock);
+    lidFilter.prepare (sampleRate);
+    lidFilter.setLid (pLid->load() / 10.0);
+    cabBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
+    if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
+    for (auto* d : { &wetDelay, &dryDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    for (int q = 0; q < 2; ++q) qualityPad[q] = ampLatency - latency[q];
+    dryDelay.setDelay ((float) ampLatency);
+
+    gate.prepare (sampleRate);
+    room.prepare (sampleRate);
+    roomTail = 0;
+    adv.prepare (sampleRate);
+    dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
+    mono.setSize (1, maxBlock);
+
+    setLatencySamples (ampLatency + speakers.convolution.getLatency() + adv.latency());
+}
+
+void SuiteProcessor::loadImpulseResponse (const juce::File& file)
+{
+    if (! file.existsAsFile()) return;
+    irFile = file;
+    if (decade::loadCabIR (speakers.convolution, file)) irLoaded = true;
+}
+
+void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
+    const int numOut = getTotalNumOutputChannels();
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); cabBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
+
+    const int cabType = (int) pCabType->load();
+    const bool useIr = cabType == decade::SpeakerBank::ir;
+    sBoost.setTargetValue (pBoost->load());
+    sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    sRoomMix.setTargetValue (pRoomMix->load());
+    sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
+    sPower.setTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
+    sCabGain.setTargetValue (pCabOn->load() > 0.5f && ! (useIr && ! irLoaded) ? 1.0f : 0.0f);
+    lidFilter.setLid (pLid->load() / 10.0);
+    room.setSize (pRoomSize->load());
+    gate.setThresholdDb (pGateThr->load());
+    const bool gateOn = pGateOn->load() > 0.5f;
+
+    transport.ppq = -1.0e9;
+    if (auto* ph = getPlayHead())
+        if (const auto pos = ph->getPosition())
+        {
+            if (const auto b = pos->getBpm(); b && *b > 1.0) transport.bpm = *b;
+            if (const auto q0 = pos->getPpqPosition(); q0 && pos->getIsPlaying()) transport.ppq = *q0;
+        }
+
+    float* m = mono.getWritePointer (0);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float s = 0.0f;
+        for (int c = 0; c < numIn; ++c) s += buffer.getReadPointer (c)[i];
+        m[i] = numIn > 0 ? s / (float) numIn : 0.0f;
+    }
+    if (autoSamplesLeft.load() > 0)
+    {
+        float pk = autoPeak.load();
+        for (int i = 0; i < numSamples; ++i) pk = juce::jmax (pk, std::abs (m[i]));
+        autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f)
+            {
+                autoResultDb.store (juce::jlimit (-24.0f, 24.0f, -10.0f - juce::Decibels::gainToDecibels (pk)));
+                autoReady.store (true);
+            }
+        }
+    }
+
+    // below 80 kHz the circuit runs 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up)
+    const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
+    if (q != lastQ) { if (lastQ >= 0) { voices[(size_t) active]->reset (q); boost[q].reset(); oversampler[q]->reset(); } lastQ = q; wetDelay.setDelay ((float) qualityPad[q]); }
+
+    const int wanted = ampIndex();
+    voices[(size_t) active]->beginBlock (transport);
+    sLevel.setTargetValue (levelGain (active));
+
+    float inPeak = 0.0f;
+    for (int start = 0; start < numSamples; start += kChunk)
+    {
+        const int n = juce::jmin (kChunk, numSamples - start);
+        if (wanted != active && ampGain <= 0.0f)
+        {   // the old amp is silent: the new one takes over, at rest, knobs already in place
+            active = wanted;
+            voices[(size_t) active]->reset (q);
+            voices[(size_t) active]->beginBlock (transport);
+            sLevel.setCurrentAndTargetValue (levelGain (active));
+            oversampler[q]->reset(); wetDelay.reset(); dcBlock.reset();
+        }
+        auto& voice = *voices[(size_t) active];
+        voice.beginChunk (q, start, n);
+        sBoost.skip (juce::jmax (0, n - 1));
+        const double boostDb = sBoost.getNextValue();
+        const bool boostOn = boostDb > 0.05 || boostWasOn;
+        if (boostOn) boost[q].setBoostDb (boostDb);
+        if (boostDb <= 0.05 && boostWasOn) boost[q].reset();
+        boostWasOn = boostDb > 0.05;
+
+        float* x = m + start;
+        for (int i = 0; i < n; ++i)
+        {
+            double v = x[i] * sInGain.getNextValue();
+            inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
+            if (gateOn) v = gate.process (v);
+            x[i] = (float) v;
+        }
+
+        float* chans[] = { x };
+        juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        juce::dsp::AudioBlock<float> up = oversampler[q]->processSamplesUp (block);
+        float* u = up.getChannelPointer (0);
+        const int un = (int) up.getNumSamples();
+        for (int i = 0; i < un; ++i) volts[i] = boostOn ? boost[q].process (u[i]) : (double) u[i];     // 0 dBFS = 1 V at the jack
+        voice.process (q, volts, u, un);
+        oversampler[q]->processSamplesDown (block);
+        for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0); }
+        voice.after (x, n);
+        for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]) * sLevel.getNextValue();
+        // 15 ms out, 15 ms in around an amp change
+        if (const float step = (wanted != active ? -1.0f : 1.0f) / (0.015f * (float) sr); step < 0.0f || ampGain < 1.0f)
+            for (int i = 0; i < n; ++i) { ampGain = juce::jlimit (0.0f, 1.0f, ampGain + step); x[i] *= ampGain; }
+    }
+    inLevel.store (inPeak);
+
+    // ---- cabinet (crossfaded on/off)
+    const int speaker = cabType > 0 && cabType < decade::SpeakerBank::kCount ? cabType : config.amps[(size_t) active].ownSpeaker;
+    speakers.process (speaker, m, cabBuf.get(), numSamples);
+    for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); m[i] = (float) (g * lidFilter.process (cabBuf[i]) + (1.0f - g) * m[i]); }
+
+    // POWER off: the untouched input, in time with the amp
+    for (int i = 0; i < numSamples; ++i)
+    {
+        dryDelay.pushSample (0, inTap[i]);
+        const float dry = dryDelay.popSample (0), g = sPower.getNextValue();
+        m[i] = g * m[i] + (1.0f - g) * dry;
+    }
+
+    const bool limitOn = pLimit->load() > 0.5f;
+    adv.update();
+    float peak = 0.0f;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double wl = 0.0, wr = 0.0;
+        const double mix = sRoomMix.getNextValue() * sRoomGain.getNextValue();
+        if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
+        const double g = sOutGain.getNextValue();
+        const double dryPart = m[i] * (1.0 - 0.35 * mix);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);
+        if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
+        else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
+        peak = juce::jmax (peak, std::abs (l), std::abs (r));
+    }
+    for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
+    outLevel.store (peak);
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
+}
+
+void SuiteProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    // the preset of each amp by name, so that adding presets later does not shift them
+    for (size_t a = 0; a < config.amps.size(); ++a)
+        state.setProperty (juce::String (config.amps[a].prefix) + "preset", juce::String (config.amps[a].presets()[(size_t) presetOf[a].load()].name), nullptr);
+    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void SuiteProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            apvts.replaceState (state);
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                {
+                    auto child = state.getChildWithProperty ("id", rp->paramID);
+                    if (! child.isValid()) continue;
+                    const float target = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                    if (std::abs (rp->getValue() - target) > 1.0e-4f)
+                        rp->setValueNotifyingHost (target);
+                }
+            for (size_t a = 0; a < config.amps.size(); ++a)
+            {
+                const auto name = state.getProperty (juce::String (config.amps[a].prefix) + "preset", "").toString();
+                const auto& list = config.amps[a].presets();
+                for (size_t i = 0; i < list.size(); ++i) if (name == list[i].name) presetOf[a].store ((int) i);
+            }
+            const juce::String path = state.getProperty ("irPath", "").toString();
+            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+        }
+}
+
+juce::AudioProcessorEditor* SuiteProcessor::createEditor() { return new SuiteEditor (*this); }

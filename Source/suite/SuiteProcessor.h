@@ -1,0 +1,114 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+#include "AmpDef.h"
+#include "../dsp/SpeakerBank.h"
+#include "../dsp/Room.h"
+#include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
+
+// A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
+// in -> INPUT -> gate -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB (SpeakerBank, + LID)
+//    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
+// Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
+class SuiteProcessor : public juce::AudioProcessor
+{
+public:
+    SuiteProcessor();
+    ~SuiteProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return config.name; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 4.0; }
+
+    // the program list runs through every amp's presets, amp after amp
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return firstProgram (ampIndex()) + presetOf[(size_t) ampIndex()].load(); }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int) override;
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    void loadImpulseResponse (const juce::File& file);
+    juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
+
+    const SuiteConfig& config;
+    juce::AudioProcessorValueTreeState apvts;
+    decade::Advanced adv;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    int ampIndex() const { return juce::jlimit (0, (int) config.amps.size() - 1, (int) pAmp->load()); }
+    void selectAmp (int i) { set ("amp", (float) i); }
+    int presetIndex() const { return presetOf[(size_t) ampIndex()].load(); }
+    void loadPreset (int amp, int preset);
+    void set (const juce::String& id, float value) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (value)); }
+    std::atomic<float>& supplyOf (int i) { return voices[(size_t) i]->supply; }
+
+    static constexpr int kAmpSlots = 32, kCabSlots = 64;   // room for the future without shifting old automation
+
+    tuner::Feed tunerFeed;
+    std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
+
+    void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
+    bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
+    bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
+
+private:
+    static constexpr int kChunk = 32;
+    int firstProgram (int amp) const { int n = 0; for (int a = 0; a < amp; ++a) n += (int) config.amps[(size_t) a].presets().size(); return n; }
+
+    std::vector<std::unique_ptr<AmpVoice>> voices;      // one per amp, all settled in prepare
+    std::vector<std::atomic<float>*> pLevel;
+    std::vector<std::atomic<int>> presetOf;
+    int active = 0;                      // the amp that sounds; a change fades out, switches, fades in
+    float ampGain = 1.0f;
+
+    decade::PignoseBoost boost[2];       // [quality]
+    bool boostWasOn = false;
+    int lastQ = -1, qualityPad[2] {};
+    decade::SpeakerBank speakers;
+    decade::PignoseLid lidFilter;
+    juce::HeapBlock<float> cabBuf, inTap;
+    double volts[kChunk * 4] {};
+    juce::File irFile;
+    std::atomic<bool> irLoaded { false };
+
+    // both qualities are padded to the same latency; the dry signal (POWER off) waits for them
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> wetDelay { 64 }, dryDelay { 64 };
+    decade::NoiseGate gate;
+    decade::Room room;
+    decade::OnePole dcBlock;
+    int roomTail = 0;
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler[2];   // [quality]: 2x / 4x below 80 kHz, 1x / 2x above
+
+    std::atomic<float> autoPeak { 0.0f };
+    std::atomic<int> autoSamplesLeft { 0 };
+    std::atomic<float> autoResultDb { 0.0f };
+    std::atomic<bool> autoReady { false };
+
+    juce::AudioBuffer<float> mono;
+    double sr = 48000.0;
+    Transport transport;
+
+    juce::SmoothedValue<float> sBoost, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain;
+    float levelGain (int amp) const { return juce::Decibels::decibelsToGain (pLevel[(size_t) amp]->load()); }
+
+    std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
+    std::atomic<float> *pAmp, *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pPower, *pLid,
+                       *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SuiteProcessor)
+};
