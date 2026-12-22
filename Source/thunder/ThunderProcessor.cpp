@@ -7,20 +7,24 @@ namespace
     constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
     constexpr double kSpeakerToFS = 0.022;  // about 26 V peak on the 8 ohm secondary flat out -> about -5 dBFS before the cab
 
+    constexpr double kLampVolts = 434.0;    // the pilot lamp reads both circuits on the 1965 scale
+
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> p {
-            { "Blue Tolex Crunch", { {"volume",6.5f},{"tone",7},{"boost",0},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Edge of Breakup", { {"volume",4},{"tone",7.5f},{"boost",0},{"jack",0},{"output",5},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Flat Out", { {"volume",10},{"tone",7},{"boost",0},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Boosted Lead", { {"volume",8},{"tone",7.5f},{"boost",12},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Slide Growl", { {"volume",7.5f},{"tone",5.5f},{"boost",6},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Clean Jangle", { {"volume",3.5f},{"tone",9.5f},{"boost",0},{"jack",1},{"output",6},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Bass Combo", { {"volume",6.5f},{"tone",4},{"boost",0},{"jack",1},{"output",3},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Fuzzy Collapse", { {"volume",10},{"tone",9},{"boost",20},{"jack",0},{"output",-14},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "12\" Session", { {"volume",6.5f},{"tone",7.5f},{"boost",0},{"jack",0},{"output",3},{"cabon",1},{"cabmodel",6},{"lid",10} } },
-            { "Next Room", { {"volume",9},{"tone",7},{"boost",0},{"jack",0},{"output",1},{"cabon",1},{"cabmodel",0},{"lid",3} } },
+            { "Blue Tolex Crunch", { {"version",0},{"volume",6.5f},{"tone",7},{"boost",0},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Edge of Breakup", { {"version",0},{"volume",4},{"tone",7.5f},{"boost",0},{"jack",0},{"output",5},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Flat Out", { {"version",0},{"volume",10},{"tone",7},{"boost",0},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Boosted Lead", { {"version",0},{"volume",8},{"tone",7.5f},{"boost",12},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Slide Growl", { {"version",0},{"volume",7.5f},{"tone",5.5f},{"boost",6},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Clean Jangle", { {"version",0},{"volume",3.5f},{"tone",9.5f},{"boost",0},{"jack",1},{"output",6},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Bass Combo", { {"version",0},{"volume",6.5f},{"tone",4},{"boost",0},{"jack",1},{"output",3},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "Fuzzy Collapse", { {"version",0},{"volume",10},{"tone",9},{"boost",20},{"jack",0},{"output",-14},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "12\" Session", { {"version",0},{"volume",6.5f},{"tone",7.5f},{"boost",0},{"jack",0},{"output",3},{"cabon",1},{"cabmodel",6},{"lid",10} } },
+            { "Next Room", { {"version",0},{"volume",9},{"tone",7},{"boost",0},{"jack",0},{"output",1},{"cabon",1},{"cabmodel",0},{"lid",3} } },
+            { "1966 Growl", { {"version",1},{"volume",8.5f},{"tone",6.5f},{"boost",0},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
+            { "1966 Pushed", { {"version",1},{"volume",10},{"tone",8},{"boost",10},{"jack",0},{"output",-7},{"cabon",1},{"cabmodel",0},{"lid",10} } },
         };
         return p;
     }
@@ -57,6 +61,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThunderProcessor::createLayo
     knob ("volume", "Volume", 6.5f);
     knob ("tone", "Tone", 7.0f);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "jack", 1 }, "Input Jack", StringArray { "HI", "LO" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Circuit", StringArray { "1965", "1966" }, 0));
     onoff ("standby", "Standby", false);
     onoff ("power", "Power", true);
     knob ("lid", "Lid", 10.0f);
@@ -91,7 +96,7 @@ ThunderProcessor::ThunderProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pBoost = P ("boost"); pVolume = P ("volume"); pTone = P ("tone");
-    pJack = P ("jack"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
+    pJack = P ("jack"); pVersion = P ("version"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -153,11 +158,12 @@ void ThunderProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int q = 0; q < 2; ++q)
     {
         const double f = sampleRate * (double) oversampler[q]->getOversamplingFactor();
-        amp[q].setParams (c);
-        amp[q].prepare (f);
+        for (int y = 0; y < 2; ++y) { c.y66 = y == 1; amp[q][y].setParams (c); amp[q][y].prepare (f); }
         boost[q].prepare (f); boost[q].setBoostDb (pBoost->load());
     }
     lastQ = -1;
+    version = pVersion->load() > 0.5f ? 1 : 0;
+    sSwitch.reset (sampleRate, 0.008); sSwitch.setCurrentAndTargetValue (1.0f);
     speaker.prepare (sampleRate);
     pig.prepare (sampleRate);
     lidFilter.prepare (sampleRate);
@@ -241,7 +247,7 @@ void ThunderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // below 80 kHz the circuit runs 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up)
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
-    if (q != lastQ) { if (lastQ >= 0) { amp[q].reset(); boost[q].reset(); oversampler[q]->reset(); } lastQ = q; wetDelay.setDelay ((float) qualityPad[q]); }
+    if (q != lastQ) { if (lastQ >= 0) { amp[q][version].reset(); boost[q].reset(); oversampler[q]->reset(); } lastQ = q; wetDelay.setDelay ((float) qualityPad[q]); }
 
     float inPeak = 0.0f, drivePeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
@@ -250,7 +256,14 @@ void ThunderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         auto next = [n] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, n - 1)); return (double) s.getNextValue(); };
         decade::ThunderAmp::Params c;
         c.volume = next (sVolume); c.tone = next (sTone); c.lo = lo; c.standby = standby;
-        amp[q].setParams (c);
+        // 1965 / 1966: fade out, swap to the other circuit at rest, fade in
+        const int wanted = pVersion->load() > 0.5f ? 1 : 0;
+        if (wanted == version) sSwitch.setTargetValue (1.0f);
+        else if (sSwitch.getCurrentValue() > 1.0e-4f) sSwitch.setTargetValue (0.0f);
+        else { version = wanted; amp[q][version].reset(); sSwitch.setTargetValue (1.0f); }
+        auto& circuit = amp[q][version];
+        c.y66 = version == 1;
+        circuit.setParams (c);
         const double boostDb = next (sBoost);
         const bool boostOn = boostDb > 0.05 || boostWasOn;
         if (boostOn) boost[q].setBoostDb (boostDb);
@@ -276,17 +289,17 @@ void ThunderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         {
             double in = u[i] * kVoltsPerFS;
             if (boostOn) in = boost[q].process (in);
-            const double spk = amp[q].process (in);
+            const double spk = circuit.process (in);
             drivePeak = juce::jmax (drivePeak, (float) std::abs (spk));
             u[i] = (float) (spk * kSpeakerToFS);
         }
         oversampler[q]->processSamplesDown (block);
-        for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0); }
+        for (int i = 0; i < n; ++i) { wetDelay.pushSample (0, x[i]); x[i] = wetDelay.popSample (0) * sSwitch.getNextValue(); }
         for (int i = 0; i < n; ++i) x[i] = (float) dcBlock.highPass (x[i]);
     }
     inLevel.store (inPeak);
     drive.store (drivePeak / 26.0f);
-    supply.store ((float) amp[q].supply());
+    supply.store ((float) (amp[q][version].supply() * kLampVolts / amp[q][version].idleSupply()));
 
     // ---- cabinet (crossfaded on/off)
     if (cabType == cabIR && irLoaded)

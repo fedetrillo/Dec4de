@@ -88,6 +88,7 @@ private:
     ThJacks jacks;
     ThToggle standby, power;
 
+    Segmented version;
     MiniKnob boostKnob;
     MiniKnob roomMix, roomSize;
     juce::ToggleButton roomToggle;
@@ -100,7 +101,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::Rectangle<int> topBar, stage, plate, brandRect, ledRect, logoSlot, inMeter, outMeter, grRect,
-                         cBoost, cRoom, cCab, irNameRect, drawer;
+                         cYear, cBoost, cRoom, cCab, irNameRect, drawer;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;
