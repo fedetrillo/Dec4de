@@ -476,9 +476,11 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/mvalve/MvalveFace.cpp
     Source/suite/SpectraEntry.cpp
     Source/spectra/SpectraFace.cpp
+    Source/suite/SaturnEntry.cpp
+    Source/saturn/SaturnFace.cpp
     Source/suite/CrocoEntry.cpp
     Source/croco/CrocoFace.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg CrocoImg)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
@@ -804,6 +806,12 @@ juce_add_binary_data(SpectraImg HEADER_NAME SpectraImg.h NAMESPACE SpectraImg SO
     Resources/spectra/knob.jpg)
 set_target_properties(SpectraImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(SaturnImg HEADER_NAME SaturnImg.h NAMESPACE SaturnImg SOURCES
+    Resources/saturn/panel.jpg
+    Resources/saturn/panel_on.jpg
+    Resources/saturn/knob.jpg)
+set_target_properties(SaturnImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
 juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
@@ -832,6 +840,7 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/sb.jpg
     Resources/suite/mv.jpg
     Resources/suite/s2.jpg
+    Resources/suite/sa.jpg
     Resources/suite/cr.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
