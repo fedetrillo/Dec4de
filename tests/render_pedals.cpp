@@ -1,6 +1,6 @@
 // The pedal board (or a single pedal) offline: every preset, moves of the board while it sounds, cost, and pictures of the window.
 // RenderPedalBoard <out dir>   DI=<mono wav>   GUI=1 pictures only
-#include "../Source/pedals/PedalProcessor.h"
+#include "../Source/pedals/PedalEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <chrono>
 
@@ -58,6 +58,25 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> tone (1, 48000 * 3); for (int i = 0; i < tone.getNumSamples(); ++i) tone.setSample (0, i, 0.1f * std::sin (0.0288f * (float) i));
         PedalProcessor p; fresh (p, 0); const auto a = run (p, tone); auto* v = p.apvts.getParameter ("s1a"); const auto b = run (p, tone, [&] (double t) { v->setValueNotifyingHost (std::fmod (t, 1.0) < 0.5 ? 1.0f : 0.0f); });
         printf ("switching VOLTS: peak %.3f, biggest step %.3f (left alone %.3f, %.3f)\n", b.out.getMagnitude (0, b.out.getNumSamples()), b.jump, a.out.getMagnitude (0, a.out.getNumSamples()), a.jump);
+    }
+    {   // the window: any size keeps the shape and is remembered with the session; a pedal is dragged right at 75 %
+        PedalProcessor p; fresh (p, 0); bool ok = true;
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<PedalEditor&> (*ed); const int w = juce::roundToInt (0.75 * e.view.getWidth());
+            ed->setSize (w, juce::roundToInt (0.75 * e.view.getHeight())); ok = std::abs (e.getScale() - 0.75f) < 2.0e-3f;
+            if (p.config.slots > 1)
+            {
+                std::vector<juce::Component*> slots; for (auto* c : e.view.getChildren()) if (c->getHeight() > 300) slots.push_back (c);
+                const int was[2] { p.typeOf (0), p.typeOf (2) }; const auto now = juce::Time::getCurrentTime(); const juce::Point<float> from (60, 10), to (from.x + (float) (slots[2]->getX() - slots[0]->getX()), 10);
+                auto ev = [&] (juce::Point<float> at, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, slots[0], slots[0], now, from, now, 1, moved); };
+                auto* s = slots[0]; s->mouseDown (ev (from, false)); s->mouseDrag (ev (to, true)); const float went = s->getTransform().mat02; s->mouseUp (ev (from, true));
+                printf ("dragging slot 1 to slot 3: follows the mouse by %.0f of %.0f, pedal there now: %s\n", went, to.x - from.x, was[0] > 0 && p.typeOf (2) == was[0] ? "yes" : "NO");
+            }
+        }
+        juce::MemoryBlock st; p.getStateInformation (st); PedalProcessor q; q.setStateInformation (st.getData(), (int) st.getSize());
+        std::unique_ptr<juce::AudioProcessorEditor> ed (q.createEditor()); ok = ok && std::abs (dynamic_cast<PedalEditor&> (*ed).getScale() - 0.75f) < 2.0e-3f && ed->isResizable();
+        juce::PropertiesFile prefs (suite::settingsFile()); prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
+        printf ("window scales and is remembered: %s\n", ok ? "yes" : "NO");
     }
     if (PedalProcessor().config.slots > 1)
     {   // with a steady tone: drag, remove, add and switch while it sounds, and the state coming back

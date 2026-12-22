@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PedalProcessor.h"
 #include "../ui/Common.h"
+#include "../ui/SuiteKit.h"
 
 // One rendered pedal bound to a slot's parameters, drawn from the 560 x 700 stage at any scale.
 class PedalView : public juce::Component
@@ -21,27 +22,36 @@ private:
 };
 
 // The board: five slots in series, left to right. Drag a pedal by its name bar to move it; an empty slot offers the list.
-class PedalEditor : public juce::AudioProcessorEditor, private juce::Timer
+// Laid out at one size; PedalEditor scales it.
+class PedalWindow : public juce::Component, private juce::Timer
 {
 public:
-    explicit PedalEditor (PedalProcessor&);
-    ~PedalEditor() override { setLookAndFeel (nullptr); }
+    explicit PedalWindow (PedalProcessor&);
+    ~PedalWindow() override { setLookAndFeel (nullptr); }
+    SizeButton sizeBtn;
     void paint (juce::Graphics&) override;
     void resized() override;
 private:
     struct SlotView : juce::Component
     {
-        SlotView (PedalEditor&, int); void paint (juce::Graphics&) override; void resized() override;
+        SlotView (PedalWindow&, int); void paint (juce::Graphics&) override; void resized() override;
         void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override;
         void menu(); void show (int type);
-        PedalEditor& ed; int index, type = -1; bool dragging = false; std::unique_ptr<PedalView> view; juce::TextButton remove { "x" };
+        PedalWindow& ed; int index, type = -1, downX = 0; bool dragging = false; std::unique_ptr<PedalView> view; juce::TextButton remove { "x" };
     };
-    void timerCallback() override;
+    void timerCallback() override; void showPreset(); void presetMenu();
     PedalProcessor& proc; DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 600 };
     MiniKnob inKnob, thrKnob, outKnob; juce::ToggleButton gateToggle; juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt;
-    juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" }; SizeButton sizeBtn; juce::ComboBox presetBox;
+    juce::TextButton autoBtn { "AUTO" }; suite::Title title; suite::Picker presets { "Previous preset", "Next preset", "Click for every preset" }; int shownPreset = -1;
     juce::OwnedArray<SlotView> slots; std::unique_ptr<PedalView> single;
     juce::Rectangle<int> topBar, stage, bottomBar, inMeter, outMeter; float inLv = 0, outLv = 0; int dropAt = -1;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalWindow)
+};
+
+class PedalEditor : public suite::ScaledEditor
+{
+public:
+    explicit PedalEditor (PedalProcessor& p) : ScaledEditor (p, p.apvts), view (p) { attach (view, &view.sizeBtn); }
+    PedalWindow view;
 };
