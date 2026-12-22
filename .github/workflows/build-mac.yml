@@ -54,6 +54,7 @@ jobs:
             case "$f" in
               "") ;;
               Source/suite/*|Source/dsp/SpeakerBank.h) gst=1 ;;
+              Source/commander/*|Source/dsp/CommanderAmp.h|Resources/commander/*) gst=1 ;;
               Source/century/*) cen=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h|Resources/honey/*) hon=1; gst=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;

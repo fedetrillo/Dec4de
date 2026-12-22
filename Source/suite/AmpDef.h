@@ -80,3 +80,4 @@ AmpDef g257Amp();
 AmpDef ps41Amp();
 AmpDef cityAmp();
 AmpDef sansAmp();
+AmpDef commanderAmp();
