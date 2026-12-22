@@ -37,9 +37,9 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
         knobAtt.add (new AudioProcessorValueTreeState::SliderAttachment (s, PedalProcessor::id (slot, "k" + String (k + 1)), *sl));
         sl->setNumDecimalPlacesToDisplay (1); sl->setDoubleClickReturnValue (true, d.defaults.knob[k]); addAndMakeVisible (sl);
     }
-    for (size_t k = 0; k < l.switches.size(); ++k)
+    for (size_t k = 0; k < l.switchHit.size(); ++k)      // one without a picture is a pad: it acts as it goes down
     {
-        pieces.push_back (picture (l.switches[k].image)); auto* b = switches.add (new Hit); b->setTooltip (d.switches[k]); b->changed = [this] { repaint(); };
+        const bool pad = k >= l.switches.size(); pieces.push_back (pad ? Image() : picture (l.switches[k].image)); auto* b = switches.add (new Hit); b->setTooltip (d.switches[k]); b->setTriggeredOnMouseDown (pad); b->changed = [this] { repaint(); };
         buttonAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, PedalProcessor::id (slot, PedalProcessor::sw ((int) k)), *b)); addAndMakeVisible (b);
     }
     for (const auto& lever : l.levers)      // click a position to put the lever there
@@ -86,6 +86,7 @@ void PedalView::paint (Graphics& g)
     g.setImageResamplingQuality (Graphics::highResamplingQuality); const auto& l = def.look;
     if (panel.isValid()) g.drawImage (panel, 0, 0, getWidth(), getHeight(), roundToInt (part.getX() * 2), roundToInt (part.getY() * 2), roundToInt (part.getWidth() * 2), roundToInt (part.getHeight() * 2));
     for (size_t k = 0; k < l.switches.size(); ++k) if (switches[(int) k]->getToggleState() == l.switches[k].shownWhen && pieces[k].isValid()) g.drawImage (pieces[k], place (l.switches[k].at));
+    for (int k = (int) l.switches.size(); k < switches.size(); ++k) if (switches[k]->isDown()) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (place (l.switchHit[(size_t) k])); }
     if (foot.getToggleState() == l.led.shownWhen && led.isValid()) g.drawImage (led, place (l.led.at));
     if (l.arcs.rx > 0.0f && foot.getToggleState())      // the window glows with the coil
     {
@@ -150,11 +151,11 @@ void PedalWindow::SlotView::paint (Graphics& g)
     const auto c = box.getCentre(); g.fillRect (Rectangle<float> (26, 2).withCentre (c.translated (0, -12))); g.fillRect (Rectangle<float> (2, 26).withCentre (c.translated (0, -12)));
     g.setFont (suite::Picker::font (15.0f)); g.drawText ("ADD PEDAL", box.withY (c.y + 10).withHeight (20), Justification::centred);
 }
-void PedalWindow::SlotView::mouseMove (const MouseEvent& e) { setMouseCursor (type > 0 ? (e.y < kHead ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor) : MouseCursor::PointingHandCursor); if (type <= 0) repaint(); }
-void PedalWindow::SlotView::mouseDown (const MouseEvent& e) { dragging = type > 0 && e.y < kHead; downX = atX = e.getEventRelativeTo (&ed.rail).x; if (type > 0) toFront (false); }
+void PedalWindow::SlotView::mouseMove (const MouseEvent&) { setMouseCursor (type > 0 ? MouseCursor::DraggingHandCursor : MouseCursor::PointingHandCursor); if (type <= 0) repaint(); }
+void PedalWindow::SlotView::mouseDown (const MouseEvent& e) { dragging = type > 0 && ! e.mods.isPopupMenu(); downX = atX = e.getEventRelativeTo (&ed.rail).x; if (type > 0) toFront (false); }
 void PedalWindow::SlotView::mouseDrag (const MouseEvent& e)
 {
-    if (! dragging || e.getDistanceFromDragStart() < 6) return;
+    if (! dragging || (ed.dropAt < 0 && e.getDistanceFromDragStart() < 6)) return;
     atX = e.getEventRelativeTo (&ed.rail).x; follow();
 }
 void PedalWindow::SlotView::follow()       // the pedal goes with the mouse; the slot under it is where it would land

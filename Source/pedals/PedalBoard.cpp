@@ -25,13 +25,13 @@ const PedalConfig& pedalConfig()
     static auto opto = [] (float sustain, float level, float blend = 0, bool full = false) { return SlotSetting { pedalOpto, true, { { sustain, level, blend }, { full } } }; };
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
+        { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
         { "Gold Push",     { gold (7.5f, 6, 10, true) }, 0 },
         { "Hug Into Gold", { hug (4, 7, 5), gold (7, 5.5f, 10, true) }, -2.5f },
         { "Double Gold",   { gold (6.5f, 6, 10, true), gold (8, 5, 9, false) }, 5 },
         { "Sub Riff",      { oct (8, 0, 8, 3), hug (6, 8, 4) }, 1 },
         { "Octave Up",     { oct (7, 7, 0, 0), gold (10, 5, 10, false) }, 4 },
-        { "Empty Board",   {} },
         { "Bent Tone",     { bend (7, 5, 5) }, -2.2f },
         { "Bender Into Gold", { bend (4, 5, 4), gold (6, 6, 10, true) }, -5 },
         { "Low Bender",    { oct (8, 0, 7, 0), bend (8, 5, 3) }, -2 },

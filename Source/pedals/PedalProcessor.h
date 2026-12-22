@@ -23,7 +23,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.2; }
+    double getTailLengthSeconds() const override { return config.fixed == 0 ? std::numeric_limits<double>::infinity() : 0.2; }      // the board must not be put to sleep in silence: the springs can be kicked
     int getNumPrograms() override { return (int) config.presets.size(); }
     int getCurrentProgram() override { return program; }
     void setCurrentProgram (int) override;

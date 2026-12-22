@@ -207,13 +207,19 @@ void PedalProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
 void PedalProcessor::getStateInformation (MemoryBlock& dest)
 {
-    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr);
+    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr); state.setProperty ("programName", getProgramName (program), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 void PedalProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType())) { auto state = ValueTree::fromXml (*xml); apvts.replaceState (state); program = jlimit (0, getNumPrograms() - 1, (int) state.getProperty ("program", 0)); }
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = ValueTree::fromXml (*xml); apvts.replaceState (state); 
+            program = jlimit (0, getNumPrograms() - 1, (int) state.getProperty ("program", 0));
+            if (state.hasProperty ("programName")) { for (int i = 0; i < getNumPrograms(); ++i) if (getProgramName (i) == state.getProperty ("programName").toString()) { program = i; break; } }
+            else if (config.fixed == 0 && program <= 6) program = program == 6 ? 0 : program + 1;      // saved when the empty board was the seventh
+        }
 }
 AudioProcessorEditor* PedalProcessor::createEditor() { return new PedalEditor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PedalProcessor(); }

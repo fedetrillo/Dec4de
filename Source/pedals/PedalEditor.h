@@ -26,7 +26,7 @@ private:
 };
 
 // The board: five slots in series, left to right, each as wide as its pedal; when they do not fit the board scrolls sideways.
-// Drag a pedal by its name bar to move it; an empty slot offers the list.
+// Drag a pedal by its name bar, or by any part of it that is not a control, to move it; an empty slot offers the list.
 // Laid out at one size; PedalEditor scales it.
 class PedalWindow : public juce::Component, private juce::Timer
 {
