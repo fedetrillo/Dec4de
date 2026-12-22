@@ -91,3 +91,4 @@ AmpDef b115Amp();
 AmpDef commanderAmp();
 AmpDef cameranoAmp();
 AmpDef bassKingAmp();
+AmpDef siberiaAmp();
