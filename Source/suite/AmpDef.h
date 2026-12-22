@@ -95,3 +95,4 @@ AmpDef bassKingAmp();
 AmpDef sinmarcAmp();
 AmpDef siberiaAmp();
 AmpDef coliseumAmp();
+AmpDef futuramaAmp();
