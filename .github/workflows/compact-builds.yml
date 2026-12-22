@@ -1,0 +1,36 @@
+# Deja la rama 'builds' con un solo commit: los últimos zips de cada plugin, sin las compilaciones viejas.
+# Salta al terminar cualquier build-mac, sea de la rama que sea (workflow_run usa siempre este fichero, el de main).
+name: compact-builds
+on:
+  workflow_run:
+    workflows: [build-mac]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: compact-builds
+jobs:
+  compact:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Squash 'builds' into a single commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # build-mac compares the tip of 'builds' with what it published before uploading Zurra-Plugins.pkg,
+          # so the tip must not move while another build is running: that build's own end will bring us back here
+          running=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-mac.yml/runs?status=in_progress" --jq .total_count)
+          if [ "$running" != 0 ]; then echo "Hay $running compilaciones en marcha: se deja para cuando acaben"; exit 0; fi
+          url="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git init -q pub && cd pub
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git fetch -q --depth 1 "$url" builds
+          old=$(git rev-parse FETCH_HEAD)
+          if ! git cat-file commit "$old" | sed '/^$/q' | grep -q '^parent '; then echo "builds ya tiene un solo commit"; exit 0; fi
+          new=$(git log -1 --format=%B "$old" | git commit-tree "$old^{tree}")
+          # the lease refuses the push if someone published after our fetch
+          git push -q --force-with-lease="refs/heads/builds:$old" "$url" "$new:refs/heads/builds"
+          echo "builds: $old -> $new"
