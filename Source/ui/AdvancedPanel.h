@@ -69,7 +69,8 @@ public:
     void resized() override;
     void selectBand (int b);
     // limiter box with the scrolling waveform (in / out / gain reduction, ceiling and threshold lines)
-    // between its switches and its knobs; on by default, setWaveView (false) = the plain GR bar
+    // between its switches and its knobs; opt-in: only the newer plugins
+    // use it (Fede), the older ones keep the plain GR bar
     void setWaveView (bool on);
 private:
     void paintWave (juce::Graphics&) const;
@@ -98,5 +99,5 @@ private:
     juce::Rectangle<int> cGraph, cBand, cLim, grBig, cWave;
     float grLv = 0.0f;
     decade::Advanced& advRef;
-    bool waveView = true;
+    bool waveView = false;
 };

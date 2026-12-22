@@ -40,7 +40,6 @@ AdvancedPanel::AdvancedPanel (AudioProcessorValueTreeState& s, Advanced& a, std:
       limGain (s, "limgain", "GAIN"), limCeil (s, "limceil", "CEILING"), limRel (s, "limrel", "RELEASE"),
       limSoftness (s, "limsoftness", "SOFTNESS"), limMode (s, "limmode", { "LIMITER", "CLIPPER" }), advRef (a)
 {
-    advRef.waveOn.store (waveView);
     for (int b = 0; b < DynamicEq::kBands; ++b)
     {
         auto* on = bandOn.add (new ToggleButton (String (b + 1)));

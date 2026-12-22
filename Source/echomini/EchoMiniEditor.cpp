@@ -216,6 +216,7 @@ EchoMiniEditor::EchoMiniEditor (EchoMiniProcessor& p)
              &syncToggle, &hallToggle, &division, &length, &dry, &outMode, &in2, &wow, &wear, &hiss, &advButton })
         addAndMakeVisible (c);
     addChildComponent (advPanel);
+    advPanel.setWaveView (true);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
 
     prevBtn.getProperties().set ("flat", true);

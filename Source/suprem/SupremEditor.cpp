@@ -190,6 +190,7 @@ SupremEditor::SupremEditor (SupremProcessor& p)
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
+    advPanel.setWaveView (true);
 
     prevBtn.getProperties().set ("flat", true);
     nextBtn.getProperties().set ("flat", true);
