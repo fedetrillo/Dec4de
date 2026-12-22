@@ -14,6 +14,7 @@
 // first grid and the last cathode towards cut-off) and the LOW supply (a third of the volts). Not in the papers: the supply
 // (from the transformer's 275 V) and the trimmer's position.
 #pragma once
+#include <iterator>
 #include "SupremAmp.h"
 
 namespace decade
@@ -25,17 +26,28 @@ public:
     struct Params { double volume = 0.5, tone = 0.5, bias = 1.0; bool lowVolts = false; };
 
     void prepare (double sampleRate)
-    {
-        fs = 2000.0; applied = par; volts = goal(); build();                       // find the rest point with big steps first
-        a.guess ({ 0, -0.6, 0.45 * volts, 0, 0, 0, 0, 0, 0, 0.6 * volts }); b.guess ({ 0.4 * volts, 0.7, 0, 0.6 * volts, 0.9, 0, 0, 0, 0 });
-        for (int i = 0; i < 20000; ++i) process (0.0);
-        double u[kA], w[kB]; std::copy (a.v, a.v + kA, u); std::copy (b.v, b.v + kB, w);
-        fs = sampleRate; build();
-        a.guess ({ u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9] }); b.guess ({ w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8] });
-        for (int i = 0; i < (int) (0.02 * fs); ++i) process (0.0);
-        restA = a.get(); restB = b.get();
+    {   // the rest points of both supplies at three settings of BIAS: reset() starts from between them, without a thump
+        const Params keep = par;
+        for (int l = 0; l < 2; ++l) for (int k = 0; k < 3; ++k)
+        {
+            par.lowVolts = l == 1; par.bias = 0.5 * k;
+            fs = 2000.0; applied = par; volts = goal(); build();                   // big steps first
+            a.guess ({ 0, -0.6, 0.45 * volts, 0, 0, 0, 0, 0, 0, 0.6 * volts }); b.guess ({ 0.4 * volts, 0.7, 0, 0.6 * volts, 0.9, 0, 0, 0, 0 });
+            for (int i = 0; i < 8000; ++i) process (0.0);
+            double u[kA], w[kB]; std::copy (a.v, a.v + kA, u); std::copy (b.v, b.v + kB, w);
+            fs = sampleRate; build();
+            a.guess ({ u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9] }); b.guess ({ w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8] });
+            for (int i = 0; i < (int) (0.01 * fs); ++i) process (0.0);
+            restA[l][k] = a.get(); restB[l][k] = b.get();
+        }
+        par = keep; reset();
     }
-    void reset() { a.set (restA); b.set (restB); }
+    void reset()
+    {
+        applied = par; volts = goal(); build();
+        const double x = 2.0 * std::clamp (par.bias, 0.0, 1.0); const int l = par.lowVolts ? 1 : 0, k = std::min (1, (int) x);
+        a.set (between (restA[l][k], restA[l][k + 1], x - k)); b.set (between (restB[l][k], restB[l][k + 1], x - k));
+    }
 
     // call every 32 samples or so. The capacitors keep their charge: only the conductances change
     void set (const Params& p)
@@ -83,6 +95,11 @@ private:
         const double s = 1.0 / (1.0 + e / 4e-6); d += e / 0.11 * s * s; return I + e * s;
     }
     double goal() const { return par.lowVolts ? 110.0 : 330.0; }
+    template <typename S> static S between (S p, const S& q, double t)
+    {
+        auto mix = [t] (auto& u, const auto& w) { for (size_t i = 0; i < std::size (u); ++i) u[i] += t * (w[i] - u[i]); };
+        mix (p.u, q.u); mix (p.v, q.v); mix (p.capJ, q.capJ); return p;
+    }
     static double taper (double k) { return k * k * k; }         // most of the 2M does nothing: spread the part that does
 
     void build()
@@ -109,7 +126,7 @@ private:
     }
 
     using NetA = suprem::Net<kA, 3, 7>; using NetB = suprem::Net<kB, 5, 7>;
-    NetA a; NetA::State restA {}; NetB b; NetB::State restB {};
+    NetA a; NetA::State restA[2][3] {}; NetB b; NetB::State restB[2][3] {};
     Params par, applied;
     double fs = 96000.0, volts = 330.0, pull = 0.0;
 };

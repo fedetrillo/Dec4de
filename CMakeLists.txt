@@ -444,6 +444,33 @@ juce_add_plugin(GuitarSuite
 
 target_sources(GuitarSuite PRIVATE Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
 
+# ---- Pedals: ZURR4 P3D4LS (five slots in series) and the single ones, the same code with one fixed slot (Source/pedals)
+set(PEDAL_SOURCES
+    Source/pedals/PedalProcessor.cpp
+    Source/pedals/PedalEditor.cpp
+    Source/pedals/Pedals.cpp
+    Source/ui/Common.cpp)
+function(zurra_pedal target code bundle product config)
+    juce_add_plugin(${target}
+        COMPANY_NAME "Zurra"
+        BUNDLE_ID "com.casero.${bundle}"
+        PLUGIN_MANUFACTURER_CODE Csro
+        PLUGIN_CODE ${code}
+        FORMATS ${FORMATS}
+        PRODUCT_NAME "${product}"
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        NEEDS_MIDI_OUTPUT FALSE
+        IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD TRUE
+        AU_MAIN_TYPE kAudioUnitType_Effect
+        VST3_CATEGORIES Fx Distortion)
+    target_sources(${target} PRIVATE Source/pedals/${config}.cpp ${PEDAL_SOURCES})
+endfunction()
+zurra_pedal(PedalBoard Pb01 pedalboard "ZURR4 P3D4LS" PedalBoard)
+zurra_pedal(Gold51 Gd51 gold51 "G0LD 51" Gold51)
+
 # ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
 juce_add_plugin(EchoMini
     COMPANY_NAME "Zurra"
@@ -568,6 +595,10 @@ juce_add_binary_data(SupremImg HEADER_NAME SupremImg.h NAMESPACE SupremImg SOURC
     Resources/suprem/toggle_vib.jpg)
 set_target_properties(SupremImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+file(GLOB PEDAL_IMAGES CONFIGURE_DEPENDS Resources/pedals/*.jpg)
+juce_add_binary_data(PedalImg HEADER_NAME PedalImg.h NAMESPACE PedalImg SOURCES ${PEDAL_IMAGES})
+set_target_properties(PedalImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg SOURCES
     Resources/echomini/panel.jpg
     Resources/echomini/knob_black.jpg
@@ -600,7 +631,7 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -628,6 +659,8 @@ target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
+target_link_libraries(PedalBoard PRIVATE PedalImg)
+target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
 
 target_compile_definitions(Denoise PUBLIC
@@ -759,6 +792,14 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
     target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+    foreach(p PedalBoard Gold51)
+        juce_add_console_app(Render${p} PRODUCT_NAME "Render${p}")
+        target_sources(Render${p} PRIVATE tests/render_pedals.cpp Source/pedals/${p}.cpp ${PEDAL_SOURCES})
+        target_compile_options(Render${p} PRIVATE -fno-math-errno -ffp-contract=fast)
+        target_compile_definitions(Render${p} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="${p}")
+        target_link_libraries(Render${p} PRIVATE PedalImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+            PUBLIC juce::juce_recommended_config_flags)
+    endforeach()
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderEchoMini PRIVATE -fno-math-errno -ffp-contract=fast)

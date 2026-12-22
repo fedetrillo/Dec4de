@@ -1,0 +1,73 @@
+// The pedal board (or a single pedal) offline: every preset, moves of the board while it sounds, cost, and pictures of the window.
+// RenderPedalBoard <out dir>   DI=<mono wav>   GUI=1 pictures only
+#include "../Source/pedals/PedalProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <chrono>
+
+static juce::AudioBuffer<float> load (const juce::String& path)
+{
+    juce::AudioFormatManager m; m.registerBasicFormats(); std::unique_ptr<juce::AudioFormatReader> r (m.createReaderFor (juce::File (path)));
+    juce::AudioBuffer<float> b (1, r ? (int) r->lengthInSamples : 48000); b.clear(); if (r) r->read (&b, 0, b.getNumSamples(), 0, true, false); return b;
+}
+static void save (const juce::File& f, const juce::AudioBuffer<float>& b)
+{
+    f.deleteFile(); juce::WavAudioFormat w; std::unique_ptr<juce::AudioFormatWriter> o (w.createWriterFor (new juce::FileOutputStream (f), 48000, 2, 24, {}, 0)); o->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+}
+struct Result { juce::AudioBuffer<float> out; double seconds; float jump; };
+// move: called before each block with the time in seconds
+static Result run (PedalProcessor& p, const juce::AudioBuffer<float>& in, std::function<void (double)> move = {})
+{
+    const int block = 256, n = in.getNumSamples(); juce::AudioBuffer<float> out (2, n), io (2, block); out.clear(); juce::MidiBuffer midi; double t = 0; float jump = 0, last = 0;
+    for (int s = 0; s + block <= n; s += block)
+    {
+        if (move) move (s / 48000.0);
+        for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, in, 0, s, block);
+        const auto a = std::chrono::steady_clock::now(); p.processBlock (io, midi); t += std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count();
+        for (int c = 0; c < 2; ++c) out.copyFrom (c, s, io, c, 0, block);
+        for (int i = 0; i < block; ++i) { const float x = io.getSample (0, i); jump = std::isfinite (x) ? juce::jmax (jump, std::abs (x - last)) : 1e9f; last = x; }
+    }
+    return { std::move (out), t, jump };
+}
+static void shot (PedalProcessor& p, const juce::File& f)
+{
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+    f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+}
+static void fresh (PedalProcessor& p, int preset) { p.setPlayConfigDetails (2, 2, 48000, 256); p.setCurrentProgram (preset); p.prepareToPlay (48000, 256); }
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init; const juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory(); const bool gui = std::getenv ("GUI") != nullptr;
+    const auto di = load (std::getenv ("DI") ? std::getenv ("DI") : ""); const double secs = di.getNumSamples() / 48000.0; const int programs = PedalProcessor().getNumPrograms();
+    for (int i = 0; i < programs; ++i)
+    {
+        PedalProcessor p; fresh (p, i); if (i < 2 || gui) shot (p, dir.getChildFile ("gui_" + juce::String (i) + ".png")); if (gui) continue;
+        auto r = run (p, di); const float rms = r.out.getRMSLevel (0, 0, r.out.getNumSamples());
+        printf ("%-16s rms %6.1f dB  peak %6.1f dB  biggest step %.3f  cpu %.1f %%\n", p.getProgramName (i).toRawUTF8(), juce::Decibels::gainToDecibels (rms), juce::Decibels::gainToDecibels (r.out.getMagnitude (0, r.out.getNumSamples())), r.jump, 100 * r.seconds / secs);
+        save (dir.getChildFile (juce::String (i) + "_" + p.getProgramName (i).replaceCharacter (' ', '_') + ".wav"), r.out);
+    }
+    if (gui) return 0;
+    {   // everything off: the input, only later
+        PedalProcessor p; fresh (p, 0); for (int s = 0; s < p.config.slots; ++s) if (auto* q = p.apvts.getParameter (PedalProcessor::id (s, "on"))) q->setValueNotifyingHost (0.0f);
+        p.prepareToPlay (48000, 256); auto r = run (p, di); double e = 0; const int L = p.getLatencySamples();
+        for (int i = L; i < r.out.getNumSamples() / 256 * 256; ++i) e = juce::jmax (e, (double) std::abs (r.out.getSample (0, i) - di.getSample (0, i - L)));
+        printf ("all off: largest difference from the input %g, latency %d\n", e, L);
+    }
+    if (PedalProcessor().config.fixed == pedalGold51)
+    {   // VOLTS while a note sounds
+        juce::AudioBuffer<float> tone (1, 48000 * 3); for (int i = 0; i < tone.getNumSamples(); ++i) tone.setSample (0, i, 0.1f * std::sin (0.0288f * (float) i));
+        PedalProcessor p; fresh (p, 0); const auto a = run (p, tone); auto* v = p.apvts.getParameter ("s1a"); const auto b = run (p, tone, [&] (double t) { v->setValueNotifyingHost (std::fmod (t, 1.0) < 0.5 ? 1.0f : 0.0f); });
+        printf ("switching VOLTS: peak %.3f, biggest step %.3f (left alone %.3f, %.3f)\n", b.out.getMagnitude (0, b.out.getNumSamples()), b.jump, a.out.getMagnitude (0, a.out.getNumSamples()), a.jump);
+    }
+    if (PedalProcessor().config.slots > 1)
+    {   // with a steady tone: drag, remove, add and switch while it sounds, and the state coming back
+        juce::AudioBuffer<float> tone (1, 48000 * 5); for (int i = 0; i < tone.getNumSamples(); ++i) tone.setSample (0, i, 0.1f * std::sin (0.0288f * (float) i));
+        PedalProcessor p; fresh (p, 0); const auto still = run (p, tone).jump; int k = 0;
+        auto r = run (p, tone, [&] (double t) { if (t > 0.5 * (k + 1)) { switch (k++) { case 0: p.movePedal (0, 2); break; case 1: p.putPedal (3, pedalGold51); break; case 2: p.movePedal (3, 0); break; case 3: p.putPedal (1, 0); break; case 4: p.movePedal (0, 4); break; default: break; } } });
+        printf ("moving pedals: biggest step %.3f (standing still %.3f); board now:", r.jump, still); for (int s = 0; s < 5; ++s) printf (" %d", p.typeOf (s)); printf ("\n");
+        shot (p, dir.getChildFile ("gui_moved.png"));
+        juce::MemoryBlock st; p.getStateInformation (st); PedalProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); bool same = true;
+        for (int s = 0; s < 5; ++s) { const auto a = p.slot (s), b = q.slot (s); same = same && a.type == b.type && a.on == b.on; for (int j = 0; j < kKnobs; ++j) same = same && std::abs (a.controls.knob[j] - b.controls.knob[j]) < 0.011f; }
+        printf ("state comes back: %s\n", same ? "yes" : "NO");
+    }
+}
