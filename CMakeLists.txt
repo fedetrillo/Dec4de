@@ -465,8 +465,10 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/sportsman/SportsmanFace.cpp
     Source/suprem/SupremFace.cpp)
 set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
-set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES})
-set(BASS_IMAGES ${SUITE_IMAGES})
+set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
+    Source/suite/BassKingEntry.cpp
+    Source/bassking/BassKingFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} BassKingImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -715,6 +717,15 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(BassKingImg HEADER_NAME BassKingImg.h NAMESPACE BassKingImg SOURCES
+    Resources/bassking/panel.jpg
+    Resources/bassking/ring.jpg
+    Resources/bassking/bar.jpg
+    Resources/bassking/alu.jpg
+    Resources/bassking/red.jpg
+    Resources/bassking/black.jpg)
+set_target_properties(BassKingImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
 juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
@@ -730,7 +741,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/g2.jpg
     Resources/suite/ps.jpg
     Resources/suite/ct.jpg
-    Resources/suite/sn.jpg)
+    Resources/suite/sn.jpg
+    Resources/suite/bk.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES

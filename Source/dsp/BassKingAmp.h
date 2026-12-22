@@ -19,6 +19,7 @@
 // in it, as the manual suggests, an Echocord Mini (EchoMini.h) that comes back through V3b.
 #pragma once
 #include "EchoMini.h"
+#include "FastTubes.h"        // the same valve equations, from tables
 #include "SupremAmp.h"       // Net and the valves of the family
 
 namespace decade
@@ -251,20 +252,44 @@ private:
     {
         constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
         if (vs < 1.0) return { 0, 0, 0, 0 };
+        const auto& T = fast::tables;
         const double a = kp * (1.0 / mu + vg / vs);
-        double L, sig;
-        if (a > 30.0) { L = a; sig = 1.0; } else if (a < -30.0) { L = 0.0; sig = 0.0; } else { const double e = std::exp (a); L = std::log1p (e); sig = e / (1.0 + e); }
         double sat = 0.0, dsat = 0.0;
-        if (L > 0.0) { const double e = vs / kp * L, p = std::pow (e, ex - 1.0); sat = 2.0 * p * e / kg1; dsat = 2.0 * ex * p * sig / kg1; }
-        const double es = vs / mu + vg, v = vp > 0.0 ? vp : 0.0, t = std::atan (v / kvb);
+        if (a > -30.0)
+        {
+            double sig; const double L = T.softplus (a, sig), e = vs / kp * L, p = T.p35 (e);
+            sat = 2.0 / kg1 * p * e; dsat = 2.0 * ex / kg1 * p * sig;
+        }
+        const double es = vs / mu + vg, v = vp > 0.0 ? vp : 0.0, t = T.plate.at (std::min (v / (v + kvb), 0.999999) * 512.0);
         return { sat * t, (es > 0.0 ? es * std::sqrt (es) / kg2 : 0.0) + 0.35 * sat * (1.5707963 - t), dsat * t, vp > -3.0 ? sat * kvb / (kvb * kvb + v * v) : 0.0 };
     }
 
+    static inline double ecc83 (double vgk, double vpk, double& dg, double& dp) { return fast::triode (vgk, vpk, dg, dp); }
+    static inline double ecc81 (double vgk, double vpk, double& dg, double& dp)
+    {
+        constexpr auto t = city::ECC81;
+        dg = dp = 0.0;
+        if (vpk <= 1.0e-6) return 0.0;
+        const double is = 1.0 / std::sqrt (t.kvb + vpk * vpk), a = t.kp * (1.0 / t.mu + vgk * is);
+        if (a < -30.0) return 0.0;
+        double sig; const double L = fast::tables.softplus (a, sig), e = vpk * L * (1.0 / t.kp), pw = fast::tables.p35 (e), dIde = 2.0 * t.ex / t.kg1 * pw;
+        dg = dIde * vpk * sig * is;
+        dp = dIde * (L * (1.0 / t.kp) - sig * vgk * vpk * vpk * is * is * is);
+        return 2.0 / t.kg1 * pw * e;
+    }
+    // an ECC83 whose grid is known from the stage before
+    template <int A> static inline void triode (const double* u, double* i, double (&d)[A][A], int p, int k, double vg)
+    {
+        double gg, gp; const double I = ecc83 (vg - u[k], u[p] - u[k], gg, gp);
+        i[p] += I; d[p][p] += gp; d[p][k] -= gg + gp;
+        i[k] -= I; d[k][p] -= gp; d[k][k] += gg + gp;
+    }
+
     // a triode between three active nodes, grid current included
-    template <int A> static inline void valve (const city::TubeModel& t, const double* u, double* i, double (&d)[A][A], int g, int p, int k)
+    template <int A, typename Tube> static inline void valve (Tube&& tube, const double* u, double* i, double (&d)[A][A], int g, int p, int k)
     {
         double gg, gp, dg;
-        const double I = mahaffay::korenD (t, u[g] - u[k], u[p] - u[k], gg, gp), G = mahaffay::gridD (u[g] - u[k], dg);
+        const double I = tube (u[g] - u[k], u[p] - u[k], gg, gp), G = mahaffay::gridD (u[g] - u[k], dg);
         i[p] += I; d[p][p] += gp; d[p][g] += gg; d[p][k] -= gg + gp;
         i[g] += G; d[g][g] += dg; d[g][k] -= dg;
         i[k] -= I + G; d[k][p] -= gp; d[k][g] -= gg + dg; d[k][k] += gg + gp + dg;
@@ -290,7 +315,7 @@ private:
 
     inline double tick (double vin)
     {
-        using namespace suprem;
+        using suprem::grid; using suprem::gridD;
         double g3 = 0.0, send = 0.0; const double vk3 = mix.v[1];
         for (int c = 0; c < 2; ++c)
         {
@@ -300,10 +325,10 @@ private:
             auto& in = ch[c].in; auto& tone = ch[c].tone;
             in.start(); in.J[8] += gate[c] * vin / 100e3; in.J[2] += P1 / 220e3;
             const double vk1 = tone.v[1];
-            in.solve ([&] (const double* u, double* i, double (&d)[4][4]) { valve (ECC83, u, i, d, 0, 2, 1); grid (u, i, d, 3, vk1); });
+            in.solve ([&] (const double* u, double* i, double (&d)[4][4]) { valve (ecc83, u, i, d, 0, 2, 1); grid (u, i, d, 3, vk1); });
             const double g1b = in.u[3];
             tone.start(); tone.J[0] += P1 / 33e3;
-            tone.solve ([&] (const double* u, double* i, double (&d)[3][3]) { triode (u, i, d, 0, 1, g1b); grid (u, i, d, 2, vk3); });
+            tone.solve ([&] (const double* u, double* i, double (&d)[3][3]) { BassKingAmp::triode (u, i, d, 0, 1, g1b); grid (u, i, d, 2, vk3); });
             g3 += tone.u[2];                                                    // each already loaded by the other's 620k
             if (cur.ch[c].echo > 0.0) { const double a = mahaffay::aTaper (cur.ch[c].echo); send += tone.v[5] * a / (4.13 + 3.13 * a * (1 - a)); }
         }
@@ -311,15 +336,15 @@ private:
 
         const double vk2 = mt.v[1];
         mix.start(); mix.J[0] += s.P2 / 150e3; mix.J[3] += back / kReturnR;
-        mix.solve ([&] (const double* u, double* i, double (&d)[3][3]) { triode (u, i, d, 0, 1, g3); grid (u, i, d, 2, vk2); });
+        mix.solve ([&] (const double* u, double* i, double (&d)[3][3]) { BassKingAmp::triode (u, i, d, 0, 1, g3); grid (u, i, d, 2, vk2); });
 
         const double g2 = mix.u[2]; const bool lim = cur.limiter;
         mt.start(); mt.J[0] += s.P2 / 220e3; const double p3 = s.P3;
         mt.solve ([&] (const double* u, double* i, double (&d)[5][5])
         {
-            triode (u, i, d, 0, 1, g2);
+            BassKingAmp::triode (u, i, d, 0, 1, g2);
             double gg, gp, dg;
-            const double I = korenD (ECC83, u[2] - u[3], p3 - u[3], gg, gp), G = gridD (u[2] - u[3], dg);
+            const double I = ecc83 (u[2] - u[3], p3 - u[3], gg, gp), G = gridD (u[2] - u[3], dg);
             i[2] += G; d[2][2] += dg; d[2][3] -= dg;
             i[3] -= I + G; d[3][2] -= gg + dg; d[3][3] += gg + gp + dg;
             if (lim)
@@ -332,7 +357,7 @@ private:
 
         const double g4 = kTrim * mt.v[13];
         dr.start(); dr.J[0] += s.P3 / 115e3; dr.J[2] += pw.v[0] / 100e3;
-        dr.solve ([&] (const double* u, double* i, double (&d)[2][2]) { triode (u, i, d, 0, 1, g4); });
+        dr.solve ([&] (const double* u, double* i, double (&d)[2][2]) { BassKingAmp::triode (u, i, d, 0, 1, g4); });
 
         auto& n = pw; n.start();
         n.J[0] += dr.v[2] / 100e3; n.J[1] += s.S / 220e3; n.J[4] += s.S / 18e3;
@@ -342,8 +367,8 @@ private:
         Pent a {}, b {};
         n.solve ([&] (const double* u, double* i, double (&d)[9][9])
         {
-            valve (city::ECC81, u, i, d, 0, 1, 2);
-            valve (city::ECC81, u, i, d, 3, 4, 5);
+            valve (ecc81, u, i, d, 0, 1, 2);
+            valve (ecc81, u, i, d, 3, 4, 5);
             grid (u, i, d, 6, 0.0); grid (u, i, d, 7, 0.0);
             a = el34 (u[6], vs, D - kTurns * u[8]); b = el34 (u[7], vs, D + kTurns * u[8]);
             i[8] -= kTurns * (a.ip - b.ip);

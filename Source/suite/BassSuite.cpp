@@ -2,7 +2,7 @@
 
 const SuiteConfig& suiteConfig()
 {
-    static const SuiteConfig c { JucePlugin_Name, { ps41Amp(), cityAmp(), sansAmp() } };
+    static const SuiteConfig c { JucePlugin_Name, { ps41Amp(), cityAmp(), sansAmp(), bassKingAmp() } };
     return c;
 }
 
