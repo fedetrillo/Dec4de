@@ -408,6 +408,29 @@ target_sources(Suprem PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
+juce_add_plugin(EchoMini
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.ech0m1n1"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Em01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "3CH0 M1N1"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Delay)
+
+target_sources(EchoMini PRIVATE
+    Source/echomini/EchoMiniProcessor.cpp
+    Source/echomini/EchoMiniEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
 # ---- 4MPER: a 1 W battery amp inside an 80s Amper push-button telephone (hands-free speaker / handset)
 juce_add_plugin(Amper
     COMPANY_NAME "Zurra"
@@ -485,7 +508,16 @@ juce_add_binary_data(SupremImg HEADER_NAME SupremImg.h NAMESPACE SupremImg SOURC
     Resources/suprem/toggle_vib.jpg)
 set_target_properties(SupremImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem)
+juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg SOURCES
+    Resources/echomini/panel.jpg
+    Resources/echomini/knob_black.jpg
+    Resources/echomini/knob_silver.jpg
+    Resources/echomini/key_grey.jpg
+    Resources/echomini/key_red.jpg
+    Resources/echomini/slider.png)
+set_target_properties(EchoMiniImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -510,6 +542,7 @@ target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
+target_link_libraries(EchoMini PRIVATE EchoMiniImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -627,6 +660,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderSuprem PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuprem PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SUPR3M")
     target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
+    target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderEchoMini PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderEchoMini PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="3CH0 M1N1")
+    target_link_libraries(RenderEchoMini PRIVATE EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
     target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
