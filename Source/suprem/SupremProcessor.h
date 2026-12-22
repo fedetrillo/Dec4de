@@ -10,6 +10,7 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
+#include "SupremParams.h"
 
 // SUPR3M: two German EL34 heads, the SUPER 80 (1965, 55 W) and the LUXOR 30, whole circuits, with a model switch.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> circuit of the chosen model, HALL and vibrato inside -> 8 ohm secondary)
@@ -56,10 +57,10 @@ public:
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, supply { 473.0f }, vibLamp { 0.0f };
 
     // TEMPO with SYNC on: its eleven marks are note lengths, slow to fast
-    static constexpr int kDivs = 11;
-    static int divIndex (float tempo) { return juce::jlimit (0, kDivs - 1, juce::roundToInt (tempo)); }
-    static const char* divName (int i) { static const char* n[kDivs] { "1/1", "1/2", "1/4.", "1/4", "1/8.", "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T" }; return n[i]; }
-    static double divQuarters (int i) { static constexpr double q[kDivs] { 4.0, 2.0, 1.5, 1.0, 0.75, 2.0 / 3.0, 0.5, 0.375, 1.0 / 3.0, 0.25, 1.0 / 6.0 }; return q[i]; }
+    static constexpr int kDivs = supremkit::kDivs;
+    static int divIndex (float tempo) { return supremkit::divIndex (tempo); }
+    static const char* divName (int i) { return supremkit::divName (i); }
+    static double divQuarters (int i) { return supremkit::divQuarters (i); }
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }

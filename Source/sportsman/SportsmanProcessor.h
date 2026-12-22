@@ -10,6 +10,7 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
+#include "SportsmanParams.h"
 
 // SP0RTSM4N: a two-channel 2x 6L6, 2x12" valve amp with tremolo and spring reverb (S6698), whole circuit.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> STANDARD, TREMOLO-REVERB or both channels -> circuit -> 4 ohm secondary)

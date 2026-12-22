@@ -10,6 +10,7 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
+#include "ThunderParams.h"
 
 // THUND3R: a 1965 two-knob 35 W 1x15" valve combo (2x 12AX7, 2x 6L6GC, 5U4), whole circuit.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> HI or LO jack -> circuit -> 8 ohm secondary)

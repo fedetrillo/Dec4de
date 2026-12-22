@@ -382,6 +382,7 @@ juce_add_plugin(Thunder
 target_sources(Thunder PRIVATE
     Source/thunder/ThunderProcessor.cpp
     Source/thunder/ThunderEditor.cpp
+    Source/thunder/ThunderFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -405,6 +406,7 @@ juce_add_plugin(Suprem
 target_sources(Suprem PRIVATE
     Source/suprem/SupremProcessor.cpp
     Source/suprem/SupremEditor.cpp
+    Source/suprem/SupremFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -451,6 +453,7 @@ juce_add_plugin(Sportsman
 target_sources(Sportsman PRIVATE
     Source/sportsman/SportsmanProcessor.cpp
     Source/sportsman/SportsmanEditor.cpp
+    Source/sportsman/SportsmanFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -682,13 +685,13 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderMahaffay PRIVATE MahaffayImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderThunder PRODUCT_NAME "RenderThunder")
-    target_sources(RenderThunder PRIVATE tests/render_thunder.cpp Source/thunder/ThunderProcessor.cpp Source/thunder/ThunderEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderThunder PRIVATE tests/render_thunder.cpp Source/thunder/ThunderProcessor.cpp Source/thunder/ThunderEditor.cpp Source/thunder/ThunderFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderThunder PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderThunder PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="THUND3R")
     target_link_libraries(RenderThunder PRIVATE ThunderImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSuprem PRODUCT_NAME "RenderSuprem")
-    target_sources(RenderSuprem PRIVATE tests/render_suprem.cpp Source/suprem/SupremProcessor.cpp Source/suprem/SupremEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderSuprem PRIVATE tests/render_suprem.cpp Source/suprem/SupremProcessor.cpp Source/suprem/SupremEditor.cpp Source/suprem/SupremFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderSuprem PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuprem PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SUPR3M")
     target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -700,7 +703,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderEchoMini PRIVATE EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSportsman PRODUCT_NAME "RenderSportsman")
-    target_sources(RenderSportsman PRIVATE tests/render_sportsman.cpp Source/sportsman/SportsmanProcessor.cpp Source/sportsman/SportsmanEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderSportsman PRIVATE tests/render_sportsman.cpp Source/sportsman/SportsmanProcessor.cpp Source/sportsman/SportsmanEditor.cpp Source/sportsman/SportsmanFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderSportsman PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSportsman PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SP0RTSM4N")
     target_link_libraries(RenderSportsman PRIVATE SportsmanImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

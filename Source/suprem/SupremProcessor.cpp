@@ -4,27 +4,7 @@
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS[2] { 0.017, 0.024 };  // the 55 W and the 30 W head end up about as loud: -5 dBFS before the cab
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Super 80 Crunch", { {"model",0},{"volume",3.5f},{"bass",5},{"treble",6},{"master",3},{"hall",0},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",0},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Super 80 Clean", { {"model",0},{"volume",2},{"bass",5},{"treble",6},{"master",1},{"hall",2},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",9},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Super 80 Flat Out", { {"model",0},{"volume",6},{"bass",4.5f},{"treble",6.5f},{"master",8},{"hall",0},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",-10},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Beat Club", { {"model",0},{"volume",2.6f},{"bass",4},{"treble",7.5f},{"master",3},{"hall",4},{"vibon",1},{"vibrato",4},{"tempo",5.5f},{"boost",0},{"output",3},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Bass Head", { {"model",0},{"volume",2.6f},{"bass",7.5f},{"treble",4},{"master",2},{"hall",0},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",8},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Luxor 30 Clean", { {"model",1},{"volume",3},{"bass",6},{"treble",6},{"master",5},{"hall",3.5f},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",2},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Luxor 30 Breakup", { {"model",1},{"volume",5.5f},{"bass",6},{"treble",6},{"master",5},{"hall",2.5f},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",-4},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Luxor 30 Flat Out", { {"model",1},{"volume",9},{"bass",6},{"treble",6},{"master",5},{"hall",0},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",-9.5f},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Surf in Swabia", { {"model",1},{"volume",3.5f},{"bass",6},{"treble",7},{"master",5},{"hall",7},{"vibon",1},{"vibrato",5},{"tempo",6},{"boost",0},{"output",1},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Boosted Lead", { {"model",1},{"volume",7},{"bass",6},{"treble",6},{"master",5},{"hall",3.5f},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",12},{"output",-12},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-            { "Drowned Hall", { {"model",1},{"volume",3.5f},{"bass",6},{"treble",6},{"master",5},{"hall",9.5f},{"vibon",0},{"vibrato",5},{"tempo",5},{"boost",0},{"output",1},{"cabmodel",0},{"lid",10},{"cabon",1} } },
-        };
-        return p;
-    }
+    using supremkit::presets, supremkit::kVoltsPerFS, supremkit::kSpeakerToFS;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout SupremProcessor::createLayout()
@@ -55,17 +35,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SupremProcessor::createLayou
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
     db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "model", 1 }, "Model", StringArray { "Super 80", "Luxor 30" }, 0));
-    knob ("volume", "Volume", 3.5f);
-    knob ("bass", "Bass", 5.0f);
-    knob ("treble", "Treble", 6.0f);
-    knob ("master", "Master", 3.0f);
-    knob ("hall", "Echo-Hall", 0.0f);
-    onoff ("vibon", "Vibrato On", false);
-    knob ("vibrato", "Vibrato", 5.0f);
-    knob ("tempo", "Tempo", 5.0f);
-    onoff ("vibsync", "Vibrato Sync", false);
-    onoff ("standby", "Standby", false);
+    supremkit::addAmpParameters (p);
     onoff ("power", "Power", true);
     knob ("lid", "Lid", 10.0f);
     onoff ("cabon", "Cab", true);

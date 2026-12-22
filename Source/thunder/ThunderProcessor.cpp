@@ -4,30 +4,7 @@
 
 namespace
 {
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS = 0.022;  // about 26 V peak on the 8 ohm secondary flat out -> about -5 dBFS before the cab
-
-    constexpr double kLampVolts = 434.0;    // the pilot lamp reads both circuits on the 1965 scale
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Blue Tolex Crunch", { {"version",0},{"volume",6.5f},{"tone",7},{"boost",0},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Edge of Breakup", { {"version",0},{"volume",4},{"tone",7.5f},{"boost",0},{"jack",0},{"output",5},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Flat Out", { {"version",0},{"volume",10},{"tone",7},{"boost",0},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Boosted Lead", { {"version",0},{"volume",8},{"tone",7.5f},{"boost",12},{"jack",0},{"output",-8},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Slide Growl", { {"version",0},{"volume",7.5f},{"tone",5.5f},{"boost",6},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Clean Jangle", { {"version",0},{"volume",3.5f},{"tone",9.5f},{"boost",0},{"jack",1},{"output",6},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Bass Combo", { {"version",0},{"volume",6.5f},{"tone",4},{"boost",0},{"jack",1},{"output",3},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "Fuzzy Collapse", { {"version",0},{"volume",10},{"tone",9},{"boost",20},{"jack",0},{"output",-14},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "12\" Session", { {"version",0},{"volume",6.5f},{"tone",7.5f},{"boost",0},{"jack",0},{"output",3},{"cabon",1},{"cabmodel",6},{"lid",10} } },
-            { "Next Room", { {"version",0},{"volume",9},{"tone",7},{"boost",0},{"jack",0},{"output",1},{"cabon",1},{"cabmodel",0},{"lid",3} } },
-            { "1966 Growl", { {"version",1},{"volume",8.5f},{"tone",6.5f},{"boost",0},{"jack",0},{"output",0},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-            { "1966 Pushed", { {"version",1},{"volume",10},{"tone",8},{"boost",10},{"jack",0},{"output",-7},{"cabon",1},{"cabmodel",0},{"lid",10} } },
-        };
-        return p;
-    }
+    using thunderkit::presets, thunderkit::kVoltsPerFS, thunderkit::kSpeakerToFS, thunderkit::kLampVolts;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ThunderProcessor::createLayout()
@@ -58,11 +35,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThunderProcessor::createLayo
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
     db ("boost", "Boost", 0.0f, 24.0f, 0.0f);
-    knob ("volume", "Volume", 6.5f);
-    knob ("tone", "Tone", 7.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "jack", 1 }, "Input Jack", StringArray { "HI", "LO" }, 0));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "version", 1 }, "Circuit", StringArray { "1965", "1966" }, 0));
-    onoff ("standby", "Standby", false);
+    thunderkit::addAmpParameters (p);
     onoff ("power", "Power", true);
     knob ("lid", "Lid", 10.0f);
     onoff ("cabon", "Cab", true);
