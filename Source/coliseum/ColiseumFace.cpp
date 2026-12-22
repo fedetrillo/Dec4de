@@ -12,13 +12,13 @@ Image picture (const char* name)
 }
 // The film of a moving part, cut to the part itself so that no edge of its cell shows on the panel (whose shadows are already
 // there): a circle or a rectangle, given in px from the centre of the cell, with its edge faded.
-Image film (const char* name, float halfW, float halfH, bool round = false)
+Image film (const char* name, float halfW, float halfH, bool round = false, float edge = 1.5f)
 {
     auto src = picture (name);
     if (! src.isValid()) return {};
     Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
     { Graphics g (im); g.drawImageAt (src, 0, 0); }
-    const int w = im.getWidth(); const float c = (float) w * 0.5f, fade = round ? 3.0f : 1.5f;       // in px of the film, twice those of the panel
+    const int w = im.getWidth(); const float c = (float) w * 0.5f, fade = 2.0f * edge;
     Image::BitmapData bd (im, Image::BitmapData::readWrite);
     for (int y = 0; y < im.getHeight(); ++y)
         for (int x = 0; x < w; ++x)
@@ -65,7 +65,7 @@ ColiseumFace::ColiseumFace (AudioProcessorValueTreeState& s, const String& pre, 
     : panel (picture ("panel_jpg")), knobFilm (film ("knob_jpg", 45.0f, 45.0f, true)), slideFilm (film ("slide_jpg", 22.0f, 9.0f)),
       volume (s, pre + "volume", knobFilm), lobass (s, pre + "lobass", knobFilm), hibass (s, pre + "hibass", knobFilm), mid (s, pre + "mid", knobFilm), treble (s, pre + "treble", knobFilm),
       brite (s, pre + "brite", slideFilm), midhi (s, pre + "midhi", slideFilm), trebhi (s, pre + "trebhi", slideFilm),
-      input1 (s, pre + "input", film ("jack1_jpg", 29.0f, 29.0f, true), 0), input2 (s, pre + "input", film ("jack2_jpg", 29.0f, 29.0f, true), 1),
+      input1 (s, pre + "input", film ("jack1_jpg", 30.0f, 30.0f, true, 8.0f), 0), input2 (s, pre + "input", film ("jack2_jpg", 30.0f, 30.0f, true, 8.0f), 1),
       polarity (s, pre + "polarity", film ("pol_jpg", 35.0f, 35.0f)), power (s, "power", film ("pow_jpg", 35.0f, 35.0f))
 {
     volume.slider.setTooltip ("Volume: two controls on one shaft, one before the four bands and one after them. High settings clip the transistors of the bands first, and then the power amp");
