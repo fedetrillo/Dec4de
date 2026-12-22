@@ -2,6 +2,7 @@
 #include "../dsp/MicroSynth.h"
 #include "../dsp/OilCan.h"
 #include "../dsp/StageSprings.h"
+#include "../dsp/OptoComp.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -293,6 +294,18 @@ struct SpringVoice : Voice<SpringVoice>
     float turn() const override { const float d = 0.4375f * (float) std::clamp (c.swinging(), -1.0, 1.0); return d < 0.0f ? 1.0f + d : d; }
 };
 
+// 0 dBFS = 0.5 V in
+struct OptoVoice : Voice<OptoVoice>
+{
+    decade::OptoComp c;
+    static decade::OptoComp::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.75f * (float) c.squeeze(); }         // the eye, dark to bright: the seventh picture of eight, so that it never comes round
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -370,6 +383,10 @@ const std::vector<PedalDef>& allPedals()
           { "spring_panel_jpg", "spring_panel_jpg", { { 170, 338, "spring_knob_jpg" }, { 283, 338, "spring_knob_jpg" }, { 396, 338, "spring_knob_jpg" }, { 509, 338, "spring_knob_jpg" }, { 622, 338, "spring_knob_jpg" } }, 78.0f, 78.0f,
             { { { 530, 530, 68, 126 }, "spring_1976_jpg", true }, { { 598, 530, 76, 126 }, "spring_kill_jpg", true } }, { { 532, 518, 60, 112 }, { 602, 518, 60, 112 }, { 314, 490, 164, 164 } },
             { { 162, 484, 48, 48 }, "spring_led_on_jpg", true }, { 186, 586 }, {}, { { 128, 52, 536, 190 }, "spring_window_jpg", 16 }, { 86, 0, 620, 700 } } },
+        { "SQU33Z3", "Optical compressor", { "SUSTAIN", "LEVEL", "BLEND: the straight sound beside it" }, { "FULL: all the bass, less gain" }, { { 6, 7.5f, 0 }, {} }, make<OptoVoice>,
+          { "comp_panel_jpg", "comp_panel_jpg", { { 192, 122, "comp_knob_sustain_jpg" }, { 368, 122, "comp_knob_level_jpg" }, { 280, 190, "comp_knob_blend_jpg", 0.0f, 52.0f } }, 132.0f, 116.0f,
+            { { { 130, 494, 76, 120 }, "comp_full_jpg", true } }, { { 128, 470, 72, 126 } },
+            { { 372, 508, 48, 48 }, "comp_led_on_jpg", true }, { 280, 532 }, {}, { { 254, 60, 52, 52 }, "comp_eye_jpg", 8 } } },
     };
     return p;
 }

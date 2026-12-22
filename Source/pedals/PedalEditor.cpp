@@ -63,7 +63,7 @@ void PedalView::resized()
     for (int k = 0; k < knobs.size(); ++k)
     {
         const auto& n = l.knobs[(size_t) k]; const bool fader = n.travel > 0.0f;
-        knobs[k]->setBounds (place (fader ? knobArea ((size_t) k) : Rectangle<float> (l.knobHit, l.knobHit).withCentre ({ n.x, n.y })).getSmallestIntegerContainer());
+        knobs[k]->setBounds (place (fader ? knobArea ((size_t) k) : Rectangle<float> (n.cell > 0.0f ? n.cell : l.knobHit, n.cell > 0.0f ? n.cell : l.knobHit).withCentre ({ n.x, n.y })).getSmallestIntegerContainer());
         if (fader) knobs[k]->setMouseDragSensitivity (jmax (1, roundToInt (n.travel * scale)));      // the cap stays under the mouse
     }
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
@@ -111,7 +111,7 @@ void PedalView::paint (Graphics& g)
         }
         const int cell = im.getWidth(), frames = im.getHeight() / cell, f = jlimit (0, frames - 1, roundToInt (knobs[(int) k]->getValue() / 10.0 * (frames - 1)));
         g.setOpacity (1.0f);
-        const auto r = place (Rectangle<float> (l.knobCell, l.knobCell).withCentre ({ l.knobs[k].x, l.knobs[k].y }));
+        const float size = l.knobs[k].cell > 0.0f ? l.knobs[k].cell : l.knobCell; const auto r = place (Rectangle<float> (size, size).withCentre ({ l.knobs[k].x, l.knobs[k].y }));
         Graphics::ScopedSaveState keep (g); g.reduceClipRegion (r.getSmallestIntegerContainer());
         g.drawImageTransformed (im.getClippedImage ({ 0, f * cell, cell, cell }), AffineTransform::scale (r.getWidth() / (float) cell).translated (r.getPosition()));
     }

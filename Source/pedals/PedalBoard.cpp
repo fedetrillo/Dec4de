@@ -22,6 +22,7 @@ const PedalConfig& pedalConfig()
         { return SlotSetting { pedalTesla, true, { { power, arc, dist, mix, ontime, rate, track, dyn, bias, gap }, { coil == plasma, coil == sparkGap, hz60 } } }; };
     static auto oil = [] (float echo, float reverb, float direct, float time, float oilHeat, bool isLong, bool isShort) { return SlotSetting { pedalOilCan, true, { { echo, reverb, direct, time, oilHeat }, { isLong, isShort } } }; };
     static auto springs = [] (float direct, float reverb, float dwell, float tension, float kick, bool old = false) { return SlotSetting { pedalSprings, true, { { direct, reverb, dwell, tension, kick }, { old, false, false } } }; };
+    static auto opto = [] (float sustain, float level, float blend = 0, bool full = false) { return SlotSetting { pedalOpto, true, { { sustain, level, blend }, { full } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
         { "Gold Push",     { gold (7.5f, 6, 10, true) }, 0 },
@@ -78,6 +79,12 @@ const PedalConfig& pedalConfig()
         { "Drip Drop",     { springs (5, 7, 6.5f, 3, 7) }, 0.5f },
         { "Loose Coils",   { springs (3, 8, 5, 0, 8) }, 2 },
         { "Springs Only",  { springs (0, 9, 8, 4, 10) }, -9.5f },
-        { "Surf On Oil",   { oil (7, 3, 6, 5, 4, true, false), springs (5.5f, 6, 5, 5, 6) }, 1.5f } } };
+        { "Surf On Oil",   { oil (7, 3, 6, 5, 4, true, false), springs (5.5f, 6, 5, 5, 6) }, 1.5f },
+        { "Orange Squeeze", { opto (5, 7.5f) }, -3 },
+        { "Endless Note",  { opto (10, 7) }, -3.5f },
+        { "Fat Glue",      { opto (9, 10, 3, true) }, 8 },
+        { "Parallel Snap", { opto (7, 8, 5) }, -0.5f },
+        { "Squeezed Rat",  { opto (7, 7.5f), rat (4, 4, 4) }, 2 },
+        { "Chicken Echo",  { opto (6.5f, 7.5f), oil (7, 3, 6, 5, 4, true, false) }, -4.5f } } };
     return c;
 }
