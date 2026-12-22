@@ -69,7 +69,7 @@ private:
 AmpDef tr70Amp()
 {
     return { "sf_", "C4MER4N0 S3V3N7Y", "70 W Italian solid-state combo of 1979 with an electronic rotating speaker", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
-             { 3, 3.5f, 4, 1, -2.5f, -2.5f, 0.5f, -4, -16.5f, -10.5f },
+             { 3, 3.5f, 4, 1, -2.5f, -2.5f, 0.5f, -4, -14, -10 },
              &tr70kit::presets, &tr70kit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<Tr70Voice> (s, p); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<Tr70Face> (s, p, v); },

@@ -88,3 +88,5 @@ AmpDef tr70Amp();
 AmpDef b400Amp();
 AmpDef centuryAmp();
 AmpDef b115Amp();
+AmpDef commanderAmp();
+AmpDef bassKingAmp();

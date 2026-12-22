@@ -466,17 +466,21 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/thunder/ThunderFace.cpp
     Source/sportsman/SportsmanFace.cpp
     Source/suprem/SupremFace.cpp
+    Source/suite/CommanderEntry.cpp
+    Source/commander/CommanderFace.cpp
     Source/suite/Tr70Entry.cpp
     Source/tr70/Tr70Face.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data Tr70Img)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg Tr70Img)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
     Source/suite/CenturyEntry.cpp
     Source/century/CenturyFace.cpp
     Source/suite/B115Entry.cpp
-    Source/b115/B115Face.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img)
+    Source/b115/B115Face.cpp
+    Source/suite/BassKingEntry.cpp
+    Source/bassking/BassKingFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -729,6 +733,22 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(CommanderImg HEADER_NAME CommanderImg.h NAMESPACE CommanderImg SOURCES
+    Resources/commander/panel.jpg
+    Resources/commander/panel_on.jpg
+    Resources/commander/knob_light.jpg
+    Resources/commander/knob_dark.jpg)
+set_target_properties(CommanderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(BassKingImg HEADER_NAME BassKingImg.h NAMESPACE BassKingImg SOURCES
+    Resources/bassking/panel.jpg
+    Resources/bassking/ring.jpg
+    Resources/bassking/bar.jpg
+    Resources/bassking/alu.jpg
+    Resources/bassking/red.jpg
+    Resources/bassking/black.jpg)
+set_target_properties(BassKingImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(Tr70Img HEADER_NAME Tr70Img.h NAMESPACE Tr70Img SOURCES
     Resources/tr70/panel.jpg
     Resources/tr70/panel_on.jpg
@@ -754,6 +774,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/b4.jpg
     Resources/suite/cn.jpg
     Resources/suite/b1.jpg
+    Resources/suite/cm.jpg
+    Resources/suite/bk.jpg
     Resources/suite/sf.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

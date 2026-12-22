@@ -26,7 +26,7 @@ namespace
             }
         return im;
     }
-    // rendered square cells stacked vertically (or just one), each with its edge faded out in a circle
+    // rendered square cells stacked vertically, each with its edge faded out in a circle
     Image roundCells (const Image& src)
     {
         if (! src.isValid()) return {};
@@ -127,7 +127,7 @@ Tr70Face::Tr70Face (AudioProcessorValueTreeState& s, const String& pre, std::ato
     {
         auto* j = jacks.add (new TrJack (s, pre + "channel", pre + "low", i / 2, i % 2 == 1));
         j->setBounds ((i / 2 == 0 ? 70 : 418) - 30, (i % 2 == 0 ? 118 : 186) - 28, 60, 60);        // a little low, for the plug's shadow
-        if (onImg.isValid()) j->plugged = roundCells (onImg.getClippedImage (j->getBounds() * 2));
+        if (onImg.isValid()) j->plugged = softPiece (onImg.getClippedImage (j->getBounds() * 2));
         j->setTooltip (String ("Channel ") + String (i / 2 + 1) + (i % 2 ? ", LOW: about 8 dB quieter, for loud pickups and keyboards" : ", HIGH: the normal guitar input") + ". INPUT below the front can also feed both channels");
         addAndMakeVisible (j);
     }
