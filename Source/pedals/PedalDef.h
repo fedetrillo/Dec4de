@@ -18,6 +18,7 @@ public:
     virtual void reset() = 0;
     virtual void set (const Controls&) = 0;                              // every chunk, before process
     virtual void process (float*, int n) = 0;
+    virtual float turn() const { return 0.0f; }                          // 0..1, for a pedal with something that goes round
 };
 
 // Where things are on the rendered pedal, in the 560 x 700 stage (the pictures are at 2x)
@@ -31,6 +32,7 @@ struct PedalLook
     Piece led; juce::Point<float> foot;      // foot {}: this pedal has none, its switches are its footswitches
     struct Lever { int first; const char* neither; juce::Rectangle<float> off; };     // switches first and first + 1 are one three-way lever,
     std::vector<Lever> levers;                                                       // which has neither on when it stands at off, called so
+    struct Spin { juce::Rectangle<float> at; const char* strip = nullptr; int frames = 0; } spin;       // pictures of a light at each place of its turn, drawn while the pedal is on
 };
 
 struct PedalDef
@@ -42,7 +44,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp };
 
 struct SlotSetting { int type = 0; bool on = true; PedalVoice::Controls controls; };
 struct BoardPreset { const char* name; std::vector<SlotSetting> slots; float output = 0.0f; };      // output, dB: all land near -18 dBFS RMS

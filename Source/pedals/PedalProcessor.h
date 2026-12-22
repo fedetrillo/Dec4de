@@ -50,6 +50,7 @@ public:
     const PedalConfig& config;
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f };
+    std::array<std::atomic<float>, 5> turn {};     // of each slot's pedal (PedalVoice::turn)
 
 private:
     static constexpr int kChunk = 32, kOrders = 3;

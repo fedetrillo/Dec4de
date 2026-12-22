@@ -9,6 +9,7 @@ class PedalView : public juce::Component
 {
 public:
     PedalView (juce::AudioProcessorValueTreeState&, int slot, const PedalDef&, juce::Rectangle<float> part);
+    void setTurn (float t);              // where its light is, from the window's timer
     void paint (juce::Graphics&) override;
     void resized() override;
 private:
@@ -16,7 +17,7 @@ private:
     struct Hit : juce::Button { Hit() : juce::Button ("hit") { setClickingTogglesState (true); } std::function<void()> changed; void paintButton (juce::Graphics&, bool, bool) override {} void buttonStateChanged() override { if (changed) changed(); } };
     juce::Rectangle<float> place (juce::Rectangle<float> stage) const { return stage.translated (-part.getX(), -part.getY()) * scale; }
     const PedalDef& def; juce::Rectangle<float> part; float scale = 1.0f;     // part: what is seen of the stage
-    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led;
+    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led, spin; float turned = 0.0f;
     juce::OwnedArray<Film> knobs; juce::OwnedArray<Hit> switches; Hit foot; juce::OwnedArray<Hit> places;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> knobAtt; juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> buttonAtt;
 };

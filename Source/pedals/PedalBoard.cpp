@@ -11,6 +11,9 @@ const PedalConfig& pedalConfig()
     static auto stack = [] (float b, float v, float t, float d, int gain, int sub, bool boost = false, bool first = false, bool drive = true)
         { return SlotSetting { pedalRockStack, true, { { b, v, t, d }, { gain == 1, gain == 2, sub == 1, sub == 2, first, boost, drive } } }; };
     static auto trench = [] (float f, float t, float v) { return SlotSetting { pedalTrench, true, { { f, t, v }, {} } }; };
+    static auto orbit = [] (float s, float d, bool fast) { return SlotSetting { pedalOrbit, true, { { s, d }, { fast } } }; };
+    static auto wave = [] (float o, float i) { return SlotSetting { pedalWaveCutter, true, { { o, i }, {} } }; };
+    static auto wasp = [] (float g, float e) { return SlotSetting { pedalWasp, true, { { g, e }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
         { "Gold Push",     { gold (7.5f, 6, 10, true) }, 0 },
@@ -37,6 +40,15 @@ const PedalConfig& pedalConfig()
         { "Only The Boost", { stack (2.5f, 5, 5, 5, 1, 0, true, false, false) }, 1.5f },
         { "No Man's Land", { trench (8, 5, 5) }, -0.8f },
         { "Dark Trench",   { trench (4, 1.5f, 5) }, 2.4f },
-        { "Trench And Sub", { oct (8, 0, 7, 0), trench (10, 7, 5) }, -2.7f } } };
+        { "Trench And Sub", { oct (8, 0, 7, 0), trench (10, 7, 5) }, -2.7f },
+        { "Slow Orbit",    { orbit (3, 10, false) }, 8 },
+        { "Fast Orbit",    { orbit (3, 10, true) }, 8 },
+        { "Orbiting Valve", { gold (7, 5.5f, 10, true), orbit (5, 9, false) }, 3.6f },
+        { "Cut To Square", { wave (5, 9) }, -0.2f },
+        { "Rough Edges",   { wave (9, 3.5f) }, 4.2f },
+        { "Square Orbit",  { wave (5, 7), orbit (4, 8, true) }, 2.4f },
+        { "Dying Battery", { wasp (7, 9) }, 0.8f },
+        { "Wasp Sting",    { wasp (9, 6), gold (6, 5, 10, true) }, 3.6f },
+        { "Wasp In Orbit", { wasp (7, 10), orbit (4, 10, false) }, -2.5f } } };
     return c;
 }

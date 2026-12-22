@@ -145,7 +145,7 @@ void PedalProcessor::runSlot (Slot& s, int index, int q, float* x, int n, double
     }
     if (wanted == s.loaded) { for (int k = 0; k < kKnobs; ++k) { const float d = want.knob[k] - s.now.knob[k]; s.now.knob[k] = std::abs (d) < 0.002f ? want.knob[k] : s.now.knob[k] + glide * d; } for (int k = 0; k < kSwitches; ++k) s.now.sw[k] = want.sw[k]; }
     auto& v = *s.voice[q][(size_t) s.loaded - 1]; v.set (s.now);
-    if (on && s.gain >= 1.0f) { v.process (x, n); return; }
+    if (on && s.gain >= 1.0f) { v.process (x, n); turn[(size_t) index].store (v.turn()); return; }
     float before[kChunk * 4]; std::copy (x, x + n, before); v.process (x, n);
     const float step = (on ? 1.0f : -1.0f) / (0.012f * (float) rate);
     for (int i = 0; i < n; ++i) { s.gain = jlimit (0.0f, 1.0f, s.gain + step); x[i] = before[i] + s.gain * (x[i] - before[i]); }

@@ -3,11 +3,14 @@
 #include "../dsp/Ng51Pre.h"
 #include "../dsp/BigMuff.h"
 #include "../dsp/BoxOfRock.h"
+#include "../dsp/BuzzCell.h"
 #include "../dsp/FuzzFace.h"
 #include "../dsp/ToneBender3.h"
 #include "../dsp/Octaver.h"
 #include "../dsp/Rat.h"
 #include "../dsp/ReverseFuzz.h"
+#include "../dsp/Sferasound.h"
+#include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
 #include "../decade/DecadeParams.h"
 
@@ -187,6 +190,40 @@ struct TrenchVoice : Voice<TrenchVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.5 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.2 V at the board, twice what the amp feeds it at most. Its 3.4 dB of loss with the effect on are given back
+struct OrbitVoice : Voice<OrbitVoice>
+{
+    decade::Sferasound c;
+    static decade::Sferasound::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, true, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.setParams (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.setParams (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.1 * c.process (0.2 * x[i])); }
+    float turn() const override { return (float) c.phase(); }
+};
+
+// 0 dBFS = 0.5 V in; the germanium holds it at 0.24 V, so it goes back to full scale at 1.6 per volt
+struct WaveCutterVoice : Voice<WaveCutterVoice>
+{
+    decade::SquareWave c;
+    static decade::SquareWave::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.6 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; one and a half volts of cell leave 0.18 V RMS at most, hence the gain behind it
+struct WaspVoice : Voice<WaspVoice>
+{
+    decade::BuzzCell c;
+    static decade::BuzzCell::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -231,6 +268,16 @@ const std::vector<PedalDef>& allPedals()
         { "TR3NCH", "Seven-transistor fuzz", { "FUZZ", "TONE", "VOLUME" }, {}, { { 7, 5, 5 }, {} }, make<TrenchVoice>,
           { "war_panel_jpg", "war_panel_jpg", { { 186, 206, "war_knob_fuzz_jpg" }, { 374, 206, "war_knob_tone_jpg" }, { 280, 98, "war_knob_volume_jpg" } }, 108.0f, 84.0f,
             {}, {}, { { 340, 524, 48, 48 }, "war_led_on_jpg", true }, { 280, 548 } } },
+        { "0RB1T4", "Rotating speaker", { "SPEED", "DEPTH" }, { "SLOW / FAST" }, { { 4, 10 }, { false } }, make<OrbitVoice>,
+          { "orbit_panel_jpg", "orbit_panel_jpg", { { 196, 172, "orbit_knob_speed_jpg" }, { 364, 172, "orbit_knob_depth_jpg" } }, 88.0f, 80.0f,
+            { { { 296, 522, 44, 44 }, "orbit_fast_on_jpg", true } }, { { 342, 538, 80, 80 } },
+            { { 220, 522, 44, 44 }, "orbit_led_on_jpg", true }, { 178, 578 }, {}, { { 228, 302, 104, 104 }, "orbit_ball_jpg", 16 } } },
+        { "W4V3 CUTT3R", "One-741 distortion", { "OUTPUT", "INTENSITY" }, {}, { { 5, 6 }, {} }, make<WaveCutterVoice>,
+          { "wave_panel_jpg", "wave_panel_jpg", { { 188, 146, "wave_knob_output_jpg" }, { 372, 146, "wave_knob_intensity_jpg" } }, 124.0f, 92.0f,
+            {}, {}, { { 256, 410, 48, 48 }, "wave_led_on_jpg", true }, { 280, 524 } } },
+        { "W4SP", "1.5 volt fuzz", { "GAIN", "EFFECT" }, {}, { { 7, 8 }, {} }, make<WaspVoice>,
+          { "buzz_panel_jpg", "buzz_panel_jpg", { { 182, 266, "buzz_knob_gain_jpg" }, { 378, 266, "buzz_knob_effect_jpg" } }, 96.0f, 84.0f,
+            {}, {}, { { 240, 66, 110, 108 }, "buzz_on_jpg", true }, { 280, 118 } } },
     };
     return p;
 }

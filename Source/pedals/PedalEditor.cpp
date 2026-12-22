@@ -26,7 +26,7 @@ namespace
 // ---------------------------------------------------------------- one pedal
 PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef& d, Rectangle<float> seen) : def (d), part (seen)
 {
-    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image);
+    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         strips.push_back (strip (l.knobs[k].strip));
@@ -59,12 +59,23 @@ void PedalView::resized()
     for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (k % 3 == 2 ? l.levers[(size_t) k / 3].off : l.switchHit[(size_t) (l.levers[(size_t) k / 3].first + k % 3)]).getSmallestIntegerContainer());
     foot.setBounds (place (Rectangle<float> (80, 80).withCentre (l.foot)).getSmallestIntegerContainer());
 }
+void PedalView::setTurn (float t)
+{
+    if (spin.isNull() || ! foot.getToggleState() || std::abs (t - turned) < 0.004f) return;
+    turned = t; repaint (place (def.look.spin.at).getSmallestIntegerContainer());
+}
 void PedalView::paint (Graphics& g)
 {
     g.setImageResamplingQuality (Graphics::highResamplingQuality); const auto& l = def.look;
     if (panel.isValid()) g.drawImage (panel, 0, 0, getWidth(), getHeight(), roundToInt (part.getX() * 2), roundToInt (part.getY() * 2), roundToInt (part.getWidth() * 2), roundToInt (part.getHeight() * 2));
     for (size_t k = 0; k < l.switches.size(); ++k) if (switches[(int) k]->getToggleState() == l.switches[k].shownWhen && pieces[k].isValid()) g.drawImage (pieces[k], place (l.switches[k].at));
     if (foot.getToggleState() == l.led.shownWhen && led.isValid()) g.drawImage (led, place (l.led.at));
+    if (spin.isValid() && foot.getToggleState())       // between two places the light passes from one picture to the next
+    {
+        const int n = l.spin.frames, h = spin.getHeight() / n; const float at = turned * (float) n; const int i = (int) at % n; const auto r = place (l.spin.at);
+        for (int k = 0; k < 2; ++k) { g.setOpacity (k == 0 ? 1.0f : at - std::floor (at)); g.drawImage (spin.getClippedImage ({ 0, (i + k) % n * h, spin.getWidth(), h }), r); }
+        g.setOpacity (1.0f);
+    }
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const auto& im = strips[k]; if (im.isNull()) continue;
@@ -160,7 +171,8 @@ void PedalWindow::presetMenu()
 void PedalWindow::timerCallback()
 {
     inLv = jmax (proc.inLevel.load(), inLv * 0.85f); outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
-    for (int i = 0; i < slots.size(); ++i) slots[i]->show (proc.typeOf (i));
+    for (int i = 0; i < slots.size(); ++i) { slots[i]->show (proc.typeOf (i)); if (slots[i]->view) slots[i]->view->setTurn (proc.turn[(size_t) i].load()); }
+    if (single) single->setTurn (proc.turn[0].load());
     if (float db; proc.takeAutoResult (db)) if (auto* prm = proc.apvts.getParameter ("input")) prm->setValueNotifyingHost (prm->convertTo0to1 (db));
     const bool listening = proc.isAutoInputRunning(); if (const String t = listening ? "LISTEN" : "AUTO"; autoBtn.getButtonText() != t) autoBtn.setButtonText (t);
     autoBtn.getProperties().set ("active", listening);
