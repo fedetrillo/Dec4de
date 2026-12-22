@@ -41,7 +41,7 @@ public:
     CrJack (juce::AudioProcessorValueTreeState&, const juce::String& paramId, int number);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    juce::Image lit;
+    juce::Image plugged;
 private:
     int routed = 0; const int number;
     juce::ParameterAttachment att;

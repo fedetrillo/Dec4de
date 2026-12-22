@@ -67,7 +67,7 @@ void CrToggle::paint (Graphics& g) { if (on && lit.isValid()) g.drawImage (lit.g
 CrJack::CrJack (AudioProcessorValueTreeState& s, const String& id, int n)
     : number (n), att (*s.getParameter (id), [this] (float v) { routed = roundToInt (v); repaint(); }, nullptr) { att.sendInitialUpdate(); }
 void CrJack::mouseDown (const MouseEvent&) { att.setValueAsCompleteGesture ((float) number); }
-void CrJack::paint (Graphics& g) { if ((routed == number || routed == 2) && lit.isValid()) g.drawImage (lit.getClippedImage (getBounds() * 2), getLocalBounds().toFloat()); }
+void CrJack::paint (Graphics& g) { if ((routed == number || routed == 2) && plugged.isValid()) g.drawImage (plugged, getLocalBounds().toFloat()); }
 
 // ---------------------------------------------------------------------------------------------- the front
 CrocoFace::CrocoFace (AudioProcessorValueTreeState& s, const String& pre, std::atomic<float>& volts)
@@ -100,7 +100,7 @@ CrocoFace::CrocoFace (AudioProcessorValueTreeState& s, const String& pre, std::a
     for (int i = 0; i < 2; ++i)
     {
         auto* j = jacks.add (new CrJack (s, pre + "input", i));
-        j->lit = litImg; j->setTooltip ("Plug the guitar in here. The two jacks are alike, each with its own VOLUME; INPUT below the front can also feed both");
+        j->setTooltip ("Plug the guitar in here. The two jacks are alike, each with its own VOLUME; INPUT below the front can also feed both");
         addAndMakeVisible (j);
     }
     syncBtn.setTooltip ("Sync: the tremolo follows the DAW's tempo. SPEED then picks a note length, one per mark, from 1/1 to 1/16T, and the loudest point falls on the beat while the DAW plays");
@@ -145,7 +145,11 @@ void CrocoFace::resized()
 {
     const int kx[] { 262, 404, 546, 720, 862 };
     for (int i = 0; i < knobs.size(); ++i) knobs[i]->setBounds (kx[i] - 41, 138 - 41, 82, 138);
-    toggles[0]->setBounds (1000 - 24, 138 - 36, 48, 72); toggles[1]->setBounds (1204 - 24, 138 - 36, 48, 72);
-    jacks[0]->setBounds (122 - 26, 98 - 26, 52, 52); jacks[1]->setBounds (122 - 26, 184 - 26, 52, 52);
+    toggles[0]->setBounds (1000 - 24, 98, 48, 83); toggles[1]->setBounds (1204 - 24, 98, 48, 83);
+    for (int i = 0; i < jacks.size(); ++i)
+    {
+        const Rectangle<int> r (122 - 34, (i == 0 ? 98 : 184) - 34, 68, 68);
+        jacks[i]->setBounds (r); jacks[i]->plugged = roundCells (litImg.getClippedImage (r * 2));
+    }
     syncBtn.setBounds (770, 205, 42, 18);
 }
