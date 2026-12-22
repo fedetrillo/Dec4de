@@ -72,11 +72,15 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true));
         di.setSize (1, (int) r->lengthInSamples); r->read (&di, 0, di.getNumSamples(), 0, true, false);
         const juce::String only = juce::String (std::getenv ("AMP"));
-        for (int i = 0; i < SuiteProcessor().getNumPrograms(); ++i)
+        std::vector<const char*> owner;      // of each program, so that AMP= does not build the ones it skips
+        for (const auto& d : suiteConfig().amps) owner.insert (owner.end(), d.presets().size(), d.name);
+        const char* preset = std::getenv ("PRESET");      // PRESET=3: only the third of each amp
+        for (int i = 0, k = 0; i < (int) owner.size(); ++i)
         {
+            k = i > 0 && owner[(size_t) i] == owner[(size_t) i - 1] ? k + 1 : 1;
+            if ((only.isNotEmpty() && only != owner[(size_t) i]) || (preset != nullptr && k != std::atoi (preset))) continue;
             SuiteProcessor p; p.setCurrentProgram (i);
             const auto& def = p.config.amps[(size_t) p.ampIndex()];
-            if (only.isNotEmpty() && only != def.name) continue;
             if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
             if (std::getenv ("ASPLUGIN")) p.set (juce::String (def.prefix) + "level", 0.0f);
             for (const auto& kv : juce::StringArray::fromTokens (juce::String (std::getenv ("SET")), " ", {}))      // SET="id=value id=value"

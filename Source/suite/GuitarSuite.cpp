@@ -7,7 +7,7 @@ const SuiteConfig& suiteConfig()
                                                      honeyAmp(), tube2Amp(), rockAceAmp(), g257Amp(),
                                                      ps41Amp(), cityAmp(), sansAmp(),
                                                      commanderAmp(), cameranoAmp(), tr70Amp(), mvalveAmp(),
-                                                     crocoAmp() } };
+                                                     spectraAmp(), crocoAmp() } };
     return c;
 }
 

@@ -58,6 +58,7 @@ jobs:
               Source/camerano/*|Source/suite/CameranoEntry.cpp|Source/dsp/CameranoAmp.h|Resources/camerano/*) gst=1 ;;
               Source/tr70/*|Source/suite/Tr70Entry.cpp|Source/dsp/Tr70Amp.h|Source/dsp/Sferasound.h|Resources/tr70/*) gst=1 ;;
               Source/mvalve/*|Source/suite/MvalveEntry.cpp|Source/dsp/MvalveAmp.h|Resources/mvalve/*) gst=1 ;;
+              Source/spectra/*|Source/suite/SpectraEntry.cpp|Source/dsp/SpectraAmp.h|Resources/spectra/*) gst=1 ;;
               Source/croco/*|Source/suite/CrocoEntry.cpp|Source/dsp/CrocoAmp.h|Resources/croco/*) gst=1 ;;
               Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
               Source/sinmarc/*|Source/suite/SinmarcEntry.cpp|Source/dsp/SinmarcAmp.h|Resources/sinmarc/*) bst=1 ;;

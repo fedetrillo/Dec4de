@@ -86,6 +86,7 @@ AmpDef cityAmp();
 AmpDef sansAmp();
 AmpDef tr70Amp();
 AmpDef mvalveAmp();
+AmpDef spectraAmp();
 AmpDef crocoAmp();
 AmpDef b400Amp();
 AmpDef centuryAmp();
