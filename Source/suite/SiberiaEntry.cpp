@@ -65,7 +65,7 @@ private:
 AmpDef siberiaAmp()
 {
     return { "sb_", "S1B3R14", "Russian 200 W hybrid: one double triode, four bands, eight transistors on 50 V rails", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
-             { 0, 0, 0, 0, 0, 0, 0, 0 },
+             { 4, 3, 5, 1.5f, -2.5f, 5, -3, -8 },
              &siberiakit::presets, &siberiakit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SiberiaVoice> (s, p); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<SiberiaFace> (s, p, v); } };
