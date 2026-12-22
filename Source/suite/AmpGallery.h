@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "AmpDef.h"
+#include "../ui/SuiteKit.h"
 
 // The amps the user starred, by prefix. One file for every session and for both suites.
 class Favourites
@@ -13,29 +14,6 @@ public:
 private:
     juce::PropertiesFile file;
     juce::StringArray list;
-};
-
-// What sits over the front: the name of the amp with an arrow to each side. Click the name for the gallery.
-class AmpBar : public juce::Component
-{
-public:
-    AmpBar();
-    std::function<void (int)> onStep;
-    std::function<void()> onOpen;
-    void show (const juce::String& ampName, bool galleryOpen);
-    void resized() override;
-private:
-    struct Name : juce::Component, juce::SettableTooltipClient
-    {
-        void paint (juce::Graphics&) override;
-        void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
-        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override { repaint(); }
-        std::function<void()> onClick;
-        juce::String text;
-        bool open = false;
-    } name;
-    juce::TextButton prev { "<" }, next { ">" };
 };
 
 // Every amp of the suite with a picture of its front, filters by gain and the user's favourites.

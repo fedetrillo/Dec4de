@@ -491,12 +491,11 @@ void SizeButton::clicked()
 {
     PopupMenu m;
     const float cur = getScale ? getScale() : 1.0f;
-    const float sizes[] = { 0.5f, 0.75f, 1.0f, 1.25f };
     m.addSectionHeader ("WINDOW SIZE");
-    for (int i = 0; i < 4; ++i)
-        m.addItem (i + 1, String (roundToInt (sizes[i] * 100.0f)) + " %", true, std::abs (cur - sizes[i]) < 0.01f);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [this, sizes] (int r)
+    for (int i = 0; i < (int) sizes.size(); ++i)
+        m.addItem (i + 1, String (roundToInt (sizes[(size_t) i] * 100.0f)) + " %", true, std::abs (cur - sizes[(size_t) i]) < 0.01f);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [this] (int r)
     {
-        if (r > 0 && setScale) setScale (sizes[r - 1]);
+        if (r > 0 && setScale) setScale (sizes[(size_t) (r - 1)]);
     });
 }
