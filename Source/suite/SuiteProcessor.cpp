@@ -195,6 +195,8 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         lidFilter[c].setLid (pLid->load() / 10.0);
     }
     rightWasOn = false;
+    effectAmp = voices[(size_t) active]->hasEffect() ? active : -1; effectGain = 1.0f;
+    if (effectAmp >= 0) voices[(size_t) effectAmp]->resetEffect();
     cabBuf.allocate ((size_t) maxBlock, true); coneBuf.allocate ((size_t) maxBlock, true);
     inTap.allocate ((size_t) maxBlock, true); right.allocate ((size_t) maxBlock, true);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
@@ -370,6 +372,21 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); y[i] = (float) (g * lidFilter[c].process (cabBuf[i]) + (1.0f - g) * y[i]); }
     }
     driveWasOn = driveOn;
+
+    // ---- the amp's own effect. After an amp change the old one fades out first (30 ms)
+    const int wantedEffect = voices[(size_t) active]->hasEffect() ? active : -1;
+    if (effectAmp != wantedEffect && (effectAmp < 0 || effectGain <= 0.0f))
+    {
+        effectAmp = wantedEffect; effectGain = 0.0f;
+        if (effectAmp >= 0) voices[(size_t) effectAmp]->resetEffect();
+    }
+    if (effectAmp >= 0)
+    {
+        std::copy (m, m + numSamples, cabBuf.get());
+        voices[(size_t) effectAmp]->effect (cabBuf, numSamples);
+        const float step = (effectAmp == wantedEffect ? 1.0f : -1.0f) / (0.03f * (float) sr);
+        for (int i = 0; i < numSamples; ++i) { effectGain = juce::jlimit (0.0f, 1.0f, effectGain + step); m[i] = effectGain * cabBuf[i] + (1.0f - effectGain) * m[i]; }
+    }
     if (rightOn) for (int i = 0; i < numSamples; ++i) { const float g = sSides.getNextValue(); r[i] = g * r[i] + (1.0f - g) * m[i]; }
     else std::copy (m, m + numSamples, r);
 

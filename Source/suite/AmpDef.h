@@ -30,6 +30,10 @@ public:
     virtual void after (float*, int) {}                           // base rate, right after the circuit (fades of its own switches)
     virtual bool stereo() const { return false; }                 // true: split() makes a left and a right, each gets its own cab
     virtual void split (float*, float*, int) {}                   // base rate, last of the circuit: both sides come in alike
+    // an effect of its own after the speaker, ahead of ROOM (the tape echo of the G2S7). It fades out when the amp changes
+    virtual bool hasEffect() const { return false; }
+    virtual void resetEffect() {}
+    virtual void effect (float*, int) {}
     virtual int speaker (int own) const { return own; }           // for the amps whose own speaker follows a switch
     std::atomic<float> supply { 400.0f };                         // high tension, volts: the lamps follow it
     std::atomic<float> drive { 0.0f }, lfo { 0.5f };              // for the fronts that show them (see AmpFace)
@@ -72,3 +76,4 @@ AmpDef amperAmp();
 AmpDef honeyAmp();
 AmpDef tube2Amp();
 AmpDef rockAceAmp();
+AmpDef g257Amp();

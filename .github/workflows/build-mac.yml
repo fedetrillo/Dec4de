@@ -73,7 +73,7 @@ jobs:
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
-              Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; case "$f" in *Tape.h) ecm=1 ;; esac ;;
+              Source/g257/*|Resources/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; gst=1; case "$f" in *Tape.h) ecm=1 ;; esac ;;
               Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; hon=1; tb2=1; rka=1; tdr=1; sup=1; ecm=1; spm=1; gst=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h|Resources/rockace/*) rka=1; gst=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;

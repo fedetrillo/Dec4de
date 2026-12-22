@@ -344,6 +344,7 @@ juce_add_plugin(G257
 target_sources(G257 PRIVATE
     Source/g257/G257Processor.cpp
     Source/g257/G257Editor.cpp
+    Source/g257/G257Face.cpp
     Source/ui/Common.cpp
     Source/ui/AdvancedPanel.cpp)
 
@@ -433,6 +434,8 @@ set(SUITE_SOURCES
     Source/suite/HoneyEntry.cpp
     Source/suite/Tube2Entry.cpp
     Source/suite/RockAceEntry.cpp
+    Source/suite/G257Entry.cpp
+    Source/g257/G257Face.cpp
     Source/rockace/RockAceFace.cpp
     Source/honey/HoneyFace.cpp
     Source/tube2/Tube2Face.cpp
@@ -595,6 +598,17 @@ juce_add_binary_data(RockAceImg HEADER_NAME RockAceImg.h NAMESPACE RockAceImg SO
     Resources/rockace/volume_strip_x100.jpg)
 set_target_properties(RockAceImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(G257Data HEADER_NAME G257Images.h NAMESPACE G257Images SOURCES
+    Resources/g257/plate.jpg
+    Resources/g257/reel0.jpg
+    Resources/g257/reel1.jpg
+    Resources/g257/knob.jpg
+    Resources/g257/eye.jpg
+    Resources/g257/keyred.jpg
+    Resources/g257/keyyellow.jpg
+    Resources/g257/keygreen.jpg)
+set_target_properties(G257Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SOURCES
     Resources/pignose/panel.jpg
     Resources/pignose/knob_big.jpg
@@ -659,7 +673,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/am.jpg
     Resources/suite/hy.jpg
     Resources/suite/t2.jpg
-    Resources/suite/ra.jpg)
+    Resources/suite/ra.jpg
+    Resources/suite/g2.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -694,13 +709,14 @@ target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Honey PRIVATE HoneyImg)
 target_link_libraries(Tube2 PRIVATE Tube2Img)
 target_link_libraries(RockAce PRIVATE RockAceImg)
+target_link_libraries(G257 PRIVATE G257Data)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -802,10 +818,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderMasters PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderG257 PRODUCT_NAME "RenderG257")
-    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/g257/G257Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderG257 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderG257 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="G2S7")
-    target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderG257 PRIVATE G257Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMahaffay PRODUCT_NAME "RenderMahaffay")
     target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/mahaffay/MahaffayFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
@@ -829,7 +845,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

@@ -10,7 +10,7 @@
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
 // in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB ([SPEAKER DRIVE] -> SpeakerBank, + LID)
-//       (twice, left and right, for the amps with a stereo output)
+//       (twice, left and right, for the amps with a stereo output) -> [effect of the amp]
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
 // Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
 class SuiteProcessor : public juce::AudioProcessor
@@ -89,6 +89,8 @@ private:
     bool driveWasOn = false, rightWasOn = false;
     decade::SpeakerDrive spkDrive[2];         // ahead of the bank, on the cab's signal only; bypassed at 0
     decade::PignoseLid lidFilter[2];
+    int effectAmp = -1;                      // the amp whose effect runs after the cab, -1 none
+    float effectGain = 0.0f;
     juce::HeapBlock<float> cabBuf, coneBuf, inTap, right;
     double volts[kChunk * 4] {};
     juce::File irFile;
