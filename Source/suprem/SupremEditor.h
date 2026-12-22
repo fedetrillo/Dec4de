@@ -14,6 +14,7 @@ public:
     ~SuKnob() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    std::function<juce::String (double)> valueText;       // what to print under the knob, instead of the number
     void setFilmStrip (juce::Image strip, int frames);   // Blender film strip (square cells stacked vertically, 2x)
     juce::Slider slider;
 private:
@@ -74,6 +75,13 @@ private:
     MiniKnob lid;
     SuToggle vibOn, standby, power;
     Segmented modelSel;
+    juce::TextButton syncBtn { "SYNC" };
+    juce::AudioProcessorValueTreeState::ButtonAttachment syncAtt;
+    struct SyncLnf : juce::LookAndFeel_V4
+    {
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+        void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
+    } syncLnf;
 
     MiniKnob boostKnob;
     MiniKnob roomMix, roomSize;

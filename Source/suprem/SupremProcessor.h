@@ -55,6 +55,12 @@ public:
     tuner::Feed tunerFeed;
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, supply { 473.0f }, vibLamp { 0.0f };
 
+    // TEMPO with SYNC on: its eleven marks are note lengths, slow to fast
+    static constexpr int kDivs = 11;
+    static int divIndex (float tempo) { return juce::jlimit (0, kDivs - 1, juce::roundToInt (tempo)); }
+    static const char* divName (int i) { static const char* n[kDivs] { "1/1", "1/2", "1/4.", "1/4", "1/8.", "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T" }; return n[i]; }
+    static double divQuarters (int i) { static constexpr double q[kDivs] { 4.0, 2.0, 1.5, 1.0, 0.75, 2.0 / 3.0, 0.5, 0.375, 1.0 / 3.0, 0.25, 1.0 / 6.0 }; return q[i]; }
+
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
@@ -67,6 +73,7 @@ private:
     bool boostWasOn = false;
     int lastQ = -1, model = 0;           // the model that is sounding; a change fades out, switches, fades in
     float modelGain = 1.0f;
+    double bpm = 120.0;                  // the last tempo the DAW gave
     int qualityPad[2] {};
     decade::SupremSpeaker speaker;
     decade::PignoseSpeaker pig;
@@ -98,7 +105,7 @@ private:
     juce::SmoothedValue<float> sBoost, sVolume, sBass, sTreble, sMaster, sHall, sTempo, sVibrato, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
-    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pModel, *pVolume, *pBass, *pTreble, *pMaster, *pHall, *pTempo, *pVibrato, *pVibOn, *pStandby, *pPower, *pLid,
+    std::atomic<float> *pIn, *pOut, *pGateOn, *pGateThr, *pBoost, *pModel, *pVolume, *pBass, *pTreble, *pMaster, *pHall, *pTempo, *pVibrato, *pVibOn, *pVibSync, *pStandby, *pPower, *pLid,
                        *pCabOn, *pCabType, *pRoomOn, *pRoomMix, *pRoomSize, *pLimit, *pHQ;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SupremProcessor)

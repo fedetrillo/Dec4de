@@ -33,9 +33,44 @@ static void setP (SupremProcessor& p, const char* id, float v)
     auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v));
 }
 
+struct FakeDaw : juce::AudioPlayHead
+{
+    double bpm = 100.0, ppq = 0.0; bool playing = true;
+    juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm (bpm); p.setPpqPosition (ppq); p.setIsPlaying (playing); return p; }
+};
+
+// SYNC: a steady tone through the vibrato; where the loudest points fall (in quarters) and how far apart they are
+static bool syncCheck (double fs, int block)
+{
+    bool ok = true;
+    for (int model = 0; model < 2; ++model) for (int div : { 3, 6, 8 })
+    {
+        SupremProcessor p; FakeDaw daw; daw.ppq = 7.3; p.setPlayHead (&daw);
+        setP (p, "model", (float) model); setP (p, "volume", model ? 2.0f : 1.0f); setP (p, "master", 0); setP (p, "vibon", 1); setP (p, "vibrato", 6);
+        setP (p, "vibsync", 1); setP (p, "tempo", (float) div); setP (p, "cabon", 0); setP (p, "roomon", 0); setP (p, "limiton", 0);
+        p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer midi;
+        const double q = SupremProcessor::divQuarters (div), perSample = daw.bpm / 60.0 / fs; double re = 0, im = 0; long n = 0;
+        for (int k = 0; k < (int) (7.0 * fs / block); ++k)
+        {
+            for (int i = 0; i < block; ++i, ++n) b.setSample (0, i, 0.01f * (float) std::sin (n * 6.283185307 * 600.0 / fs));
+            p.processBlock (b, midi);
+            if (n > fs) for (int i = 0; i < block; ++i)      // the envelope's first harmonic: its phase is where the peak is
+            { const double a = 6.283185307 * (daw.ppq + (i - p.getLatencySamples()) * perSample) / q, e = std::abs (b.getSample (0, i)); re += e * std::cos (a); im += e * std::sin (a); }
+            daw.ppq += block * perSample;
+        }
+        const double off = std::atan2 (im, re) / 6.283185307, ms = off * q * 60000.0 / daw.bpm;
+        printf ("sync %s %-5s loudest point %+5.1f ms from the beat (%+.3f of a cycle)\n", model ? "Luxor 30" : "Super 80", SupremProcessor::divName (div), ms, off);
+        ok = ok && std::abs (off) < 0.08 && std::hypot (re, im) > 0;
+        p.setPlayHead (nullptr);
+    }
+    return ok;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (std::getenv ("SYNC")) return syncCheck (48000, 256) ? 0 : 1;
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
     auto riff = makeRiff (fs);
@@ -103,7 +138,7 @@ int main (int argc, char** argv)
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
     {   // ... and of the other model
-        SupremProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (5); proc.prepareToPlay (fs, block);
+        SupremProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block); proc.setCurrentProgram (5); setP (proc, "vibsync", 1); setP (proc, "vibon", 1); setP (proc, "tempo", 6); proc.prepareToPlay (fs, block);
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         auto f = outDir.getChildFile ("gui_luxor.png"); f.deleteFile();
