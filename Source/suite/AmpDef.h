@@ -94,3 +94,4 @@ AmpDef cameranoAmp();
 AmpDef bassKingAmp();
 AmpDef sinmarcAmp();
 AmpDef siberiaAmp();
+AmpDef coliseumAmp();

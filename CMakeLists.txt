@@ -487,8 +487,10 @@ set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/SinmarcEntry.cpp
     Source/sinmarc/SinmarcFace.cpp
     Source/suite/SiberiaEntry.cpp
-    Source/siberia/SiberiaFace.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg)
+    Source/siberia/SiberiaFace.cpp
+    Source/suite/ColiseumEntry.cpp
+    Source/coliseum/ColiseumFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -769,6 +771,15 @@ juce_add_binary_data(SiberiaImg HEADER_NAME SiberiaImg.h NAMESPACE SiberiaImg SO
     Resources/siberia/toggle.jpg
     Resources/siberia/bright.jpg)
 set_target_properties(SiberiaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(ColiseumImg HEADER_NAME ColiseumImg.h NAMESPACE ColiseumImg SOURCES
+    Resources/coliseum/panel.jpg
+    Resources/coliseum/knob.jpg
+    Resources/coliseum/slide.jpg
+    Resources/coliseum/jack1.jpg
+    Resources/coliseum/jack2.jpg
+    Resources/coliseum/pol.jpg
+    Resources/coliseum/pow.jpg)
+set_target_properties(ColiseumImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
     Resources/sinmarc/panel.jpg
@@ -815,6 +826,7 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/sm.jpg
     Resources/suite/sf.jpg
     Resources/suite/sb.jpg
+    Resources/suite/cl.jpg
     Resources/suite/mv.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
