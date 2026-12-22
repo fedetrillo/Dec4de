@@ -385,6 +385,29 @@ target_sources(Thunder PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
+# ---- SUPR3M: two German EL34 heads (Super 80 / Luxor 30), whole circuits, model switch
+juce_add_plugin(Suprem
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.supr3m"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Su01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "SUPR3M"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(Suprem PRIVATE
+    Source/suprem/SupremProcessor.cpp
+    Source/suprem/SupremEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
 # ---- 4MPER: a 1 W battery amp inside an 80s Amper push-button telephone (hands-free speaker / handset)
 juce_add_plugin(Amper
     COMPANY_NAME "Zurra"
@@ -454,7 +477,15 @@ juce_add_binary_data(ThunderImg HEADER_NAME ThunderImg.h NAMESPACE ThunderImg SO
     Resources/thunder/toggle.jpg)
 set_target_properties(ThunderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder)
+juce_add_binary_data(SupremImg HEADER_NAME SupremImg.h NAMESPACE SupremImg SOURCES
+    Resources/suprem/panel_super.jpg
+    Resources/suprem/panel_luxor.jpg
+    Resources/suprem/knob.jpg
+    Resources/suprem/toggle.jpg
+    Resources/suprem/toggle_vib.jpg)
+set_target_properties(SupremImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -478,6 +509,7 @@ target_link_libraries(Pignose PRIVATE PignoseImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
+target_link_libraries(Suprem PRIVATE SupremImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -589,6 +621,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderThunder PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderThunder PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="THUND3R")
     target_link_libraries(RenderThunder PRIVATE ThunderImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderSuprem PRODUCT_NAME "RenderSuprem")
+    target_sources(RenderSuprem PRIVATE tests/render_suprem.cpp Source/suprem/SupremProcessor.cpp Source/suprem/SupremEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderSuprem PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderSuprem PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SUPR3M")
+    target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
     target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
