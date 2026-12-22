@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 
 // The front of an amp: its panel with the knobs and switches that belong to the amp itself. The plugin's
 // editor and the suite show the same one; `prefix` goes before the ids of the amp's own parameters
@@ -32,4 +33,22 @@ public:
     int height() const override { return face.height() * 1320 / F::kWidth; }
     void tick() override { AmpFace& f = face; f.drive = drive; f.lfo = lfo; f.tick(); }
     F face;
+};
+
+// The lamp that also switches the amp: POWER in the suites, BYPASS (dark = bypassed) in the plugins that have it.
+class LampSwitch
+{
+public:
+    explicit LampSwitch (juce::AudioProcessorValueTreeState& s)
+        : bypass (s.getParameter ("power") == nullptr), prm (*s.getParameter (bypass ? "bypass" : "power")) {}
+    bool isOn() const { return (prm.getValue() > 0.5f) != bypass; }
+    void toggle()
+    {
+        prm.beginChangeGesture();
+        prm.setValueNotifyingHost (prm.getValue() > 0.5f ? 0.0f : 1.0f);
+        prm.endChangeGesture();
+    }
+private:
+    const bool bypass;
+    juce::RangedAudioParameter& prm;
 };

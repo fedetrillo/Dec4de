@@ -2,31 +2,12 @@
 #include "CityEditor.h"
 #include "../ui/IrLoader.h"
 
-namespace
-{
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            // the owner's own amp, read off the tape marks: channels bridged
-            { "Fede's Tape",     { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",3} } },
-            { "Fede's Tape + RAT", { {"jack",2},{"atten",0},{"normal",5},{"brilliant",2},{"bass",5.5f},{"middle",1.5f},{"treble",3.5f},{"presence",5},{"cabtype",3},{"raton",1},{"ratdist",5},{"ratfilter",4},{"ratvol",5} } },
-            { "Clean Headroom",  { {"jack",0},{"atten",0},{"normal",3},{"brilliant",0},{"bass",5},{"middle",5},{"treble",5},{"presence",4},{"cabtype",2} } },
-            { "Brilliant Chime", { {"jack",1},{"atten",0},{"normal",0},{"brilliant",4},{"bass",4},{"middle",6},{"treble",6},{"presence",5},{"cabtype",1} } },
-            { "Bridged Roar",    { {"jack",2},{"atten",0},{"normal",9},{"brilliant",6},{"bass",6},{"middle",7},{"treble",6},{"presence",6},{"cabtype",3} } },
-            { "Scooped Wall",    { {"jack",2},{"atten",0},{"normal",8},{"brilliant",3},{"bass",8},{"middle",1},{"treble",7},{"presence",7},{"cabtype",2} } },
-            { "Attenuated Bass", { {"jack",0},{"atten",1},{"normal",6},{"brilliant",0},{"bass",7},{"middle",5},{"treble",3},{"presence",3},{"cabtype",7} } },
-        };
-        return p;
-    }
-}
+using namespace citykit;
 
 juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    { p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def)); };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -44,21 +25,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "jack", 1 }, "Input", StringArray { "Normal", "Brilliant", "Bridged" }, 2));
-    onoff ("atten", "Attenuated Input", false);
-    knob ("normal", "Normal Volume", 5.0f);
-    knob ("brilliant", "Brilliant Volume", 2.0f);
-    knob ("bass", "Bass", 5.5f);
-    knob ("middle", "Middle", 1.5f);
-    knob ("treble", "Treble", 3.5f);
-    knob ("presence", "Presence", 5.0f);
+    citykit::addAmpParameters (p);
     onoff ("bypass", "Bypass", false);
-    onoff ("raton", "RAT", false);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ratmode", 1 }, "RAT Clipping", StringArray { "RAT2", "Turbo", "Dirty" }, 0));
-    knob ("ratdist", "RAT Distortion", 5.0f);
-    knob ("ratfilter", "RAT Filter", 4.0f);
-    knob ("ratvol", "RAT Volume", 5.0f);
-    unit ("sag", "Sag", 0.3f);
+    citykit::addRatAndSag (p);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x12", "2x12", "4x12", "4x12 V30", "1x15", "2x10", "4x10", "8x10", "IR" }, 3));
     onoff ("roomon", "Room", true);
@@ -75,6 +44,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "highcut", 1 }, "High Cut", hc, 20000.0f,
             AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -87,17 +57,13 @@ CityProcessor::CityProcessor()
     pNorm = P ("normal"); pBrill = P ("brilliant"); pBass = P ("bass"); pMid = P ("middle"); pTreb = P ("treble"); pPres = P ("presence");
     pBypass = P ("bypass"); pSag = P ("sag"); pCabOn = P ("cabon"); pCabType = P ("cabtype"); pRoomOn = P ("roomon"); pRoomMix = P ("roommix");
     pRoomSize = P ("roomsize"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
     pRatOn = P ("raton"); pRatDist = P ("ratdist"); pRatFilt = P ("ratfilter"); pRatVol = P ("ratvol"); pRatMode = P ("ratmode");
-}
-
-namespace
-{
-    constexpr double kVoltsPerFS = 1.0;      // 0 dBFS in = 1 V at the jack
-    constexpr double kSpeakerToFS = 0.0085;  // full power (44 V at the speaker) = about -8 dBFS before the cab
 }
 
 void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -132,16 +98,16 @@ void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     gcab.prepare (sampleRate); bcab.prepare (sampleRate);
     room.prepare (sampleRate); roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
     dryBuf.allocate ((size_t) maxBlock * 2, true);
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
     convolution.prepare (spec);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
-    const int lat = (int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency();
+    const int lat = (int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency();
     dryDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     dryDelay.setMaximumDelayInSamples (juce::jmax (64, lat + 8));
     dryDelay.setDelay ((float) lat);
@@ -168,7 +134,8 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); dryBuf.allocate ((size_t) numSamples * 2, true); }
+    tunerFeed.push (buffer, numIn);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); dryBuf.allocate ((size_t) numSamples * 2, true); }
 
     sNorm.setTargetValue (pNorm->load() / 10.0f); sBrill.setTargetValue (pBrill->load() / 10.0f);
     sBass.setTargetValue (pBass->load() / 10.0f); sMid.setTargetValue (pMid->load() / 10.0f);
@@ -246,6 +213,7 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -291,7 +259,7 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -300,9 +268,9 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         const float w = sWet.getNextValue();
         l = w * l + (1.0f - w) * dry[i];
         r = w * r + (1.0f - w) * dry[(size_t) numSamples + (size_t) i];
@@ -311,8 +279,10 @@ void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 int CityProcessor::getNumPrograms() { return (int) presets().size(); }

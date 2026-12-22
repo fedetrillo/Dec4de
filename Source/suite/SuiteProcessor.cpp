@@ -367,7 +367,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             cone = coneBuf.get();
         }
         else if (driveWasOn) spkDrive[c].reset();
-        lidFilter[c].setLid (speaker == decade::SpeakerBank::headphones ? 1.0 : pLid->load() / 10.0);
+        lidFilter[c].setLid (decade::SpeakerBank::isSpeaker (speaker) ? pLid->load() / 10.0 : 1.0);
         speakers[c].process (speaker, cone, cabBuf.get(), numSamples);
         for (int i = 0; i < numSamples; ++i) { const float g = sCabGain.getNextValue(); y[i] = (float) (g * lidFilter[c].process (cabBuf[i]) + (1.0f - g) * y[i]); }
     }

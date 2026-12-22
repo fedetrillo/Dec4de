@@ -77,3 +77,6 @@ AmpDef honeyAmp();
 AmpDef tube2Amp();
 AmpDef rockAceAmp();
 AmpDef g257Amp();
+AmpDef ps41Amp();
+AmpDef cityAmp();
+AmpDef sansAmp();

@@ -28,15 +28,18 @@ public:
               thunder15, sportsman2x12, suprem2x12, decade8, decade8stock, mahaffay65, g257oval, tube2sim, amper,
               open1x12, open2x12, closed4x12, closed4x12v30, bass1x15, bass2x10, bass4x10, bass8x10, earpiece,
               headphones,      // none at all: the headphone output of the R0CK 4CE, as it is (not in the menu, CAB off does the same)
+              direct,          // the same, for the preamps that carry their own speaker voicing (PS4-1, S4NS CL4SSIC)
               kCount };
 
     static const char* name (int id)
     {
         static const char* n[kCount] { "Amp's own", "2\" HON3Y", "5\" P1GNO1SE", "6\"", "8\"", "10\"", "12\"", "Your IR",
             "15\" THUND3R", "2x12\" SP0RTSM4N", "2x12\" SUPR3M", "8\" DIC4DE", "8\" DIC4DE original", "6.5\" M4H4FF4Y", "Oval G2S7", "TUB3 II speaker sim", "4MPER phone",
-            "1x12\"", "2x12\"", "4x12\"", "4x12\" V30", "Bass 1x15\"", "Bass 2x10\"", "Bass 4x10\"", "Bass 8x10\"", "4MPER earpiece", "headphone output" };
+            "1x12\"", "2x12\"", "4x12\"", "4x12\" V30", "Bass 1x15\"", "Bass 2x10\"", "Bass 4x10\"", "Bass 8x10\"", "4MPER earpiece", "headphone output", "line output" };
         return id >= 0 && id < kCount ? n[id] : "-";
     }
+
+    static bool isSpeaker (int id) { return id != headphones && id != direct; }      // false: a plain output, with nothing to put a lid on
 
     // how each one takes SPEAKER DRIVE: where its cone resonates, and how hard it is pushed next to a lone 12"
     // (small cones give up sooner, cabs with several share the work). An IR is taken for a 12".

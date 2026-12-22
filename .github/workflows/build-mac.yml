@@ -57,11 +57,11 @@ jobs:
               Source/century/*) cen=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h|Resources/honey/*) hon=1; gst=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;
-              Source/city/*) cty=1 ;;
+              Source/city/*|Resources/city/*) cty=1; gst=1 ;;
               Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/tube2/*|Source/dsp/Tube2Preamp.h|Resources/tube2/*) tb2=1; gst=1 ;;
-              Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
-              Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
+              Source/sans/*|Resources/sans/*|Source/dsp/SansPreamp.h) sns=1; gst=1 ;;
+              Source/ps41/*|Resources/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1; gst=1 ;;
               Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
               Source/pignose/*|Resources/pignose/*) pig=1; gst=1 ;;
               Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; gst=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;

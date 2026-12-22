@@ -1,37 +1,12 @@
 #include "Ps41Processor.h"
 #include "Ps41Editor.h"
 
-namespace
-{
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.16;     // the clipped TLC2272 stages give about 3.7 V at U4b: LEVEL at noon = -4.6 dBFS
-
-    // knob order: PRE-AMP BUZZ PUNCH CRUNCH DRIVE LOW HIGH LEVEL (0..10)
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Clean Studio",    { {"preamp",2},{"buzz",5},{"punch",5.5f},{"crunch",3},{"drive",0},{"low",5.5f},{"high",6},{"level",9.5f},{"mix",0},{"gateon",0} } },
-            { "Funk Clean",      { {"preamp",3},{"buzz",3.5f},{"punch",6},{"crunch",5},{"drive",1},{"low",4.5f},{"high",7},{"level",8.5f},{"mix",0},{"gateon",0} } },
-            { "Bluesy Edge",     { {"preamp",5},{"buzz",5},{"punch",6},{"crunch",4},{"drive",3},{"low",5},{"high",5},{"level",6},{"mix",0},{"gateon",0} } },
-            { "British Crunch",  { {"preamp",6},{"buzz",4},{"punch",7},{"crunch",6},{"drive",4.5f},{"low",5},{"high",5.5f},{"level",4.5f},{"mix",0},{"gateon",0} } },
-            { "Singing Lead",    { {"preamp",7},{"buzz",5.5f},{"punch",6.5f},{"crunch",5},{"drive",7},{"low",5.5f},{"high",5},{"level",3.8f},{"mix",0},{"gateon",1},{"gatethr",-62} } },
-            { "Modern Hi-Gain",  { {"preamp",8},{"buzz",6.5f},{"punch",3},{"crunch",7},{"drive",9},{"low",6.5f},{"high",6},{"level",3.5f},{"mix",0},{"gateon",1},{"gatethr",-56} } },
-            { "Bass DI",         { {"preamp",3},{"buzz",6},{"punch",5},{"crunch",3},{"drive",2},{"low",6},{"high",5},{"level",8},{"mix",0},{"gateon",0} } },
-            { "Bass Grind 50/50",{ {"preamp",6},{"buzz",6},{"punch",6},{"crunch",5},{"drive",6},{"low",5},{"high",5.5f},{"level",2.5f},{"mix",1},{"gateon",0} } },
-        };
-        return p;
-    }
-}
+using namespace ps41kit;
 
 juce::AudioProcessorValueTreeState::ParameterLayout Ps41Processor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -51,8 +26,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Ps41Processor::createLayout(
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    const char* knobNames[kNumKnobs] { "Pre-Amp", "Buzz", "Punch", "Crunch", "Drive", "Low", "High", "Level" };
-    for (int i = 0; i < kNumKnobs; ++i) knob (kKnobIds[i], knobNames[i], 5.0f);
+    ps41kit::addAmpParameters (p);
     onoff ("mix", "Mix 50/50", false);
     onoff ("bypass", "Bypass", false);
     onoff ("roomon", "Room", true);
@@ -71,6 +45,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Ps41Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -85,6 +60,7 @@ Ps41Processor::Ps41Processor()
     for (int i = 0; i < kNumKnobs; ++i) pKnob[i] = P (kKnobIds[i]);
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int Ps41Processor::getNumPrograms() { return (int) presets().size(); }
@@ -117,12 +93,13 @@ void Ps41Processor::updatePreamp (int q, int chunkLen)
     double k[kNumKnobs];
     for (int i = 0; i < kNumKnobs; ++i) k[i] = next (sKnob[i]);
     c.preamp = k[0]; c.buzz = k[1]; c.punch = k[2]; c.crunch = k[3]; c.drive = k[4]; c.low = k[5]; c.high = k[6]; c.level = k[7];
-    c.mix = pMix->load() > 0.5f;
+    c.mix = false;   // always 100 % processed (Fede): the old MIX 50/50 parameter stays only so old sessions load
     pre[q].setParams (c);
 }
 
 void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -132,7 +109,7 @@ void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int i = 0; i < kNumKnobs; ++i) { sKnob[i].reset (sampleRate, 0.05); sKnob[i].setCurrentAndTargetValue (pKnob[i]->load() / 10.0f); }
     for (auto* s : { &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sBypass, &sMixDry }) s->reset (sampleRate, 0.03);
     sBypass.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
-    sMixDry.setCurrentAndTargetValue (pMix->load() > 0.5f ? 1.0f : 0.0f);
+    sMixDry.setCurrentAndTargetValue (0.0f);
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
@@ -147,12 +124,12 @@ void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
+    inTap.allocate ((size_t) maxBlock, true);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
 void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -160,12 +137,13 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
     for (int i = 0; i < kNumKnobs; ++i) sKnob[i].setTargetValue (pKnob[i]->load() / 10.0f);
     sBypass.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
-    sMixDry.setTargetValue (pMix->load() > 0.5f ? 1.0f : 0.0f);
+    sMixDry.setTargetValue (0.0f);
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
@@ -211,6 +189,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -241,11 +220,11 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     inLevel.store (inPeak);
-    drive.store (clipPeak / 3.7f);   // U4b swing with the TLC2272 stages on their rails
+    drive.store (clipPeak / (float) kDriveSwing);
 
     // ---- room + output filter + output + limiter ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -254,16 +233,18 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void Ps41Processor::getStateInformation (juce::MemoryBlock& destData)

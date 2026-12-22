@@ -139,6 +139,8 @@ juce_add_plugin(City
 target_sources(City PRIVATE
     Source/city/CityProcessor.cpp
     Source/city/CityEditor.cpp
+    Source/city/CityFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- HON3Y: 9 V battery mini amp
@@ -209,6 +211,8 @@ juce_add_plugin(Sans
 target_sources(Sans PRIVATE
     Source/sans/SansProcessor.cpp
     Source/sans/SansEditor.cpp
+    Source/sans/SansFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation
@@ -231,6 +235,8 @@ juce_add_plugin(Ps41
 target_sources(Ps41 PRIVATE
     Source/ps41/Ps41Processor.cpp
     Source/ps41/Ps41Editor.cpp
+    Source/ps41/Ps41Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ)
@@ -435,6 +441,12 @@ set(SUITE_SOURCES
     Source/suite/Tube2Entry.cpp
     Source/suite/RockAceEntry.cpp
     Source/suite/G257Entry.cpp
+    Source/suite/Ps41Entry.cpp
+    Source/ps41/Ps41Face.cpp
+    Source/suite/CityEntry.cpp
+    Source/city/CityFace.cpp
+    Source/suite/SansEntry.cpp
+    Source/sans/SansFace.cpp
     Source/g257/G257Face.cpp
     Source/rockace/RockAceFace.cpp
     Source/honey/HoneyFace.cpp
@@ -598,6 +610,23 @@ juce_add_binary_data(RockAceImg HEADER_NAME RockAceImg.h NAMESPACE RockAceImg SO
     Resources/rockace/volume_strip_x100.jpg)
 set_target_properties(RockAceImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(Ps41Data HEADER_NAME Ps41Data.h NAMESPACE Ps41Data SOURCES
+    Resources/ps41/ps41_plate.jpg
+    Resources/ps41/ps41_knob_strip.png)
+set_target_properties(Ps41Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(CityImg HEADER_NAME CityImg.h NAMESPACE CityImg SOURCES
+    Resources/city/panel.jpg
+    Resources/city/knob.jpg)
+set_target_properties(CityImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(SansImg HEADER_NAME SansImg.h NAMESPACE SansImg SOURCES
+    Resources/sans/panel.jpg
+    Resources/sans/panel_on.jpg
+    Resources/sans/knob_level.jpg
+    Resources/sans/knob_high.jpg
+    Resources/sans/knob_presence.jpg
+    Resources/sans/knob_drive.jpg)
+set_target_properties(SansImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(G257Data HEADER_NAME G257Images.h NAMESPACE G257Images SOURCES
     Resources/g257/plate.jpg
     Resources/g257/reel0.jpg
@@ -674,7 +703,10 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/hy.jpg
     Resources/suite/t2.jpg
     Resources/suite/ra.jpg
-    Resources/suite/g2.jpg)
+    Resources/suite/g2.jpg
+    Resources/suite/ps.jpg
+    Resources/suite/ct.jpg
+    Resources/suite/sn.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -710,13 +742,16 @@ target_link_libraries(Honey PRIVATE HoneyImg)
 target_link_libraries(Tube2 PRIVATE Tube2Img)
 target_link_libraries(RockAce PRIVATE RockAceImg)
 target_link_libraries(G257 PRIVATE G257Data)
+target_link_libraries(Ps41 PRIVATE Ps41Data)
+target_link_libraries(City PRIVATE CityImg)
+target_link_libraries(Sans PRIVATE SansImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
 target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
+target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data Ps41Data CityImg SansImg)
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -759,10 +794,10 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(DenoiseTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Denoise" JucePlugin_Build_Standalone=0 ZURRA_HAS_LOGO=0)
     target_link_libraries(DenoiseTest PRIVATE DenoiseData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCity PRODUCT_NAME "RenderCity")
-    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/city/CityFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCity PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCity PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C1TY 120")
-    target_link_libraries(RenderCity PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    target_link_libraries(RenderCity PRIVATE CityImg DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderHoney PRODUCT_NAME "RenderHoney")
     target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/honey/HoneyFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderHoney PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -782,16 +817,16 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderTube2 PRIVATE Tube2Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
-    target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/sans/SansFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderSans PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
-    target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSans PRIVATE SansImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPs41 PRODUCT_NAME "RenderPs41")
-    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ps41/Ps41Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPs41 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPs41 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="PS4-1")
-    target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderPs41 PRIVATE Ps41Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB115 PRODUCT_NAME "RenderB115")
     target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp)
@@ -845,7 +880,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data Ps41Data CityImg SansImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
