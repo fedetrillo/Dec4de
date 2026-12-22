@@ -68,7 +68,11 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void selectBand (int b);
+    // limiter box with the scrolling waveform (in / out / gain reduction, ceiling and threshold lines)
+    // between its switches and its knobs; on by default, setWaveView (false) = the plain GR bar
+    void setWaveView (bool on);
 private:
+    void paintWave (juce::Graphics&) const;
     void timerCallback() override;
     void updateLimiterMode();
     struct BandLnf : DecadeLookAndFeel
@@ -91,6 +95,8 @@ private:
     MiniKnob limGain, limCeil, limRel, limSoftness;
     Segmented limMode;
     std::array<juce::Rectangle<int>, 8> cols;   // LC, bands 1..6, HC
-    juce::Rectangle<int> cGraph, cBand, cLim, grBig;
+    juce::Rectangle<int> cGraph, cBand, cLim, grBig, cWave;
     float grLv = 0.0f;
+    decade::Advanced& advRef;
+    bool waveView = true;
 };

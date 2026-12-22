@@ -3,6 +3,7 @@
 #include "../Source/echomini/EchoMiniProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
+#include "limiter_shot.h"
 
 static juce::AudioBuffer<float> makeRiff (double fs)
 {
@@ -56,6 +57,7 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI init;
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
+    if (std::getenv ("LIMITER")) return limiterShots<EchoMiniProcessor> (outDir, 2);   // limiter view only
     shot (outDir.getChildFile ("gui.png"), [] (auto&) {});
     shot (outDir.getChildFile ("gui_sync.png"), [] (auto& p) { p.setCurrentProgram (5); });
     shot (outDir.getChildFile ("gui_off.png"), [] (auto& p) { setP (p, "power", 0); setP (p, "tape", 0); });

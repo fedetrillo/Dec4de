@@ -16,6 +16,14 @@ namespace ui
     const juce::Colour accent    (0xff5aa9e6);
     const juce::Colour led       (0xffff4a2e);
     const juce::Colour silver    (0xffd4d7da);
+    // the accent for a component: the nearest "accent" property up its parents (a plugin can recolour
+    // the shared ADVANCED drawer that way), else the family blue
+    inline juce::Colour accentFor (const juce::Component* c)
+    {
+        for (; c != nullptr; c = c->getParentComponent())
+            if (c->getProperties().contains ("accent")) return juce::Colour::fromString (c->getProperties()["accent"].toString());
+        return accent;
+    }
 
     struct Fonts
     {

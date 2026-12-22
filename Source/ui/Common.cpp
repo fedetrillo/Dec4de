@@ -66,7 +66,7 @@ void DecadeLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colo
     }
     g.setColour (Colour (0xff202124)); g.fillRoundedRectangle (r, 5.0f);
     const bool active = b.getProperties()["active"];
-    g.setColour (active ? ui::accent : (highlighted ? ui::accent.withAlpha (0.6f) : Colour (0xff34363a)));
+    g.setColour (active ? ui::accentFor (&b) : (highlighted ? ui::accentFor (&b).withAlpha (0.6f) : Colour (0xff34363a)));
     g.drawRoundedRectangle (r, 5.0f, active ? 1.5f : 1.0f);
 }
 
@@ -87,7 +87,7 @@ void DecadeLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool hig
     auto textArea = r.withRight (pill.getX() - 8.0f);
     g.setColour (ui::text);
     drawTracked (g, b.getButtonText(), textArea, ui::Fonts::get().interBold (11.0f), 0.16f, Justification::centredLeft);
-    g.setColour (on ? ui::accent : Colour (0xff3a3c40));
+    g.setColour (on ? ui::accentFor (&b) : Colour (0xff3a3c40));
     g.fillRoundedRectangle (pill, 9.0f);
     if (highlighted) { g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (pill, 9.0f, 1.0f); }
     auto knob = Rectangle<float> (on ? pill.getRight() - 16.0f : pill.getX() + 2.0f, pill.getY() + 2.0f, 14.0f, 14.0f);
@@ -200,7 +200,7 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
     if (pos > 0.005f)
     {
         Path val; val.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, angle, true);
-        g.setColour (ui::accent); g.strokePath (val, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (ui::accentFor (&s)); g.strokePath (val, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
     }
     auto body = Rectangle<float> (size, size).withCentre (c).reduced (7.0f);
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillEllipse (body.translated (0, 2.0f));
@@ -304,7 +304,7 @@ void Segmented::paint (Graphics& g)
         auto cell = Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight());
         if (i == selected)
         {
-            g.setColour (ui::accent);
+            g.setColour (ui::accentFor (this));
             g.fillRoundedRectangle (cell.reduced (1.5f), 4.5f);
         }
         else if (i > 0 && i != selected + 1)

@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <random>
 #include "tuner_shots.h"
+#include "limiter_shot.h"
 
 static juce::AudioBuffer<float> makeRiff (double fs)
 {
@@ -38,6 +39,7 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI init;
     const double fs = 48000; const int block = 256;
     juce::File outDir (argc > 1 ? argv[1] : ".");
+    if (std::getenv ("LIMITER")) return limiterShots<SupremProcessor> (outDir, 1);   // limiter view only
     auto riff = makeRiff (fs);
     if (const char* in = std::getenv ("DI"))   // a real mono 48 kHz DI instead of the synthesised riff
     {

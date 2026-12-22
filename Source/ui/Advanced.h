@@ -24,6 +24,12 @@ class Advanced
 public:
     static constexpr int kScopeSize = 16384;
     struct Scope { std::array<float, kScopeSize> pre {}, post {}; std::atomic<int> write { 0 }; };
+    // optional limiter waveform history (about 3 s): per column the peak into the limiter (after GAIN),
+    // the peak out of it and the gain reduction (linear, 0 = none). Only filled while waveOn is set.
+    static constexpr int kWaveCols = 480;
+    struct Wave { std::array<float, kWaveCols> pre {}, post {}, gr {}; std::atomic<int> write { 0 }; };
+    Wave wave;
+    std::atomic<bool> waveOn { false };
 
     static juce::String bandId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }
 
@@ -92,6 +98,7 @@ public:
         cuts.prepare (fs);
         eq.prepare (fs);
         limiter.prepare (fs);
+        waveSpan = std::max (1, (int) (fs * 3.0 / kWaveCols));
         update();
     }
     int latency() const { return limiter.latency(); }
@@ -101,6 +108,7 @@ public:
     {
         AdvLimiter::Params lp;
         lp.gainDb = pLimGain->load(); lp.ceilingDb = pLimCeil->load(); lp.releaseMs = pLimRel->load();
+        limPre = (float) std::pow (10.0, lp.gainDb / 20.0);
         lp.autoRelease = pLimAuto->load() > 0.5f; lp.softClip = pLimSoft->load() > 0.5f;
         lp.clipper = pLimMode->load() > 0.5f; lp.softness = pLimSoftness->load();
         limiter.set (lp);
@@ -122,7 +130,21 @@ public:
     inline void finish (float& l, float& r, bool limitOn, float inTap)
     {
         eq.process (l, r);
-        limiter.process (l, r, limitOn);
+        if (waveOn.load (std::memory_order_relaxed))
+        {
+            wPre = std::max (wPre, std::max (std::abs (l), std::abs (r)) * (limitOn ? limPre : 1.0f));
+            limiter.process (l, r, limitOn);
+            wPost = std::max (wPost, std::max (std::abs (l), std::abs (r)));
+            wGr = std::max (wGr, limitOn ? limiter.gainReduction() : 0.0f);
+            if (++wN >= waveSpan)
+            {
+                const int w = wave.write.load (std::memory_order_relaxed);
+                wave.pre[(size_t) w] = wPre; wave.post[(size_t) w] = wPost; wave.gr[(size_t) w] = wGr;
+                wave.write.store ((w + 1) % kWaveCols, std::memory_order_release);
+                wPre = wPost = wGr = 0.0f; wN = 0;
+            }
+        }
+        else limiter.process (l, r, limitOn);
         scope.pre[(size_t) sw] = inTap; scope.post[(size_t) sw] = 0.5f * (l + r);
         sw = (sw + 1) & (kScopeSize - 1);
     }
@@ -136,7 +158,8 @@ public:
     juce::AudioProcessorValueTreeState* apvts = nullptr;
 
 private:
-    int sw = 0;
+    int sw = 0, wN = 0, waveSpan = 300;
+    float wPre = 0.0f, wPost = 0.0f, wGr = 0.0f, limPre = 1.0f;
     std::atomic<float> *pLowCut = nullptr, *pHighCut = nullptr, *pLowSlope = nullptr, *pHighSlope = nullptr, *pEqOn = nullptr,
                        *pLimGain = nullptr, *pLimCeil = nullptr, *pLimRel = nullptr, *pLimAuto = nullptr, *pLimSoft = nullptr,
                        *pLimMode = nullptr, *pLimSoftness = nullptr;

@@ -30,7 +30,7 @@ public:
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
         std::fill (peaks.begin(), peaks.end(), 0.0f);
-        pos = 0; gain = 1.0f; reduction = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
+        pos = 0; gain = 1.0f; reduction = 0.0f; inHold = outHold = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
     }
     int latency() const { return look; }
 
@@ -66,8 +66,9 @@ public:
             const int rd = (pos + 1) % (look + 1);
             l = std::clamp (bufL[(size_t) rd], -ceiling, ceiling);
             r = std::clamp (bufR[(size_t) rd], -ceiling, ceiling);
-            const float red = inPk > outPk && inPk > 1e-6f ? 1.0f - outPk / inPk : 0.0f;
-            reduction = std::max (red, reduction * 0.9995f);
+            // meter: held peaks in against held peaks out (sample by sample, the zero crossings read as huge cuts)
+            inHold = std::max (inPk, inHold * 0.9995f); outHold = std::max (outPk, outHold * 0.9995f);
+            reduction = inHold > outHold && inHold > 1e-6f ? 1.0f - outHold / inHold : 0.0f;
             gain = 1.0f;
             pos = rd;
             return;
@@ -129,7 +130,7 @@ private:
     double fs = 48000;
     Params par;
     int look = 72, pos = 0;
-    float pre = 1.0f, ceiling = 0.966f, rel = 0.999f, relFast = 0.99f, relSlow = 0.9999f, relMid = 0.9998f, gain = 1.0f, reduction = 0.0f, slowEnv = 1.0f;
+    float pre = 1.0f, ceiling = 0.966f, rel = 0.999f, relFast = 0.99f, relSlow = 0.9999f, relMid = 0.9998f, gain = 1.0f, reduction = 0.0f, slowEnv = 1.0f, inHold = 0.0f, outHold = 0.0f;
     std::vector<float> bufL, bufR, peaks;
 };
 
