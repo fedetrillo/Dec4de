@@ -34,6 +34,10 @@ public:
     virtual bool hasEffect() const { return false; }
     virtual void resetEffect() {}
     virtual void effect (float*, int) {}
+    // what leaves the amp without going through the speaker (the DI BLEND and the parallel fuzz of the C3NTURY): after each
+    // chunk, `add` = that signal and `keep` = how much of the speaker's own sound stays. LEVEL works on both
+    virtual bool hasDirect() const { return false; }
+    virtual void direct (float* /*add*/, float* /*keep*/, int) {}
     virtual int speaker (int own) const { return own; }           // for the amps whose own speaker follows a switch
     std::atomic<float> supply { 400.0f };                         // high tension, volts: the lamps follow it
     std::atomic<float> drive { 0.0f }, lfo { 0.5f };              // for the fronts that show them (see AmpFace)
@@ -80,4 +84,7 @@ AmpDef g257Amp();
 AmpDef ps41Amp();
 AmpDef cityAmp();
 AmpDef sansAmp();
+AmpDef b400Amp();
+AmpDef centuryAmp();
+AmpDef b115Amp();
 AmpDef bassKingAmp();

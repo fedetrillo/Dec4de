@@ -130,7 +130,7 @@ void SuiteView::showAmp()
     face = def.makeFace (proc.apvts, def.prefix, proc.supplyOf (a));
     {
         auto& voice = proc.voiceOf (a);
-        face->drive = &voice.drive; face->lfo = &voice.lfo;
+        face->drive = &voice.drive; face->lfo = &voice.lfo; face->gainReduction = &voice.gainReduction;
         face->loadPreset = [this] (int i) { proc.loadPreset (shown, i); };
         face->presetIndex = [this] { return proc.presetIndex(); };
         face->presetName = [this] (int i) { const auto& l = proc.config.amps[(size_t) shown].presets(); return isPositiveAndBelow (i, (int) l.size()) ? String (l[(size_t) i].name) : String(); };

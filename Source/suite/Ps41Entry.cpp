@@ -77,7 +77,7 @@ const std::vector<decade::FactoryPreset>& suitePresets()
 
 AmpDef ps41Amp()
 {
-    return { "ps_", "PS4-1", "Rack preamp with its own speaker voicing, straight to the desk. Bass too", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::direct,
+    return { "ps_", "PS4-1", "Rack preamp with its own speaker voicing", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::direct,
              { 12.5f, 9.5f, 13, 7, 5, -1, 12, 11 },
              &suitePresets, &ps41kit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<Ps41Voice> (s, p); },
