@@ -482,9 +482,11 @@ set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/b115/B115Face.cpp
     Source/suite/BassKingEntry.cpp
     Source/bassking/BassKingFace.cpp
+    Source/suite/SinmarcEntry.cpp
+    Source/sinmarc/SinmarcFace.cpp
     Source/suite/SiberiaEntry.cpp
     Source/siberia/SiberiaFace.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SiberiaImg)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -765,6 +767,13 @@ juce_add_binary_data(SiberiaImg HEADER_NAME SiberiaImg.h NAMESPACE SiberiaImg SO
     Resources/siberia/toggle.jpg)
 set_target_properties(SiberiaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
+    Resources/sinmarc/panel.jpg
+    Resources/sinmarc/panel_on1.jpg
+    Resources/sinmarc/panel_on2.jpg
+    Resources/sinmarc/knob.jpg)
+set_target_properties(SinmarcImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(Tr70Img HEADER_NAME Tr70Img.h NAMESPACE Tr70Img SOURCES
     Resources/tr70/panel.jpg
     Resources/tr70/panel_on.jpg
@@ -794,6 +803,7 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/b1.jpg
     Resources/suite/cm.jpg
     Resources/suite/bk.jpg
+    Resources/suite/sm.jpg
     Resources/suite/sf.jpg
     Resources/suite/sb.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
