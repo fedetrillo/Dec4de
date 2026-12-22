@@ -54,6 +54,7 @@ jobs:
             case "$f" in
               "") ;;
               Source/suite/GuitarSuite.cpp|Source/guitarsuite/*) gst=1 ;;
+              Source/commander/*|Source/suite/CommanderEntry.cpp|Source/dsp/CommanderAmp.h|Resources/commander/*) gst=1 ;;
               Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
               Source/suite/*|Source/dsp/SpeakerBank.h) gst=1; bst=1 ;;
               Source/century/*|Resources/century/*) cen=1; bst=1 ;;

@@ -465,8 +465,10 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/decade/DecadeFace.cpp
     Source/thunder/ThunderFace.cpp
     Source/sportsman/SportsmanFace.cpp
-    Source/suprem/SupremFace.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
+    Source/suprem/SupremFace.cpp
+    Source/suite/CommanderEntry.cpp
+    Source/commander/CommanderFace.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
@@ -727,6 +729,13 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(CommanderImg HEADER_NAME CommanderImg.h NAMESPACE CommanderImg SOURCES
+    Resources/commander/panel.jpg
+    Resources/commander/panel_on.jpg
+    Resources/commander/knob_light.jpg
+    Resources/commander/knob_dark.jpg)
+set_target_properties(CommanderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
 juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
@@ -743,6 +752,7 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/ps.jpg
     Resources/suite/ct.jpg
     Resources/suite/sn.jpg
+    Resources/suite/cm.jpg
     Resources/suite/b4.jpg
     Resources/suite/cn.jpg
     Resources/suite/b1.jpg)
