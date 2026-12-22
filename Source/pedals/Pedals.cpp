@@ -3,6 +3,7 @@
 #include "../dsp/OilCan.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/OptoComp.h"
+#include "../dsp/ThreeVolt.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -306,6 +307,17 @@ struct OptoVoice : Voice<OptoVoice>
     float turn() const override { return 0.75f * (float) c.squeeze(); }         // the eye, dark to bright: the seventh picture of eight, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; VOLUME 5 is about the bypassed level
+struct ThreeVoltVoice : Voice<ThreeVoltVoice>
+{
+    decade::ThreeVolt c;
+    static decade::ThreeVolt::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[0] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -387,6 +399,9 @@ const std::vector<PedalDef>& allPedals()
           { "comp_panel_jpg", "comp_panel_jpg", { { 192, 122, "comp_knob_sustain_jpg" }, { 368, 122, "comp_knob_level_jpg" }, { 280, 190, "comp_knob_blend_jpg", 0.0f, 52.0f } }, 132.0f, 116.0f,
             { { { 130, 494, 76, 120 }, "comp_full_jpg", true } }, { { 128, 470, 72, 126 } },
             { { 372, 508, 48, 48 }, "comp_led_on_jpg", true }, { 280, 532 }, {}, { { 254, 60, 52, 52 }, "comp_eye_jpg", 8 } } },
+        { "THR33 V0LT", "The first fuzz, three germaniums", { "VOLUME", "ATTACK: how much fuzz, and how long it holds", "HEAT: germanium cold and sputtering to hot and smooth" }, {}, { { 6, 8, 5 }, {} }, make<ThreeVoltVoice>,
+          { "three_panel_jpg", "three_panel_jpg", { { 188, 138, "three_knob_jpg" }, { 372, 138, "three_knob_jpg" }, { 280, 182, "three_knob_heat_jpg", 0.0f, 44.0f } }, 110.0f, 104.0f, {}, {},
+            { { 360, 446, 48, 48 }, "three_led_on_jpg", true }, { 280, 470 } } },
     };
     return p;
 }
