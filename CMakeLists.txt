@@ -259,6 +259,8 @@ juce_add_plugin(B115
 target_sources(B115 PRIVATE
     Source/b115/B115Processor.cpp
     Source/b115/B115Editor.cpp
+    Source/b115/B115Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- P1GNO1SE: 70s battery practice amp, whole circuit, germanium and silicon versions
@@ -465,8 +467,14 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/sportsman/SportsmanFace.cpp
     Source/suprem/SupremFace.cpp)
 set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data)
-set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES})
-set(BASS_IMAGES ${SUITE_IMAGES})
+set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
+    Source/suite/B400Entry.cpp
+    Source/b400/B400Face.cpp
+    Source/suite/CenturyEntry.cpp
+    Source/century/CenturyFace.cpp
+    Source/suite/B115Entry.cpp
+    Source/b115/B115Face.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -577,11 +585,15 @@ target_sources(Amper PRIVATE
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
+    Source/b400/B400Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 target_sources(Century PRIVATE
     Source/century/CenturyProcessor.cpp
     Source/century/CenturyEditor.cpp
+    Source/century/CenturyFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 juce_add_binary_data(DecadeOctData SOURCES
@@ -730,7 +742,10 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/g2.jpg
     Resources/suite/ps.jpg
     Resources/suite/ct.jpg
-    Resources/suite/sn.jpg)
+    Resources/suite/sn.jpg
+    Resources/suite/b4.jpg
+    Resources/suite/cn.jpg
+    Resources/suite/b1.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -739,6 +754,27 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_post.jpg
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(B400Img HEADER_NAME B400Img.h NAMESPACE B400Img SOURCES
+    Resources/b400/panel.jpg
+    Resources/b400/knob_vol.jpg
+    Resources/b400/knob_dist.jpg
+    Resources/b400/knob_band.jpg)
+set_target_properties(B400Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(CenturyImg HEADER_NAME CenturyImg.h NAMESPACE CenturyImg SOURCES
+    Resources/century/panel.jpg
+    Resources/century/knob_small.jpg
+    Resources/century/knob_mid.jpg
+    Resources/century/knob_freq.jpg
+    Resources/century/knob_post.jpg)
+set_target_properties(CenturyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(B115Img HEADER_NAME B115Img.h NAMESPACE B115Img SOURCES
+    Resources/b115/panel.jpg
+    Resources/b115/knob_strip.jpg
+    Resources/b115/rocker_lo_on.jpg
+    Resources/b115/rocker_hi_on.jpg
+    Resources/b115/jewel_off.jpg)
+set_target_properties(B115Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite)
 if(NOT MSVC)
@@ -768,6 +804,9 @@ target_link_libraries(RockAce PRIVATE RockAceImg)
 target_link_libraries(G257 PRIVATE G257Data)
 target_link_libraries(Ps41 PRIVATE Ps41Data)
 target_link_libraries(City PRIVATE CityImg)
+target_link_libraries(Century PRIVATE CenturyImg)
+target_link_libraries(Bass400 PRIVATE B400Img)
+target_link_libraries(B115 PRIVATE B115Img)
 target_link_libraries(Sans PRIVATE SansImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
@@ -809,10 +848,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(ProcessDic4de PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
-    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/b400/B400Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB400 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB400 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B4SS 400")
-    target_link_libraries(RenderB400 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderB400 PRIVATE B400Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(DenoiseTest PRODUCT_NAME "DenoiseTest")
     target_sources(DenoiseTest PRIVATE tests/denoise/test_plugin.cpp Source/denoise/PluginProcessor.cpp Source/denoise/PluginEditor.cpp)
@@ -830,10 +869,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderHoney PRIVATE HoneyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
-    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/century/CenturyFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCentury PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCentury PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C3NTURY")
-    target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderCentury PRIVATE CenturyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderTube2 PRODUCT_NAME "RenderTube2")
     target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/tube2/Tube2Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
@@ -854,10 +893,10 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderPs41 PRIVATE Ps41Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB115 PRODUCT_NAME "RenderB115")
-    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/b115/B115Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB115 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB115 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B1-15R")
-    target_link_libraries(RenderB115 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderB115 PRIVATE B115Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPignose PRODUCT_NAME "RenderPignose")
     target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/pignose/PignoseFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

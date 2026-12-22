@@ -89,7 +89,7 @@ const std::vector<decade::FactoryPreset>& suitePresets()
 
 AmpDef sansAmp()
 {
-    return { "sn_", "S4NS CL4SSIC", "Amp in a pedal, speaker voicing included, with eight voicing switches. Bass too", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::direct,
+    return { "sn_", "S4NS CL4SSIC", "Amp in a pedal with eight voicing switches", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::direct,
              { 2, 1.5f, 2.5f, 3, 2, 0, 2 },
              &suitePresets, &sanskit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SansVoice> (s, p); },

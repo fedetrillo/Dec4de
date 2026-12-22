@@ -148,7 +148,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef cityAmp()
 {
-    return { "ct_", "C1TY 120B", "70s British 120 W head with six EL34s, and a RAT in front. Bass too", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::closed4x12v30,
+    return { "ct_", "C1TY 120B", "British 120 W head, six EL34s, RAT in front", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::closed4x12v30,
              { -2.5f, -11, 10.5f, -8.5f, -12, -8.5f, 3 },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<CityVoice> (s, p); },

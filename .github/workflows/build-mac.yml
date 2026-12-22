@@ -56,7 +56,7 @@ jobs:
               Source/suite/GuitarSuite.cpp|Source/guitarsuite/*) gst=1 ;;
               Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
               Source/suite/*|Source/dsp/SpeakerBank.h) gst=1; bst=1 ;;
-              Source/century/*) cen=1 ;;
+              Source/century/*|Resources/century/*) cen=1; bst=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h|Resources/honey/*) hon=1; gst=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;
               Source/city/*|Resources/city/*) cty=1; gst=1; bst=1 ;;
@@ -64,7 +64,7 @@ jobs:
               Source/tube2/*|Source/dsp/Tube2Preamp.h|Resources/tube2/*) tb2=1; gst=1 ;;
               Source/sans/*|Resources/sans/*|Source/dsp/SansPreamp.h) sns=1; gst=1; bst=1 ;;
               Source/ps41/*|Resources/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1; gst=1; bst=1 ;;
-              Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
+              Source/b115/*|Source/dsp/B115Preamp.h|Resources/b115/*) b15=1; bst=1 ;;
               Source/pignose/*|Resources/pignose/*) pig=1; gst=1 ;;
               Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; gst=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;
               Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1; gst=1; case "$f" in Source/dsp/*) spm=1; gst=1 ;; esac ;;
@@ -78,10 +78,10 @@ jobs:
               Source/g257/*|Resources/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; gst=1; case "$f" in *Tape.h) ecm=1 ;; esac ;;
               Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; hon=1; tb2=1; rka=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h|Resources/rockace/*) rka=1; gst=1 ;;
-              Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
+              Source/b400/*|Source/dsp/Bass400Preamp.h|Resources/b400/*) b4=1; bst=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
-              Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
-              Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
+              Source/dsp/CenturyPreamp.h) cen=1; b4=1; bst=1 ;;
+              Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1; gst=1; bst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
               *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1 ;;   # shared code, CMake, workflow...
             esac
