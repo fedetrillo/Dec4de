@@ -49,7 +49,7 @@ jobs:
             fi
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
@@ -57,29 +57,30 @@ jobs:
               Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1 ;;
               Source/city/*) cty=1 ;;
-              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1; spm=1 ;;
               Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
               Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
               Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
               Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
               Source/pignose/*) pig=1 ;;
-              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; case "$f" in Source/dsp/*) tdr=1; sup=1 ;; esac ;;
-              Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1 ;;
+              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;
+              Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1; case "$f" in Source/dsp/*) spm=1 ;; esac ;;
+              Source/sportsman/*|Source/dsp/SportsmanAmp.h|Source/dsp/SpringTank.h|Source/dsp/FastTubes.h|Resources/sportsman/*) spm=1 ;;
               Source/suprem/*|Source/dsp/SupremAmp.h|Resources/suprem/*) sup=1 ;;
               Source/echomini/*|Source/dsp/EchoMini.h|Resources/echomini/*) ecm=1 ;;
               Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1 ;;
-              Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1 ;;
-              Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1 ;;
+              Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1 ;;
+              Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
               Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; case "$f" in *Tape.h) ecm=1 ;; esac ;;
-              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1 ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
               Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
               Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -102,6 +103,7 @@ jobs:
           [ $tdr = 1 ] && targets="$targets Thunder_AU Thunder_VST3" && packs="$packs Thunder:THUND3R:Td01"
           [ $sup = 1 ] && targets="$targets Suprem_AU Suprem_VST3" && packs="$packs Suprem:SUPR3M:Su01"
           [ $ecm = 1 ] && targets="$targets EchoMini_AU EchoMini_VST3" && packs="$packs EchoMini:3CH0_M1N1:Em01"
+          [ $spm = 1 ] && targets="$targets Sportsman_AU Sportsman_VST3" && packs="$packs Sportsman:SP0RTSM4N:Sm01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
