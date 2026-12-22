@@ -20,6 +20,7 @@ const PedalConfig& pedalConfig()
     enum Coil { interrupter, plasma, sparkGap };
     static auto tesla = [] (Coil coil, float power, float arc, float dist, float mix, float ontime = 4.7f, float rate = 6.2f, float track = 7, float dyn = 3, float bias = 4, float gap = 4, bool hz60 = false)
         { return SlotSetting { pedalTesla, true, { { power, arc, dist, mix, ontime, rate, track, dyn, bias, gap }, { coil == plasma, coil == sparkGap, hz60 } } }; };
+    static auto oil = [] (float echo, float reverb, float direct, float time, float oilHeat, bool isLong, bool isShort) { return SlotSetting { pedalOilCan, true, { { echo, reverb, direct, time, oilHeat }, { isLong, isShort } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
         { "Gold Push",     { gold (7.5f, 6, 10, true) }, 0 },
@@ -64,6 +65,12 @@ const PedalConfig& pedalConfig()
         { "Half Thunder",  { tesla (interrupter, 6, 4, 3, 5, 5, 6.2f, 7, 4) }, 4 },
         { "Burning Plasma", { tesla (plasma, 6, 7, 3, 10, 4.7f, 6.2f, 7, 3, 3) }, -3.4f },
         { "Mains Spark",   { tesla (sparkGap, 7, 4, 5, 10) }, -1.4f },
-        { "Synth In A Storm", { synth (6, 6, 3, 0, 5, 0, 5, 8, 3, 5), tesla (interrupter, 6, 4, 3, 5) }, 2.6f } } };
+        { "Synth In A Storm", { synth (6, 6, 3, 0, 5, 0, 5, 8, 3, 5), tesla (interrupter, 6, 4, 3, 5) }, 2.6f },
+        { "Sixties Slap",  { oil (7, 3.5f, 6, 5, 3, true, false) }, 3.6f },
+        { "Liquid Chamber", { oil (8, 7, 5, 5, 6, true, true) }, 5 },
+        { "Hot Oil Vibrato", { oil (10, 1, 0, 3, 10, false, true) }, 5 },
+        { "Slow Tide",     { oil (8.5f, 6.5f, 5.5f, 8, 5, true, false) }, 3.6f },
+        { "Runaway Can",   { oil (8, 8.6f, 5, 6.5f, 7, true, false) }, -9 },
+        { "Rodent In Oil", { rat (4, 4, 4), oil (8, 6, 5, 7, 5, true, false) }, -2.5f } } };
     return c;
 }

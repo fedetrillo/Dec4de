@@ -1,5 +1,6 @@
 #include "PedalDef.h"
 #include "../dsp/MicroSynth.h"
+#include "../dsp/OilCan.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -266,6 +267,18 @@ struct TeslaVoice : Voice<TeslaVoice>
     float turn() const override { return (float) std::min (1.0, c.sparkActivity()); }
 };
 
+// 0 dBFS = 0.5 V in, as a guitar into the valve
+struct OilCanVoice : Voice<OilCanVoice>
+{
+    decade::OilCan c;
+    static decade::OilCan::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, { k.sw[0], k.sw[1] } }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.4 * c.process (0.5 * x[i])); }
+    float turn() const override { return (float) c.phase(); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -333,6 +346,11 @@ const std::vector<PedalDef>& allPedals()
             { { { 116, 426, 560, 138 }, "tesla_plasma_jpg", true }, { { 116, 426, 560, 138 }, "tesla_gap_jpg", true }, { { 622, 471, 42, 54 }, "tesla_60hz_jpg", true } }, { { 452, 430, 82, 32 }, { 540, 430, 132, 32 }, { 618, 464, 52, 74 } },
             { { 454, 588, 48, 48 }, "tesla_led_on_jpg", true }, { 396, 612 }, { { 0, "INTERRUPTER: a burst for every cycle of the note", { 120, 430, 326, 32 } } }, { { 118, 42, 556, 286 }, "tesla_lit_jpg", 1 },
             { 86, 0, 620, 700 }, { { 128, 52, 536, 266 }, { 396, 97 }, 72, 30, { { 190, 166 }, { 602, 166 } } } } },
+        { "01L C4N", "Oil can echo", { "ECHO LEVEL", "REVERB LEVEL: the repeats, up to running away", "DIRECT", "TIME: the middle is the real one", "OIL: cold and dull to hot and swaying" }, { "LONG", "SHORT" },
+          { { 7, 4, 6, 5, 4 }, { true, false } }, make<OilCanVoice>,
+          { "oil_panel_jpg", "oil_panel_jpg", { { 176, 206, "oil_knob_jpg" }, { 286, 206, "oil_knob_jpg" }, { 508, 206, "oil_knob_jpg" }, { 176, 388, "oil_knob_aqua_jpg" }, { 286, 388, "oil_knob_aqua_jpg" } }, 84.0f, 84.0f,
+            { { { 342, 154, 40, 80 }, "oil_long_jpg", true }, { { 412, 154, 40, 80 }, "oil_short_jpg", true } }, { { 338, 130, 48, 106 }, { 408, 130, 48, 106 } },
+            { { 482, 554, 48, 48 }, "oil_led_on_jpg", true }, { 426, 578 }, {}, { { 542, 208, 184, 184 }, "oil_can_jpg", 16 }, { 86, 0, 680, 700 } } },
     };
     return p;
 }
