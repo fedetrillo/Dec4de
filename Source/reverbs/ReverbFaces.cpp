@@ -120,6 +120,19 @@ public:
 private:
     SpringWindow springs;
 };
+
+class JoltFace : public BoxFace
+{
+public:
+    explicit JoltFace (ReverbSuiteProcessor& p) : BoxFace (p, "jolt_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("sr_range", "jolt_knob_range_jpg", 246, 200, 54, "Range: which notes the springs give back. BASS is dark, NORMAL has them all, TREBLE rings high");
+        knob ("sr_intensity", "jolt_knob_intensity_jpg", 366, 200, 84, "Intensity: the springs come up while the straight sound goes down. At OFF the springs are cut off");
+        lamp ("jolt_led_on_jpg", { 72, 174, 52, 52 }, [this] { return on ("power"); }); lamp ("jolt_power_on_jpg", { 118, 176, 68, 48 }, [this] { return on ("power"); }); lamp ("jolt_wet_on_jpg", { 504, 588, 32, 32 }, [this] { return on ("sr_reverb"); });
+        press ({ 118, 172, 68, 70 }, kFootTip, [this] { toggle ("power"); });
+        press ({ 480, 494, 80, 170 }, "Reverb: the foot pedal stops feeding the springs, and what is ringing dies away by itself, as in the original", [this] { toggle ("sr_reverb"); });
+    }
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -129,6 +142,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::jolt:     return std::make_unique<JoltFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
