@@ -803,7 +803,7 @@ const std::vector<PedalDef>& allPedals()
         { "S3RM0N", "Compressor that holds every note", PedalKind::dynamics, { "VOL", "SUSTAIN: how soft a note is still brought up" }, { "ATTACK: FAST, squashes it all and roughens it", "ATTACK: SLOW, the pick gets through and the note breathes", "TIGHT: half the bass" },
           { { 4.2f, 5 }, {} }, make<SermonVoice>,
           { "sermon_panel_jpg", "sermon_panel_jpg", { { 200, 146, "sermon_knob_jpg" }, { 360, 146, "sermon_knob_jpg" } }, 120.0f, 104.0f,
-            { { { 256, 226, 48, 84 }, "sermon_fast_jpg", true }, { { 256, 226, 48, 84 }, "sermon_slow_jpg", true }, { { 350, 460, 48, 88 }, "sermon_tight_jpg", true } }, { { 256, 226, 112, 32 }, { 256, 278, 112, 32 }, { 338, 438, 72, 132 } },
+            { { { 244, 226, 92, 100 }, "sermon_fast_jpg", true }, { { 244, 226, 92, 100 }, "sermon_slow_jpg", true }, { { 330, 454, 92, 110 }, "sermon_tight_jpg", true } }, { { 256, 226, 112, 32 }, { 256, 278, 112, 32 }, { 338, 438, 72, 132 } },
             { { 162, 480, 48, 48 }, "sermon_led_on_jpg", true }, { 280, 504 }, { { 0, "ATTACK: MED, the drawing's", { 256, 258, 112, 20 } } } } },
     };
     return p;
