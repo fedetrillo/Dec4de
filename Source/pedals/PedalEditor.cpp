@@ -31,7 +31,7 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const bool treadle = ! l.knobs[k].film.isEmpty(), fader = l.knobs[k].travel > 0.0f || treadle; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
-        auto* sl = knobs.add (new Film); sl->setSliderStyle (fader ? Slider::RotaryVerticalDrag : Slider::RotaryHorizontalVerticalDrag); sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0); sl->setMouseDragSensitivity (220);
+        auto* sl = knobs.add (new Film); sl->setSliderStyle (l.knobs[k].across ? Slider::RotaryHorizontalDrag : fader ? Slider::RotaryVerticalDrag : Slider::RotaryHorizontalVerticalDrag); sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0); sl->setMouseDragSensitivity (220);
         sl->moved = [this, k] { repaint (place (knobArea (k)).getSmallestIntegerContainer()); };
         sl->setPopupDisplayEnabled (true, true, nullptr); sl->setTooltip (d.knobs[k]);
         knobAtt.add (new AudioProcessorValueTreeState::SliderAttachment (s, PedalProcessor::id (slot, "k" + String (k + 1)), *sl));
@@ -55,7 +55,7 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
 Rectangle<float> PedalView::knobArea (size_t k) const
 {
     const auto& n = def.look.knobs[k]; const float c = def.look.knobCell; if (! n.film.isEmpty()) return n.film;
-    return n.travel > 0.0f ? Rectangle<float> (60, n.travel + 60).withCentre ({ n.x, n.y }) : Rectangle<float> (c, c).withCentre ({ n.x, n.y });
+    return n.travel > 0.0f ? (n.across ? Rectangle<float> (n.travel + 60, 60) : Rectangle<float> (60, n.travel + 60)).withCentre ({ n.x, n.y }) : Rectangle<float> (c, c).withCentre ({ n.x, n.y });
 }
 void PedalView::resized()
 {
@@ -117,7 +117,8 @@ void PedalView::paint (Graphics& g)
         if (! l.knobs[k].film.isEmpty()) continue;
         if (l.knobs[k].travel > 0.0f)
         {
-            const auto cap = place (Rectangle<float> ((float) im.getWidth() / 2, (float) im.getHeight() / 2).withCentre ({ l.knobs[k].x, l.knobs[k].y + l.knobs[k].travel * (0.5f - (float) knobs[(int) k]->getValue() / 10.0f) }));
+            const float up = l.knobs[k].travel * ((float) knobs[(int) k]->getValue() / 10.0f - 0.5f); const bool across = l.knobs[k].across;
+            const auto cap = place (Rectangle<float> ((float) im.getWidth() / 2, (float) im.getHeight() / 2).withCentre ({ l.knobs[k].x + (across ? up : 0.0f), l.knobs[k].y - (across ? 0.0f : up) }));
             for (int i = 4; i > 0; --i) { g.setColour (Colours::black.withAlpha (0.13f)); g.fillRoundedRectangle (cap.expanded ((float) i * 0.8f * scale).translated (3.0f * scale, 5.0f * scale), 5.0f * scale); }
             Graphics::ScopedSaveState keep (g); Path p; p.addRoundedRectangle (cap, 4.0f * scale); g.reduceClipRegion (p); g.setOpacity (1.0f); g.drawImage (im, cap);
             continue;
