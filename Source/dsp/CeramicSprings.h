@@ -32,18 +32,12 @@ public:
     void prepare (double rate)
     {
         fs = rate; slew = 1.0 - std::exp (-32.0 / (0.012 * rate)); cut = 1.0 - std::exp (-1.0 / (0.003 * rate));
-        bright.setHighShelf (rate, 2200.0, 6.0); pickHp.setLowPass (rate, 1.0 / (2 * kPi * 1e6 * kBlock)); tank.prepare (rate); reset();
+        bright.setHighShelf (rate, 2200.0, 6.0); pickHp.setLowPass (rate, 1.0 / (2 * kPi * 1e6 * kBlock)); tank.prepare (rate); settle(); reset();
     }
     void reset()
     {
         p = want; hot = p.strong ? 1.0 : 0.0; open = p.springs ? 1.0 : 0.0; tick = 0; tank.reset(); bright.reset(); pickHp.reset(); miller = 0; pots();
-        // at rest: let the bias find itself with the capacitors open, then charge them with it
-        vb = 235; k1 = 1.25; k2 = 6; k3 = 2.8; p1 = p2 = 110; g1 = n = 0; double a, b;
-        for (int i = 0; i < 4000; ++i)
-        {
-            const double i1 = fast::triode (-k1, p1 - k1, a, b), i2 = mahaffay::korenD (mahaffay::ECC82, -k2, p2 - k2, a, b), i3 = fast::triode (-k3, vb - k3, a, b);
-            p1 += 0.05 * (vb - 220e3 * i1 - p1); k1 += 0.05 * (2.2e3 * i1 - k1); p2 += 0.05 * (vb - 100e3 * i2 - p2); k2 += 0.05 * (4.7e3 * i2 - k2); k3 += 0.05 * (10e3 * i3 - k3); vb += 0.05 * (kRaw - 68e3 * (i1 + i2 + i3) - vb);
-        }
+        vb = still[0]; k1 = still[1]; k2 = still[2]; k3 = still[3]; p1 = still[4]; p2 = still[5]; g1 = n = 0; pick = 0;
         c1 = p1; j1 = 0; c2 = p2; block = 0; j2 = 0; c3 = k3;
     }
     void set (const Params& np) { want = np; }      // every chunk; the pot glides by itself
@@ -89,6 +83,17 @@ public:
 private:
     static constexpr double kRaw = 360.0, kBlock = 2e-9, kPick = 1.0;
 
+    // the voltages at rest: the bias finds itself with the capacitors open
+    void settle()
+    {
+        vb = 235; k1 = 1.25; k2 = 6; k3 = 2.8; p1 = p2 = 110; double a, b;
+        for (int i = 0; i < 4000; ++i)
+        {
+            const double i1 = fast::triode (-k1, p1 - k1, a, b), i2 = mahaffay::korenD (mahaffay::ECC82, -k2, p2 - k2, a, b), i3 = fast::triode (-k3, vb - k3, a, b);
+            p1 += 0.05 * (vb - 220e3 * i1 - p1); k1 += 0.05 * (2.2e3 * i1 - k1); p2 += 0.05 * (vb - 100e3 * i2 - p2); k2 += 0.05 * (4.7e3 * i2 - k2); k3 += 0.05 * (10e3 * i3 - k3); vb += 0.05 * (kRaw - 68e3 * (i1 + i2 + i3) - vb);
+        }
+        still[0] = vb; still[1] = k1; still[2] = k2; still[3] = k3; still[4] = p1; still[5] = p2;
+    }
     double drawn() const { double d; return mahaffay::gridD (n - k2, d); }
     static double held (double v, double r, double g, double k)      // a grid behind a resistor: it draws when it goes positive
     {
@@ -107,7 +112,7 @@ private:
     }
 
     double fs = 96000, slew = 0.1, cut = 0.01, hot = 0, open = 1, into = 0.76, source = 52e3, millerK = 1, miller = 0, wetGain = 0, dryGain = 0;
-    double vb = 235, k1 = 1.25, k2 = 6, k3 = 2.8, p1 = 110, p2 = 110, g1 = 0, n = 0, c1 = 0, j1 = 0, c2 = 0, j2 = 0, block = 0, c3 = 0, pick = 0;
+    double vb = 235, k1 = 1.25, k2 = 6, k3 = 2.8, p1 = 110, p2 = 110, g1 = 0, n = 0, c1 = 0, j1 = 0, c2 = 0, j2 = 0, block = 0, c3 = 0, pick = 0, still[6] {};
     unsigned tick = 0; Params p, want; SpringTank tank; Biquad bright; OnePole pickHp;
 };
 } // namespace decade

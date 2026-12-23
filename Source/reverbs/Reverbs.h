@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/BlendSprings.h"
+#include "../dsp/CeramicSprings.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/SuitcaseReverb.h"
 #include "../vintageroom/VrEngine.h"
@@ -18,13 +19,13 @@ namespace reverbs
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { room, surf, suitcase, kicker, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "V1NT4GE R00M", "S0L1D SURF", "M4L3T4", "SPR1NG K1CK" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "a speaker in a room, two mics and a tape machine's preamp", "ten transistors that push a current into the springs", "two valves in a box with a handle", "a stage reverb from a magazine, to play and to hit" }; return n; }
+enum Model { room, surf, suitcase, kicker, neptune, kModels };
+inline const juce::StringArray& modelNames() { static const juce::StringArray n { "V1NT4GE R00M", "S0L1D SURF", "M4L3T4", "SPR1NG K1CK", "N3PTUN0" }; return n; }
+inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "a speaker in a room, two mics and a tape machine's preamp", "ten transistors that push a current into the springs", "two valves in a box with a handle", "a stage reverb from a magazine, to play and to hit", "three valves, one knob, and springs held by ceramic" }; return n; }
 
 enum class Kind { rooms, valves, transistors, digital, kKinds };
 inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
-inline Kind kindOf (int m) { return m == room ? Kind::rooms : m == suitcase ? Kind::valves : Kind::transistors; }
+inline Kind kindOf (int m) { return m == room ? Kind::rooms : m == suitcase || m == neptune ? Kind::valves : Kind::transistors; }
 inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline const std::vector<int>& menuOrder()
@@ -159,9 +160,21 @@ private:
     std::atomic<float> *direct, *reverb, *dwell, *old, *kill;
 };
 
+class NeptuneMachine : public SpringMachine<decade::CeramicSprings>
+{
+public:
+    explicit NeptuneMachine (State& s) { reverb = s.getRawParameterValue ("ne_reverb"); strong = s.getRawParameterValue ("ne_strong"); foot = s.getRawParameterValue ("ne_foot"); }
+protected:
+    decade::CeramicSprings::Params params (const Common& c) const override { return { reverb->load() * 0.1, c.original, foot->load() > 0.5f, strong->load() > 0.5f }; }
+    double makeUp() const override { return 1.7; }
+    double kickWeight() const override { return 70.0; }           // what its far block hears is small
+private:
+    std::atomic<float> *reverb, *strong, *foot;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<RoomMachine> (s), std::make_unique<SurfMachine> (s), std::make_unique<SuitcaseMachine> (s), std::make_unique<KickerMachine> (s) };
+    return { std::make_unique<RoomMachine> (s), std::make_unique<SurfMachine> (s), std::make_unique<SuitcaseMachine> (s), std::make_unique<KickerMachine> (s), std::make_unique<NeptuneMachine> (s) };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace reverbs

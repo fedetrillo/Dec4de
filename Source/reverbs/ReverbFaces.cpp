@@ -120,6 +120,20 @@ public:
 private:
     SpringWindow springs;
 };
+
+class NeptuneFace : public BoxFace
+{
+public:
+    explicit NeptuneFace (ReverbSuiteProcessor& p) : BoxFace (p, "nep_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("ne_reverb", "nep_knob_jpg", 212, 298, 84, "Reverberation: 0 is only the straight sound, 10 only the springs. There is plenty from 1 on, as in the original");
+        lamp ("nep_strong_jpg", { 0, 190, 136, 178 }, [this] { return on ("ne_strong"); }); lamp ("nep_power_on_jpg", { 572, 260, 96, 84 }, [this] { return on ("power"); });
+        lamp ("nep_led_on_jpg", { 412, 250, 52, 52 }, [this] { return on ("power"); }); lamp ("nep_wet_on_jpg", { 334, 590, 32, 32 }, [this] { return on ("ne_foot"); });
+        press ({ 290, 540, 120, 150 }, "Foot switch: silences the springs, as the original's own", [this] { toggle ("ne_foot"); });
+        press ({ 50, 195, 90, 150 }, "Which jack you are plugged into: NORMAL, or STRONG for hot signals, which stays cleaner", [this] { toggle ("ne_strong"); });
+        press ({ 572, 260, 96, 84 }, "Mains: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -129,6 +143,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
