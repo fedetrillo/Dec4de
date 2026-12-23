@@ -143,7 +143,8 @@ int main (int argc, char** argv)
     struct C { const char* id; int x, y, dy; }; struct F { int model, left; std::vector<C> controls; };
     for (const F& f : std::vector<F> { { surf, 86, { { "sf_gain", 188, 266, -60 }, { "sf_blend", 291, 266, 60 }, { "sf_tone", 394, 266, 60 }, { "sf_reverb", 236, 566, 0 }, { "power", 476, 566, 0 } } },
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
-                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } } })
+                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
+                                     })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)

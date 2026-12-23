@@ -18,13 +18,47 @@ namespace reverbs
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { room, surf, suitcase, kicker, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "V1NT4GE R00M", "S0L1D SURF", "M4L3T4", "SPR1NG K1CK" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "a speaker in a room, two mics and a tape machine's preamp", "ten transistors that push a current into the springs", "two valves in a box with a handle", "a stage reverb from a magazine, to play and to hit" }; return n; }
+enum Model
+{
+    room,
+    surf,
+    suitcase,
+    kicker,
+    kModels
+};
+inline const juce::StringArray& modelNames()
+{
+    static const juce::StringArray n {
+        "V1NT4GE R00M",
+        "S0L1D SURF",
+        "M4L3T4",
+        "SPR1NG K1CK",
+    };
+    return n;
+}
+inline const juce::StringArray& modelNotes()
+{
+    static const juce::StringArray n {
+        "a speaker in a room, two mics and a tape machine's preamp",
+        "ten transistors that push a current into the springs",
+        "two valves in a box with a handle",
+        "a stage reverb from a magazine, to play and to hit",
+    };
+    return n;
+}
 
 enum class Kind { rooms, valves, transistors, digital, kKinds };
 inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
-inline Kind kindOf (int m) { return m == room ? Kind::rooms : m == suitcase ? Kind::valves : Kind::transistors; }
+inline Kind kindOf (int m)
+{
+    static const Kind k[kModels] {
+        Kind::rooms,
+        Kind::transistors,
+        Kind::valves,
+        Kind::transistors,
+    };
+    return k[m];
+}
 inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline const std::vector<int>& menuOrder()
@@ -161,7 +195,12 @@ private:
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<RoomMachine> (s), std::make_unique<SurfMachine> (s), std::make_unique<SuitcaseMachine> (s), std::make_unique<KickerMachine> (s) };
+    return {
+        std::make_unique<RoomMachine> (s),
+        std::make_unique<SurfMachine> (s),
+        std::make_unique<SuitcaseMachine> (s),
+        std::make_unique<KickerMachine> (s),
+    };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace reverbs
