@@ -36,6 +36,7 @@ public:
     SizeButton sizeBtn;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void openMenu (int slot) { slots[slot]->menu(); }      // the pedals to choose from
 private:
     struct SlotView : juce::Component
     {

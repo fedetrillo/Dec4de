@@ -37,9 +37,14 @@ struct PedalLook
     struct Arcs { juce::Rectangle<float> room; juce::Point<float> top; float rx = 0, ry = 0; juce::Point<float> balls[2]; } arcs {};      // the window of the Tesla coil: its toroid, and the balls it strikes. Its spin picture is the window lit
 };
 
+// The menu groups the pedals by these, in this order and in columns; the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
+enum class PedalKind { fuzz, drive, octave, motion, space, dynamics };
+constexpr int kKinds = 6;
+const char* kindName (PedalKind);
+
 struct PedalDef
 {
-    const char* name; const char* blurb;
+    const char* name; const char* blurb; PedalKind kind;
     std::vector<const char*> knobs; std::vector<const char*> switches;   // their names
     PedalVoice::Controls defaults;
     std::unique_ptr<PedalVoice> (*make)();

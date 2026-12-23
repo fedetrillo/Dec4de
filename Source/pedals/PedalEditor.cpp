@@ -184,8 +184,16 @@ void PedalWindow::SlotView::mouseUp (const MouseEvent& e)
 }
 void PedalWindow::SlotView::menu()
 {
-    PopupMenu m; m.addSectionHeader (type > 0 ? "CHANGE PEDAL" : "ADD PEDAL"); const auto& all = allPedals();
-    for (int i = 0; i < (int) all.size(); ++i) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
+    PopupMenu m; const auto& all = allPedals(); const int tall = ((int) all.size() + kKinds) / 3 + 1;      // three columns, a kind never split between two
+    int rows = 0, columns = 1;
+    for (int k = 0; k < kKinds; ++k)
+    {
+        const int here = (int) std::count_if (all.begin(), all.end(), [k] (const PedalDef& d) { return (int) d.kind == k; });
+        if (here == 0) continue;
+        if (rows > 0 && rows + here > tall && columns < 3) { m.addColumnBreak(); rows = 0; ++columns; }
+        m.addSectionHeader (kindName ((PedalKind) k)); rows += here + 1;
+        for (int i = 0; i < (int) all.size(); ++i) if ((int) all[(size_t) i].kind == k) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
+    }
     m.setLookAndFeel (&ed.lnf);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.putPedal (safe->index, r); } });
 }
