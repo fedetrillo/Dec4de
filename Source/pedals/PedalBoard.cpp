@@ -200,7 +200,7 @@ const PedalConfig& pedalConfig()
         { "Zipped Up",     { zip (3.3f, 3, 4, 7, 2, 2, true) }, 0 },
         { "Low Rider",     { zip (5.6f, 8, 6, 7, 0, 2, false, false, false, true) }, 0 },
         { "Stuck Zipper",  { zip (3.8f, 7, 7, 8, 3, 3, false, true) }, 0 },
-        { "Broken Zip",    { rat (5, 4, 5), zip (4, 6, 6, 5, 0, 0) }, 0 },
+        { "Broken Zip",    { rat (5, 4, 5), zip (4, 6, 6, 5, 0, 0) }, -11 },
     } };
     return c;
 }
