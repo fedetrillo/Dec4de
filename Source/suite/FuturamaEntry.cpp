@@ -76,7 +76,7 @@ private:
 
 AmpDef futuramaAmp()
 {
-    return { "fu_", "FUTUR4M4", "British 6 W class A head of 1964: one ECC83, one EL84, no feedback", tagClean | tagCrunch, decade::SpeakerBank::in12,
+    return { "fu_", "B4SS1ST", "British 6 W class A head of 1964: one ECC83, one EL84, no feedback", tagClean | tagCrunch, decade::SpeakerBank::in12,
              { -5.5f, 5.5f, -6.5f, -5.5f, -9, -9.5f, -10.5f, -11 },
              &futuramakit::presets, &futuramakit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<FuturamaVoice> (s, p); },

@@ -1,4 +1,4 @@
-// FuturamaAmp.h - FUTUR4M4: a small British valve head for bass of 1963-64, whole circuit, from its factory drawing
+// FuturamaAmp.h - B4SS1ST: a small British valve head for bass of 1963-64, whole circuit, from its factory drawing
 // (D74, "Bassist Minor"): one ECC83, one EL84 in class A, an EZ80, two volumes, one tone knob, no negative feedback.
 //
 //   INPUT 1, 2   each into its own VOLUME 1M; the two wipers meet at V1a's grid through 47k each.

@@ -1,6 +1,6 @@
 #pragma once
 
-// What the FUTUR4M4 is made of besides its circuit: its own parameters and the factory presets. The ids
+// What the B4SS1ST is made of besides its circuit: its own parameters and the factory presets. The ids
 // get a prefix in the suite.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../dsp/FactoryPreset.h"

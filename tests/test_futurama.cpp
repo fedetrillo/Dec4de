@@ -1,4 +1,4 @@
-// FUTUR4M4 (small British class A head for bass): idle voltages, gains, knobs, power, response, recovery, stability, speed.
+// B4SS1ST (small British class A head for bass): idle voltages, gains, knobs, power, response, recovery, stability, speed.
 //   g++ -std=c++17 -O3 -fno-math-errno -ffp-contract=fast -o t tests/test_futurama.cpp && ./t
 #include "../Source/dsp/FuturamaAmp.h"
 #include <chrono>

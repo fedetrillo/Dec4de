@@ -15,7 +15,7 @@ private:
     juce::ParameterAttachment att;
 };
 
-// FUTUR4M4's front: a sunk black panel with gold print behind a chrome frame, in black leathercloth with gilt vents.
+// B4SS1ST's front: a sunk black panel with gold print behind a chrome frame, in black leathercloth with gilt vents.
 class FuturamaFace : public AmpFace
 {
 public:
