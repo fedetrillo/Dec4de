@@ -33,7 +33,7 @@ public:
         double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
         bool stereo = false;                                              // two machines side by side
     };
-    static constexpr double kSpeed = 19.0, kStockMs = 263.0, kMaxSeconds = 4.0;
+    static constexpr double kSpeed = 19.0, kStockMs = 263.0, kMinMs = 30.0, kMaxMs = 500.0, kMaxSeconds = 4.0;
 
     void prepare (double sampleRate)
     {
@@ -121,7 +121,7 @@ private:
     static double par2 (double a, double b) { return a * b / (a + b); }
     // a pot of R ohms at k with its wiper loaded: wiper volts per volt at its top
     static double divider (double k, double R, double load) { const double dn = par2 (R * k + 1.0, load); return dn / (dn + R * (1.0 - k)); }
-    double stretch() const { return std::clamp (par.timeMs, 40.0, 3500.0) / kStockMs; }
+    double stretch() const { return std::clamp (par.timeMs, 20.0, 3500.0) / kStockMs; }
     static constexpr double kGapCm = kSpeed * kStockMs * 0.001;
 
     void inputNet (Side& s)

@@ -522,6 +522,92 @@ set(ECHO_SOURCES
     Source/ui/Common.cpp)
 target_sources(EchoSuite PRIVATE ${ECHO_SOURCES})
 
+# ---- V1NT4GE R00M: a speaker in a room, its microphones and the TK46 preamp
+juce_add_binary_data(Tk46Data HEADER_NAME Tk46Data.h NAMESPACE Tk46Data SOURCES
+    Resources/denoise/Anton-Regular.ttf
+    Resources/denoise/FiraSans-Medium.ttf
+    Resources/denoise/FiraSans-SemiBold.ttf
+    Resources/tk46/stage.jpg
+    Resources/tk46/knob_big.jpg
+    Resources/tk46/knob_small.jpg)
+set_target_properties(Tk46Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ---- V1NT4GE R00M: speaker in a room picked up by a mic pair, the TK46 mic preamp and a FET compressor on the return
+juce_add_plugin(VintageRoom
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.vintageroom"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Vrm1
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "V1NT4GE R00M"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Reverb)
+
+set(ROOM_SOURCES
+    Source/vintageroom/VrEngine.cpp
+    Source/vintageroom/VrBody.cpp)
+target_sources(VintageRoom PRIVATE
+    Source/vintageroom/VrProcessor.cpp
+    Source/vintageroom/VrEditor.cpp
+    ${ROOM_SOURCES}
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+
+# ---- ZURR4 R3V3RB: the reverbs in one plugin
+juce_add_plugin(ReverbSuite
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.reverbsuite"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Rs01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "ZURR4 R3V3RB"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Reverb)
+
+juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE ReverbSuiteImg SOURCES
+    Resources/pedals/blend_panel.jpg
+    Resources/pedals/blend_knob_gain.jpg
+    Resources/pedals/blend_knob_blend.jpg
+    Resources/pedals/blend_knob_tone.jpg
+    Resources/pedals/blend_led_on.jpg
+    Resources/pedals/blend_wet_on.jpg
+    Resources/pedals/case_panel.jpg
+    Resources/pedals/case_knob_intensity.jpg
+    Resources/pedals/case_knob_normal.jpg
+    Resources/pedals/case_knob_dwell.jpg
+    Resources/pedals/case_led_on.jpg
+    Resources/pedals/case_mike.jpg
+    Resources/pedals/case_reverb_on.jpg
+    Resources/pedals/spring_panel.jpg
+    Resources/pedals/spring_knob.jpg
+    Resources/pedals/spring_led_on.jpg
+    Resources/pedals/spring_1976.jpg
+    Resources/pedals/spring_kill.jpg
+    Resources/pedals/spring_window.jpg)
+set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+set(REVERB_SOURCES
+    Source/reverbs/ReverbSuiteProcessor.cpp
+    Source/reverbs/ReverbSuiteEditor.cpp
+    Source/reverbs/ReverbFaces.cpp
+    Source/echomini/EchoWidgets.cpp
+    ${ROOM_SOURCES}
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+target_sources(ReverbSuite PRIVATE ${REVERB_SOURCES})
+
 # ---- SP0RTSM4N: two-channel 2x 6L6, 2x12" valve amp with tremolo and spring reverb (S6698), whole circuit
 juce_add_plugin(Sportsman
     COMPANY_NAME "Zurra"
@@ -668,7 +754,19 @@ juce_add_binary_data(EchoSuiteImg HEADER_NAME EchoSuiteImg.h NAMESPACE EchoSuite
     Resources/echoes/swiss_panel.jpg
     Resources/echoes/swiss_down.jpg
     Resources/echoes/swiss_reel.jpg
-    Resources/echoes/swiss_knob.jpg)
+    Resources/echoes/swiss_knob.jpg
+    Resources/echoes/siren_panel.jpg
+    Resources/echoes/siren_down.jpg
+    Resources/echoes/siren_tape.jpg
+    Resources/echoes/siren_knob.jpg
+    Resources/echoes/siren_slide.png
+    Resources/echoes/milan_panel.jpg
+    Resources/echoes/milan_down.jpg
+    Resources/echoes/milan_knob.jpg
+    Resources/echoes/duette_panel.jpg
+    Resources/echoes/duette_down.jpg
+    Resources/echoes/duette_knob.jpg
+    Resources/echoes/duette_delay.jpg)
 set_target_properties(EchoSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE SportsmanImg SOURCES
@@ -694,7 +792,7 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51 EchoSuite)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -723,6 +821,8 @@ target_link_libraries(Suprem PRIVATE SupremImg)
 target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
 target_link_libraries(EchoSuite PRIVATE EchoSuiteImg EchoMiniImg)
+target_link_libraries(VintageRoom PRIVATE Tk46Data)
+target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg Tk46Data)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
@@ -857,7 +957,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     foreach(p PedalBoard Gold51)
-        juce_add_console_app(Render${p} PRODUCT_NAME "Render${p}")
+    juce_add_console_app(Render${p} PRODUCT_NAME "Render${p}")
         target_sources(Render${p} PRIVATE tests/render_pedals.cpp Source/pedals/${p}.cpp ${PEDAL_SOURCES})
         target_compile_options(Render${p} PRIVATE -fno-math-errno -ffp-contract=fast)
         target_compile_definitions(Render${p} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="${p}")
@@ -870,10 +970,22 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderEchoMini PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="3CH0 M1N1")
     target_link_libraries(RenderEchoMini PRIVATE EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderVintageRoom PRODUCT_NAME "RenderVintageRoom")
+    target_sources(RenderVintageRoom PRIVATE tests/render_vintageroom.cpp Source/vintageroom/VrProcessor.cpp Source/vintageroom/VrEditor.cpp ${ROOM_SOURCES} Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_compile_options(RenderVintageRoom PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderVintageRoom PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="V1NT4GE R00M")
+    target_link_libraries(RenderVintageRoom PRIVATE Tk46Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderReverbSuite PRODUCT_NAME "RenderReverbSuite")
+    target_sources(RenderReverbSuite PRIVATE tests/render_reverbsuite.cpp ${REVERB_SOURCES})
+    target_compile_options(RenderReverbSuite PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderReverbSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 R3V3RB")
+    target_link_libraries(RenderReverbSuite PRIVATE ReverbSuiteImg Tk46Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoSuite PRODUCT_NAME "RenderEchoSuite")
     target_sources(RenderEchoSuite PRIVATE tests/render_echosuite.cpp ${ECHO_SOURCES})
     target_compile_options(RenderEchoSuite PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderEchoSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 3CH0")
+    target_compile_definitions(RenderEchoSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 3CH0")
     target_link_libraries(RenderEchoSuite PRIVATE EchoSuiteImg EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSportsman PRODUCT_NAME "RenderSportsman")
