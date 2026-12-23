@@ -27,7 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
-    static auto tromb = [] (float brass, float sens, float bass, bool two = false, bool harm = false) { return SlotSetting { pedalTrombone, true, { { brass, sens, bass }, { two, harm } } }; };
+    static auto tromb = [] (float brass, float sens, float bass, bool two = false, bool harm = false, bool full = false) { return SlotSetting { pedalTrombone, true, { { brass, sens, bass }, { two, harm, full } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -117,6 +117,7 @@ const PedalConfig& pedalConfig()
         { "Scooped Brass", { tromb (5, 7, 6, true) }, 2.5f },
         { "Muted Horn",    { tromb (6, 1.5f, 6) }, -4.5f },
         { "Acid Tuba",     { tromb (7, 10, 10, true, true) }, -5 },
-        { "Squeezed Section", { opto (7, 7.5f), tromb (5, 7, 7) }, -6 } } };
+        { "Squeezed Section", { opto (7, 7.5f), tromb (5, 7, 7) }, -6 },
+        { "Full Tuba",     { tromb (4, 6, 6, false, false, true) }, -1.5f } } };
     return c;
 }

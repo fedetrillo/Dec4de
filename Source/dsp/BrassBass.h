@@ -13,6 +13,9 @@
 //           10k. HARMONIC 2 adds 82k from before the filter: the octave whole
 //   out     10k from each volume, 1u, Q2 (470k, 10k, 470) and a follower, 4k7; 1u
 //
+// Added: BODY. As drawn, 0.1u into the 5k that Q1 shows takes 12 dB off the low E of the clean string; FULL makes that one 1u, and the two of 1u
+// on the way to the mixer 4.7u. The brass gets the lows too, and speaks sooner down there.
+//
 // The redrawn schematic leaves the far end of the twin T in the air, and then it hardly filters. Builders found the line that is missing: from
 // the junction of R28 and C12 up to that of C10 and R25 (freestompboxes.org, "the corrections", quoted on TalkBass); and it makes sense of it.
 // The drawing says that the transformer is unknown and that a 10k CT to 10k CT serves: it is the 42TM018 the clones use, 5 H, 550 and 500 ohms.
@@ -28,7 +31,7 @@ namespace decade
 class BrassBass
 {
 public:
-    struct Params { double brass = 0.5, sensitivity = 0.5, bass = 0.5; bool brass2 = false, harmonic2 = false; };      // 0..1
+    struct Params { double brass = 0.5, sensitivity = 0.5, bass = 0.5; bool brass2 = false, harmonic2 = false, full = false; };      // 0..1
 
     void prepare (double rate)
     {
@@ -37,7 +40,7 @@ public:
     void reset()
     {
         now = want; mix = 1.0; wake (on); pots(); levels(); for (int k = 0; k < 2; ++k) level[k] = toLevel[k];
-        a.toRest (ra); b.toRest (rb); d.toRest (rd);
+        body (0.0); a.toRest (ra); b.toRest (rb); d.toRest (rd); body (low = now.full ? 1.0 : 0.0);      // the rest was found with the small ones
     }
     // every 32 samples or so: pots and switches glide
     void set (const Params& p)
@@ -45,6 +48,7 @@ public:
         want = p; if (! built) return;
         const auto glide = [] (double& x, double to, double step) { if (x == to) return false; x = std::abs (to - x) <= step ? to : x + (to > x ? step : -step); return true; };
         bool in = glide (now.sensitivity, p.sensitivity, slew); in = glide (now.bass, p.bass, slew) || in; if (in) pots();
+        if (glide (low, p.full ? 1.0 : 0.0, flip)) body (low);
         if (mix >= 1.0 && (p.brass2 != now.brass2 || p.harmonic2 != now.harmonic2)) { now.brass2 = p.brass2; now.harmonic2 = p.harmonic2; wake (on = 1 - on); mix = 0.0; }
         glide (now.brass, p.brass, slew); glide (mix, 1.0, flip); levels();
     }
@@ -64,10 +68,10 @@ private:
 
     void buildInput (double rate)
     {
-        a = CircuitStage(); auto& k = a; k.setInput ("in", 10e3); k.addRail ("v", 9.0); k.addCapacitor ("in", "b", 0.1e-6);
+        a = CircuitStage(); auto& k = a; k.setInput ("in", 10e3); k.addRail ("v", 9.0); cIn = k.addCapacitor ("in", "b", 0.1e-6);
         k.addResistor ("b", "0", 150e3); k.addResistor ("b", "c", 150e3); k.addResistor ("v", "c", 12e3); k.addResistor ("e", "0", 390.0); k.addNPN ("b", "c", "e", kIs, kBf, kBr); k.addCapacitor ("b", "c", kCb);
         k.addCapacitor ("c", "s", 0.1e-6); sUp = k.addResistor ("s", "sw", 5e3); sDown = k.addResistor ("sw", "0", 5e3); k.addCapacitor ("sw", "q4", 0.1e-6); k.addResistor ("q4", "0", 16e3);      // what Q4 looks like
-        k.addCapacitor ("e", "l", 1e-6); lUp = k.addResistor ("l", "lw", 5e3); lDown = k.addResistor ("lw", "0", 5e3); k.addResistor ("lw", "0", 18e3);      // 10k and the rest of the mixer
+        cClean = k.addCapacitor ("e", "l", 1e-6); lUp = k.addResistor ("l", "lw", 5e3); lDown = k.addResistor ("lw", "0", 5e3); k.addResistor ("lw", "0", 18e3);      // 10k and the rest of the mixer
         nDrive = k.node ("sw"); nClean = k.node ("lw"); k.finalise (rate); k.settle (rate); ra = k.rest();
     }
     void buildDriver (double rate)
@@ -102,10 +106,14 @@ private:
     void wake (int k) { harm[k] = now.harmonic2; switches (f[k], now.brass2, now.harmonic2); f[k].toRest (rf[(now.brass2 ? 1 : 0) + (now.harmonic2 ? 2 : 0)]); }
     void buildOutput (double rate)
     {
-        d = CircuitStage(); auto& k = d; k.setInput ("m", 5e3); k.addRail ("v", 8.0); k.addCapacitor ("m", "b2", 1e-6);
+        d = CircuitStage(); auto& k = d; k.setInput ("m", 5e3); k.addRail ("v", 8.0); cMix = k.addCapacitor ("m", "b2", 1e-6);
         k.addResistor ("b2", "c2", 470e3); k.addResistor ("v", "c2", 10e3); k.addResistor ("e2", "0", 470.0); k.addNPN ("b2", "c2", "e2", kIs, kBf, kBr); k.addCapacitor ("b2", "c2", kCb);
         k.addNPN ("c2", "v", "e3", kIs, kBf, kBr); k.addResistor ("e3", "0", 4.7e3); k.addCapacitor ("e3", "o", 1e-6); k.addResistor ("o", "0", 100e3);
         nOut = k.node ("o"); k.finalise (rate); k.settle (rate); rd = k.rest();
+    }
+    void body (double k)      // a capacitor grows with the voltage it has: no thump
+    {
+        a.setCapacitance (cIn, 0.1e-6 * std::pow (10.0, k)); a.setCapacitance (cClean, 1e-6 * std::pow (4.7, k)); a.rebuild(); d.setCapacitance (cMix, 1e-6 * std::pow (4.7, k)); d.rebuild();
     }
     void pots()
     {
@@ -118,7 +126,7 @@ private:
         for (int k = 0; k < 2; ++k) { const double g = 1.0 / 150e3 + (harm[k] ? 1.0 / 82e3 : 0.0); toLevel[k] = (k == on ? mix : 1.0 - mix) * low / top * (g + 1.0 / kPot) / (g + 1.0 / top); }
     }
 
-    CircuitStage a, b, f[2], d; Rest ra, rb, rf[4], rd; Params want, now; double slew = 0.01, flip = 0.02, ease = 0.03, mix = 1, level[2] {}, toLevel[2] {}; bool built = false, harm[2] {}; int on = 0;
-    int nDrive = 0, nClean = 0, nRing = 0, nBrass = 0, nOut = 0, sUp = 0, sDown = 0, lUp = 0, lDown = 0, t47[2] {}, t22 = 0, rHarm = 0;
+    CircuitStage a, b, f[2], d; Rest ra, rb, rf[4], rd; Params want, now; double slew = 0.01, flip = 0.02, ease = 0.03, mix = 1, low = 0, level[2] {}, toLevel[2] {}; bool built = false, harm[2] {}; int on = 0;
+    int nDrive = 0, nClean = 0, nRing = 0, nBrass = 0, nOut = 0, sUp = 0, sDown = 0, lUp = 0, lDown = 0, t47[2] {}, t22 = 0, rHarm = 0, cIn = 0, cClean = 0, cMix = 0;
 };
 } // namespace decade
