@@ -95,6 +95,12 @@ const PedalPresets& pedalPresets (int type)
             { "Three Chords", { { 6, 7, 6, 6.6f }, {} } }, { "Basement Fuzz", { { 0, 5, 6, 5.2f }, {} } }, { "Safety Pins", { { 10, 9, 8.5f, 4.7f }, {} } }, { "Half And Half", { { 5, 6, 5, 6.9f }, {} } }, { "Low Budget", { { 3, 8, 2, 7.2f }, {} } } });
         put (pedalChainSaw, 0, {
             { "Angry Chain", { { 5.5f, 6, 6, 7 }, {} } }, { "Swedish Saw", { { 2.8f, 10, 10, 10 }, { true } } }, { "Scooped Garage", { { 5.9f, 9, 2, 6 }, {} } }, { "Rusty Chain", { { 5.6f, 4, 7, 2 }, { true } } }, { "Bay Area Rhythm", { { 5.9f, 7, 5.5f, 4 }, {} } } });
+        put (pedalChauffeur, 0, {
+            { "At Your Service", { { 6.4f, 5, 6, 5 }, {} } }, { "Sunday Drive", { { 8.2f, 5.5f, 5, 2 }, {} } }, { "Night Shift", { { 6.2f, 2.5f, 7, 6.5f }, {} } }, { "Fast Lane", { { 5.3f, 7, 6, 7.5f }, {} } },
+            { "Pedal To The Metal", { { 5.4f, 5, 8, 10 }, {} } } });
+        put (pedalMosto, 4, {
+            { "Green Grapes", { { 5, 5, 6, 5, 5 }, {} } }, { "Nashville Must", { { 2.5f, 4, 7, 6, 8.6f }, {} } }, { "Harvest Crunch", { { 7, 6, 5, 6, 3.5f }, {} } }, { "Scooped Barrel", { { 9, 8, 1.5f, 7, 2.9f }, {} } },
+            { "Pressed Hard", { { 10, 10, 10, 10, 1.1f }, {} } }, { "Clean Skin", { { 2, 5, 7, 5, 9.7f }, {} } } });
         put (pedalZip, 3, {
             { "Open Fly", { { 6, 7, 6, 4.1f, 2, 2 }, {} } }, { "Seventy Seven", { { 7, 5, 7, 5.8f, 0, 0 }, {} } }, { "Quick Zip", { { 7, 7, 8, 3.3f, 0, 3 }, { false, false, true, false } } }, { "Zipped Up", { { 3, 4, 7, 3.3f, 2, 2 }, { true } } },
             { "Low Rider", { { 8, 6, 7, 5.6f, 0, 2 }, { false, false, false, true } } }, { "Stuck Zipper", { { 7, 7, 8, 3.8f, 3, 3 }, { false, true } } }, { "Burst Seam", { { 6, 6, 7, 3, 8, 7 }, {} } } });

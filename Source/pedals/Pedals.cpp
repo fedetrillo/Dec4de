@@ -20,6 +20,8 @@
 #include "../dsp/BlendSprings.h"
 #include "../dsp/Punkifier.h"
 #include "../dsp/ChainSaw.h"
+#include "../dsp/StarvedDrive.h"
+#include "../dsp/MosDrive.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -233,7 +235,7 @@ struct WaveCutterVoice : Voice<WaveCutterVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.6 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
 // 0 dBFS = 0.5 V in; one and a half volts of cell leave 0.18 V RMS at most, hence the gain behind it
@@ -354,7 +356,7 @@ struct BuzzToneVoice : Voice<BuzzToneVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.7 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
 // 0 dBFS = 0.5 V in
@@ -432,7 +434,7 @@ struct ClangerVoice : Voice<ClangerVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.7 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
 // 0 dBFS = 0.5 V in; a narrow band is all that comes out, hence the gain behind it
@@ -512,6 +514,28 @@ struct ChainSawVoice : Voice<ChainSawVoice>
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; OUT LEVEL 5 is about the bypassed level
+struct ChauffeurVoice : Voice<ChauffeurVoice>
+{
+    decade::StarvedDrive c;
+    static decade::StarvedDrive::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; a guitar with everything at 5 comes out near -18 dBFS RMS
+struct MostoVoice : Voice<MostoVoice>
+{
+    decade::MosDrive c;
+    static decade::MosDrive::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
@@ -667,6 +691,12 @@ const std::vector<PedalDef>& allPedals()
           { "saw_panel_jpg", "saw_panel_jpg", { { 161, 132, "saw_knob_jpg" }, { 240, 132, "saw_knob_jpg" }, { 320, 132, "saw_knob_jpg" }, { 399, 132, "saw_knob_jpg" } }, 72.0f, 66.0f,
             { { { 244, 204, 72, 32 }, "saw_old_jpg", true } }, { { 210, 204, 140, 32 } },
             { { 260, 43, 40, 30 }, "saw_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
+        { "CH0F3R", "Real valve overdrive on 28 volts", PedalKind::drive, { "OUT LEVEL", "HI", "LO", "VALVE DRIVE: first the op-amp pushes the valve, past the middle both give in" }, {}, { { 6, 5, 6, 5 }, {} }, make<ChauffeurVoice>,
+          { "chofer_panel_jpg", "chofer_panel_jpg", { { 148, 220, "chofer_knob_jpg" }, { 236, 220, "chofer_knob_jpg" }, { 324, 220, "chofer_knob_jpg" }, { 412, 220, "chofer_knob_jpg" } }, 72.0f, 66.0f, {}, {},
+            { { 356, 154, 24, 24 }, "chofer_led_on_jpg", true }, { 280, 514 } } },
+        { "M0ST0", "MOSFET distortion, three-band EQ", PedalKind::drive, { "DISTORTION", "BASS", "MIDDLE", "TREBLE", "LEVEL" }, {}, { { 5, 5, 6, 5, 5 }, {} }, make<MostoVoice>,
+          { "mos_panel_jpg", "mos_panel_jpg", { { 180, 120, "mos_knob_jpg" }, { 180, 220, "mos_knob_jpg" }, { 280, 220, "mos_knob_jpg" }, { 380, 220, "mos_knob_jpg" }, { 380, 120, "mos_knob_jpg" } }, 72.0f, 66.0f,
+            {}, {}, { { 258, 39, 44, 44 }, "mos_led_on_jpg", true }, { 330, 522 }, {}, {}, { 86, 0, 388, 700 }, {}, { 204, 364, 252, 316 } } },
         { "CR3M4LL3R4", "Filter that opens as you play, with valves", PedalKind::motion, { "RESONANCE", "FREQUENCY: the trimmer inside the original", "SENSITIVITY: how far your playing opens it", "MASTER VOL.", "DRIVE: a valve after the filter; at 0 it is not there", "INPUT GAIN: a valve before the filter; at 0 it is not there" },
           { "ENV: DOWN, it starts open and your playing closes it", "MODE: TRILL, the sweep trembles", "ATTACK: 2, only the pick opens it, and at once", "PASS: LOW keeps everything under the peak; BAND only what is around it" }, { { 6, 7, 6, 4.1f, 2, 2 }, {} }, make<ZipVoice>,
           { "zip_panel_jpg", "zip_panel_jpg", { { 174, 118, "zip_knob_jpg" }, { 280, 118, "zip_knob_jpg" }, { 386, 118, "zip_knob_jpg" }, { 174, 224, "zip_knob_jpg" }, { 280, 224, "zip_knob_jpg" }, { 386, 224, "zip_knob_jpg" } }, 80.0f, 72.0f,
