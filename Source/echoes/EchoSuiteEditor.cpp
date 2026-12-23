@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; bool hasInput2 (int m) { return m == echoes::mini || m == echoes::super62; } }
+namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; bool hasInput2 (int m) { return m == echoes::mini || m == echoes::super62 || m == echoes::duette; } }
 
 EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
@@ -86,7 +86,7 @@ void EchoSuiteView::timerCallback()
     auto v = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
     const bool sync = v ("sync") > 0.5f; division.setAlpha (sync ? 1.0f : 0.45f);
     length.setAlpha (sync && shown != echoes::mini ? 0.45f : 1.0f);
-    in2.setAlpha (! hasInput2 (shown) ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
+    in2.setAlpha (! hasInput2 (shown) ? 0.3f : shown == echoes::duette || v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
 }
 
 void EchoSuiteView::paint (Graphics& g)

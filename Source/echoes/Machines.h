@@ -19,14 +19,14 @@ namespace echoes
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { mini, super62, ng4, baby, oilcan, slapback, disc, swiss, siren, milano, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4", "3C0 B4BY", "01L C4N", "SL4P B4CK", "G1R4 D1SC0", "4LP3N 3CH0", "S1R3N4", "M1L4N0" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head", "Spanish valve echo, one head that moves", "a wet disc in a can of oil", "one echo out of a chip", "Italian valve echo on a magnetic disc", "Swiss valve echo, three heads write and two read", "four transistors and a box of loose tape", "Italian valve echo, six heads under four keys" }; return n; }
+enum Model { mini, super62, ng4, baby, oilcan, slapback, disc, swiss, siren, milano, duette, kModels };
+inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4", "3C0 B4BY", "01L C4N", "SL4P B4CK", "G1R4 D1SC0", "4LP3N 3CH0", "S1R3N4", "M1L4N0", "DU3T0 II" }; return n; }
+inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head", "Spanish valve echo, one head that moves", "a wet disc in a can of oil", "one echo out of a chip", "Italian valve echo on a magnetic disc", "Swiss valve echo, three heads write and two read", "four transistors and a box of loose tape", "Italian valve echo, six heads under four keys", "Californian valve echo, two wipers on a drum of oil" }; return n; }
 
 // The menus go by kind of echo; the numbers above stay as they are, they are what sessions store.
 enum class Kind { valveTape, transistorTape, disc, oil, chip };
 inline const char* kindName (Kind k) { static const char* n[] { "TAPE, WITH VALVES", "TAPE, WITH TRANSISTORS", "MAGNETIC DISC", "OIL CAN", "CHIP" }; return n[(int) k]; }
-inline Kind kindOf (int model) { return model == mini || model == siren ? Kind::transistorTape : model == disc ? Kind::disc : model == oilcan ? Kind::oil : model == slapback ? Kind::chip : Kind::valveTape; }
+inline Kind kindOf (int model) { return model == mini || model == siren ? Kind::transistorTape : model == disc ? Kind::disc : model == oilcan || model == duette ? Kind::oil : model == slapback ? Kind::chip : Kind::valveTape; }
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k <= (int) Kind::chip; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -376,9 +376,40 @@ private:
     decade::Meazzi e; Glide micro, repeat, speed, treble, bass, volume, mix; std::atomic<float> *key[4], *head[4], *meter;
 };
 
+// the other circuit of OilCan.h: two instruments, one selector for the wipers, and an echo pot that pushes the direct sound aside
+class DuetteMachine : public Machine
+{
+public:
+    explicit DuetteMachine (State& s)
+    {
+        echo = s.getRawParameterValue ("du_echo"); reverb = s.getRawParameterValue ("du_reverb"); delay = s.getRawParameterValue ("du_delay"); direct = s.getRawParameterValue ("du_direct"); speed = s.getRawParameterValue ("du_speed"); oil = s.getRawParameterValue ("du_oil");
+    }
+    void prepare (double fs, const Common& c) override { set (c, 1.0); for (auto& e : can) e.prepare (fs, 30.0); }
+    void reset (const Common& c) override { set (c, 1.0); for (auto& e : can) e.reset(); }
+    void set (const Common& c, double) override            // its pots glide by themselves
+    {
+        using O = decade::OilCan; O::Params p; O::Extra x; const int place = (int) delay->load();
+        p.echo = echo->load() * 0.1; p.reverb = reverb->load() * 0.1; p.direct = direct->load() * 0.1; p.time = 0.5; p.oil = oil->load() * 0.1; p.heads[0] = place > 0; p.heads[1] = place != 1;
+        const double shorter = O::kShortMs / O::kLongMs, way = std::pow (2.0, 1.0 - 0.2 * speed->load());
+        x.ms = c.sync ? c.syncMs / (place > 0 ? 1.0 : shorter) : O::kLongMs * way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
+        x.motor = c.motor; x.send = c.send; x.sway = 5.0 * c.wow; x.wear = c.wear; x.hiss = c.hiss; x.dry = c.original;
+        times[0] = p.heads[1] ? x.ms * shorter : 0.0; times[1] = p.heads[0] ? x.ms : 0.0; two = c.output > 0;
+        for (auto& e : can) e.set (p, x);
+    }
+    void process (const double (&a)[2], const double (&b)[2], double (&o)[2]) override
+    {
+        o[0] = kOut * can[0].process (0.5 * kIn * (a[0] + b[0])); o[1] = two ? kOut * can[1].process (0.5 * kIn * (a[1] + b[1])) : o[0];      // 47k from each jack to the grid
+    }
+    double recordLevel() const override { return 0.0; }
+private:
+    static constexpr double kIn = 0.5, kOut = 1.6;
+    decade::OilCan can[2] { decade::OilCan (decade::OilCan::duetteII()), decade::OilCan (decade::OilCan::duetteII()) }; bool two = false;
+    std::atomic<float> *echo, *reverb, *delay, *direct, *speed, *oil;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s), std::make_unique<BabyMachine> (s), std::make_unique<OilMachine> (s), std::make_unique<SlapMachine> (s), std::make_unique<DiscMachine> (s), std::make_unique<SwissMachine> (s), std::make_unique<SirenMachine> (s), std::make_unique<MilanoMachine> (s) };
+    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s), std::make_unique<BabyMachine> (s), std::make_unique<OilMachine> (s), std::make_unique<SlapMachine> (s), std::make_unique<DiscMachine> (s), std::make_unique<SwissMachine> (s), std::make_unique<SirenMachine> (s), std::make_unique<MilanoMachine> (s), std::make_unique<DuetteMachine> (s) };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace echoes

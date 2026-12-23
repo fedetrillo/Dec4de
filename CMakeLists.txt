@@ -675,7 +675,11 @@ juce_add_binary_data(EchoSuiteImg HEADER_NAME EchoSuiteImg.h NAMESPACE EchoSuite
     Resources/echoes/siren_slide.png
     Resources/echoes/milan_panel.jpg
     Resources/echoes/milan_down.jpg
-    Resources/echoes/milan_knob.jpg)
+    Resources/echoes/milan_knob.jpg
+    Resources/echoes/duette_panel.jpg
+    Resources/echoes/duette_down.jpg
+    Resources/echoes/duette_knob.jpg
+    Resources/echoes/duette_delay.jpg)
 set_target_properties(EchoSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE SportsmanImg SOURCES

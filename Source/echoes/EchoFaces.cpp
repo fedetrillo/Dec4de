@@ -616,10 +616,62 @@ private:
     float needle = 0.0f; int lit = -1, pressed = -1;
     const Rectangle<float> dial { 80, 72, 226, 158 }, plate { 1106, 405, 136, 46 }; const Rectangle<int> pilot { 416, 58, 136, 28 };
 };
+
+// ------------------------------------------------------------------------------- DU3T0 II
+class DuetteFace : public EchoFace
+{
+public:
+    explicit DuetteFace (EchoSuiteProcessor& p) : EchoFace (p)
+    {
+        panel = picture ("duette_panel_jpg"); panelDown = picture ("duette_down_jpg"); can = picture ("oil_can_jpg");      // the disc is that of 01L C4N, seen through a porthole
+        const auto strip = turned (picture ("duette_knob_jpg")), places = turned (picture ("duette_delay_jpg"));
+        knob ("du_echo", strip, 224, 236, 120, "Echo volume: how loud the echo is. As on the machine, it also pushes the original aside: at the end there is hardly anything but echo");
+        knob ("du_reverb", strip, 510, 236, 120, "Reverberation: the echo back onto the drum. Close to the end it feeds on itself");
+        knob ("du_delay", places, 796, 236, 120, "Echo delay: which wiper writes on the drum. 1 = the near one (70 ms), 2 = the far one (120 ms), 3 = both");
+        knob ("du_direct", strip, 668, 436, 60, "Direct: the original sound. On the machine it is a trimmer inside the box");
+        knob ("du_speed", strip, 778, 436, 60, "Disc speed: an addition, from half to double. The middle is the machine. SYNC takes its place");
+        knob ("du_oil", strip, 888, 436, 60, "Oil: cold is thick, steady and dull; hot is thin, clearer, and it sways");
+        key ({ 502, 408, 98, 56 }, "Remote switch (SEND below): with the light out nothing more goes to the drum", [this] { return ! on ("send"); }, [this] { toggle ("send"); });
+        key ({ 1136, 408, 114, 56 }, "Power: with the light out the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { return ! on ("power"); }, [this] { toggle ("power"); });
+    }
+    int height() const override { return 540; }
+    void tick() override
+    {
+        for (auto* q : keys) q->refresh();
+        String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
+        speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.10f;
+        if (const float ms = jmax (proc.headMs[0].load() * 120.0f / 70.0f, proc.headMs[1].load()); ms > 1.0f) rate = jlimit (0.25f, 2.0f, std::sqrt (120.0f / ms));
+        turn = std::fmod (turn + 0.035f * speed * rate, 1.0f); if (const int f = (int) (turn * 16.0f) % 16; f != frame) { frame = f; repaint (window.toNearestInt()); }
+        if (on ("power") != powered) { powered = on ("power"); repaint(); }
+    }
+    void paint (Graphics& g) override
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
+        {
+            Graphics::ScopedSaveState keep (g); Path hole; hole.addEllipse (window); g.reduceClipRegion (hole); const int cell = can.getWidth(); g.drawImage (can.getClippedImage ({ 0, frame * cell, cell, cell }), window);
+            if (! powered) { g.setColour (Colours::black.withAlpha (0.55f)); g.fillEllipse (window); }
+            g.setGradientFill (ColourGradient (Colours::transparentBlack, window.getCentre(), Colours::black.withAlpha (0.55f), window.getCentre().translated (0, -window.getHeight() * 0.5f), true)); g.fillEllipse (window);      // it sits deep behind the plate
+        }
+        auto& F = ui::Fonts::get(); g.setColour (Colour (0xffffb84d).withAlpha (powered ? 1.0f : 0.3f)); auto r = plate.reduced (3, 2);
+        if (shownDivision.isNotEmpty()) { g.setFont (F.interBold (12.0f)); g.drawText (shownDivision, r.removeFromTop (15), Justification::centred); }
+        g.setFont (F.interBold (shownText.length() < 9 && shownDivision.isEmpty() ? 21.0f : 15.0f)); g.drawFittedText (shownText, r.toNearestInt(), Justification::centred, 1, 0.8f);
+    }
+private:
+    static Image turned (const Image& src)      // only the knob itself: its shadow is in the picture of the plate
+    {
+        if (! src.isValid()) return {};
+        const int w = src.getWidth(); const float c = (float) w * 0.5f, edge = c * 47.0f / 60.0f; Image im (Image::ARGB, w, src.getHeight(), true); { Graphics g (im); g.drawImageAt (src, 0, 0); } Image::BitmapData bd (im, Image::BitmapData::readWrite);
+        for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < w; ++x) { const float t = jlimit (0.0f, 1.0f, (edge - std::hypot ((float) x + 0.5f - c, (float) (y % w) + 0.5f - c)) / 2.5f); if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t)); }
+        return im;
+    }
+    Image can; int frame = 0; float turn = 0.0f, speed = 0.0f, rate = 1.0f;
+    const Rectangle<float> window { 1009, 143, 174, 174 }, plate { 961, 415, 122, 42 };
+};
 }
 
 std::unique_ptr<EchoFace> makeEchoFace (int model, EchoSuiteProcessor& p)
 {
+    if (model == echoes::duette) return std::make_unique<DuetteFace> (p);
     if (model == echoes::super62) return std::make_unique<SuperFace> (p);
     if (model == echoes::ng4) return std::make_unique<Ng4Face> (p);
     if (model == echoes::oilcan) return std::make_unique<OilFace> (p);

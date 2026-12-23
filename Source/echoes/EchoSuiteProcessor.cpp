@@ -27,7 +27,8 @@ namespace
             { {"sw_modulation",6},{"sw_strength",8},{"sw_duration",5},{"sw_tone",10},{"sw_speed",5},{"sw_echo1",1},{"sw_echo2",0},{"sw_echo3",0},{"sw_headb",0},{"outmode",MONO} },
             { {"sk_level",7},{"sk_sustain",5},{"sk_volume",5},{"sk_time",350},{"outmode",MONO} },
             { {"mz_micro",5},{"mz_repeat",4},{"mz_speed",5},{"mz_treble",5},{"mz_bass",5},{"mz_volume",7},{"mz_mix",4},{"mz_kecho",1},{"mz_khalo",0},{"mz_kreverb",1},{"mz_krepet",0},
-              {"mz_head1",1},{"mz_head2",1},{"mz_head3",1},{"mz_head4",1},{"mz_meter",0},{"outmode",MONO} } };
+              {"mz_head1",1},{"mz_head2",1},{"mz_head3",1},{"mz_head4",1},{"mz_meter",0},{"outmode",MONO} },
+            { {"du_echo",7},{"du_reverb",4.5f},{"du_delay",1},{"du_direct",3},{"du_speed",5},{"du_oil",3},{"wear",0},{"hiss",0},{"outmode",MONO} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -104,6 +105,13 @@ namespace
             { "One-Head Slap",      milano, -0.5f, { {"mz_kecho",0},{"mz_khalo",1},{"mz_kreverb",0},{"mz_head2",0},{"mz_head3",0},{"mz_head4",0},{"mz_mix",4.5f},{"mz_treble",6} } },
             { "Repet. In Eighths",  milano, 0.7f, { {"mz_kecho",0},{"mz_krepet",1},{"mz_repeat",6},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
             { "Whole Orchestra",    milano, 0.3f, { {"mz_khalo",1},{"mz_repeat",7.6f},{"mz_mix",2},{"mz_treble",4},{"wow",3},{"wear",4},{"outmode",STEREO} } },
+
+            { "Temple City",        duette, -2, {} },
+            { "Duet Slapback",      duette, -1.5f, { {"du_echo",7.5f},{"du_reverb",0.5f},{"du_oil",2} } },
+            { "Wet Garage",         duette, -2.5f, { {"du_echo",8.3f},{"du_reverb",7.8f},{"du_delay",2},{"du_oil",5},{"outmode",STEREO} } },
+            { "Short Ring",         duette, -4.6f, { {"du_echo",8},{"du_reverb",5.2f},{"du_delay",0} } },
+            { "Drum Machine",       duette, -2, { {"du_echo",8.3f},{"du_reverb",6.5f},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Memory Loss",        duette, -3, { {"du_echo",9},{"du_reverb",7.8f},{"du_delay",2},{"du_speed",1},{"du_oil",8},{"dry",CLEAN},{"wow",3},{"wear",5},{"hiss",2},{"outmode",STEREO} } },
         };
         return v;
     }
@@ -163,6 +171,9 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
     onoff ("mz_kecho", "M1L4N0 Key Echo", true); onoff ("mz_khalo", "M1L4N0 Key Halo", false); onoff ("mz_kreverb", "M1L4N0 Key Reverb", true); onoff ("mz_krepet", "M1L4N0 Key Repet", false);
     onoff ("mz_head1", "M1L4N0 Halo Head 1", true); onoff ("mz_head2", "M1L4N0 Halo Head 2", true); onoff ("mz_head3", "M1L4N0 Halo Head 3", true); onoff ("mz_head4", "M1L4N0 Halo Head 4", true);
     choice ("mz_meter", "M1L4N0 Meter", { "Record", "Echo", "Output" }, 0);
+
+    knob ("du_echo", "DU3T0 Echo Volume", 7); knob ("du_reverb", "DU3T0 Reverberation", 4.5f); choice ("du_delay", "DU3T0 Echo Delay", { "1", "2", "3" }, 1);
+    knob ("du_direct", "DU3T0 Direct", 3); knob ("du_speed", "DU3T0 Disc Speed", 5); knob ("du_oil", "DU3T0 Oil", 3);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLayout()
