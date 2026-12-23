@@ -191,6 +191,14 @@ public:
         ports.push_back (r);
     }
 
+    // PNP transistor between NPNs (a circuit that is all PNP is simulated as its mirror image instead): the same two junctions, turned round.
+    void addPNP (const std::string& b, const std::string& c, const std::string& e,
+                 double Is, double betaF, double betaR, double n = 1.0, double Vt = 0.02585)
+    {
+        addNPN (b, c, e, Is, betaF, betaR, n, Vt);
+        for (size_t k = ports.size() - 2; k < ports.size(); ++k) { std::swap (ports[k].a, ports[k].b); for (auto& i : ports[k].inj) i.second = -i.second; }
+    }
+
     // N-channel MOSFET, square law from cutoff through triode: the current is f(Vgate - Vsource) - f(Vgate - Vdrain) with
     // f(v) = beta / 2 * (v - Vth)^2 above threshold, rounded off below it. No gate current, no body diode.
     void addNMOS (const std::string& g, const std::string& d, const std::string& s, double beta, double Vth, double n = 1.6, double Vt = 0.02585)
