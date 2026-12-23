@@ -54,6 +54,7 @@ const PedalConfig& pedalConfig()
     static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
     static auto quack = [] (float peak, float gain, float sweep, float level, int mode = 1, bool high = false, bool down = false) { return SlotSetting { pedalQuack, true, { { peak, gain, sweep, level }, { mode == 0, mode == 2, high, down } } }; };
     static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
+    static auto tide = [] (float intensity, float speed, float trim = 5) { return SlotSetting { pedalTide, true, { { intensity, speed, trim }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -293,6 +294,13 @@ const PedalConfig& pedalConfig()
         { "Talking Heels", { beat (5.8f, 1, 8, 9, true, true) }, 0 },
         { "Clean Steps",   { beat (5, 1.5f, 5, 8, false, true) }, 6 },
         { "Cocked Heel",   { beat (5.4f, 6.5f, 10, 0, true, true, 2) }, 0 },
+        { "Spring Tide",   { tide (7, 3.5f) }, 6 },
+        { "Full Moon",     { tide (10, 0.5f) }, 6 },
+        { "Undertow",      { tide (8, 2.5f, 2) }, 4 },
+        { "Outboard Motor", { tide (10, 10) }, 6 },
+        { "Stuck Buoy",    { tide (0, 0, 4) }, 6 },
+        { "Fuzz At High Water", { face (5, 9, 9, false), tide (9, 2) }, 6.5f },
+        { "Harbour At Night", { scream (6, 5, 7), tide (6, 4, 6), oil (7, 3, 6, 5, 4, true, false) }, -4 },
     } };
     return c;
 }
