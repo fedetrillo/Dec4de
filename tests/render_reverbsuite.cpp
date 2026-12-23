@@ -55,8 +55,12 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
         shot (dir.getChildFile ("gui_kicker_1976.png"), [&] (Proc& p) { on (kicker) (p); setP (p, "ki_old", 1); setP (p, "ki_kill", 1); });
-        shot (dir.getChildFile ("gui_faro.png"), on (faro)); shot (dir.getChildFile ("gui_faro_locked.png"), [&] (Proc& p) { on (faro) (p); setP (p, "power", 0); setP (p, "fa_lock", 1); });
         shot (dir.getChildFile ("gui_adv.png"), [&] (Proc& p) { on (surf) (p); p.apvts.state.setProperty ("advOpen", true, nullptr); });
+        shot (dir.getChildFile ("gui_faro.png"), on (faro));
+        shot (dir.getChildFile ("gui_faro_locked.png"), [&] (Proc& p) { on (faro) (p); setP (p, "power", 0); setP (p, "fa_lock", 1); });
+        shot (dir.getChildFile ("gui_neptune.png"), on (neptune));
+        shot (dir.getChildFile ("gui_neptune_strong.png"), [&] (Proc& p) { on (neptune) (p); setP (p, "ne_strong", 1); setP (p, "ne_foot", 0); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_breaker.png"), on (breaker));
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -145,7 +149,10 @@ int main (int argc, char** argv)
     for (const F& f : std::vector<F> { { surf, 86, { { "sf_gain", 188, 266, -60 }, { "sf_blend", 291, 266, 60 }, { "sf_tone", 394, 266, 60 }, { "sf_reverb", 236, 566, 0 }, { "power", 476, 566, 0 } } },
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
                                        { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
-                                       { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } } })
+                                       { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } },
+                                       { neptune, 0, { { "ne_reverb", 212, 298, -60 }, { "ne_foot", 350, 610, 0 }, { "ne_strong", 84, 220, 0 }, { "power", 620, 300, 0 } } },
+                                       { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
+                                     })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)

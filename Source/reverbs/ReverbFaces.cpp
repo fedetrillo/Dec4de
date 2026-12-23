@@ -133,6 +133,34 @@ public:
         press ({ 140, 530, 40, 60 }, "Off: the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
     }
 };
+
+class NeptuneFace : public BoxFace
+{
+public:
+    explicit NeptuneFace (ReverbSuiteProcessor& p) : BoxFace (p, "nep_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("ne_reverb", "nep_knob_jpg", 212, 298, 84, "Reverberation: 0 is only the straight sound, 10 only the springs. There is plenty from 1 on, as in the original");
+        lamp ("nep_strong_jpg", { 0, 190, 136, 178 }, [this] { return on ("ne_strong"); }); lamp ("nep_power_on_jpg", { 572, 260, 96, 84 }, [this] { return on ("power"); });
+        lamp ("nep_led_on_jpg", { 412, 250, 52, 52 }, [this] { return on ("power"); }); lamp ("nep_wet_on_jpg", { 334, 590, 32, 32 }, [this] { return on ("ne_foot"); });
+        press ({ 290, 540, 120, 150 }, "Foot switch: silences the springs, as the original's own", [this] { toggle ("ne_foot"); });
+        press ({ 50, 195, 90, 150 }, "Which jack you are plugged into: NORMAL, or STRONG for hot signals, which stays cleaner", [this] { toggle ("ne_strong"); });
+        press ({ 572, 260, 96, 84 }, "Mains: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+};
+
+class BreakerFace : public BoxFace
+{
+public:
+    explicit BreakerFace (ReverbSuiteProcessor& p) : BoxFace (p, "surf_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("fu_dwell", "surf_knob_dwell_jpg", 386, 98, 58, "Dwell: how hard the springs are driven");
+        knob ("fu_mixer", "surf_knob_mixer_jpg", 482, 98, 58, "Mixer: from the straight sound to the springs. At 10 the straight sound is still there, duller: the original is like that. DRY OFF takes it away");
+        knob ("fu_tone", "surf_knob_tone_jpg", 578, 98, 58, "Tone of the springs");
+        lamp ("surf_led_on_jpg", { 72, 72, 52, 52 }, [this] { return on ("power"); }); lamp ("surf_reverb_on_jpg", { 388, 598, 32, 32 }, [this] { return on ("fu_reverb"); });
+        press ({ 424, 574, 80, 80 }, "Reverb: silences the springs, as the original's own cut-off pedal", [this] { toggle ("fu_reverb"); });
+        press ({ 196, 574, 80, 80 }, kFootTip, [this] { toggle ("power"); });
+    }
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -143,6 +171,8 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
         case reverbs::faro:     return std::make_unique<FaroFace> (p);
+        case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
+        case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
