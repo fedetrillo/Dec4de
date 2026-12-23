@@ -448,9 +448,9 @@ const std::vector<PedalDef>& allPedals()
             { { 360, 402, 48, 48 }, "hornet_led_on_jpg", true }, { 280, 426 } } },
         { "B0P W4H", "Fuzz, wah and chopper of 1968", { "PEDAL: heel to toe", "BALANCE: the fuzz against the clean guitar", "SPEED: the original's in the middle, slower and faster past it", "TOUCH: your playing pushes the pedal down" }, { "FUZZ", "REPEAT" },
           { { 4, 2, 5, 0 }, { true, false } }, make<BopWahVoice>,
-          { "bop_panel_jpg", "bop_panel_jpg", { { 280, 266, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 6, 244, 520 } }, { 128, 170, "bop_knob_balance_jpg" }, { 432, 170, "bop_knob_speed_jpg" }, { 400, 564, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
-            { { { 110, 86, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 86, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 20, 58, 96 }, { 406, 20, 58, 96 } },
-            { { 138, 542, 44, 44 }, "bop_led_on_jpg", true }, { 280, 564 } } },
+          { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
+            { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
+            { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
     };
     return p;
 }
