@@ -25,9 +25,9 @@ int main()
     }
     for (int k = 0; k < 6; ++k)
     {   // a burst of noise: what is left after it, per half second, and where in the spectrum
-        p = {}; p.volume = 1; p.reverb = k == 0 ? 0.25 : k == 1 ? 0.5 : 1; p.locked = k == 3; p.direct = k == 4 ? 0 : 1; const double level = k == 5 ? 0.3 : 0.05; s.set (p); s.reset(); double e[6] {}, during = 0, band[4] {}; unsigned r = 1; OnePole l1, l2, l3; l1.setLowPass (fs, 300); l2.setLowPass (fs, 1000); l3.setLowPass (fs, 3000);
+        p = {}; p.volume = 1; p.reverb = k == 0 ? 0.25 : k == 1 ? 0.5 : 1; p.locked = k == 3; p.dry = k == 4 ? 0 : 1; const double level = k == 5 ? 0.3 : 0.05; s.set (p); s.reset(); double e[6] {}, during = 0, band[4] {}; unsigned r = 1; OnePole l1, l2, l3; l1.setLowPass (fs, 300); l2.setLowPass (fs, 1000); l3.setLowPass (fs, 3000);
         for (int i = 0; i < (int) (3 * fs); ++i) { r = r * 1664525u + 1013904223u; const bool on = i < 0.1 * fs; const double y = s.process (on ? level * ((double) r / 2147483648.0 - 1.0) : 0.0); if (on) { during += y * y; continue; } if (i < 0.13 * fs) continue; e[(int) (i / (fs / 2))] += y * y; const double a = l1.lowPass (y), b = l2.lowPass (y), c = l3.lowPass (y); band[0] += a * a; band[1] += (b - a) * (b - a); band[2] += (c - b) * (c - b); band[3] += (y - c) * (y - c); }
-        std::printf ("REVERB %4.1f%s%s %3.0f mV: during %6.1f, then", p.reverb * 10, p.locked ? " LOCKED" : "", p.direct == 0 ? " no DIRECT" : "", level * 1000, 10 * std::log10 (during / (0.1 * fs) + 1e-15)); for (double q : e) std::printf (" %6.1f", 10 * std::log10 (q / (fs / 2) + 1e-15)); std::printf (" dBV; <300 %.0f, <1k %.0f, <3k %.0f, above %.0f dB\n", 10 * std::log10 (band[0] + 1e-15), 10 * std::log10 (band[1] + 1e-15), 10 * std::log10 (band[2] + 1e-15), 10 * std::log10 (band[3] + 1e-15));
+        std::printf ("REVERB %4.1f%s%s %3.0f mV: during %6.1f, then", p.reverb * 10, p.locked ? " LOCKED" : "", p.dry == 0 ? " no dry" : "", level * 1000, 10 * std::log10 (during / (0.1 * fs) + 1e-15)); for (double q : e) std::printf (" %6.1f", 10 * std::log10 (q / (fs / 2) + 1e-15)); std::printf (" dBV; <300 %.0f, <1k %.0f, <3k %.0f, above %.0f dB\n", 10 * std::log10 (band[0] + 1e-15), 10 * std::log10 (band[1] + 1e-15), 10 * std::log10 (band[2] + 1e-15), 10 * std::log10 (band[3] + 1e-15));
     }
     for (double rate : { 44100.0, 96000.0, 192000.0 })
     {
