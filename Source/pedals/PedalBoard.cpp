@@ -49,6 +49,9 @@ const PedalConfig& pedalConfig()
     static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
     enum Key { slow, medium, fast };
     static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
+    static auto toast = [] (float level, float dist, float eq, bool octave = true) { return SlotSetting { pedalFrenchToast, true, { { level, dist, eq }, { octave } } }; };
+    static auto lover = [] (float color, float range, float rate, bool matrix = false) { return SlotSetting { pedalMistress, true, { { color, range, rate }, { matrix } } }; };
+    static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
     static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
@@ -255,6 +258,26 @@ const PedalConfig& pedalConfig()
         { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
         { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
         { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "French Toast",  { toast (6.6f, 7, 5) }, 0 },
+        { "Burnt Toast",   { toast (5.2f, 10, 8) }, 0 },
+        { "Plain Bread",   { toast (6.9f, 7, 5, false) }, 0 },
+        { "Cinnamon Lead", { toast (7, 8, 3), slap (5, 4, 3, 0) }, -13 },
+        { "Dipped In Oil", { toast (7, 6, 6), oil (7, 3, 6, 5, 4, true, false) }, -7 },
+        { "Holy Week",     { toast (7, 7, 5), sole (2) }, -1.5f },
+        { "Walking On Ice", { lover (4, 5, 2) }, 3 },
+        { "Steel And Silk", { lover (2, 8, 1) }, 4.4f },
+        { "Jet Affair",    { lover (8.5f, 10, 1.5f) }, -0.6f },
+        { "Quick Goodbye", { lover (3, 6, 8) }, 4 },
+        { "Frozen Kiss",   { lover (8, 4, 0, true) }, 0.8f },
+        { "Tin Heart",     { lover (10, 0, 0, true) }, -3 },
+        { "Lead From Afar", { hug (4, 7, 5), lover (4, 9, 1), oil (7, 3, 6, 5, 4, true, false) }, -0.2f },
+        { "Clean Secrets", { opto (6, 7.5f), lover (5, 6, 1.5f) }, -4.8f },
+        { "Round The Fire", { fire (5, 5, 0, 6.2f) }, -6 },
+        { "Big Box",       { fire (6, 4, 1, 6.4f) }, -4.8f },
+        { "Bright Solo",   { fire (4, 5, 2, 4.4f) }, -5.3f },
+        { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, -5.5f },
+        { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 4 },
+        { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, -2 },
         { "Heel And Toe",  { beat (5.1f, 4, 7, 0, true, true) }, 0 },
         { "Flamenco Fuzz", { beat (4.6f, 4, 6, 0, true, false) }, 0 },
         { "Boots On Wood", { beat (6.2f, 4, 8, 0, true, false, 0) }, 0 },

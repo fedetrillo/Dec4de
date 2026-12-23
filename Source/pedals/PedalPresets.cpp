@@ -115,6 +115,14 @@ const PedalPresets& pedalPresets (int type)
             { "Shorn", { { 3, 10, 5.6f, 5 }, { true } } }, { "Bell On The Neck", { { 7, 6, 5.8f, 0 }, { false, true } } } });
         put (pedalTriPhase, -1, {
             { "Slow Key", { { 0, 5, 5 }, {} } }, { "Medium Key", { { 0, 5, 5 }, { true } } }, { "Fast Key", { { 0, 9, 5 }, { false, true } } }, { "Between Two Keys", { { 4, 6, 5 }, {} } }, { "Deep Water", { { 0, 8, 2.5f }, {} } }, { "Parked", { { 0, 0, 4 }, {} } } });
+        put (pedalFrenchToast, 0, {
+            { "French Toast", { { 6.6f, 7, 5 }, { true } } }, { "Burnt Toast", { { 5.2f, 10, 8 }, { true } } }, { "Plain Bread", { { 6.9f, 7, 5 }, {} } }, { "Soaked In Milk", { { 7.3f, 5, 0 }, { true } } }, { "Crumbs", { { 7, 2, 7 }, { true } } }, { "Thick Slice", { { 7, 10, 2 }, {} } } });
+        put (pedalMistress, -1, {
+            { "Walking On Ice", { { 4, 5, 2 }, {} } }, { "Steel And Silk", { { 2, 8, 1 }, {} } }, { "Jet Affair", { { 8.5f, 10, 1.5f }, {} } }, { "Quick Goodbye", { { 3, 6, 8 }, {} } },
+            { "Frozen Kiss", { { 8, 4, 0 }, { true } } }, { "Tin Heart", { { 10, 0, 0 }, { true } } } });
+        put (pedalBonfire, 0, {
+            { "Round The Fire", { { 6.2f, 5, 5, 0 }, {} } }, { "Big Box", { { 6.4f, 6, 4, 3.33f }, {} } }, { "Bright Solo", { { 4.4f, 4, 5, 6.66f }, {} } }, { "Under The Saddle", { { 6.8f, 5, 4, 10 }, {} } },
+            { "All Strings", { { 5, 1, 7, 0 }, {} } }, { "Old Parlour", { { 7.6f, 7, 0, 0 }, {} } } });
         put (pedalDoubleBeat, 2, {
             { "Heel And Toe", { { 4, 7, 5.1f, 0 }, { true, true } } }, { "Flamenco Fuzz", { { 4, 6, 4.6f, 0 }, { true, false } } }, { "Boots On Wood", { { 4, 8, 6.2f, 0 }, { true, false, true, false } } }, { "Castanets", { { 4, 8, 4.7f, 0 }, { true, false, false, true } } },
             { "Talking Heels", { { 1, 8, 5.8f, 9 }, { true, true } } }, { "Clean Steps", { { 1.5f, 5, 5, 8 }, { false, true } } }, { "Cocked Heel", { { 6.5f, 10, 5.4f, 0 }, { true, true, false, true } } } });
