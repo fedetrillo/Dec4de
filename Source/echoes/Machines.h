@@ -204,7 +204,7 @@ public:
     explicit OilMachine (State& s)
     {
         echo = s.getRawParameterValue ("oc_echo"); reverb = s.getRawParameterValue ("oc_reverb"); direct = s.getRawParameterValue ("oc_direct"); time = s.getRawParameterValue ("oc_time"); oil = s.getRawParameterValue ("oc_oil");
-        key[0] = s.getRawParameterValue ("oc_long"); key[1] = s.getRawParameterValue ("oc_short");
+        key[0] = s.getRawParameterValue ("oc_long"); key[1] = s.getRawParameterValue ("oc_short"); finger = s.getRawParameterValue ("oc_finger");
     }
     void prepare (double fs, const Common& c) override { set (c, 1.0); for (auto& e : can) e.prepare (fs, 30.0); }
     void reset (const Common& c) override { set (c, 1.0); for (auto& e : can) e.reset(); }
@@ -214,7 +214,7 @@ public:
         p.echo = echo->load() * 0.1; p.reverb = reverb->load() * 0.1; p.direct = direct->load() * 0.1; p.time = time->load() * 0.1; p.oil = oil->load() * 0.1; p.heads[0] = shut[0]; p.heads[1] = shut[1];
         const double shorter = O::kShortMs / O::kLongMs;
         x.ms = c.sync ? c.syncMs / (shut[0] || ! shut[1] ? 1.0 : shorter) : O::timeMs (p.time) * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
-        x.motor = c.motor; x.send = c.send; x.sway = 5.0 * c.wow; x.wear = c.wear; x.hiss = c.hiss; x.dry = c.original;
+        x.finger = finger->load() > 0.5f; x.motor = c.motor; x.send = c.send; x.sway = 5.0 * c.wow; x.wear = c.wear; x.hiss = c.hiss; x.dry = c.original;
         times[0] = shut[1] ? x.ms * shorter : 0.0; times[1] = shut[0] ? x.ms : 0.0; two = c.output > 0;
         for (auto& e : can) e.set (p, x);
     }
@@ -225,7 +225,7 @@ public:
     double recordLevel() const override { return 0.0; }
 private:
     decade::OilCan can[2]; bool two = false;
-    std::atomic<float> *echo, *reverb, *direct, *time, *oil, *key[2];
+    std::atomic<float> *echo, *reverb, *direct, *time, *oil, *key[2], *finger;
 };
 
 class SlapMachine : public Machine
@@ -382,7 +382,7 @@ class DuetteMachine : public Machine
 public:
     explicit DuetteMachine (State& s)
     {
-        echo = s.getRawParameterValue ("du_echo"); reverb = s.getRawParameterValue ("du_reverb"); delay = s.getRawParameterValue ("du_delay"); direct = s.getRawParameterValue ("du_direct"); speed = s.getRawParameterValue ("du_speed"); oil = s.getRawParameterValue ("du_oil");
+        echo = s.getRawParameterValue ("du_echo"); reverb = s.getRawParameterValue ("du_reverb"); delay = s.getRawParameterValue ("du_delay"); direct = s.getRawParameterValue ("du_direct"); speed = s.getRawParameterValue ("du_speed"); oil = s.getRawParameterValue ("du_oil"); finger = s.getRawParameterValue ("du_finger");
     }
     void prepare (double fs, const Common& c) override { set (c, 1.0); for (auto& e : can) e.prepare (fs, 30.0); }
     void reset (const Common& c) override { set (c, 1.0); for (auto& e : can) e.reset(); }
@@ -392,7 +392,7 @@ public:
         p.echo = echo->load() * 0.1; p.reverb = reverb->load() * 0.1; p.direct = direct->load() * 0.1; p.time = 0.5; p.oil = oil->load() * 0.1; p.heads[0] = place > 0; p.heads[1] = place != 1;
         const double shorter = O::kShortMs / O::kLongMs, way = std::pow (2.0, 1.0 - 0.2 * speed->load());
         x.ms = c.sync ? c.syncMs / (place > 0 ? 1.0 : shorter) : O::kLongMs * way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
-        x.motor = c.motor; x.send = c.send; x.sway = 5.0 * c.wow; x.wear = c.wear; x.hiss = c.hiss; x.dry = c.original;
+        x.finger = finger->load() > 0.5f; x.motor = c.motor; x.send = c.send; x.sway = 5.0 * c.wow; x.wear = c.wear; x.hiss = c.hiss; x.dry = c.original;
         times[0] = p.heads[1] ? x.ms * shorter : 0.0; times[1] = p.heads[0] ? x.ms : 0.0; two = c.output > 0;
         for (auto& e : can) e.set (p, x);
     }
@@ -404,7 +404,7 @@ public:
 private:
     static constexpr double kIn = 0.5, kOut = 1.6;
     decade::OilCan can[2] { decade::OilCan (decade::OilCan::duetteII()), decade::OilCan (decade::OilCan::duetteII()) }; bool two = false;
-    std::atomic<float> *echo, *reverb, *delay, *direct, *speed, *oil;
+    std::atomic<float> *echo, *reverb, *delay, *direct, *speed, *oil, *finger;
 };
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)

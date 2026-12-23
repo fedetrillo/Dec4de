@@ -15,6 +15,18 @@ namespace
         g.setGradientFill (ColourGradient (Colour (0x90ffa820), c, Colour (0x00ffa820), c.translated (17, 0), true)); g.fillEllipse (Rectangle<float> (34, 34).withCentre (c));
         g.setColour (Colour (0xffffd070)); g.fillEllipse (Rectangle<float> (9, 9).withCentre (c));
     }
+    // a finger on the disc: down it stops, up it runs again
+    struct Finger : Component, SettableTooltipClient
+    {
+        Finger (EchoSuiteProcessor& p, const char* id, Point<float> centre, float radius) : c (centre), r (radius), hold (*p.apvts.getParameter (id), [] (float) {})
+        {
+            setMouseCursor (MouseCursor::DraggingHandCursor); setTooltip ("Put a finger on the disc: hold it and it stops, let go and the motor pulls it back up. It can be automated");
+        }
+        bool hitTest (int x, int y) override { return Point<int> (x, y).toFloat().getDistanceFrom (c) < r; }
+        void mouseDown (const MouseEvent&) override { hold.beginGesture(); hold.setValueAsPartOfGesture (1.0f); }
+        void mouseUp (const MouseEvent&) override { hold.setValueAsPartOfGesture (0.0f); hold.endGesture(); }
+        const Point<float> c; const float r; ParameterAttachment hold;
+    };
     String joined (const float* ms) { StringArray a; for (int k = 0; k < 6; ++k) if (ms[k] > 0.5f) a.add (String (roundToInt (ms[k]))); return a.joinIntoString (" / "); }
 }
 
@@ -285,7 +297,7 @@ private:
 class OilFace : public EchoFace
 {
 public:
-    explicit OilFace (EchoSuiteProcessor& p) : EchoFace (p)
+    explicit OilFace (EchoSuiteProcessor& p) : EchoFace (p), finger (p, "oc_finger", { 170.0f, 170.0f }, 168.0f)
     {
         panel = picture ("oil_panel_jpg"); panelDown = picture ("oil_down_jpg"); can = picture ("oil_can_jpg");
         const auto night = film (picture ("oil_knob_jpg")), aqua = film (picture ("oil_knob_aqua_jpg"));
@@ -295,13 +307,14 @@ public:
         key ({ 432, 98, 56, 106 }, "Long: the far writing wiper, 120 ms", [this] { return on ("oc_long"); }, [this] { toggle ("oc_long"); });
         key ({ 522, 98, 56, 106 }, "Short: the near writing wiper, 70 ms. Both at once can be down; with neither, no echo", [this] { return on ("oc_short"); }, [this] { toggle ("oc_short"); });
         key ({ 794, 126, 56, 84 }, "Power off: the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { return ! on ("power"); }, [this] { toggle ("power"); });
+        finger.setBounds (window.toNearestInt()); addAndMakeVisible (finger);
     }
     int height() const override { return 540; }
     void tick() override
     {
         for (auto* q : keys) q->refresh();
         String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
-        speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.10f;
+        const bool held = on ("oc_finger"); speed += ((on ("tape") && on ("power") && ! held ? 1.0f : 0.0f) - speed) * (held ? 0.4f : 0.08f);
         if (const float ms = jmax (proc.headMs[0].load() * 120.0f / 70.0f, proc.headMs[1].load()); ms > 1.0f) rate = jlimit (0.25f, 2.0f, std::sqrt (120.0f / ms));
         turn = std::fmod (turn + 0.035f * speed * rate, 1.0f);      // slower than the real five turns a second, so that the eye can follow
         if (const int f = (int) (turn * 16.0f) % 16; f != frame) { frame = f; repaint (window.toNearestInt()); }
@@ -317,7 +330,7 @@ public:
         g.setFont (F.interBold (shownText.length() < 9 && shownDivision.isEmpty() ? 23.0f : 17.0f)); g.drawText (shownText, r, Justification::centred);
     }
 private:
-    Image can; int frame = 0; float turn = 0.0f, speed = 0.0f, rate = 1.0f;
+    Finger finger; Image can; int frame = 0; float turn = 0.0f, speed = 0.0f, rate = 1.0f;
     const Rectangle<float> window { 892, 100, 340, 340 }, plate { 697, 415, 148, 48 }; const Rectangle<int> lamp { 798, 74, 48, 48 };
 };
 
@@ -371,7 +384,7 @@ private:
 class DiscFace : public EchoFace
 {
 public:
-    explicit DiscFace (EchoSuiteProcessor& p) : EchoFace (p), finger (p)
+    explicit DiscFace (EchoSuiteProcessor& p) : EchoFace (p), finger (p, "di_finger", { 184.0f, 184.0f }, 178.0f)
     {
         panel = picture ("disc_panel_jpg"); panelDown = picture ("disc_down_jpg"); disc = picture ("disc_spin_jpg"); const auto black = film (picture ("disc_knob_jpg"));
         knob ("di_input", black, 130, kY, 108, "Input control: how much goes to the disc. Up until the green fan is almost shut"); knob ("di_length", black, 296, kY, 108, "Length of swell: how many times it comes back, with the SELECTOR on REPEAT or SWELL. From 9 it feeds on itself");
@@ -381,7 +394,7 @@ public:
         knob ("di_speed", black, 1112, 122, 108, "Disc speed: an addition, from half to double. The middle is the machine, 71 turns a minute. SYNC takes its place");
         auto white = [this] (int k, const char* tip, const char* id) { key ({ 559.0f + 68.0f * (float) k, 272, 66, 46 }, tip, [this, id] { return on (id); }, [this, id] { toggle (id); }); };
         white (0, "Disc motor (MOTOR below): out, the disc runs down and the echo dies with it", "tape"); white (1, "Send: out = nothing more goes to the disc", "send"); white (2, "Power: out = the untouched input goes through (ADVANCED and OUTPUT stay on)", "power");
-        finger.setBounds (window.toNearestInt()); addAndMakeVisible (finger); finger.setTooltip ("Put a finger on the disc: hold it and it stops, let go and the motor pulls it back up. It can be automated");
+        finger.setBounds (window.toNearestInt()); addAndMakeVisible (finger);
     }
     int height() const override { return 540; }
     void tick() override
@@ -431,14 +444,7 @@ public:
         }
     }
 private:
-    struct Finger : Component, SettableTooltipClient
-    {
-        explicit Finger (EchoSuiteProcessor& p) : hold (*p.apvts.getParameter ("di_finger"), [] (float) {}) { setMouseCursor (MouseCursor::DraggingHandCursor); }
-        bool hitTest (int x, int y) override { return Point<int> (x, y).toFloat().getDistanceFrom ({ 184.0f, 184.0f }) < 178.0f; }
-        void mouseDown (const MouseEvent&) override { hold.beginGesture(); hold.setValueAsPartOfGesture (1.0f); }
-        void mouseUp (const MouseEvent&) override { hold.setValueAsPartOfGesture (0.0f); hold.endGesture(); }
-        ParameterAttachment hold;
-    } finger;
+    Finger finger;
     static constexpr float kY = 426.0f; Image disc; int frame = 0, lit = 0, working = -1; float turn = 0.0f, speed = 0.0f, eye = 0.0f;
     const Rectangle<float> window { 476, 68, 368, 180 }, glass { 626, 372, 68, 68 }, plate { 126, 102, 158, 48 };
 };
@@ -621,7 +627,7 @@ private:
 class DuetteFace : public EchoFace
 {
 public:
-    explicit DuetteFace (EchoSuiteProcessor& p) : EchoFace (p)
+    explicit DuetteFace (EchoSuiteProcessor& p) : EchoFace (p), finger (p, "du_finger", { 87.0f, 87.0f }, 87.0f)
     {
         panel = picture ("duette_panel_jpg"); panelDown = picture ("duette_down_jpg"); can = picture ("oil_can_jpg");      // the disc is that of 01L C4N, seen through a porthole
         const auto strip = turned (picture ("duette_knob_jpg")), places = turned (picture ("duette_delay_jpg"));
@@ -633,13 +639,14 @@ public:
         knob ("du_oil", strip, 888, 436, 60, "Oil: cold is thick, steady and dull; hot is thin, clearer, and it sways");
         key ({ 502, 408, 98, 56 }, "Remote switch (SEND below): with the light out nothing more goes to the drum", [this] { return ! on ("send"); }, [this] { toggle ("send"); });
         key ({ 1136, 408, 114, 56 }, "Power: with the light out the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { return ! on ("power"); }, [this] { toggle ("power"); });
+        finger.setBounds (window.toNearestInt()); addAndMakeVisible (finger);
     }
     int height() const override { return 540; }
     void tick() override
     {
         for (auto* q : keys) q->refresh();
         String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
-        speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.10f;
+        const bool held = on ("du_finger"); speed += ((on ("tape") && on ("power") && ! held ? 1.0f : 0.0f) - speed) * (held ? 0.4f : 0.08f);
         if (const float ms = jmax (proc.headMs[0].load() * 120.0f / 70.0f, proc.headMs[1].load()); ms > 1.0f) rate = jlimit (0.25f, 2.0f, std::sqrt (120.0f / ms));
         turn = std::fmod (turn + 0.035f * speed * rate, 1.0f); if (const int f = (int) (turn * 16.0f) % 16; f != frame) { frame = f; repaint (window.toNearestInt()); }
         if (on ("power") != powered) { powered = on ("power"); repaint(); }
@@ -664,7 +671,7 @@ private:
         for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < w; ++x) { const float t = jlimit (0.0f, 1.0f, (edge - std::hypot ((float) x + 0.5f - c, (float) (y % w) + 0.5f - c)) / 2.5f); if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t)); }
         return im;
     }
-    Image can; int frame = 0; float turn = 0.0f, speed = 0.0f, rate = 1.0f;
+    Finger finger; Image can; int frame = 0; float turn = 0.0f, speed = 0.0f, rate = 1.0f;
     const Rectangle<float> window { 1009, 143, 174, 174 }, plate { 961, 415, 122, 42 };
 };
 }

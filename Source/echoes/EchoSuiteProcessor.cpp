@@ -21,14 +21,14 @@ namespace
               {"su_echo1",0},{"su_echo2",0},{"su_echo3",1},{"su_reverb",0},{"su_speed",1},{"outmode",MONO} },
             { {"ng_head1",0},{"ng_head2",8},{"ng_head3",0},{"ng_strength",5.5f},{"ng_duration",5},{"ng_echotone",9},{"ng_speed",2},{"outmode",MONO} },
             { {"eb_record",5},{"eb_repeats",4},{"eb_echo",6},{"eb_tone",9},{"eb_time",263},{"outmode",MONO} },
-            { {"oc_echo",7},{"oc_reverb",4},{"oc_direct",6},{"oc_time",5},{"oc_oil",4},{"oc_long",1},{"oc_short",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
+            { {"oc_echo",7},{"oc_reverb",4},{"oc_direct",6},{"oc_time",5},{"oc_oil",4},{"oc_long",1},{"oc_short",0},{"oc_finger",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
             { {"sl_gain",0},{"sl_blend",5},{"sl_repeats",0},{"sl_time",1},{"sl_filter",1},{"wow",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
             { {"di_input",5},{"di_length",4},{"di_volume",7.5f},{"di_treble",6},{"di_selector",1},{"di_switch",3},{"di_speed",5},{"di_finger",0},{"outmode",MONO} },
             { {"sw_modulation",6},{"sw_strength",8},{"sw_duration",5},{"sw_tone",10},{"sw_speed",5},{"sw_echo1",1},{"sw_echo2",0},{"sw_echo3",0},{"sw_headb",0},{"outmode",MONO} },
             { {"sk_level",7},{"sk_sustain",5},{"sk_volume",5},{"sk_time",350},{"outmode",MONO} },
             { {"mz_micro",5},{"mz_repeat",4},{"mz_speed",5},{"mz_treble",5},{"mz_bass",5},{"mz_volume",7},{"mz_mix",4},{"mz_kecho",1},{"mz_khalo",0},{"mz_kreverb",1},{"mz_krepet",0},
               {"mz_head1",1},{"mz_head2",1},{"mz_head3",1},{"mz_head4",1},{"mz_meter",0},{"outmode",MONO} },
-            { {"du_echo",7},{"du_reverb",4.5f},{"du_delay",1},{"du_direct",3},{"du_speed",5},{"du_oil",3},{"wear",0},{"hiss",0},{"outmode",MONO} } };
+            { {"du_echo",7},{"du_reverb",4.5f},{"du_delay",1},{"du_direct",3},{"du_speed",5},{"du_oil",3},{"du_finger",0},{"wear",0},{"hiss",0},{"outmode",MONO} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -174,6 +174,7 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
 
     knob ("du_echo", "DU3T0 Echo Volume", 7); knob ("du_reverb", "DU3T0 Reverberation", 4.5f); choice ("du_delay", "DU3T0 Echo Delay", { "1", "2", "3" }, 1);
     knob ("du_direct", "DU3T0 Direct", 3); knob ("du_speed", "DU3T0 Disc Speed", 5); knob ("du_oil", "DU3T0 Oil", 3);
+    onoff ("oc_finger", "C4N Finger On The Disc", false); onoff ("du_finger", "DU3T0 Finger On The Disc", false);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLayout()

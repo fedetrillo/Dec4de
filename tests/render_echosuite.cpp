@@ -75,6 +75,7 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_duette_sync.png"), [] (Proc& p) { p.setCurrentProgram (64); });
         shot (dir.getChildFile ("gui_duette_both.png"), [] (Proc& p) { p.setCurrentProgram (62); setP (p, "send", 0); });
         shot (dir.getChildFile ("gui_duette_off.png"), [] (Proc& p) { p.setCurrentProgram (63); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_duette_finger.png"), [] (Proc& p) { p.setCurrentProgram (60); setP (p, "du_finger", 1); });
         shot (dir.getChildFile ("gui_swiss.png"), [] (Proc& p) { p.setCurrentProgram (42); });
         shot (dir.getChildFile ("gui_swiss_sync.png"), [] (Proc& p) { p.setCurrentProgram (46); });
         shot (dir.getChildFile ("gui_swiss_off.png"), [] (Proc& p) { p.setCurrentProgram (44); setP (p, "power", 0); });
@@ -89,7 +90,7 @@ int main (int argc, char** argv)
         for (int i = one ? atoi (one) : 0; i < (one ? atoi (one) + 1 : names.getNumPrograms()); ++i)
         {
             Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const char* hold = std::getenv ("HOLD");      // HOLD=a,b: a finger on the disc from second a to second b
-            const double from = hold ? atof (hold) : 0, to = hold ? atof (std::strchr (hold, ',') + 1) : 0; std::function<void (double)> press; if (hold) press = [&] (double t) { setP (p, "di_finger", t > from && t < to ? 1.0f : 0.0f); };
+            const double from = hold ? atof (hold) : 0, to = hold ? atof (std::strchr (hold, ',') + 1) : 0; std::function<void (double)> press; if (hold) press = [&] (double t) { for (auto* id : { "di_finger", "oc_finger", "du_finger" }) setP (p, id, t > from && t < to ? 1.0f : 0.0f); };
             const auto out = run (p, di, total, press, &cpu); bool finite = true;
             for (int c = 0; c < 2; ++c) for (int s = 0; s < total; ++s) finite = finite && std::isfinite (out.getSample (c, s));
             printf ("%02d %-20s peak %.3f  rms %.1f dB (DI %.1f)  finite %d  cpu %.1f%%\n", i, p.getProgramName (i).toRawUTF8(), out.getMagnitude (0, total), juce::Decibels::gainToDecibels (out.getRMSLevel (0, 0, di.getNumSamples())), in, finite, cpu);
@@ -136,12 +137,12 @@ int main (int argc, char** argv)
         };
         for (const C& c : controls)
         { const float was = p.apvts.getRawParameterValue (c.id)->load(); mouse (c.x, c.y, c.dx, c.dy); const float is = p.apvts.getRawParameterValue (c.id)->load(); printf ("mouse on %-10s %.2f -> %.2f %s\n", c.id, was, is, std::abs (was - is) > 0.01f ? "ok" : "DEAD"); }
-        if (prog == 36)
+        if (prog == 36 || prog == 26 || prog == 60)
         {   // a finger on the disc: pressed and let go; and with a steady tone in the echo it stops, silent, and comes back
-            auto* c = f->getComponentAt (600, 150); const auto a = juce::Point<float> (120, 80); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), a, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, a, now, 1, false);
-            auto* held = p.apvts.getRawParameterValue ("di_finger"); c->mouseDown (e); const float down = held->load(); c->mouseUp (e); printf ("finger on the disc: %.0f, let go: %.0f\n", down, held->load());
-            Proc q; q.setCurrentProgram (36); setP (q, "di_selector", 0); setP (q, "dry", 2); setP (q, "hiss", 0); setP (q, "wow", 0); setP (q, "wear", 0); start (q);
-            const auto y = run (q, sine (440, 0.1f, 5), 240000, [&] (double t) { setP (q, "di_finger", t > 1.5 && t < 3.0 ? 1.0f : 0.0f); }); printf ("  440 Hz through it, level and pitch:"); float step = 0;
+            const char* id = prog == 36 ? "di_finger" : prog == 26 ? "oc_finger" : "du_finger"; const juce::Point<float> at (prog == 36 ? 600.0f : prog == 26 ? 1062.0f : 1096.0f, prog == 36 ? 150.0f : 260.0f); auto* c = f->getComponentAt (at.toInt()); const auto a = c->getLocalPoint (f, at); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), a, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, a, now, 1, false);
+            auto* held = p.apvts.getRawParameterValue (id); c->mouseDown (e); const float down = held->load(); c->mouseUp (e); printf ("finger on the disc: %.0f, let go: %.0f\n", down, held->load());
+            Proc q; q.setCurrentProgram (prog); setP (q, "di_selector", 0); setP (q, "du_reverb", 0); setP (q, "oc_reverb", 0); setP (q, "dry", 2); setP (q, "hiss", 0); setP (q, "wow", 0); setP (q, "wear", 0); start (q);
+            const auto y = run (q, sine (440, 0.1f, 5), 240000, [&] (double t) { setP (q, id, t > 1.5 && t < 3.0 ? 1.0f : 0.0f); }); printf ("  440 Hz through it, level and pitch:"); float step = 0;
             for (int i = 1; i < 240000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1)));
             for (double t : { 1.3, 1.6, 1.7, 1.8, 2.5, 3.2, 3.5, 3.8, 4.5 }) { const int n = (int) (t * fs); int up = 0; for (int i = n; i < n + 4800; ++i) up += y.getSample (0, i) <= 0 && y.getSample (0, i + 1) > 0; printf ("  %.1f s %.3f %d Hz", t, y.getMagnitude (0, n, 4800), up * 10); }
             printf ("; largest step %.3f\n", step);

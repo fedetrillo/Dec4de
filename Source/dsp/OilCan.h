@@ -37,7 +37,7 @@ public:
     struct Params { double echo = 0.5, reverb = 0.4, direct = 0.6, time = 0.5, oil = 0.4; bool heads[2] { true, false }; };      // the writers: LONG, SHORT
     // all 0..1; time 0.5 = as built
     // for the echo suite; left alone, the can is the pedal's, sample for sample
-    struct Extra { double ms = 0.0, sway = 1.0, wear = 0.0, hiss = 0.0, dry = 1.0; bool motor = true, send = true; };      // ms: the time of LONG, instead of TIME
+    struct Extra { double ms = 0.0, sway = 1.0, wear = 0.0, hiss = 0.0, dry = 1.0; bool motor = true, send = true, finger = false; };      // ms: the time of LONG, instead of TIME; finger: somebody holds the disc
     struct Circuit { double leak = 680e3, zener = 30.0, trim[2] { 2e6, 5e6 }, direct = 2.2e6, pick = 250e-12, reverb = 7.5e3, read = 0.075; bool duette = false; };
     static Circuit duetteII() { return { 470e3, 35.0, { 500e3, 500e3 }, 2e6, 500e-12, 5e3, 0.15, true }; }
     OilCan() = default;
@@ -59,7 +59,7 @@ public:
     void reset()
     {
         for (auto& s : seg) s.clear(); for (auto* f : { &pick, &out, &back, &sway[0], &sway[1], &write[0], &write[1], &read[0], &read[1] }) f->reset();
-        rest(); p = want; speed = wanted(); tilt = colour(); angle = 0; follower = 0; run = ex.motor ? 1.0 : 0.0; sent = ex.send ? 1.0 : 0.0; dry = ex.dry; swing = ex.sway; tune();
+        rest(); p = want; speed = wanted(); tilt = colour(); angle = 0; follower = 0; run = ex.motor ? 1.0 : 0.0; pull = ex.finger ? 0.0 : 1.0; part = laid = before = now = slow[0] = slow[1] = 0.0; since = 0; sent = ex.send ? 1.0 : 0.0; dry = ex.dry; swing = ex.sway; tune();
     }
     void set (const Params& np) { want = np; p.heads[0] = np.heads[0]; p.heads[1] = np.heads[1]; }
     void set (const Params& np, const Extra& e) { set (np); ex = e; extra = true; }      // every chunk; the pots glide by themselves
@@ -93,20 +93,22 @@ public:
         vp = vn + cp; cp += (vn / hang + (vn - vz) / 100e3) / (10e-9 * fs);
 
         // ---- the can. All in volts at the wipers; the writers see about the same with their trimmers set
-        speed += belt * (wanted() - speed);
-        const double n1 = sway[0].lowPass (noise()), n2 = sway[1].lowPass (noise()); angle += speed / (kTurn * fs); if (angle >= 1.0) angle -= 1.0;
-        const double drift = 1.0 + depth * (std::sin (2 * kPi * angle) + 0.35 * std::sin (4 * kPi * angle + 1.0) + kDrift * (n1 / 0.7 + n2 / 3.0) * drifting);
-        double len = fs * drift / speed, gone = 1.0;
+        double got = 0.0;
         if (extra)
         {
             run = std::clamp (run + (ex.motor ? 1.0 / 0.25 : -1.0 / 0.8) / fs, 0.0, 1.0); sent += slew * ((ex.send ? 1.0 : 0.0) - sent);      // motor off: the disc runs down and what is on it fades
-            len = std::min (most, len / (0.4 + 0.6 * run)); gone = std::min (1.0, 2.0 * run) * worn();
+            // held, the disc stops within a tenth of a second while the belt slips; let go, it takes 0.7 s to come back
+            pull = ex.finger ? pull * (1.0 - 16.0 / fs) : std::min (1.0, pull + 1.4 / fs); if (ex.finger && pull < 1e-3) pull = 0.0;
         }
-        const double v = kWrite * vz * sent; double q = kKeep * seg[2].read (0.080 * len);                 // from the reader round to the first writer
-        q += cover[0] * ((p.heads[0] ? v : 0.0) - q); seg[0].write ((float) write[0].lowPass (q)); q = seg[0].read (0.050 * len);
-        q += cover[1] * ((p.heads[1] ? v : 0.0) - q); seg[1].write ((float) write[1].lowPass (q)); q = seg[1].read (0.070 * len);
-        seg[2].write ((float) q);
-        const double got = read[1].lowPass (read[0].lowPass (q)) * gone + (extra ? 0.9 * ex.hiss * ex.hiss * noise() : 0.0);
+        const double v = kWrite * vz * sent;
+        if (pull >= 1.0) { got = now = turnBy (v); part = laid = 0.0; since = 0; before = slow[0] = slow[1] = got; }
+        else
+        {   // a slower disc is a slower clock for all that goes round: what is on it drops in pitch, and what is written now rushes by when it runs again
+            laid += v; ++since; part += pull;
+            if (part >= 1.0) { part -= 1.0; before = now; now = turnBy (laid / since); laid = 0.0; since = 0; }
+            slow[0] += pull * (before + part * (now - before) - slow[0]); slow[1] += pull * (slow[0] - slow[1]); got = slow[1] + (pull * pull * pull) * (now - slow[1]);
+        }
+        if (extra) got += 0.9 * ex.hiss * ex.hiss * noise();
         // the follower: a little curved, and it runs out of current downwards
         const double u = pick.highPass (got) * w.read;
         if (w.duette) return standel (u);
@@ -116,6 +118,7 @@ public:
         const double e = taper (p.echo), d = taper (p.direct), ve = e * out.highPass (follower), ge = 1.0 / (47e3 + 6e3 * e * (1 - e)), top = 500e3 * (1 - d) + 2.2e6, low = 500e3 * d, gd = 1.0 / (22e3 + top * low / (top + low));
         return (ve * ge + vn * dry * low / (top + low) * gd) / (ge + gd + 1e-6);
     }
+
     double followerRest() const { return idle; }    // V at the follower's cathode, Duette II
     double phase() const { return angle; }          // of the disc, 0..1
     double plate() const { return vp; }
@@ -134,6 +137,23 @@ private:
         void write (float x) { at = (at + 1) & mask; d[(size_t) at] = x; }
         double read (double back) const { const int i = (int) back; const double f = back - i; const float a = d[(size_t) ((at - i) & mask)], b = d[(size_t) ((at - i - 1) & mask)]; return a + f * (b - a); }
     };
+    // one sample of the disc's own time: v goes onto it, back comes what the reading wiper finds
+    double turnBy (double v)
+    {
+        speed += belt * (wanted() - speed);
+        const double n1 = sway[0].lowPass (noise()), n2 = sway[1].lowPass (noise()); angle += speed / (kTurn * fs); if (angle >= 1.0) angle -= 1.0;
+        const double drift = 1.0 + depth * (std::sin (2 * kPi * angle) + 0.35 * std::sin (4 * kPi * angle + 1.0) + kDrift * (n1 / 0.7 + n2 / 3.0) * drifting);
+        double len = fs * drift / speed, gone = 1.0;
+        if (extra)
+        {
+            len = std::min (most, len / (0.4 + 0.6 * run)); gone = std::min (1.0, 2.0 * run) * worn();
+        }
+        double q = kKeep * seg[2].read (0.080 * len);                 // from the reader round to the first writer
+        q += cover[0] * ((p.heads[0] ? v : 0.0) - q); seg[0].write ((float) write[0].lowPass (q)); q = seg[0].read (0.050 * len);
+        q += cover[1] * ((p.heads[1] ? v : 0.0) - q); seg[1].write ((float) write[1].lowPass (q)); q = seg[1].read (0.070 * len);
+        seg[2].write ((float) q);
+        return read[1].lowPass (read[0].lowPass (q)) * gone;
+    }
     static double taper (double k) { return (std::pow (24.0, k) - 1.0) / 23.0; }
     // 7199 pentode section: 12.5 mA and 7 mA/V at 130 V on the screen, with the slow start every valve has at a few tenths of a mA
     static double current (double v, double& g)
@@ -185,6 +205,7 @@ private:
         vn = vz = 0; cp = vp; cg = -vg; ck = -vk;
     }
     Circuit w; double vk2 = 0, vp2 = 0, idle = 0, ce = 0;
+    double pull = 1.0, part = 0.0, laid = 0.0, before = 0.0, now = 0.0, slow[2] {}; int since = 0;      // a finger on the disc
     Extra ex; bool extra = false; double run = 1.0, sent = 1.0, dry = 1.0, swing = 1.0, most = 0.0;
     Params p, want; double fs = 96000, slew = 0, belt = 0, screen = 0.3, vg = 0, vk = 0, vp = 0, vn = 0, vz = 0, cg = 0, ck = 0, cp = 0, follower = 0;
     double speed = 1, tilt = 0.4, depth = 0, drifting = 1, angle = 0, cover[2] { 0.7, 0.12 }; Segment seg[3]; OnePole pick, out, back, sway[2], write[2], read[2]; std::uint32_t seed = 0x9e3779b9u; unsigned tick = 0;
