@@ -24,6 +24,7 @@ const PedalConfig& pedalConfig()
     static auto springs = [] (float direct, float reverb, float dwell, float tension, float kick, bool old = false) { return SlotSetting { pedalSprings, true, { { direct, reverb, dwell, tension, kick }, { old, false, false } } }; };
     static auto opto = [] (float sustain, float level, float blend = 0, bool full = false) { return SlotSetting { pedalOpto, true, { { sustain, level, blend }, { full } } }; };
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
+    static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -91,6 +92,11 @@ const PedalConfig& pedalConfig()
         { "Nashville 1961", { three (6, 10, 8) }, -8 },
         { "Cold Morning",  { three (7, 10, 2) }, -4 },
         { "Paper Trumpet", { opto (6, 8), three (6, 8, 4) }, -9.5f },
-        { "Three Volt Surf", { three (6, 9, 6), springs (5.5f, 6, 5, 5, 5) }, -10 } } };
+        { "Three Volt Surf", { three (6, 9, 6), springs (5.5f, 6, 5, 5, 5) }, -10 },
+        { "Angry Hornet",  { buzz (10, 5) }, 2.5f },
+        { "Warm Nest",     { buzz (2, 7) }, 4.5f },
+        { "London 1966",   { buzz (7, 6) }, 5.5f },
+        { "Hornet In A Can", { buzz (8, 5), oil (6, 4, 6, 5, 4, true, false) }, 3 },
+        { "Pushed Hornet", { opto (7, 8), buzz (9, 5) }, 0.5f } } };
     return c;
 }
