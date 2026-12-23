@@ -110,6 +110,11 @@ const PedalPresets& pedalPresets (int type)
             { "Button Up", { { 7, 7, 5 }, {} } }, { "Half Open", { { 3, 3, 6 }, {} } }, { "Snap Fastener", { { 8, 5, 6 }, { true, false } } }, { "Low Waist", { { 7, 8, 5 }, { false, true } } }, { "Rubber Band", { { 8, 5, 3 }, { true, true } } } });
         put (pedalTornado, -1, {
             { "Eye Of The Storm", { { 6, 6.66f, 3, 7 }, {} } }, { "Rough Sea", { { 5, 3.33f, 3, 5 }, {} } }, { "Weather Wah", { { 4, 10, 3, 5 }, {} } }, { "Swell Pedal", { { 10, 0, 3, 5 }, {} } }, { "Air Raid", { { 8, 0, 4, 5 }, { true } } }, { "Hurricane", { { 10, 6.66f, 3, 10 }, {} } } });
+        put (pedalBlackSheep, 2, {
+            { "Black Sheep", { { 7, 6, 5.8f, 5 }, {} } }, { "Out Of The Flock", { { 10, 8, 5.3f, 5 }, { true } } }, { "Wool Coat", { { 5, 1, 5.8f, 5 }, {} } }, { "Counting Sheep", { { 0, 6, 6.7f, 5 }, {} } },
+            { "Shorn", { { 3, 10, 5.6f, 5 }, { true } } }, { "Bell On The Neck", { { 7, 6, 5.8f, 0 }, { false, true } } } });
+        put (pedalTriPhase, -1, {
+            { "Slow Key", { { 0, 5, 5 }, {} } }, { "Medium Key", { { 0, 5, 5 }, { true } } }, { "Fast Key", { { 0, 9, 5 }, { false, true } } }, { "Between Two Keys", { { 4, 6, 5 }, {} } }, { "Deep Water", { { 0, 8, 2.5f }, {} } }, { "Parked", { { 0, 0, 4 }, {} } } });
         put (pedalChampion, -1, {
             { "Red Champion", { { 6, 4.5f, 6 }, {} } }, { "Ringside Slap", { { 2.6f, 2, 6.5f }, {} } }, { "Doubled Corner", { { 0.3f, 0, 9 }, {} } }, { "Twelve Rounds", { { 8, 7.8f, 6.5f }, {} } },
             { "Echo Without You", { { 9, 5.5f, 8 }, { true } } }, { "Knock Out", { { 10, 9.3f, 5.5f }, {} } } });
