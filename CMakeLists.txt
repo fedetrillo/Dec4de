@@ -483,8 +483,10 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/suite/MaderaEntry.cpp
     Source/madera/MaderaFace.cpp
     Source/suite/TriunfoEntry.cpp
-    Source/triunfo/TriunfoFace.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg MaderaImg TriunfoImg)
+    Source/triunfo/TriunfoFace.cpp
+    Source/suite/AgudoEntry.cpp
+    Source/agudo/AgudoFace.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg MaderaImg TriunfoImg AgudoImg)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
@@ -503,8 +505,10 @@ set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/FuturamaEntry.cpp
     Source/futurama/FuturamaFace.cpp
     Source/suite/BarbaraEntry.cpp
-    Source/barbara/BarbaraFace.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg BarbaraImg)
+    Source/barbara/BarbaraFace.cpp
+    Source/suite/AgudoEntry.cpp
+    Source/agudo/AgudoFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg BarbaraImg AgudoImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -839,6 +843,14 @@ juce_add_binary_data(TriunfoImg HEADER_NAME TriunfoImg.h NAMESPACE TriunfoImg SO
     Resources/triunfo/panel_on.jpg
     Resources/triunfo/knob.jpg)
 set_target_properties(TriunfoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(AgudoImg HEADER_NAME AgudoImg.h NAMESPACE AgudoImg SOURCES
+    Resources/agudo/panel.jpg
+    Resources/agudo/panel_on.jpg
+    Resources/agudo/knob_pointer.jpg
+    Resources/agudo/knob_leather.jpg
+    Resources/agudo/knob_metal.jpg)
+set_target_properties(AgudoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(CrocoImg HEADER_NAME CrocoImg.h NAMESPACE CrocoImg SOURCES
     Resources/croco/panel.jpg
     Resources/croco/panel_on.jpg
@@ -891,7 +903,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/tf.jpg
     Resources/suite/cl.jpg
     Resources/suite/fu.jpg
-    Resources/suite/br.jpg)
+    Resources/suite/br.jpg
+    Resources/suite/ag.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES

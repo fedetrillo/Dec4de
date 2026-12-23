@@ -102,3 +102,5 @@ AmpDef siberiaAmp();
 AmpDef coliseumAmp();
 AmpDef futuramaAmp();
 AmpDef barbaraAmp();
+AmpDef agudoAmp();          // in both suites:
+AmpDef agudoBassAmp();      // the same amp with bass presets and a bass speaker

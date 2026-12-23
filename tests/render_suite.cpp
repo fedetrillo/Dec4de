@@ -66,6 +66,16 @@ int main (int argc, char** argv)
         }
         return 0;
     }
+    if (argc > 2 && juce::String (argv[2]) == "show")      // RenderSuite outDir show "AMP" 3: the window with the third preset of an amp
+    {
+        for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
+            if (argc > 4 && juce::String (argv[3]) == suiteConfig().amps[(size_t) i].name)
+            {
+                SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, std::atoi (argv[4]) - 1); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+                shot (p, outDir.getChildFile ("show.png"), false);
+            }
+        return 0;
+    }
     if (argc > 2)
     {
         juce::AudioBuffer<float> di;

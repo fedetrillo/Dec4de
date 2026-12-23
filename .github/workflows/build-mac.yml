@@ -63,6 +63,7 @@ jobs:
               Source/croco/*|Source/suite/CrocoEntry.cpp|Source/dsp/CrocoAmp.h|Resources/croco/*) gst=1 ;;
               Source/madera/*|Source/suite/MaderaEntry.cpp|Source/dsp/MaderaAmp.h|Resources/madera/*) gst=1 ;;
               Source/triunfo/*|Source/suite/TriunfoEntry.cpp|Source/dsp/TriunfoAmp.h|Resources/triunfo/*) gst=1 ;;
+              Source/agudo/*|Source/suite/AgudoEntry.cpp|Source/dsp/AgudoAmp.h|Resources/agudo/*) gst=1; bst=1 ;;
               Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
               Source/sinmarc/*|Source/suite/SinmarcEntry.cpp|Source/dsp/SinmarcAmp.h|Resources/sinmarc/*) bst=1 ;;
               Source/siberia/*|Source/suite/SiberiaEntry.cpp|Source/dsp/SiberiaAmp.h|Resources/siberia/*) bst=1 ;;
