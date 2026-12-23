@@ -28,7 +28,18 @@ const PedalConfig& pedalConfig()
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
     static auto sub = [] (float direct, float octave, float track = 6, bool b = true) { return SlotSetting { pedalDiver, true, { { direct, octave, track }, { b } } }; };
+    static auto foot = [] (float balance, float expander, float octave = 10, bool full = false) { return SlotSetting { pedalBigFoot, true, { { balance, expander, octave }, { full } } }; };
+    enum Pik { volume, attack, pik, repeat };
+    static auto pick = [] (Pik m, float pedal, float decay = 5, float sense = 5) { return SlotSetting { pedalPikPercussion, true, { { pedal, sense, decay }, { m == volume, m == attack, m == pik, m == repeat } } }; };
     static auto throb = [] (float volume, float intensity, float speed, float lamp = 5, bool vibrato = false) { return SlotSetting { pedalThrob, true, { { volume, intensity, speed, lamp }, { vibrato } } }; };
+    static auto clang = [] (float volume, float pitch, float modulation, bool high, float touch = 0, float squelch = 3.5f) { return SlotSetting { pedalClanger, true, { { volume, pitch, modulation, squelch, touch }, { high, true } } }; };
+    static auto bingo = [] (float range, float speed, float random, float center, bool chance) { return SlotSetting { pedalBingo, true, { { range, speed, random, center }, { chance } } }; };
+    static auto tromb = [] (float brass, float sens, float bass, bool two = false, bool harm = false, bool full = false) { return SlotSetting { pedalTrombone, true, { { brass, sens, bass }, { two, harm, full } } }; };
+    static auto swell = [] (float sens, float attack, float trim = 6) { return SlotSetting { pedalNoPick, true, { { sens, attack, trim }, {} } }; };
+    static auto box = [] (float intensity, float normal, float dwell = 10, bool mike = false) { return SlotSetting { pedalSuitcase, true, { { intensity, normal, dwell }, { true, mike } } }; };
+    static auto surf = [] (float gain, float blend, float tone) { return SlotSetting { pedalSolidSurf, true, { { gain, blend, tone }, { true } } }; };
+    static auto hawk = [] (float punk, float slam, float spikes, float menace) { return SlotSetting { pedalMohawk, true, { { punk, slam, spikes, menace }, {} } }; };
+    static auto saw = [] (float level, float low, float high, float dist, bool old = false) { return SlotSetting { pedalChainSaw, true, { { level, low, high, dist }, { old } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -118,11 +129,70 @@ const PedalConfig& pedalConfig()
         { "Lost Sonar",    { sub (3, 9, 0) }, 8 },
         { "Eighties Dive", { opto (6, 7.5f), sub (5, 8) }, -3 },
         { "Torpedo Fuzz",  { sub (4, 8), rat (6, 5, 5) }, -3 },
+        { "Orange And Blue", { foot (6, 8) }, -5.5f },
+        { "Woolly Mammoth", { foot (6, 10, 0) }, -3.5f },
+        { "Ring Of The Neck", { foot (7, 3, 7, true) }, -3.5f },
+        { "Big Foot Below", { oct (8, 0, 7, 0), foot (6, 6, 3) }, -2.5f },
+        { "Foot In The Can", { foot (6, 6, 10, true), oil (7, 4, 6, 5, 4, true, false) }, -10 },
+        { "Bowed By Light", { pick (attack, 3.5f) }, 0 },
+        { "Slow Tide In",  { pick (attack, 1.5f), oil (8, 6, 5, 7, 5, true, false) }, -4 },
+        { "Ice Pick",      { pick (pik, 5, 5) }, -4 },
+        { "Marimba Hands", { pick (pik, 8.5f, 6), springs (5.5f, 5, 4, 5, 4) }, -3 },
+        { "Woodpecker",    { pick (repeat, 5, 2.5f) }, -3.5f },
+        { "Hammered Fuzz", { three (3, 9), pick (repeat, 3.2f, 3) }, -6 },
         { "Slow Throb",    { throb (8, 7, 3) }, 6 },
         { "Church Chorale", { throb (8, 5, 7, 6) }, 6 },
         { "Seasick Bulb",  { throb (8, 10, 6.5f, 5, true) }, 5 },
         { "Dying Filament", { throb (8, 10, 2, 2.5f) }, 6 },
         { "Fuzz On The Moon", { face (5, 9, 9, false), throb (7, 8, 3.5f) }, 9 },
-        { "Pulse And Oil", { throb (7, 8, 5), oil (7, 5, 6, 6, 4, true, false) }, 6 } } };
+        { "Pulse And Oil", { throb (7, 8, 5), oil (7, 5, 6, 6, 4, true, false) }, 6 },
+        { "Broken Bells",  { clang (7, 6, 10, true) }, 6 },
+        { "Robot Riff",    { clang (8, 1.5f, 10, false) }, 5 },
+        { "Radio Between Stations", { clang (7, 8, 6, true) }, 1 },
+        { "Fast Shiver",   { clang (7, 0, 5, false) }, 5 },
+        { "Falling Metal", { clang (7, 1, 8, true, 7) }, 2 },
+        { "Clang In Oil",  { clang (5, 4, 7, true), oil (8, 5.5f, 6, 5, 4, true, false) }, 2 },
+        { "Lucky Numbers", { bingo (6, 6.5f, 5, 3, true) }, 1 },
+        { "Robot Raffle",  { rat (5, 4, 5), bingo (6, 8.5f, 6, 3, true) }, -9 },
+        { "Slow Draw",     { bingo (6, 1, 5, 3.5f, true), oil (7, 5, 5, 6, 4, true, false) }, 0 },
+        { "Follow Me",     { bingo (6, 5, 5, 3, false) }, 3 },
+        { "Fuzzy Quack",   { wasp (7, 9), bingo (4, 5, 5, 3, false) }, -9 },
+        { "Fixed Honk",    { bingo (6, 5, 0, 2.6f, true), three (6, 8, 6) }, -7 },
+        { "Bass Trombone", { tromb (4, 6, 6) }, -1.5f },
+        { "Whole Section", { tromb (10, 8, 5, false, true) }, -8.5f },
+        { "Scooped Brass", { tromb (5, 7, 6, true) }, 2.5f },
+        { "Muted Horn",    { tromb (6, 1.5f, 6) }, -4.5f },
+        { "Acid Tuba",     { tromb (7, 10, 10, true, true) }, -5 },
+        { "Squeezed Section", { opto (7, 7.5f), tromb (5, 7, 7) }, -6 },
+        { "Full Tuba",     { tromb (4, 6, 6, false, false, true) }, -1.5f },
+        { "Bowed Guitar",  { swell (8, 5) }, 8 },
+        { "Soft Edge",     { swell (8, 2.5f) }, 7 },
+        { "Slow Tape Pad", { swell (9, 7.5f, 7), oil (8, 6, 5, 7, 4, true, true) }, 8 },
+        { "Violin Fuzz",   { swell (9, 6, 7), face (5, 9, 9, false) }, 8 },
+        { "Swell Springs", { swell (8, 6), springs (4, 8, 6, 5, 5) }, 0 },
+        { "Sixty Six",     { box (6, 5) }, 6 },
+        { "Beach Luggage", { box (8.5f, 4) }, 6 },
+        { "Mike Jack",     { box (6.5f, 4, 10, true) }, 2 },
+        { "Small Room",    { box (7, 5.5f, 3) }, 5.5f },
+        { "Lost Luggage",  { box (10, 0) }, 3 },
+        { "Screaming Case", { scream (3, 5, 6), box (6, 4, 7) }, 8 },
+        { "Solid Surf",    { surf (6, 5, 6) }, 8.5f },
+        { "Silver Room",   { surf (5, 3, 3) }, 7.5f },
+        { "Big Wave",      { surf (10, 8, 8) }, 3.5f },
+        { "Dark Water",    { surf (10, 10, 0) }, 10 },
+        { "Stacked Surf",  { stack (3, 5, 5, 5, 1, 0), surf (6, 5, 5) }, -3 },
+        { "Surf Repeats",  { slap (0, 4.5f, 2), surf (7, 6, 6) }, 8 },
+        { "Three Chords",  { hawk (6, 7, 6, 6) }, 2 },
+        { "Basement Fuzz", { hawk (0, 5, 6, 6) }, -3.5f },
+        { "Safety Pins",   { hawk (10, 9, 8.5f, 4) }, 3.5f },
+        { "Bass In The Pit", { oct (8, 0, 6, 0), hawk (4, 6, 5, 6) }, 1.5f },
+        { "Pogo In The Garage", { hawk (7, 5, 5, 6), springs (8, 5, 5, 5, 5) }, -0.5f },
+        { "Angry Chain",   { saw (5, 6, 6, 7) }, 1.8f },
+        { "Swedish Saw",   { saw (5, 10, 10, 10, true) }, -10 },
+        { "Bay Area Rhythm", { scream (1, 6, 8), saw (5, 7, 5.5f, 4) }, 2 },
+        { "Scooped Garage", { saw (6, 9, 2, 6) }, -0.4f },
+        { "Rusty Chain",   { saw (6, 4, 7, 2, true) }, -1 },
+        { "Saw In The Can", { saw (5, 6, 7, 8), oil (7, 3, 6, 5, 4, true, false) }, -4 },
+    } };
     return c;
 }

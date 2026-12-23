@@ -3,12 +3,23 @@
 #include "../dsp/OilCan.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/OptoComp.h"
+#include "../dsp/RandomFilter.h"
 #include "../dsp/ThreeVolt.h"
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/OctaveDivider.h"
+#include "../dsp/SuperFuzz.h"
+#include "../dsp/PikPercussion.h"
 #include "../dsp/BulbVibe.h"
 #include "../dsp/OctaveDivider.h"
+#include "../dsp/RingMod.h"
+#include "../dsp/BrassBass.h"
+#include "../dsp/SlowSwell.h"
+#include "../dsp/SuitcaseReverb.h"
+#include "../dsp/BlendSprings.h"
+#include "../dsp/Punkifier.h"
+#include "../dsp/ChainSaw.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -283,7 +294,7 @@ struct OilCanVoice : Voice<OilCanVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.4 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.8 * c.process (0.5 * x[i])); }
     float turn() const override { return (float) c.phase(); }
 };
 
@@ -357,6 +368,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in. 1 V out is 0.8: with the volumes a little past the middle it is as loud as what goes in
+struct TromboneVoice : Voice<TromboneVoice>
+{
+    decade::BrassBass c;
+    static decade::BrassBass::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1], k.sw[2] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.8 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 1.5 V in, as hot as a humbucker: the detector stumbles on weak notes
 struct DiverVoice : Voice<DiverVoice>
 {
@@ -366,6 +388,27 @@ struct DiverVoice : Voice<DiverVoice>
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (c.process (1.5 * x[i]) / 1.5); }
+};
+
+// 0 dBFS = 0.5 V in; the diodes hold it at 0.3 V at most, hence the gain behind it
+struct BigFootVoice : Voice<BigFootVoice>
+{
+    decade::SuperFuzz c;
+    static decade::SuperFuzz::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, ! k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
+struct PikVoice : Voice<PikVoice>
+{
+    decade::PikPercussion c;
+    static decade::PikPercussion::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1], k.sw[2], k.sw[3] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
 // 0 dBFS = 0.5 V in
@@ -380,12 +423,90 @@ struct ThrobVoice : Voice<ThrobVoice>
     float turn() const override { return 0.875f * (float) c.glow(); }        // the bulb, up to the last picture of eight
 };
 
+// 0 dBFS = 0.5 V in; VOLUME in the middle is about the bypassed level
+struct ClangerVoice : Voice<ClangerVoice>
+{
+    decade::RingMod c;
+    static decade::RingMod::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.7 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; a narrow band is all that comes out, hence the gain behind it
+struct BingoVoice : Voice<BingoVoice>
+{
+    decade::RandomFilter c;
+    static decade::RandomFilter::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.888f * (float) c.opened(); }        // the lights: eight of its nine pictures, so that it never comes round
+};
+
+// 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
+struct NoPickVoice : Voice<NoPickVoice>
+{
+    decade::SlowSwell c;
+    static decade::SlowSwell::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.2 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; NORM VOLUME 5 on INSTR is about the bypassed level
+struct SuitcaseVoice : Voice<SuitcaseVoice>
+{
+    decade::SuitcaseReverb c;
+    static decade::SuitcaseReverb::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[0] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.35 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in
+struct BlendVoice : Voice<BlendVoice>
+{
+    decade::BlendSprings c;
+    static decade::BlendSprings::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, ! k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; the diodes hold it at 0.5 V before SPIKES
+struct MohawkVoice : Voice<MohawkVoice>
+{
+    decade::Punkifier c;
+    static decade::Punkifier::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; LEVEL 5 is a little above the bypassed level
+struct ChainSawVoice : Voice<ChainSawVoice>
+{
+    decade::ChainSaw c;
+    static decade::ChainSaw::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
 const char* kindName (PedalKind k)
 {
-    static const char* const names[kKinds] { "FUZZ", "DRIVE & PREAMP", "OCTAVE & SYNTH", "WAH & MODULATION", "ECHO & REVERB", "COMPRESSOR" }; return names[(int) k];
+    static const char* const names[kKinds] { "FUZZ", "DRIVE & PREAMP", "OCTAVE & SYNTH", "WAH & MODULATION", "ECHO & REVERB", "DYNAMICS" }; return names[(int) k];
 }
 
 const std::vector<PedalDef>& allPedals()
@@ -485,11 +606,54 @@ const std::vector<PedalDef>& allPedals()
           { "sub_panel_jpg", "sub_panel_jpg", { { 200, 214, "sub_knob_direct_jpg" }, { 360, 214, "sub_knob_effect_jpg" }, { 280, 286, "sub_knob_track_jpg", 0.0f, 44.0f } }, 110.0f, 100.0f,
             { { { 244, 92, 72, 40 }, "sub_b_jpg", true } }, { { 240, 88, 80, 66 } },
             { { 400, 350, 40, 40 }, "sub_led_on_jpg", true }, { 280, 512 } } },
+        { "B1G F00T", "Octave fuzz of 1968", PedalKind::fuzz, { "BALANCE: how loud", "EXPANDER: how much fuzz", "OCTAVE: from none to the drawing's" }, { "TONE: full, or the middle scooped out" }, { { 6, 7, 10 }, {} }, make<BigFootVoice>,
+          { "foot_panel_jpg", "foot_panel_jpg", { { 186, 110, "foot_knob_balance_jpg" }, { 374, 110, "foot_knob_expander_jpg" }, { 280, 212, "foot_knob_octave_jpg", 0.0f, 72.0f } }, 100.0f, 84.0f,
+            { { { 246, 88, 70, 42 }, "foot_full_jpg", true } }, { { 240, 80, 80, 62 } },
+            { { 368, 188, 48, 48 }, "foot_led_on_jpg", true }, { 280, 468 } } },
+        { "P1C4 H13L0", "Volume, swells and percussion", PedalKind::motion, { "PEDAL: heel to toe. Louder, faster, shorter", "SENSE: how soft a note still counts as picked", "DECAY: of the percussion; the original's in the middle" },
+          { "VOLUME: a volume pedal; rules over the other three", "ATTACK: every note swells in", "PIK: every note is a short burst", "REPEAT: bursts by themselves, the pedal sets how fast" }, { { 5, 5, 5 }, { false, true, false, false } }, make<PikVoice>,
+          { "pik_panel_jpg", "pik_panel_jpg", { { 280, 373, "pik_treadle_jpg", 0.0f, 0.0f, { 100, 74, 360, 598 } }, { 114, 504, "pik_knob_sense_jpg" }, { 446, 504, "pik_knob_decay_jpg" } }, 64.0f, 58.0f,
+            { { { 98, 352, 28, 28 }, "pik_volume_on_jpg", true }, { { 434, 352, 28, 28 }, "pik_attack_on_jpg", true }, { { 98, 564, 28, 28 }, "pik_pik_on_jpg", true }, { { 434, 564, 28, 28 }, "pik_repeat_on_jpg", true } },
+            { { 82, 350, 60, 100 }, { 418, 350, 60, 100 }, { 82, 562, 60, 100 }, { 418, 562, 60, 100 } }, {}, {}, {}, {}, { 60, 0, 440, 700 } } },
         { "THR0B", "A bulb and four photocells, 1968", PedalKind::motion, { "VOLUME", "INTENSITY: how far the bulb swings", "SPEED: from one throb in three seconds to eight in one", "LAMP: how bright the bulb rests; dim is dark and slow to wake" }, { "CHORUS / VIBRATO" },
           { { 7, 7, 4, 5 }, { false } }, make<ThrobVoice>,
           { "throb_panel_jpg", "throb_panel_jpg", { { 132, 250, "throb_knob_jpg" }, { 432, 250, "throb_knob_jpg" }, { 432, 408, "throb_knob_jpg" }, { 590, 250, "throb_knob_lamp_jpg", 0.0f, 48.0f } }, 88.0f, 84.0f,
             { { { 240, 216, 84, 56 }, "throb_vibrato_jpg", true } }, { { 190, 216, 184, 94 } },
             { { 684, 228, 44, 44 }, "throb_led_on_jpg", true }, { 410, 562 }, {}, { { 534, 336, 212, 130 }, "throb_window_jpg", 8 }, { 0, 0, 820, 700 } } },
+        { "CL4NG3R", "Ring modulator", PedalKind::motion, { "VOLUME: also how hard it is driven", "PITCH: of the oscillator", "MODULATION: from your guitar to only what the ring makes of it", "SQUELCH: how loud you must play to open it", "TOUCH: your playing raises the pitch" },
+          { "PITCH RANGE: up, 200 Hz to 2.5 kHz; down, 20 to 220 Hz", "MODULATE" }, { { 5, 5, 8, 3.5f, 0 }, { true, true } }, make<ClangerVoice>,
+          { "clang_panel_jpg", "clang_panel_jpg", { { 218, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 450, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 682, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 326, 542, "clang_knob_squelch_jpg" }, { 574, 542, "clang_knob_touch_jpg" } }, 64.0f, 58.0f,
+            { { { 140, 490, 64, 112 }, "clang_low_jpg", false }, { { 696, 490, 64, 112 }, "clang_off_jpg", false } }, { { 140, 490, 120, 112 }, { 640, 490, 120, 112 } },
+            { { 428, 476, 44, 44 }, "clang_led_on_jpg", true }, { 450, 570 }, {}, {}, { 70, 0, 760, 700 } } },
+        { "B1NG0", "Filter that follows you, or chance", PedalKind::motion, { "FILTER RANGE: how far your playing opens it (FOLLOW)", "STEP SPEED: 1.7 to 12 a second (CHANCE)", "RANDOM: how far the steps jump; 0 leaves it still", "CENTER: where they jump around" }, { "CHANCE: a new place at every step, instead of following you" },
+          { { 6, 6, 5, 3.5f }, { true } }, make<BingoVoice>,
+          { "bingo_panel_jpg", "bingo_panel_jpg", { { 656, 164, "bingo_knob_jpg" }, { 656, 400, "bingo_knob_jpg" }, { 616, 518, "bingo_trim_jpg", 0.0f, 46.0f }, { 696, 518, "bingo_trim_jpg", 0.0f, 46.0f } }, 98.0f, 84.0f,
+            { { { 622, 268, 80, 46 }, "bingo_hold_jpg", true } }, { { 580, 262, 152, 80 } },
+            { { 323, 228, 48, 48 }, "bingo_led_on_jpg", true }, { 347, 376 }, {}, { { 388, 119, 162, 44 }, "bingo_eye_jpg", 9 }, { 86, 0, 700, 700 } } },
+        { "TR0MB0N3", "Octave brass for bass, 1971", PedalKind::octave, { "BRASS VOL.: the fuzz with the octave", "SENSITIVITY: how soon the brass speaks, and how long", "BASS VOL.: the clean string under it" }, { "BRASS 2: thin and bright, and quieter; 1 honks in the middle", "HARMONIC 2: the whole octave beside the filter", "BODY: FULL keeps the lows that the original lets go" },
+          { { 4, 6, 6 }, {} }, make<TromboneVoice>,
+          { "tromb_panel_jpg", "tromb_panel_jpg", { { 674, 152, "tromb_knob_brass_jpg" }, { 674, 342, "tromb_knob_sens_jpg" }, { 674, 530, "tromb_knob_bass_jpg" } }, 104.0f, 94.0f,
+            { { { 634, 230, 80, 38 }, "tromb_brass2_jpg", true }, { { 634, 419, 80, 38 }, "tromb_harmonic2_jpg", true }, { { 453, 533, 80, 38 }, "tromb_body_jpg", true } }, { { 634, 230, 80, 38 }, { 634, 419, 80, 38 }, { 453, 533, 80, 38 } },
+            { { 298, 240, 48, 48 }, "tromb_led_on_jpg", true }, { 322, 362 }, {}, {}, { 40, 0, 750, 700 } } },
+        { "N0 P1CK", "Every note fades in, no pick", PedalKind::dynamics, { "SENS: how softly you can play and still open it", "ATTACK: how slowly the note comes; past the middle, slower than the original", "TRIM: inside the original. Lower is later and darker, higher opens sooner and clean" }, {}, { { 8, 5, 6 }, {} }, make<NoPickVoice>,
+          { "nopick_panel_jpg", "nopick_panel_jpg", { { 188, 118, "nopick_knob_jpg" }, { 372, 118, "nopick_knob_jpg" }, { 280, 176, "nopick_knob_trim_jpg", 0.0f, 48.0f } }, 108.0f, 96.0f, {}, {},
+            { { 256, 54, 48, 48 }, "nopick_led_on_jpg", true }, { 280, 563 } } },
+        { "M4L3T4", "Valve spring reverb in a box", PedalKind::space, { "REVERB INTENSITY", "NORM VOLUME: the straight sound, silent at 0", "DWELL: how hard the valve drives the springs; 10 is the original" }, { "REVERB: off, only the straight sound", "MIKE / INSTR: the MIKE jack is louder and dirtier" },
+          { { 6, 5, 10 }, { true, false } }, make<SuitcaseVoice>,
+          { "case_panel_jpg", "case_panel_jpg", { { 330, 298, "case_knob_intensity_jpg" }, { 330, 430, "case_knob_normal_jpg" }, { 214, 526, "case_knob_dwell_jpg", 0.0f, 60.0f } }, 96.0f, 84.0f,
+            { { { 684, 454, 32, 32 }, "case_reverb_on_jpg", true }, { { 86, 250, 148, 244 }, "case_mike_jpg", true } }, { { 718, 430, 80, 80 }, { 160, 248, 72, 214 } },
+            { { 170, 328, 52, 52 }, "case_led_on_jpg", true }, { 558, 470 }, {}, {}, { 86, 0, 820, 700 } } },
+        { "S0L1D SURF", "Solid-state spring reverb", PedalKind::space, { "GAIN: of the springs", "BLEND: more of one is less of the other, and neither ever goes away", "TONE: of the springs" }, { "REVERB: off cuts the tail" }, { { 6, 5, 6 }, { true } }, make<BlendVoice>,
+          { "blend_panel_jpg", "blend_panel_jpg", { { 188, 266, "blend_knob_gain_jpg" }, { 291, 266, "blend_knob_blend_jpg" }, { 394, 266, "blend_knob_tone_jpg" } }, 82.0f, 80.0f,
+            { { { 212, 462, 48, 48 }, "blend_wet_on_jpg", true } }, { { 196, 526, 80, 80 } },
+            { { 500, 320, 48, 48 }, "blend_led_on_jpg", true }, { 476, 566 }, {}, {}, { 86, 0, 540, 700 } } },
+        { "M0H4WK", "Fuzz and distortion at once", PedalKind::fuzz, { "PUNK: from the fuzz (0) to the distortion (10)", "SLAM: how hard the distortion is driven", "SPIKES: treble, cut or up to ten times more", "MENACE: how loud" }, {}, { { 5, 6, 5, 6 }, {} }, make<MohawkVoice>,
+          { "hawk_panel_jpg", "hawk_panel_jpg", { { 145, 98, "hawk_knob_punk_jpg" }, { 235, 98, "hawk_knob_slam_jpg" }, { 325, 98, "hawk_knob_spikes_jpg" }, { 415, 98, "hawk_knob_menace_jpg" } }, 88.0f, 74.0f,
+            {}, {}, { { 256, 298, 48, 48 }, "hawk_led_on_jpg", true }, { 280, 574 } } },
+        { "M0T0S13RR4", "Two metal distortions, 1983 and 1993", PedalKind::drive, { "LEVEL", "COLOR MIX LOW: cut to boost", "COLOR MIX HIGH: cut to boost", "DIST" }, { "1983: the older circuit, germanium and a nasal saw" }, { { 5, 6, 6, 7 }, { false } }, make<ChainSawVoice>,
+          { "saw_panel_jpg", "saw_panel_jpg", { { 161, 132, "saw_knob_jpg" }, { 240, 132, "saw_knob_jpg" }, { 320, 132, "saw_knob_jpg" }, { 399, 132, "saw_knob_jpg" } }, 72.0f, 66.0f,
+            { { { 244, 204, 72, 32 }, "saw_old_jpg", true } }, { { 210, 204, 140, 32 } },
+            { { 260, 43, 40, 30 }, "saw_led_on_jpg", true }, { 280, 572 } } },
     };
     return p;
 }
