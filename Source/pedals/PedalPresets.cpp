@@ -104,8 +104,12 @@ const PedalPresets& pedalPresets (int type)
         put (pedalZip, 3, {
             { "Open Fly", { { 6, 7, 6, 4.1f, 2, 2 }, {} } }, { "Seventy Seven", { { 7, 5, 7, 5.8f, 0, 0 }, {} } }, { "Quick Zip", { { 7, 7, 8, 3.3f, 0, 3 }, { false, false, true, false } } }, { "Zipped Up", { { 3, 4, 7, 3.3f, 2, 2 }, { true } } },
             { "Low Rider", { { 8, 6, 7, 5.6f, 0, 2 }, { false, false, false, true } } }, { "Stuck Zipper", { { 7, 7, 8, 3.8f, 3, 3 }, { false, true } } }, { "Burst Seam", { { 6, 6, 7, 3, 8, 7 }, {} } } });
+        put (pedalBarefoot, -1, {
+            { "Barefoot", { { 3, 5 }, {} } }, { "Low Tide", { { 0, 5 }, {} } }, { "Hot Sand", { { 6.5f, 6 }, {} } }, { "Mud Between Toes", { { 4, 2 }, {} } }, { "Tiptoes", { { 2.5f, 9 }, {} } }, { "Running On Gravel", { { 10, 5.5f }, {} } } });
         put (pedalFly, -1, {
             { "Button Up", { { 7, 7, 5 }, {} } }, { "Half Open", { { 3, 3, 6 }, {} } }, { "Snap Fastener", { { 8, 5, 6 }, { true, false } } }, { "Low Waist", { { 7, 8, 5 }, { false, true } } }, { "Rubber Band", { { 8, 5, 3 }, { true, true } } } });
+        put (pedalTornado, -1, {
+            { "Eye Of The Storm", { { 6, 6.66f, 3, 7 }, {} } }, { "Rough Sea", { { 5, 3.33f, 3, 5 }, {} } }, { "Weather Wah", { { 4, 10, 3, 5 }, {} } }, { "Swell Pedal", { { 10, 0, 3, 5 }, {} } }, { "Air Raid", { { 8, 0, 4, 5 }, { true } } }, { "Hurricane", { { 10, 6.66f, 3, 10 }, {} } } });
         put (pedalDoubleBeat, 2, {
             { "Heel And Toe", { { 4, 7, 5.1f, 0 }, { true, true } } }, { "Flamenco Fuzz", { { 4, 6, 4.6f, 0 }, { true, false } } }, { "Boots On Wood", { { 4, 8, 6.2f, 0 }, { true, false, true, false } } }, { "Castanets", { { 4, 8, 4.7f, 0 }, { true, false, false, true } } },
             { "Talking Heels", { { 1, 8, 5.8f, 9 }, { true, true } } }, { "Clean Steps", { { 1.5f, 5, 5, 8 }, { false, true } } }, { "Cocked Heel", { { 6.5f, 10, 5.4f, 0 }, { true, true, false, true } } } });
