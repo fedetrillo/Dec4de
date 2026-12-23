@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/SuperFuzz.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; the diodes hold it at 0.3 V at most, hence the gain behind it
+struct BigFootVoice : Voice<BigFootVoice>
+{
+    decade::SuperFuzz c;
+    static decade::SuperFuzz::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, ! k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,10 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "B1G F00T", "Octave fuzz of 1968", PedalKind::fuzz, { "BALANCE: how loud", "EXPANDER: how much fuzz", "OCTAVE: from none to the drawing's" }, { "TONE: full, or the middle scooped out" }, { { 6, 7, 10 }, {} }, make<BigFootVoice>,
+          { "foot_panel_jpg", "foot_panel_jpg", { { 186, 110, "foot_knob_balance_jpg" }, { 374, 110, "foot_knob_expander_jpg" }, { 280, 212, "foot_knob_octave_jpg", 0.0f, 72.0f } }, 100.0f, 84.0f,
+            { { { 246, 88, 70, 42 }, "foot_full_jpg", true } }, { { 240, 80, 80, 62 } },
+            { { 368, 188, 48, 48 }, "foot_led_on_jpg", true }, { 280, 468 } } },
     };
     return p;
 }
