@@ -39,7 +39,7 @@ struct PedalLook
     juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
-// The menu groups the pedals by these, in this order and in columns; the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
+// The menu groups the pedals by these, in columns (PedalWindow::SlotView::menu); the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
 enum class PedalKind { fuzz, drive, octave, motion, space, dynamics };
 constexpr int kKinds = 6;
 const char* kindName (PedalKind);
@@ -53,7 +53,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalBarefoot, pedalTriPhase };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalBarefoot, pedalTornado, pedalTriPhase };
 
 // A pedal's own presets (PedalPresets.cpp), for its slot: they change that pedal and nothing else
 struct PedalPreset { const char* name; PedalVoice::Controls controls; };

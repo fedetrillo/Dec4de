@@ -36,6 +36,7 @@
 #include "../dsp/Sferasound.h"
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
+#include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
@@ -475,6 +476,29 @@ struct BarefootVoice : Voice<BarefootVoice>
     float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
 };
 
+// The same filter as it was in 1977: without valves, and with no more volume than the drawing gives
+struct FlyVoice : Voice<FlyVoice>
+{
+    decade::ZipFilter c;
+    static decade::ZipFilter::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[0] / 10.0, 0.5, 0.0, 0.0, false, false, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; what the 20k and the 50k lose with the volume full on is given back. The selector is a knob with four places; on its way from one to another (the board glides every knob) the ones between do not count
+struct TornadoVoice : Voice<TornadoVoice>
+{
+    decade::WeatherPedal c; float at = 0; int mode = 0;
+    static decade::WeatherPedal::Params params (const Controls& k, int m) { return { k.knob[0] / 10.0, k.knob[3] / 10.0, k.knob[2] / 10.0, m, k.sw[0] }; }
+    static int place (float v) { return juce::jlimit (0, 3, juce::roundToInt (0.3f * v)); }
+    void prepare (double rate, const Controls& k) override { at = k.knob[1]; mode = place (at); c.set (params (k, mode)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { if (std::abs (k.knob[1] - at) < 0.05f) mode = place (at); at = k.knob[1]; c.set (params (k, mode)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; as loud as the guitar on the whole: three notches take their share
 struct TriPhaseVoice : Voice<TriPhaseVoice>
 {
@@ -729,9 +753,19 @@ const std::vector<PedalDef>& allPedals()
             { { { 110, 490, 32, 50 }, "zip_down_jpg", true }, { { 166, 490, 32, 50 }, "zip_trill_jpg", true }, { { 222, 490, 32, 50 }, "zip_quick_jpg", true }, { { 278, 490, 32, 50 }, "zip_low_jpg", true } },
             { { 100, 468, 52, 94 }, { 156, 468, 52, 94 }, { 212, 468, 52, 94 }, { 268, 468, 52, 94 } },
             { { 72, 322, 416, 114 }, "zip_valves_on_jpg", true }, { 372, 610 }, {}, { { 336, 492, 116, 46 }, "zip_lights_jpg", 9 }, { 66, 0, 428, 700 } } },
+        { "BR4GU3T4", "Envelope follower of 1977", PedalKind::motion, { "RANGE: how far your playing opens it", "Q: how sharp the peak is", "TRIM: inside the original; where it rests and how high it goes" },
+          { "ATTACK: 2, only the pick opens it, and at once", "LP keeps everything under the peak; BP only what is around it" }, { { 7, 7, 5 }, {} }, make<FlyVoice>,
+          { "fly_panel_jpg", "fly_panel_jpg", { { 148, 156, "fly_knob_jpg" }, { 412, 156, "fly_knob_jpg" }, { 432, 508, "fly_trim_jpg", 0.0f, 44.0f } }, 98.0f, 88.0f,
+            { { { 236, 128, 88, 56 }, "fly_quick_jpg", true }, { { 248, 72, 64, 28 }, "fly_low_jpg", true } }, { { 216, 110, 128, 92 }, { 216, 66, 128, 40 } },
+            { { 258, 398, 44, 44 }, "fly_led_on_jpg", true }, { 280, 508 }, {}, {}, { 44, 0, 472, 700 } } },
         { "D3SC4LZ0", "Phaser with one knob and a bare foot", PedalKind::motion, { "RATE: from one sweep in five seconds to seven in one", "BIAS: the trimmer inside the original. Low, the sweep stays dark and rests; high, it stays bright" }, {}, { { 3, 5 }, {} }, make<BarefootVoice>,
           { "sole_panel_jpg", "sole_panel_jpg", { { 442, 212, "sole_rate_jpg", 0.0f, 0.0f, { 412, 160, 60, 104 } }, { 374, 612, "sole_trim_jpg" } }, 44.0f, 44.0f, {}, {},
             {}, { 262, 528 }, {}, { { 116, 340, 214, 306 }, "sole_glow_jpg", 8 }, { 80, 0, 408, 700 } } },
+        { "T0RN4D0", "Volume, surf, tornado, wah and siren", PedalKind::motion, { "PEDAL: heel to toe. Toe down is loudest, and for the wah and the tornado the low end", "SELECTOR: volume, surf, tornado, wah", "SIREN: how loud", "SURF - TORNADO: how loud" }, { "SIREN: a click winds it up, another lets it die away" },
+          { { 5, 10, 3, 6 }, {} }, make<TornadoVoice>,
+          { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
+            { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
+            { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
         { "TR3S F4S3S", "Phaser with three keys and three deep notches", PedalKind::motion, { "VARIABLE SPEED: at 0 the keys alone say how fast; at 10 it is as fast as FAST", "DEPTH: a trimmer inside the original, how far the notches travel; at 0 they stand still", "BIAS: the other trimmer, where they travel, low or high" },
           { "MEDIUM PHASE: one sweep a second. The speed glides there", "FAST PHASE: six and a half a second, and shallower" }, { { 0, 5, 5 }, {} }, make<TriPhaseVoice>,
           { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
