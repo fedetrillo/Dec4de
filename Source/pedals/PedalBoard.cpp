@@ -43,6 +43,7 @@ const PedalConfig& pedalConfig()
     static auto drive = [] (float level, float hi, float lo, float valve) { return SlotSetting { pedalChauffeur, true, { { level, hi, lo, valve }, {} } }; };
     static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
+    static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -215,6 +216,12 @@ const PedalConfig& pedalConfig()
         { "Low Rider",     { zip (5.6f, 8, 6, 7, 0, 2, false, false, false, true) }, 0 },
         { "Stuck Zipper",  { zip (3.8f, 7, 7, 8, 3, 3, false, true) }, 0 },
         { "Broken Zip",    { rat (5, 4, 5), zip (4, 6, 6, 5, 0, 0) }, -11 },
+        { "Black Sheep",   { sheep (7, 6, 5.8f) }, 0 },
+        { "Out Of The Flock", { sheep (10, 8, 5.3f, 5, true) }, 0 },
+        { "Wool Coat",     { sheep (5, 1, 5.8f) }, 0 },
+        { "Counting Sheep", { sheep (0, 6, 6.7f) }, 0 },
+        { "Bell On The Neck", { sheep (7, 6, 5.8f, 4, false, true) }, -7 },
+        { "Shepherd's Crunch", { sheep (7, 6, 5.8f, 4, false, true), scream (5, 5, 5) }, 3 },
     } };
     return c;
 }
