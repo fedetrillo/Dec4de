@@ -7,6 +7,7 @@
 #include "../Source/suite/SuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
+#include <cstring>
 #include "limiter_shot.h"
 
 static const double fs = 48000; static const int block = 256;
@@ -69,7 +70,7 @@ int main (int argc, char** argv)
     if (argc > 2 && juce::String (argv[2]) == "show")      // RenderSuite outDir show "AMP" 3: the window with the third preset of an amp
     {
         for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
-            if (argc > 4 && juce::String (argv[3]) == suiteConfig().amps[(size_t) i].name)
+            if (argc > 4 && std::strcmp (argv[3], suiteConfig().amps[(size_t) i].name) == 0)
             {
                 SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, std::atoi (argv[4]) - 1); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
                 shot (p, outDir.getChildFile ("show.png"), false);
@@ -81,14 +82,14 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> di;
         std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true));
         di.setSize (1, (int) r->lengthInSamples); r->read (&di, 0, di.getNumSamples(), 0, true, false);
-        const juce::String only = juce::String (std::getenv ("AMP"));
+        const std::string only = std::getenv ("AMP") != nullptr ? std::getenv ("AMP") : "";
         std::vector<const char*> owner;      // of each program, so that AMP= does not build the ones it skips
         for (const auto& d : suiteConfig().amps) owner.insert (owner.end(), d.presets().size(), d.name);
         const char* preset = std::getenv ("PRESET");      // PRESET=3: only the third of each amp
         for (int i = 0, k = 0; i < (int) owner.size(); ++i)
         {
             k = i > 0 && owner[(size_t) i] == owner[(size_t) i - 1] ? k + 1 : 1;
-            if ((only.isNotEmpty() && only != owner[(size_t) i]) || (preset != nullptr && k != std::atoi (preset))) continue;
+            if ((! only.empty() && only != owner[(size_t) i]) || (preset != nullptr && k != std::atoi (preset))) continue;
             SuiteProcessor p; p.setCurrentProgram (i);
             const auto& def = p.config.amps[(size_t) p.ampIndex()];
             if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
@@ -100,7 +101,7 @@ int main (int argc, char** argv)
             juce::AudioBuffer<float> out; const double t0 = juce::Time::getMillisecondCounterHiRes();
             run (p, di, out);
             const double cpu = (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0 / (di.getNumSamples() / fs);
-            const auto name = juce::String (def.name).toLowerCase() + "_" + juce::String (p.presetIndex() + 1).paddedLeft ('0', 2) + "_"
+            const auto name = juce::String::fromUTF8 (def.name).toLowerCase() + "_" + juce::String (p.presetIndex() + 1).paddedLeft ('0', 2) + "_"
                 + juce::String (def.presets()[(size_t) p.presetIndex()].name).toLowerCase().replaceCharacter (' ', '_').removeCharacters ("\"");
             std::printf ("%-40s peak=%.3f rms=%.4f cpu=%.1f%% latency=%d\n", name.toRawUTF8(), out.getMagnitude (0, out.getNumSamples()), out.getRMSLevel (0, 0, out.getNumSamples()), cpu, p.getLatencySamples());
             auto f = outDir.getChildFile (name + ".wav"); f.deleteFile();
@@ -226,7 +227,7 @@ int main (int argc, char** argv)
     for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
     {
         SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, juce::String (p.config.amps[(size_t) i].prefix) == "dc_" ? 4 : 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
-        shot (p, outDir.getChildFile ("gui_" + juce::String (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
+        shot (p, outDir.getChildFile ("gui_" + juce::String::fromUTF8 (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
         if (i == 0) shot (p, outDir.getChildFile ("gui_advanced.png"), true);
         if (i == 0) shot (p, outDir.getChildFile ("gui_gallery.png"), false, true);
     }

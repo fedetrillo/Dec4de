@@ -1,6 +1,6 @@
 #pragma once
 
-// What the 4GUD0 Y GR4V3 is made of besides its circuit: its own parameters, the factory presets (one set for the guitar
+// What the TR3BØL 50 is made of besides its circuit: its own parameters, the factory presets (one set for the guitar
 // suite, another for the bass suite) and the output scale. Written for the suites, which add a prefix to the ids and names.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../dsp/FactoryPreset.h"

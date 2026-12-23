@@ -1,4 +1,4 @@
-// AgudoAmp.h - 4GUD0 Y GR4V3: a British 50 W two-channel head of 1965, "treble and bass", two EL34. Whole circuit, from the
+// AgudoAmp.h - TR3BØL 50: a British 50 W two-channel head of 1965, "treble and bass", two EL34. Whole circuit, from the
 // maker's drawing 2475/2093 of the Mk II. No standby, no presence, no effects: three knobs a channel.
 //
 //   each channel   two jacks, 68k apiece, 1M -> ECC83 (220k) -> 47n -> tone -> VOLUME 1M -> ECC83 (220k)

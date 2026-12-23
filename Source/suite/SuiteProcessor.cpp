@@ -28,7 +28,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout
     };
 
     {
-        auto names = [] (int i, int) { const auto& a = suiteConfig().amps; return i < (int) a.size() ? String (a[(size_t) i].name) : String ("-"); };
+        auto names = [] (int i, int) { const auto& a = suiteConfig().amps; return i < (int) a.size() ? String::fromUTF8 (a[(size_t) i].name) : String ("-"); };
         p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "amp", 1 }, "Amp", 0, kAmpSlots - 1, 0, AudioParameterIntAttributes().withStringFromValueFunction (names)));
     }
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
@@ -60,8 +60,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout
     decade::Advanced::addParameters (p);
     for (auto& a : suiteConfig().amps)
     {
-        db ((String (a.prefix) + "level").toRawUTF8(), (String (a.name) + " Level").toRawUTF8(), -24.0f, 24.0f, a.presetLevels.front());
-        a.addParameters (p, a.prefix, String (a.name) + " ");
+        db ((String (a.prefix) + "level").toRawUTF8(), (String::fromUTF8 (a.name) + " Level").toRawUTF8(), -24.0f, 24.0f, a.presetLevels.front());
+        a.addParameters (p, a.prefix, String::fromUTF8 (a.name) + " ");
     }
     return { p.begin(), p.end() };
 }
@@ -95,7 +95,7 @@ const juce::String SuiteProcessor::getProgramName (int i)
     for (auto& a : config.amps)
     {
         const int n = (int) a.presets().size();
-        if (juce::isPositiveAndBelow (i, n)) return juce::String (a.name) + ": " + a.presets()[(size_t) i].name;
+        if (juce::isPositiveAndBelow (i, n)) return juce::String::fromUTF8 (a.name) + ": " + a.presets()[(size_t) i].name;
         i -= n;
     }
     return {};
