@@ -34,6 +34,7 @@
 #include "../dsp/Sferasound.h"
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
+#include "../dsp/ZipFilter.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -446,6 +447,18 @@ struct BingoVoice : Voice<BingoVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the lights: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; a band is quieter than the whole guitar, hence the gain behind it
+struct ZipVoice : Voice<ZipVoice>
+{
+    decade::ZipFilter c;
+    static decade::ZipFilter::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.knob[5] / 10.0, k.sw[0], k.sw[1], k.sw[2], k.sw[3] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.888f * (float) c.opened(); }        // the SWEEP light: eight of its nine pictures, so that it never comes round
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -654,6 +667,12 @@ const std::vector<PedalDef>& allPedals()
           { "saw_panel_jpg", "saw_panel_jpg", { { 161, 132, "saw_knob_jpg" }, { 240, 132, "saw_knob_jpg" }, { 320, 132, "saw_knob_jpg" }, { 399, 132, "saw_knob_jpg" } }, 72.0f, 66.0f,
             { { { 244, 204, 72, 32 }, "saw_old_jpg", true } }, { { 210, 204, 140, 32 } },
             { { 260, 43, 40, 30 }, "saw_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
+        { "CR3M4LL3R4", "Filter that opens as you play, with valves", PedalKind::motion, { "RESONANCE", "FREQUENCY: the trimmer inside the original", "SENSITIVITY: how far your playing opens it", "MASTER VOL.", "DRIVE: a valve after the filter; at 0 it is not there", "INPUT GAIN: a valve before the filter; at 0 it is not there" },
+          { "ENV: DOWN, it starts open and your playing closes it", "MODE: TRILL, the sweep trembles", "ATTACK: 2, only the pick opens it, and at once", "PASS: LOW keeps everything under the peak; BAND only what is around it" }, { { 6, 7, 6, 4.1f, 2, 2 }, {} }, make<ZipVoice>,
+          { "zip_panel_jpg", "zip_panel_jpg", { { 174, 118, "zip_knob_jpg" }, { 280, 118, "zip_knob_jpg" }, { 386, 118, "zip_knob_jpg" }, { 174, 224, "zip_knob_jpg" }, { 280, 224, "zip_knob_jpg" }, { 386, 224, "zip_knob_jpg" } }, 80.0f, 72.0f,
+            { { { 110, 490, 32, 50 }, "zip_down_jpg", true }, { { 166, 490, 32, 50 }, "zip_trill_jpg", true }, { { 222, 490, 32, 50 }, "zip_quick_jpg", true }, { { 278, 490, 32, 50 }, "zip_low_jpg", true } },
+            { { 100, 468, 52, 94 }, { 156, 468, 52, 94 }, { 212, 468, 52, 94 }, { 268, 468, 52, 94 } },
+            { { 72, 322, 416, 114 }, "zip_valves_on_jpg", true }, { 372, 610 }, {}, { { 336, 492, 116, 46 }, "zip_lights_jpg", 9 }, { 66, 0, 428, 700 } } },
     };
     return p;
 }

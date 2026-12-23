@@ -40,6 +40,7 @@ const PedalConfig& pedalConfig()
     static auto surf = [] (float gain, float blend, float tone) { return SlotSetting { pedalSolidSurf, true, { { gain, blend, tone }, { true } } }; };
     static auto hawk = [] (float punk, float slam, float spikes, float menace) { return SlotSetting { pedalMohawk, true, { { punk, slam, spikes, menace }, {} } }; };
     static auto saw = [] (float level, float low, float high, float dist, bool old = false) { return SlotSetting { pedalChainSaw, true, { { level, low, high, dist }, { old } } }; };
+    static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -193,6 +194,13 @@ const PedalConfig& pedalConfig()
         { "Scooped Garage", { saw (6, 9, 2, 6) }, -0.4f },
         { "Rusty Chain",   { saw (6, 4, 7, 2, true) }, -1 },
         { "Saw In The Can", { saw (5, 6, 7, 8), oil (7, 3, 6, 5, 4, true, false) }, -4 },
+        { "Open Fly",      { zip (4.1f, 6, 7, 6, 2, 2) }, 0 },
+        { "Seventy Seven", { zip (5.8f, 7, 5, 7, 0, 0) }, 0 },
+        { "Quick Zip",     { zip (3.3f, 7, 7, 8, 0, 3, false, false, true) }, 0 },
+        { "Zipped Up",     { zip (3.3f, 3, 4, 7, 2, 2, true) }, 0 },
+        { "Low Rider",     { zip (5.6f, 8, 6, 7, 0, 2, false, false, false, true) }, 0 },
+        { "Stuck Zipper",  { zip (3.8f, 7, 7, 8, 3, 3, false, true) }, 0 },
+        { "Broken Zip",    { rat (5, 4, 5), zip (4, 6, 6, 5, 0, 0) }, 0 },
     } };
     return c;
 }
