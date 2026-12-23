@@ -22,6 +22,7 @@ namespace
             { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
             { {"fa_volume",7},{"fa_bass",5},{"fa_treble",6},{"fa_reverb",7},{"fa_lock",0} },
             { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
+            { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
         };
         return v[model];
     }
@@ -72,6 +73,13 @@ namespace
                 { "Dirty Trident",    neptune, 0, { {"ne_reverb",5.5f},{"input",9},{"decay",3} } },
                 { "Two Grey Boxes",   neptune, 0, { {"ne_reverb",5},{"dry",CLEAN},{"width",1.3f},{"predelay",22} } },
                 { "Sea Floor",        neptune, 0, { {"ne_reverb",10},{"dry",OFF},{"decay",9},{"tension",2},{"predelay",35} }},
+
+                { "Break Water",      breaker, 0, {} },
+                { "Low Tide",         breaker, 0, { {"fu_dwell",3},{"fu_mixer",3},{"fu_tone",4} } },
+                { "Dripping Wet",     breaker, 0, { {"fu_dwell",9},{"fu_mixer",6.5f},{"fu_tone",8} } },
+                { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
+                { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
+                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} }},
             })
                 v.push_back (p);
             return v;
@@ -95,6 +103,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
     knob ("fa_volume", "F4R0 Volume", 7); knob ("fa_bass", "F4R0 Bass", 5); knob ("fa_treble", "F4R0 Treble", 6); knob ("fa_reverb", "F4R0 Reverb", 7); onoff ("fa_lock", "F4R0 Springs Locked", false);
     knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
+    knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

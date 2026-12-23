@@ -607,6 +607,12 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/pedals/nep_wet_on.jpg
     Resources/pedals/nep_power_on.jpg
     Resources/pedals/nep_strong.jpg
+    Resources/reverbs/surf_panel.jpg
+    Resources/reverbs/surf_knob_dwell.jpg
+    Resources/reverbs/surf_knob_mixer.jpg
+    Resources/reverbs/surf_knob_tone.jpg
+    Resources/reverbs/surf_led_on.jpg
+    Resources/reverbs/surf_reverb_on.jpg
     )
 set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

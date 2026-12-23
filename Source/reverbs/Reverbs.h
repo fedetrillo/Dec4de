@@ -14,6 +14,7 @@
 #include "../dsp/SuitcaseReverb.h"
 #include "../dsp/FarfisaSprings.h"
 #include "../dsp/CeramicSprings.h"
+#include "../dsp/SurfReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -28,6 +29,7 @@ enum Model
     kicker,
     faro,
     neptune,
+    breaker,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -39,6 +41,7 @@ inline const juce::StringArray& modelNames()
         "SPR1NG K1CK",
         "F4R0",
         "N3PTUN0",
+        "R0MP30L4S",
     };
     return n;
 }
@@ -51,6 +54,7 @@ inline const juce::StringArray& modelNotes()
         "a stage reverb from a magazine, to play and to hit",
         "F4R0",
         "N3PTUN0",
+        "R0MP30L4S",
     };
     return n;
 }
@@ -65,6 +69,7 @@ inline Kind kindOf (int m)
         Kind::valves,
         Kind::transistors,
         Kind::transistors,
+        Kind::valves,
         Kind::valves,
     };
     return k[m];
@@ -228,6 +233,18 @@ private:
     std::atomic<float> *reverb, *strong, *foot;
 };
 
+class BreakerMachine : public SpringMachine<decade::SurfReverb>
+{
+public:
+    explicit BreakerMachine (State& s) { dwell = s.getRawParameterValue ("fu_dwell"); mixer = s.getRawParameterValue ("fu_mixer"); tone = s.getRawParameterValue ("fu_tone"); reverb = s.getRawParameterValue ("fu_reverb"); }
+protected:
+    decade::SurfReverb::Params params (const Common& c) const override { return { dwell->load() * 0.1, mixer->load() * 0.1, tone->load() * 0.1, c.original, reverb->load() < 0.5f }; }
+    double makeUp() const override { return 2.0; }
+    double kickWeight() const override { return 220.0; }         // its tank gives millivolts
+private:
+    std::atomic<float> *dwell, *mixer, *tone, *reverb;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -237,6 +254,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<KickerMachine> (s),
         std::make_unique<FaroMachine> (s),
         std::make_unique<NeptuneMachine> (s),
+        std::make_unique<BreakerMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
