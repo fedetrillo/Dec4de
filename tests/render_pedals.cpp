@@ -49,7 +49,7 @@ int main (int argc, char** argv)
         p.setPlayConfigDetails (2, 2, 48000, 256); p.prepareToPlay (48000, 256); juce::AudioBuffer<float> some (1, juce::jmin (48000, di.getNumSamples())); some.copyFrom (0, 0, di, 0, 0, some.getNumSamples()); run (p, some);
         shot (p, dir.getChildFile ("gui_board.png"), std::getenv ("AT") ? juce::String (std::getenv ("AT")).getIntValue() : 0); return 0;
     }
-    for (int i = std::getenv ("FROM") ? juce::String (std::getenv ("FROM")).getIntValue() : 0; i < programs; ++i)      // FROM=35: the presets from there on
+    for (int i = std::getenv ("FROM") ? juce::String (std::getenv ("FROM")).getIntValue() : 0; i < (std::getenv ("TO") ? juce::jmin (programs, std::atoi (std::getenv ("TO"))) : programs); ++i)      // FROM=35: the presets from there on, TO=50: up to there
     {
         PedalProcessor p; fresh (p, i); if (i < 2 || gui) shot (p, dir.getChildFile ("gui_" + juce::String (i) + ".png")); if (gui) continue;
         auto r = run (p, di); const float rms = r.out.getRMSLevel (0, 0, r.out.getNumSamples());
