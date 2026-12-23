@@ -23,7 +23,7 @@ namespace decade
 class StageSprings
 {
 public:
-    struct Params { double direct = 0.55, reverb = 0.5, dwell = 0.4, tension = 0.5, kick = 0.6; bool old = false, kill = false; };      // 0..1
+    struct Params { double direct = 0.55, reverb = 0.5, dwell = 0.4, tension = 0.5, kick = 0.6; bool old = false, kill = false; double dry = 1.0; };      // 0..1; dry: how much of the straight sound gets out, 1 = as it was
 
     void prepare (double rate) { fs = rate; slew = 1.0 - std::exp (-1.0 / (0.012 * rate)); tank.prepare (rate); reset(); }
     void reset()
@@ -44,24 +44,26 @@ public:
         shut += slew * ((want.kill ? 0.0 : 1.0) - shut);
         const double cT = 10e-9 * fs; xNode = (v / rs + cT * xNode) / (1 / rs + 1 / 4.7e3 + cT);
         // ---- the mixer
-        const double d = p.direct, i = dry * d / (10e3 + 50e3 * d * (1 - d)) + shut * xNode / 4.7e3;
+        const double d = p.direct, i = dry * d * p.dry / (10e3 + 50e3 * d * (1 - d)) + shut * xNode / 4.7e3;
         return out.highPass (rail (33e3 * i));
     }
+    SpringTank& springs() { return tank; }
+    double other = 1.0, longer = 1.0;               // for the reverb suite: another tank's travel time, and how long the springs go on, beside TENSION
     double swinging() const { return tank.swinging(); }
 
 private:
     static constexpr double kLoss = 0.005;
     static double rail (double v) { const double a = std::abs (v); if (a < 6.0) return v; return std::copysign (6.0 + 1.5 * std::tanh ((a - 6.0) / 1.5), v); }
-    double stretch() const { return 1.25 - 0.4 * p.tension - 0.2 * p.tension * p.tension; }      // tight springs are short and quick; the middle is the tank as it is
+    double stretch() const { return other * (1.25 - 0.4 * p.tension - 0.2 * p.tension * p.tension); }      // tight springs are short and quick; the middle is the tank as it is
     void tune()
     {
         const double g = 1.0 - std::pow (1.0 - slew, 32.0); auto go = [g] (double& a, double b) { a += g * (b - a); };
-        go (p.direct, want.direct); go (p.reverb, want.reverb); go (p.dwell, want.dwell); go (p.tension, want.tension); p.old = want.old; p.kill = want.kill;
+        go (p.direct, want.direct); go (p.reverb, want.reverb); go (p.dwell, want.dwell); go (p.tension, want.tension); go (p.dry, want.dry); p.old = want.old; p.kill = want.kill;
         const double r = (p.old ? 470e3 : 500e3) * p.dwell * p.dwell + 2e3, c = p.old ? 220e-12 : 25e-12, hz = 1.0 / (2 * kPi); drive = r / 22e3;
         in.setLowPass (fs, p.old ? hz / (1e6 * 22e-9) : hz / (2.2e6 * 470e-9)); toMix.setLowPass (fs, p.old ? hz / (50e3 * 220e-9) : hz / (50e3 * 470e-9));
         toTank.setLowPass (fs, p.old ? hz / (22e3 * 22e-9) : hz / (22e3 * 100e-9)); feed.setLowPass (fs, std::min (0.45 * fs, hz / (r * c)));
         fromTank.setLowPass (fs, p.old ? hz / (50e3 * 220e-9) : hz / (50e3 * 470e-9)); out.setLowPass (fs, 16.0);
-        tank.slack (stretch()); tank.ring (1.06 - 0.12 * p.tension);
+        tank.slack (stretch()); tank.ring (longer * (1.06 - 0.12 * p.tension));
     }
     double fs = 48000.0, slew = 0.01, drive = 1.0, xNode = 0.0, shut = 1.0; unsigned tick = 0; Params p, want; SpringTank tank;
     OnePole in, toMix, toTank, feed, fromTank, out;

@@ -40,6 +40,8 @@ public:
     SlotSetting slot (int) const;
     void setSlot (int, const SlotSetting&);
     void putPedal (int slot, int type);          // with its default settings, switched on
+    void setSlotPreset (int slot, int preset);   // of the pedal that is there; the rest of the board stays as it is
+    int slotPreset (int slot) const;             // the one its knobs and switches are at, or -1
     void movePedal (int from, int to);           // the ones in between shift along
     int typeOf (int s) const { return config.fixed > 0 ? config.fixed : juce::jlimit (0, (int) allPedals().size(), (int) slots[(size_t) s].type->load()); }
 

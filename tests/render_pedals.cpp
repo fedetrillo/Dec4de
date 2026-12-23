@@ -31,6 +31,7 @@ static Result run (PedalProcessor& p, const juce::AudioBuffer<float>& in, std::f
 static void shot (PedalProcessor& p, const juce::File& f, int scrolled = 0)
 {
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); for (auto* c : dynamic_cast<PedalEditor&> (*ed).view.getChildren()) if (auto* v = dynamic_cast<juce::Viewport*> (c)) v->setViewPosition (scrolled, 0);
+    if (std::getenv ("MENU")) { ed->setVisible (true); dynamic_cast<PedalEditor&> (*ed).view.openMenu (std::atoi (std::getenv ("MENU")), std::getenv ("OWN") != nullptr); }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -48,7 +49,25 @@ int main (int argc, char** argv)
         p.setPlayConfigDetails (2, 2, 48000, 256); p.prepareToPlay (48000, 256); juce::AudioBuffer<float> some (1, juce::jmin (48000, di.getNumSamples())); some.copyFrom (0, 0, di, 0, 0, some.getNumSamples()); run (p, some);
         shot (p, dir.getChildFile ("gui_board.png"), std::getenv ("AT") ? juce::String (std::getenv ("AT")).getIntValue() : 0); return 0;
     }
-    for (int i = std::getenv ("FROM") ? juce::String (std::getenv ("FROM")).getIntValue() : 0; i < programs; ++i)      // FROM=35: the presets from there on
+    if (std::getenv ("OWN") && PedalProcessor().config.fixed == 0)      // every pedal's own presets, the pedal alone and OUTPUT at 0. FROM and TO are pedals. TUNE=-18: also where its volume makes it that loud
+    {
+        const int from = std::getenv ("FROM") ? std::atoi (std::getenv ("FROM")) : 1, to = std::getenv ("TO") ? std::atoi (std::getenv ("TO")) : (int) allPedals().size() + 1;
+        for (int t = from; t < juce::jmin (to, (int) allPedals().size() + 1); ++t) for (int i = 0; i < (int) pedalPresets (t).list.size(); ++i)
+        {
+            PedalProcessor p; p.setPlayConfigDetails (2, 2, 48000, 256); p.putPedal (2, pedalRat); p.putPedal (0, t); const auto other = p.slot (2); p.setSlotPreset (0, i); const int now = p.slotPreset (0); const auto after = p.slot (2); const bool alone = after.type == other.type && std::equal (after.controls.knob, after.controls.knob + kKnobs, other.controls.knob) && std::equal (after.controls.sw, after.controls.sw + kSwitches, other.controls.sw);
+            p.putPedal (2, 0); const auto rms = [&] { p.prepareToPlay (48000, 256); const auto r = run (p, di); return std::pair<float, float> { juce::Decibels::gainToDecibels (r.out.getRMSLevel (0, 0, r.out.getNumSamples())), juce::Decibels::gainToDecibels (r.out.getMagnitude (0, r.out.getNumSamples())) }; };
+            const auto [level, peak] = rms(); printf ("%-14s %-22s rms %6.1f dB  peak %6.1f dB%s%s", allPedals()[(size_t) t - 1].name, pedalPresets (t).list[(size_t) i].name, level, peak, now == i ? "" : "  SHOWS ANOTHER NAME", alone ? "" : "  MOVED ANOTHER PEDAL");
+            if (const int k = pedalPresets (t).loud; k >= 0 && std::getenv ("TUNE"))
+            {
+                auto* q = p.apvts.getParameter (PedalProcessor::id (0, "k" + juce::String (k + 1))); float lo = 0, hi = 1; const float want = (float) std::atof (std::getenv ("TUNE"));
+                for (int n = 0; n < 6; ++n) { const float mid = 0.5f * (lo + hi); q->setValueNotifyingHost (mid); const auto l = rms(); (l.first < want && l.second < -1.0f ? lo : hi) = mid; }
+                printf ("  volume %.1f", 10 * hi);
+            }
+            printf ("\n");
+        }
+        return 0;
+    }
+    for (int i = std::getenv ("FROM") ? juce::String (std::getenv ("FROM")).getIntValue() : 0; i < (std::getenv ("TO") ? juce::jmin (programs, std::atoi (std::getenv ("TO"))) : programs); ++i)      // FROM=35: the presets from there on, TO=50: up to there
     {
         PedalProcessor p; fresh (p, i); if (i < 2 || gui) shot (p, dir.getChildFile ("gui_" + juce::String (i) + ".png")); if (gui) continue;
         auto r = run (p, di); const float rms = r.out.getRMSLevel (0, 0, r.out.getNumSamples());
@@ -97,6 +116,7 @@ int main (int argc, char** argv)
         for (size_t t = 0; t < allPedals().size(); ++t)
         {
             p.putPedal (0, (int) t + 1); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true);
+            if (allPedals()[t].look.turns.second >= 0) for (int w = 0; w < 2; ++w) p.apvts.getParameter (PedalProcessor::id (0, PedalProcessor::sw (w)))->setValueNotifyingHost (0.0f);      // only there while the two sounds take turns
             for (const auto* name : allPedals()[t].switches)
             {
                 bool ok = false; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == name) ok = ok || ed->getComponentAt (ed->getLocalPoint (b, b->getLocalBounds().getCentre())) == b; for (auto* k : c.getChildren()) find (*k); };
@@ -104,11 +124,63 @@ int main (int argc, char** argv)
             }
         }
         printf ("switches the mouse can reach: %d of %d\n", found, all);
+        int feet = 0, pads = 0, clicked = 0;     // and its footswitch turns it off and on again, clicked anywhere on the pad it is drawn as
+        for (size_t t = 0; t < allPedals().size(); ++t)
+        {
+            const auto& l = allPedals()[t].look; if (l.foot.isOrigin()) continue;
+            p.putPedal (0, (int) t + 1); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Button* foot = nullptr; ++feet;
+            std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == "Footswitch" && foot == nullptr) foot = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+            const auto want = l.footArea(); const auto part = l.part; auto* view = foot != nullptr ? foot->getParentComponent() : nullptr; bool ok = view != nullptr; if (! l.pad.isEmpty()) ++pads;
+            for (float u : { 0.04f, 0.5f, 0.96f }) for (float v : { 0.04f, 0.5f, 0.96f }) if (ok)
+            {
+                const float k = (float) view->getWidth() / part.getWidth(); const auto at = (want.getRelativePoint (u, v) - part.getPosition()) * k; const auto now = juce::Time::getCurrentTime();
+                if (ed->getComponentAt (ed->getLocalPoint (view, at.toInt())) != foot) { ok = false; printf ("%s: at %.2f, %.2f of its pad there is something else\n", allPedals()[t].name, u, v); break; }
+                const auto in = foot->getLocalPoint (view, at); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), in, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, foot, foot, now, in, now, 1, false);
+                auto* on = p.apvts.getParameter (PedalProcessor::id (0, "on")); const float was = on->getValue(); juce::Component& c = *foot; c.mouseDown (e); c.mouseUp (e); if (std::abs (on->getValue() - was) < 0.5f) { ok = false; printf ("%s: the click does nothing\n", allPedals()[t].name); }
+            }
+            if (ok)      // and off it is the guitar, on it is not
+            {
+                juce::AudioBuffer<float> tone (1, 24064); for (int i = 0; i < tone.getNumSamples(); ++i) tone.setSample (0, i, 0.2f * std::sin (0.0288f * (float) i)); float far[2];
+                for (int w = 0; w < 2; ++w) { p.apvts.getParameter (PedalProcessor::id (0, "on"))->setValueNotifyingHost ((float) w); p.setPlayConfigDetails (2, 2, 48000, 256); p.prepareToPlay (48000, 256); const auto r = run (p, tone); const int L = p.getLatencySamples(); far[w] = 0; for (int i = 4800; i < 24000; ++i) far[w] = juce::jmax (far[w], std::abs (r.out.getSample (0, i) - tone.getSample (0, i - L))); }
+                if (far[0] > 1.0e-4f || far[1] < 1.0e-3f) { ok = false; printf ("%s: off it differs from the input by %g, on by %g\n", allPedals()[t].name, far[0], far[1]); }
+            }
+            clicked += ok;
+        }
+        printf ("footswitches that work, wherever they are clicked: %d of %d (%d of them pads)\n", clicked, feet, pads);
+    }
+    if (PedalProcessor().config.fixed == 0)
+    {   // the arrows of a slot's own presets, clicked: they change that pedal only, and it keeps the preset when it is moved
+        PedalProcessor p; p.putPedal (0, pedalRat); p.putPedal (1, pedalSprings); const int before = p.slotPreset (0), springs = p.slotPreset (1); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Component* next = nullptr;
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (&c); t != nullptr && next == nullptr && t->getTooltip() == "This pedal's next preset") next = &c; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+        const bool there = next != nullptr && ed->getComponentAt (ed->getLocalPoint (next, next->getLocalBounds().getCentre())) == next; const auto now = juce::Time::getCurrentTime();
+        if (there) next->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), next->getLocalBounds().getCentre().toFloat(), juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, next, next, now, {}, now, 1, false });
+        const int after = p.slotPreset (0); p.movePedal (0, 1); printf ("a slot's own presets: %s, from %d to %d, the other pedal %s, moved along with it: %s\n", there ? "the mouse finds the arrow" : "NO ARROW", before, after, p.slotPreset (0) == springs ? "as it was" : "CHANGED", p.typeOf (1) == pedalRat && p.slotPreset (1) == after ? "yes" : "NO");
+    }
+    if (PedalProcessor().config.fixed == 0)
+    {   // two sounds that take turns: with the lever between them the treadle goes from one to the other and leaves the pedal on; off, it turns it on. And how that sounds
+        PedalProcessor p; for (int i = 0; i < programs; ++i) if (p.getProgramName (i).startsWith ("Good Twin")) fresh (p, i); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Button* pad = nullptr;
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == allPedals()[pedalTwins - 1].switches[2] && b->getHeight() > b->getParentHeight() / 4) pad = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+        auto* on = p.apvts.getParameter (PedalProcessor::id (0, "on")); auto* turn = p.apvts.getParameter (PedalProcessor::id (0, "c")); juce::String went; const auto now = juce::Time::getCurrentTime();
+        const auto click = [&] { const auto at = pad->getLocalBounds().getCentre().toFloat(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, pad, pad, now, at, now, 1, false); juce::Component& c = *pad; c.mouseDown (e); c.mouseUp (e); went << (on->getValue() > 0.5f ? (turn->getValue() > 0.5f ? "B " : "A ") : "off "); };
+        const bool there = pad != nullptr && ed->getComponentAt (ed->getLocalPoint (pad, pad->getLocalBounds().getCentre())) == pad;
+        if (there) { click(); click(); on->setValueNotifyingHost (0.0f); click(); shot (p, dir.getChildFile ("gui_turns.png")); if (turn->getValue() > 0.5f) click(); }
+        double next = 2.4; const auto r = run (p, di, [&] (double t) { if (t >= next) { turn->setValueNotifyingHost (1.0f - turn->getValue()); next += 2.4; } }); save (dir.getChildFile ("turns.wav"), r.out);
+        printf ("taking turns: %s, clicked: %s(B A, then from off to on), biggest step %.3f\n", there ? "the mouse finds the treadle" : "NO TREADLE", went.toRawUTF8(), r.jump);
+    }
+    if (PedalProcessor().config.fixed == 0)
+    {   // a slider that goes sideways stays under the mouse: dragged half its way to the right
+        PedalProcessor p; p.putPedal (0, pedalClanger); auto* v = p.apvts.getParameter (PedalProcessor::id (0, "k2")); v->setValueNotifyingHost (0.2f); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Slider* sl = nullptr;
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Slider*> (&c); b != nullptr && b->getTooltip().startsWith ("PITCH")) sl = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+        const auto& n = allPedals()[pedalClanger - 1].look.knobs[1]; const auto now = juce::Time::getCurrentTime(); const auto from = sl->getLocalBounds().getCentre().toFloat(), to = from.translated (0.5f * n.travel * (float) sl->getWidth() / (n.travel + 60.0f), 0);
+        auto ev = [&] (juce::Point<float> at, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, sl, sl, now, from, now, 1, moved); };
+        sl->setPopupDisplayEnabled (false, false, nullptr);      // no desktop here to show it on
+        const bool there = ed->getComponentAt (ed->getLocalPoint (sl, from.toInt())) == sl; sl->mouseDown (ev (from, false)); sl->mouseDrag (ev (to, true)); sl->mouseUp (ev (to, true)); printf ("sideways slider: %s, from 2.0 to %.1f (7.0 wanted)\n", there ? "the mouse finds it" : "NOT THERE", 10.0f * v->getValue());
     }
     {   // the window: any size keeps the shape and is remembered with the session; a pedal is dragged right at 75 %
         PedalProcessor p; fresh (p, p.config.slots > 1 ? 1 : 0); bool ok = true;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<PedalEditor&> (*ed); const int w = juce::roundToInt (0.75 * e.view.getWidth());
+            juce::Thread::sleep (650);      // a size that comes right after opening is the host's answer, not a choice
             ed->setSize (w, juce::roundToInt (0.75 * e.view.getHeight())); ok = std::abs (e.getScale() - 0.75f) < 2.0e-3f;
             if (p.config.slots > 1)
             {

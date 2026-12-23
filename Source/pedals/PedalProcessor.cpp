@@ -24,7 +24,7 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
         const PedalDef* own = c.fixed > 0 ? &allPedals()[(size_t) c.fixed - 1] : nullptr;
         const String pre = own ? String() : "Slot " + String (s + 1) + " ";
         if (own == nullptr)
-            p.push_back (std::make_unique<AudioParameterInt> (ParameterID { id (s, "type"), 1 }, pre + "Pedal", 0, 31, def.type, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
+            p.push_back (std::make_unique<AudioParameterInt> (ParameterID { id (s, "type"), 1 }, pre + "Pedal", 0, 127, def.type, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
                 { return v <= 0 ? String ("Empty") : v <= (int) allPedals().size() ? String (allPedals()[(size_t) v - 1].name) : String ("-"); })));
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, "on"), 1 }, pre + "Footswitch", def.on));
         for (int k = 0; k < (own ? (int) own->knobs.size() : kFirstKnobs); ++k)
@@ -77,6 +77,27 @@ void PedalProcessor::putPedal (int s, int type)
 {
     SlotSetting v; v.type = type; if (type > 0) v.controls = allPedals()[(size_t) type - 1].defaults;
     setSlot (s, v);
+}
+static int lastingSwitches (int type) { return (int) allPedals()[(size_t) type - 1].look.switches.size(); }      // the ones after them are pads: they act, they are not set
+void PedalProcessor::setSlotPreset (int s, int i)
+{
+    auto v = slot (s); const auto& p = pedalPresets (v.type); if (! isPositiveAndBelow (i, (int) p.list.size())) return;
+    const auto was = v.controls; v.controls = p.list[(size_t) i].controls;
+    for (int k = lastingSwitches (v.type); k < kSwitches; ++k) v.controls.sw[k] = was.sw[k];
+    setSlot (s, v);
+}
+int PedalProcessor::slotPreset (int s) const
+{
+    const auto v = slot (s); const auto& p = pedalPresets (v.type); if (v.type <= 0) return -1;
+    const int knobs = (int) allPedals()[(size_t) v.type - 1].knobs.size(), sws = lastingSwitches (v.type);
+    for (size_t i = 0; i < p.list.size(); ++i)
+    {
+        const auto& c = p.list[i].controls; bool same = true;
+        for (int k = 0; k < knobs; ++k) same = same && (k == p.loud || std::abs (c.knob[k] - v.controls.knob[k]) < 0.011f);
+        for (int k = 0; k < sws; ++k) same = same && c.sw[k] == v.controls.sw[k];
+        if (same) return (int) i;
+    }
+    return -1;
 }
 void PedalProcessor::movePedal (int from, int to)
 {
