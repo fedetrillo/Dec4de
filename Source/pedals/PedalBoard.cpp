@@ -43,6 +43,7 @@ const PedalConfig& pedalConfig()
     static auto drive = [] (float level, float hi, float lo, float valve) { return SlotSetting { pedalChauffeur, true, { { level, hi, lo, valve }, {} } }; };
     static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
+    static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
@@ -216,6 +217,12 @@ const PedalConfig& pedalConfig()
         { "Low Rider",     { zip (5.6f, 8, 6, 7, 0, 2, false, false, false, true) }, 0 },
         { "Stuck Zipper",  { zip (3.8f, 7, 7, 8, 3, 3, false, true) }, 0 },
         { "Broken Zip",    { rat (5, 4, 5), zip (4, 6, 6, 5, 0, 0) }, -11 },
+        { "Button Up",     { fly (7, 7, 5) }, 2.2f },
+        { "Half Open",     { fly (3, 3, 6) }, 4 },
+        { "Snap Fastener", { fly (8, 5, 6, true) }, 0 },
+        { "Low Waist",     { fly (7, 8, 5, false, true) }, 5.7f },
+        { "Rubber Band",   { fly (8, 5, 3, true, true) }, 4.6f },
+        { "Fuzz In The Pocket", { hug (5, 6, 5), fly (4, 6, 6) }, -7 },
         { "Eye Of The Storm", { storm (6, 2, 7) }, 7.5f },
         { "Rough Sea",     { storm (5, 1, 5) }, 4.2f },
         { "Weather Wah",   { storm (4, 3, 5) }, 6 },
