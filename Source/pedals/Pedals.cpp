@@ -23,11 +23,13 @@
 #include "../dsp/StarvedDrive.h"
 #include "../dsp/MosDrive.h"
 #include "../dsp/BlackSheep.h"
+#include "../dsp/FrenchToast.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
 #include "../dsp/BigMuff.h"
 #include "../dsp/BoxOfRock.h"
+#include "../dsp/BucketFlanger.h"
 #include "../dsp/BuzzCell.h"
 #include "../dsp/FuzzFace.h"
 #include "../dsp/ToneBender3.h"
@@ -38,6 +40,7 @@
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/WeatherPedal.h"
+#include "../dsp/AcousticBox.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
@@ -513,6 +516,29 @@ struct TriPhaseVoice : Voice<TriPhaseVoice>
     float turn() const override { return 47.0f / 48.0f * (float) std::clamp (std::log (c.corner() / 159.0) / std::log (13000.0 / 159.0), 0.0, 1.0); }      // the window: from the first of its 48 pictures to the last
 };
 
+// 0 dBFS = 0.5 V in
+struct MistressVoice : Voice<MistressVoice>
+{
+    decade::BucketFlanger c;
+    static decade::BucketFlanger::Params params (const Controls& k) { return { k.knob[2] / 10.0, k.knob[1] / 10.0, k.knob[0] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.874f * (float) c.swing(); }        // the lamp is brightest where the delay is longest
+};
+
+// 0 dBFS = 0.5 V in; LEVEL in the middle is about the bypassed level. MODE is a knob with four places, as the tornado's selector
+struct BonfireVoice : Voice<BonfireVoice>
+{
+    decade::AcousticBox c; float at = 0; int mode = 0;
+    static decade::AcousticBox::Params params (const Controls& k, int m) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, m }; }
+    void prepare (double rate, const Controls& k) override { at = k.knob[3]; mode = TornadoVoice::place (at); c.set (params (k, mode)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { if (std::abs (k.knob[3] - at) < 0.05f) mode = TornadoVoice::place (at); at = k.knob[3]; c.set (params (k, mode)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -595,6 +621,17 @@ struct BlackSheepVoice : Voice<BlackSheepVoice>
 {
     decade::BlackSheep c;
     static decade::BlackSheep::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, ! k.sw[1], k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in and out, as loud as the original
+struct FrenchToastVoice : Voice<FrenchToastVoice>
+{
+    decade::FrenchToast c;
+    static decade::FrenchToast::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] }; }
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
@@ -792,14 +829,27 @@ const std::vector<PedalDef>& allPedals()
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
         { "0V3J4 N3GR4", "Two-voice fuzz and treble booster", PedalKind::fuzz, { "SUSTAIN: how much fuzz; even at 0 there is some", "TONE", "VOLUME: of the fuzz; it also holds the booster back a little", "LEVEL: of the treble booster" },
           { "TONE SELECT: SCOOP, the middle taken out; FULL has it all", "TREBLE BOOSTER: instead of the fuzz" }, { { 7, 6, 5.8f, 5 }, {} }, make<BlackSheepVoice>,
-          { "sheep_panel_jpg", "sheep_panel_jpg", { { 146, 180, "sheep_knob_jpg" }, { 232, 180, "sheep_knob_jpg" }, { 318, 180, "sheep_knob_jpg" }, { 414, 180, "sheep_knob_jpg" } }, 84.0f, 76.0f,
-            { { { 138, 422, 28, 28 }, "sheep_scoop_jpg", true }, { { 320, 426, 28, 28 }, "sheep_booster_jpg", true } }, { { 70, 344, 80, 100 }, { 240, 344, 80, 100 } },
-            { { 386, 339, 28, 28 }, "sheep_on_jpg", true }, { 450, 394 }, {}, {}, { 0, 0, 560, 700 } } },
+          { "sheep_panel_jpg", "sheep_panel_jpg", { { 98, 146, "sheep_knob_jpg" }, { 218, 146, "sheep_knob_jpg" }, { 338, 146, "sheep_knob_jpg" }, { 462, 146, "sheep_knob_jpg" } }, 108.0f, 104.0f,
+            { { { 155, 450, 30, 30 }, "sheep_scoop_jpg", true }, { { 331, 457, 30, 30 }, "sheep_booster_jpg", true } }, { { 70, 350, 92, 128 }, { 230, 350, 100, 144 } },
+            { { 369, 348, 30, 30 }, "sheep_on_jpg", true }, { 446, 413 }, {}, {}, { 0, 0, 560, 700 } } },
         { "TR3S F4S3S", "Phaser with three keys and three deep notches", PedalKind::motion, { "VARIABLE SPEED: at 0 the keys alone say how fast; at 10 it is as fast as FAST", "DEPTH: a trimmer inside the original, how far the notches travel; at 0 they stand still", "BIAS: the other trimmer, where they travel, low or high" },
           { "MEDIUM PHASE: one sweep a second. The speed glides there", "FAST PHASE: six and a half a second, and shallower" }, { { 0, 5, 5 }, {} }, make<TriPhaseVoice>,
           { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
             { { { 336, 128, 104, 216 }, "phase_medium_jpg", true }, { { 454, 128, 104, 216 }, "phase_fast_jpg", true } }, { { 344, 136, 88, 200 }, { 462, 136, 88, 200 } },
             { { 218, 128, 104, 216 }, "phase_slow_jpg", true }, { 270, 236 }, {}, { { 89, 445, 462, 56 }, "phase_window_jpg", 48 }, { 30, 0, 580, 700 }, {}, { 226, 136, 88, 200 } } },
+        { "T0RR1J4", "Fuzz with the octave above", PedalKind::octave, { "LEVEL", "DIST: how much fuzz; even at 0 there is some", "EQ: dark to bright, with the middle taken out half way" },
+          { "OCTAVE: up, the note an octave higher; clearest with one note at a time, past the 7th fret" }, { { 6.6f, 7, 5 }, { true } }, make<FrenchToastVoice>,
+          { "toast_panel_jpg", "toast_panel_jpg", { { 196, 88, "toast_knob_jpg" }, { 257, 118, "toast_knob_jpg" }, { 374, 90, "toast_knob_jpg" } }, 72.0f, 60.0f,
+            { { { 290, 86, 76, 84 }, "toast_octave_jpg", true } }, { { 296, 86, 46, 80 } },
+            { { 250, 190, 60, 64 }, "toast_on_jpg", true }, { 280, 520 }, {}, {}, { 50, 0, 460, 700 } } },
+        { "L4 QU3R1D4", "Flanger, and a comb that stands still", PedalKind::motion, { "COLOR: how much of it goes round again; at 10 it is just short of a howl", "RANGE: how far the sweep goes. With FILTER MATRIX, the place where the comb stays", "RATE: from one sweep in 22 seconds to eleven in one" },
+          { "FILTER MATRIX: the sweep stops and you place the comb with RANGE" }, { { 5, 7, 3 }, {} }, make<MistressVoice>,
+          { "lover_panel_jpg", "lover_panel_jpg", { { 518, 246, "lover_color_jpg" }, { 518, 372, "lover_range_jpg" }, { 518, 498, "lover_rate_jpg" } }, 92.0f, 84.0f,
+            { { { 474, 122, 90, 36 }, "lover_matrix_jpg", true } }, { { 470, 116, 98, 48 } },
+            {}, { 118, 528 }, {}, { { 266, 488, 80, 80 }, "lover_glow_jpg", 8 }, { 12, 0, 616, 700 } } },
+        { "H0GU3R4", "An electric guitar turned acoustic", PedalKind::dynamics, { "LEVEL", "BODY: the wood, three resonances of the box", "TOP: the strings. More air is less pick", "MODE: standard, jumbo, enhance, piezo" }, {}, { { 5, 5, 5, 0 }, {} }, make<BonfireVoice>,
+          { "fire_panel_jpg", "fire_panel_jpg", { { 161, 142, "fire_knob_jpg" }, { 240, 142, "fire_knob_jpg" }, { 320, 142, "fire_knob_jpg" }, { 399, 142, "fire_knob_mode_jpg" } }, 72.0f, 66.0f, {}, {},
+            { { 260, 46, 40, 34 }, "fire_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
         { "S3RM0N", "Compressor that holds every note", PedalKind::dynamics, { "VOL", "SUSTAIN: how soft a note is still brought up" }, { "ATTACK: FAST, squashes it all and roughens it", "ATTACK: SLOW, the pick gets through and the note breathes", "TIGHT: half the bass" },
           { { 4.2f, 5 }, {} }, make<SermonVoice>,
           { "sermon_panel_jpg", "sermon_panel_jpg", { { 200, 146, "sermon_knob_jpg" }, { 360, 146, "sermon_knob_jpg" } }, 120.0f, 104.0f,
