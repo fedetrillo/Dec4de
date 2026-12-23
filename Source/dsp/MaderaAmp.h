@@ -33,6 +33,104 @@
 
 namespace decade
 {
+namespace madera
+{
+    // suprem::Net solved for the currents of its valves instead of the voltages of its nodes. Each port is one current: it
+    // leaves the network at one node and may come back at another. A grid that draws nothing drops out, so the Newton step
+    // is mostly 1 to 4 unknowns instead of up to 9; the steps, and so the result, are the same.
+    template <int N, int A, int NC, int R> struct Ports : suprem::Net<N, A, NC>
+    {
+        struct Port { int from, to; double gain; int at[3]; } port[R] {};      // at: the active nodes its current depends on
+        double reach[A] {};                 // above 0: a step is shortened as a whole when any voltage would jump further than this
+        double W[R][A] {}, Y[R][N] {};      // what 1 A through a port does to the active nodes, and to all of them
+        struct Work { double i[R] {}, q[R][3] {}; };      // currents, and how they follow the nodes in at
+
+        void build()
+        {
+            auto& t = *this; suprem::Net<N, A, NC>::build();
+            for (int r = 0; r < R; ++r)
+            {
+                const auto& p = port[r]; const int f = p.from >= 0 ? t.active[p.from] : -1, b = p.to >= 0 ? t.active[p.to] : -1;
+                for (int n = 0; n < N; ++n) Y[r][n] = p.gain * ((f >= 0 ? t.Z[n][f] : 0.0) - (b >= 0 ? t.Z[n][b] : 0.0));
+                for (int a = 0; a < A; ++a) W[r][a] = Y[r][t.active[a]];
+            }
+        }
+
+        template <typename Dev> inline void solve (Dev&& dev)
+        {
+            auto& t = *this;
+            for (int c = 0; c < t.nc; ++c) { const auto& k = t.caps[c]; t.J[k.a] += t.capJ[c]; if (k.b >= 0) t.J[k.b] -= t.capJ[c]; }
+            double open[N] {}, u0[A], i[R] {};
+            for (int j = 0; j < N; ++j) if (const double g = t.J[j]; g != 0.0) for (int r = 0; r < N; ++r) open[r] += t.Z[j][r] * g;      // Z is symmetric
+            for (int a = 0; a < A; ++a) u0[a] = open[t.active[a]];
+            const bool whole = reach[0] > 0.0; const int most = whole ? 60 : t.iterations;
+            for (int it = 0; it < most; ++it)
+            {
+                Work w; dev (t.u, w);
+                double x[A], S[R][R + 1], y[R]; int live[R], n = 0;
+                for (int a = 0; a < A; ++a) x[a] = t.u[a] - u0[a];
+                for (int r = 0; r < R; ++r)
+                {
+                    if (w.i[r] == 0.0 && w.q[r][0] == 0.0 && w.q[r][1] == 0.0 && w.q[r][2] == 0.0) continue;
+                    live[n++] = r; for (int a = 0; a < A; ++a) x[a] += W[r][a] * w.i[r];
+                }
+                for (int r = 0; r < n; ++r)
+                {
+                    const double* q = w.q[live[r]]; const int* at = port[live[r]].at;
+                    for (int c = 0; c < n; ++c) { const double* z = W[live[c]]; S[r][c] = (r == c ? 1.0 : 0.0) + q[0] * z[at[0]] + q[1] * z[at[1]] + q[2] * z[at[2]]; }
+                    S[r][n] = q[0] * x[at[0]] + q[1] * x[at[1]] + q[2] * x[at[2]];
+                }
+                for (int a = 0; a < n; ++a)
+                {
+                    int piv = a; for (int r = a + 1; r < n; ++r) if (std::abs (S[r][a]) > std::abs (S[piv][a])) piv = r;
+                    if (piv != a) for (int c = a; c <= n; ++c) std::swap (S[a][c], S[piv][c]);
+                    const double p = 1.0 / S[a][a];
+                    for (int r = a + 1; r < n; ++r) { const double f = S[r][a] * p; for (int c = a + 1; c <= n; ++c) S[r][c] -= f * S[a][c]; }
+                }
+                for (int a = n - 1; a >= 0; --a) { double v = S[a][n]; for (int c = a + 1; c < n; ++c) v -= S[a][c] * y[c]; y[a] = v / S[a][a]; }
+                for (int r = 0; r < n; ++r) for (int a = 0; a < A; ++a) x[a] -= W[live[r]][a] * y[r];
+
+                double mx = 0.0; for (int a = 0; a < A; ++a) mx = std::max (mx, std::abs (x[a]));
+                if (whole)
+                {
+                    double big = 0.0; for (int a = 0; a < A; ++a) big = std::max (big, std::abs (x[a]) / reach[a]);
+                    const double k = big > 1.0 ? 1.0 / big : 1.0; for (int a = 0; a < A; ++a) t.u[a] -= k * x[a];
+                }
+                else for (int a = 0; a < A; ++a) t.u[a] -= std::clamp (x[a], -t.step[a], t.step[a]) * (it < 14 ? 1.0 : 0.4);
+                if (mx < t.tolerance || it == most - 1)       // the currents follow the last step linearly
+                {
+                    for (int r = 0; r < R; ++r) i[r] = w.i[r];
+                    if (mx < t.tolerance || ! whole) for (int r = 0; r < n; ++r) { const int l = live[r]; for (int e = 0; e < 3; ++e) i[l] -= w.q[l][e] * x[port[l].at[e]]; }
+                    break;
+                }
+            }
+            for (int r = 0; r < R; ++r) if (i[r] != 0.0) for (int k = 0; k < N; ++k) open[k] -= Y[r][k] * i[r];
+            for (int r = 0; r < N; ++r) t.v[r] = open[r];
+            for (int c = 0; c < t.nc; ++c)
+            {
+                const auto& k = t.caps[c];
+                const double vv = t.v[k.a] - (k.b >= 0 ? t.v[k.b] : 0.0);
+                t.capJ[c] = k.trap ? 2.0 * k.G * vv - t.capJ[c] : k.G * vv;
+            }
+        }
+    };
+    // stamps: a triode's plate current in port r (at: plate, cathode, grid), its grid's in the next one (grid, cathode)
+    template <typename W> static inline void plate (const double* u, W& w, int r, int p, int k, double vg)      // the grid is known from outside
+    {
+        double gg, gp; w.i[r] = fast::triode (vg - u[k], u[p] - u[k], gg, gp); w.q[r][0] = gp; w.q[r][1] = -gg - gp;
+    }
+    template <typename W> static inline void valve (const double* u, W& w, int r, int g, int p, int k)
+    {
+        double gg, gp, dg;
+        w.i[r] = fast::triode (u[g] - u[k], u[p] - u[k], gg, gp); w.q[r][0] = gp; w.q[r][1] = -gg - gp; w.q[r][2] = gg;
+        w.i[r + 1] = mahaffay::gridD (u[g] - u[k], dg); w.q[r + 1][0] = dg; w.q[r + 1][1] = -dg;
+    }
+    template <typename W> static inline void grid (const double* u, W& w, int r, int g, double vk)
+    {
+        double dg; w.i[r] = mahaffay::gridD (u[g] - vk, dg); w.q[r][0] = dg;
+    }
+}
+
 class MaderaAmp
 {
 public:
@@ -68,7 +166,7 @@ public:
     // call at block rate (about every 32 host samples)
     void setParams (const Params& p)
     {
-        const Params o = cur; cur = p;
+        const Params o = cur; cur = p; send = mahaffay::aTaper (p.send);
         if (p.speed != o.speed || p.syncHz != o.syncHz) setSpeed();
         if (fs <= 0.0) return;
         auto moved = [] (const Params::Channel& a, const Params::Channel& b) { return a.volume != b.volume || a.bass != b.bass || a.treble != b.treble || a.bright != b.bright; };
@@ -116,12 +214,12 @@ private:
         double iLm = 0, iLe = 0, iLr = 0, ret = 0, hpIn = 0, hpOut = 0, phase = 0, light = 0, cell = 1e-7;
     } s;
 
-    suprem::Net<12, 5, 9> in1;         // channel I up to V2's grid
-    suprem::Net<9, 4, 8> in2;          // channel II: first valve, tone controls, VOLUMEN
-    suprem::Net<4, 3, 5> mid;          // its second valve, the 1n and the 2M
-    suprem::Net<4, 3, 3> last;         // its third, with INTENSIDAD and the LDR
-    suprem::Net<2, 1, 1> drv;          // the triode of the ECL80
-    commander::Loop<19, 9, 17> pw;     // V2 ... the speaker
+    madera::Ports<12, 5, 9, 5> in1;         // channel I up to V2's grid
+    madera::Ports<9, 4, 8, 3> in2;          // channel II: first valve, tone controls, VOLUMEN
+    madera::Ports<4, 3, 5, 2> mid;          // its second valve, the 1n and the 2M
+    madera::Ports<4, 3, 3, 2> last;         // its third, with INTENSIDAD and the LDR
+    madera::Ports<2, 1, 1, 1> drv;          // the triode of the ECL80
+    madera::Ports<19, 9, 17, 7> pw;    // V2 ... the speaker
 
     struct Snapshot { State s; decltype (in1.get()) a; decltype (in2.get()) b; decltype (mid.get()) c; decltype (last.get()) d; decltype (drv.get()) e; decltype (pw.get()) f; } idle {};
 
@@ -140,23 +238,27 @@ private:
     void wire()
     {
         auto act = [] (auto& n, std::initializer_list<int> a) { int i = 0; for (int x : a) n.active[i++] = x; n.nc = 0; n.tolerance = 0.005; };
+        struct P { int from, to, a, b, c; };                // counted among the active nodes; -1: ground
+        auto ports = [] (auto& n, std::initializer_list<P> l) { int i = 0; for (auto x : l) n.port[i++] = { x.from, x.to, 1.0, { x.a, x.b, x.c } }; };
         // 0 grid, 1 cathode, 2 plate, 3 the follower's cathode, 4 after the 47k, 5 GRAVES wiper = AGUDOS foot, 6 MEDIOS top, 7 its wiper,
         // 8 AGUDOS top, 9 its wiper, 10 VOLUMEN top, 11 V2's grid
         act (in1, { 0, 1, 2, 3, 11 }); in1.iterations = 30;
+        ports (in1, { { 2, 1, 2, 1, 0 }, { 0, 1, 0, 1, 0 }, { -1, 3, 2, 3, 0 }, { 2, 3, 2, 3, 0 }, { 4, -1, 4, 0, 0 } });
         in1.cap (10, 11, 1e-15); in1.cap (0, 2, 1.7e-12); in1.cap (3, 8, 270e-12); in1.cap (4, 5, 22e-9); in1.cap (4, 7, 22e-9); in1.cap (9, 10, 22e-9);
         in1.cap (11, -1, 100e-12); in1.cap (2, -1, 12e-12); in1.cap (0, -1, 20e-12);
         // 0 plate, 1 cathode, 2 after the 47k, 3 AGUDOS top, 4 its wiper = VOLUMEN top, 5 AGUDOS foot = GRAVES top, 6 GRAVES foot, 7 next grid, 8 grid
-        act (in2, { 8, 0, 1, 7 });
+        act (in2, { 8, 0, 1, 7 }); ports (in2, { { 1, 2, 1, 2, 0 }, { 0, 2, 0, 2, 0 }, { 3, -1, 3, 0, 0 } });
         in2.cap (4, 7, 1e-15); in2.cap (0, 8, 1.7e-12); in2.cap (1, -1, 25e-6); in2.cap (0, 3, 270e-12); in2.cap (2, 5, 0.22e-6); in2.cap (2, 6, 0.047e-6); in2.cap (7, -1, 110e-12); in2.cap (8, -1, 20e-12);
         // 0 plate, 1 cathode, 2 after the 1n = ENVIO top, 3 the third grid
-        act (mid, { 0, 1, 3 });
+        act (mid, { 0, 1, 3 }); ports (mid, { { 0, 1, 0, 1, 0 }, { 2, -1, 2, 0, 0 } });
         mid.cap (0, 2, 1e-9); mid.cap (2, 3, 16e-12); mid.cap (1, -1, 25e-6); mid.cap (3, -1, 110e-12); mid.cap (0, -1, 12e-12);
         // 0 plate, 1 cathode, 2 after the .1, 3 INTENSIDAD wiper
-        act (last, { 0, 1, 3 }); last.cap (0, 2, 0.1e-6); last.cap (1, -1, 25e-6); last.cap (0, -1, 20e-12);
-        act (drv, { 0 }); drv.cap (0, 1, 0.1e-6);
+        act (last, { 0, 1, 3 }); ports (last, { { 0, 1, 0, 1, 0 }, { 2, -1, 2, 0, 0 } }); last.cap (0, 2, 0.1e-6); last.cap (1, -1, 25e-6); last.cap (0, -1, 20e-12);
+        act (drv, { 0 }); ports (drv, { { 0, -1, 0, 0, 0 } }); drv.cap (0, 1, 0.1e-6);
         // 0 V2 plate, 1 its cathode, 2 the 330 ohm, 3 PRESENCIA wiper, 4 after V2's 22n, 5 mixer, 6 grid A, 7 joint under the 470, 8 grid B,
         // 9 cathodes, 10 plate A, 11 plate B, 12 / 13 after the .1, 14 / 15 EL34 grids, 16 the speaker, 17 / 18 inside it
         act (pw, { 0, 1, 6, 9, 10, 11, 14, 15, 16 });
+        ports (pw, { { 0, 1, 0, 1, 0 }, { 4, 3, 4, 3, 2 }, { 2, 3, 2, 3, 0 }, { 5, 3, 5, 3, 0 }, { 6, -1, 6, 0, 0 }, { 7, -1, 7, 0, 0 }, { 8, -1, 6, 7, 8 } }); pw.port[6].gain = kTurns;
         { int i = 0; for (double x : { 60.0, 4.0, 40.0, 40.0, 60.0, 60.0, 20.0, 20.0, 6.0 }) pw.reach[i++] = x; }
         pw.tolerance = 0.02;                              // the last step is followed to first order
         pw.cap (1, 2, 25e-6); pw.cap (3, -1, 1e-6); pw.cap (0, 4, 22e-9); pw.cap (5, 6, 22e-9); pw.cap (8, -1, 0.1e-6); pw.cap (10, 12, 0.1e-6); pw.cap (11, 13, 0.1e-6);
@@ -227,23 +329,6 @@ private:
         idle = { s, in1.get(), in2.get(), mid.get(), last.get(), drv.get(), pw.get() };
     }
 
-    // a triode whose grid is known from the stage before
-    template <int A> static inline void triode (const double* u, double* i, double (&d)[A][A], int p, int k, double vg)
-    {
-        double gg, gp; const double I = fast::triode (vg - u[k], u[p] - u[k], gg, gp);
-        i[p] += I; d[p][p] += gp; d[p][k] -= gg + gp;
-        i[k] -= I; d[k][p] -= gp; d[k][k] += gg + gp;
-    }
-    // a triode between three active nodes, grid current included
-    template <int A> static inline void valve (const double* u, double* i, double (&d)[A][A], int g, int p, int k)
-    {
-        double gg, gp, dg;
-        const double I = fast::triode (u[g] - u[k], u[p] - u[k], gg, gp), G = mahaffay::gridD (u[g] - u[k], dg);
-        i[p] += I; d[p][p] += gp; d[p][g] += gg; d[p][k] -= gg + gp;
-        i[g] += G; d[g][g] += dg; d[g][k] -= dg;
-        i[k] -= I + G; d[k][p] -= gp; d[k][g] -= gg + dg; d[k][k] += gg + gp + dg;
-    }
-
     // the EL34 of the family; with its plate pulled below the cathode it goes on
     // as the resistor it is there (what a flyback diode does): a flat stretch would have the solver jump across it for ever
     static inline commander::Pent el34 (double vg, double vs, double vp)
@@ -277,12 +362,12 @@ private:
     // ENVIO -> ECL80 -> springs -> ECC83 -> 3n3 -> NIVEL: volts on top of NIVEL
     inline double springs (double top)
     {
-        const double g = top * mahaffay::aTaper (cur.send) - kEclBias;
+        const double g = top * send - kEclBias;
         drv.start(); drv.J[0] += s.D / 100e3;
-        drv.solve ([&] (const double* u, double* i, double (&d)[1][1])
+        drv.solve ([&] (const double* u, auto& w)
         {
             constexpr city::TubeModel ecl80 { 20.0, 1.35, 1500.0, 90.0, 300.0 };
-            double gg, gp; i[0] += mahaffay::korenD (ecl80, g, u[0], gg, gp); d[0][0] += gp;
+            double gg, gp; w.i[0] = mahaffay::korenD (ecl80, g, u[0], gg, gp); w.q[0][0] = gp;
         });
         // the pentode swings its 17 mA down to nothing, and a bit further up until its grid conducts
         const double x = drv.v[1] * (1.0 / kEclBias), y = x < 0.0 ? std::tanh (x) : 1.2 * std::tanh (x * (1.0 / 1.2));
@@ -295,7 +380,7 @@ private:
 
     inline double tick (double vin)
     {
-        using suprem::grid;
+        using madera::plate; using madera::valve; using madera::grid;
         for (int c = 0; c < 2; ++c)
         {
             gate[c] += std::clamp (target (c) - gate[c], -gateStep, gateStep);
@@ -314,14 +399,13 @@ private:
         {
             const double vk2 = pw.v[1];
             in1.start(); in1.J[0] += gate[0] * vin / 41e3; in1.J[2] += E / 100e3;
-            in1.solve ([&] (const double* u, double* i, double (&d)[5][5])
+            in1.solve ([&] (const double* u, auto& w)
             {
-                valve (u, i, d, 0, 2, 1);
+                valve (u, w, 0, 0, 2, 1);
                 double gg, gp, dg;                              // the follower
-                const double I = fast::triode (u[2] - u[3], E - u[3], gg, gp), G = mahaffay::gridD (u[2] - u[3], dg);
-                i[2] += G; d[2][2] += dg; d[2][3] -= dg;
-                i[3] -= I + G; d[3][2] -= gg + dg; d[3][3] += gg + gp + dg;
-                grid (u, i, d, 4, vk2);
+                w.i[2] = fast::triode (u[2] - u[3], E - u[3], gg, gp); w.q[2][0] = gg; w.q[2][1] = -gg - gp;
+                w.i[3] = mahaffay::gridD (u[2] - u[3], dg); w.q[3][0] = dg; w.q[3][1] = -dg;
+                grid (u, w, 4, 4, vk2);
             });
         }
         tremolo();
@@ -330,15 +414,15 @@ private:
         {
             const double vk2 = mid.v[1], vk3 = last.v[1];
             in2.start(); in2.J[8] += gate[1] * vin / 41e3; in2.J[0] += E / 100e3;
-            in2.solve ([&] (const double* u, double* i, double (&d)[4][4]) { valve (u, i, d, 0, 1, 2); grid (u, i, d, 3, vk2); });
+            in2.solve ([&] (const double* u, auto& w) { valve (u, w, 0, 0, 1, 2); grid (u, w, 2, 3, vk2); });
             const double g2 = in2.v[7], r = std::clamp (cur.reverb, 0.0, 1.0);
             mid.start(); mid.J[0] += E / 100e3; mid.J[3] += s.ret * r / (220e3 + 200e3 * r * (1.0 - r));
-            mid.solve ([&] (const double* u, double* i, double (&d)[3][3]) { MaderaAmp::triode (u, i, d, 0, 1, g2); grid (u, i, d, 2, vk3); });
+            mid.solve ([&] (const double* u, auto& w) { plate (u, w, 0, 0, 1, g2); grid (u, w, 1, 2, vk3); });
             if (wet) tail = (int) (0.2 * fs); else if (tail > 0 && --tail == 0) { tank.reset(); s.ret = s.hpIn = s.hpOut = 0.0; }
             if (tail > 0) s.ret = springs (mid.v[2]);
             const double g3 = mid.v[3], cell = s.cell;
             last.start(); last.J[0] += E / 100e3; last.J[2] += pw.v[5] / 220e3;
-            last.solve ([&] (const double* u, double* i, double (&d)[3][3]) { MaderaAmp::triode (u, i, d, 0, 1, g3); i[2] += cell * u[2]; d[2][2] += cell; });
+            last.solve ([&] (const double* u, auto& w) { plate (u, w, 0, 0, 1, g3); w.i[1] = cell * u[2]; w.q[1][0] = cell; });
         }
 
         auto& n = pw; const double g2 = in1.v[11], A = s.A, B = s.B;
@@ -348,15 +432,13 @@ private:
         n.J[16] -= s.iLm; n.J[17] -= s.iLe; n.J[18] += s.iLe - s.iLr;
         const double k1 = 10.0 * (s.i1 + s.is1), k2 = 10.0 * (s.i2 + s.is2), vs1 = B - 100.0 * s.is1 - k1, vs2 = B - 100.0 * s.is2 - k2;    // small resistors, from the sample before
         commander::Pent a {}, b {};
-        n.solve ([&] (const double* u, double* i, double (&d)[9][9])
+        n.solve ([&] (const double* u, auto& w)
         {
             // active: 0 V2 plate, 1 its cathode, 2 grid A, 3 cathodes, 4 plate A, 5 plate B, 6 / 7 EL34 grids, 8 the speaker
-            MaderaAmp::triode (u, i, d, 0, 1, g2);
-            valve (u, i, d, 2, 4, 3); MaderaAmp::triode (u, i, d, 5, 3, n.v[8]);
-            grid (u, i, d, 6, k1); grid (u, i, d, 7, k2);
+            plate (u, w, 0, 0, 1, g2); valve (u, w, 1, 2, 4, 3); plate (u, w, 3, 5, 3, n.v[8]);
+            grid (u, w, 4, 6, k1); grid (u, w, 5, 7, k2);
             a = el34 (u[6] - k1, vs1, A - k1 + kTurns * u[8]); b = el34 (u[7] - k2, vs2, A - k2 - kTurns * u[8]);
-            i[8] += kTurns * (a.ip - b.ip);
-            d[8][6] += kTurns * a.dg; d[8][7] -= kTurns * b.dg; d[8][8] += kTurns * kTurns * (a.dp + b.dp);
+            w.i[6] = a.ip - b.ip; w.q[6][0] = a.dg; w.q[6][1] = -b.dg; w.q[6][2] = kTurns * (a.dp + b.dp);
         });
         s.iLm += h / kLm * n.v[16]; s.iLe += h / Le * (n.v[17] - n.v[18]); s.iLr += h / Lr * n.v[18];
         s.i1 = a.ip; s.i2 = b.ip; s.is1 += 0.5 * (a.is - s.is1); s.is2 += 0.5 * (b.is - s.is2);
@@ -382,6 +464,7 @@ private:
         return n.v[16];
     }
 
+    double send = 0.0;                                        // ENVIO after its taper
     double fs = 0.0, h = 1.0 / 96000.0, rawV = 640.0, regV = 301.0, rate = 7.0;
     bool settling = false;
     double gate[2] {}, gateStep = 0.001;
