@@ -38,6 +38,7 @@
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
+#include "../dsp/FootPhaser.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -462,6 +463,18 @@ struct ZipVoice : Voice<ZipVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the SWEEP light: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; between the notches it is as loud as the guitar, and the notches take some of it
+struct BarefootVoice : Voice<BarefootVoice>
+{
+    decade::FootPhaser c;
+    static decade::FootPhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.8 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
+};
+
 // The same filter as it was in 1977: without valves, and with no more volume than the drawing gives
 struct FlyVoice : Voice<FlyVoice>
 {
@@ -732,6 +745,9 @@ const std::vector<PedalDef>& allPedals()
           { "fly_panel_jpg", "fly_panel_jpg", { { 148, 156, "fly_knob_jpg" }, { 412, 156, "fly_knob_jpg" }, { 432, 508, "fly_trim_jpg", 0.0f, 44.0f } }, 98.0f, 88.0f,
             { { { 236, 128, 88, 56 }, "fly_quick_jpg", true }, { { 248, 72, 64, 28 }, "fly_low_jpg", true } }, { { 216, 110, 128, 92 }, { 216, 66, 128, 40 } },
             { { 258, 398, 44, 44 }, "fly_led_on_jpg", true }, { 280, 508 }, {}, {}, { 44, 0, 472, 700 } } },
+        { "D3SC4LZ0", "Phaser with one knob and a bare foot", PedalKind::motion, { "RATE: from one sweep in five seconds to seven in one", "BIAS: the trimmer inside the original. Low, the sweep stays dark and rests; high, it stays bright" }, {}, { { 3, 5 }, {} }, make<BarefootVoice>,
+          { "sole_panel_jpg", "sole_panel_jpg", { { 442, 212, "sole_rate_jpg", 0.0f, 0.0f, { 412, 160, 60, 104 } }, { 374, 612, "sole_trim_jpg" } }, 44.0f, 44.0f, {}, {},
+            {}, { 262, 528 }, {}, { { 116, 340, 214, 306 }, "sole_glow_jpg", 8 }, { 80, 0, 408, 700 } } },
         { "T0RN4D0", "Volume, surf, tornado, wah and siren", PedalKind::motion, { "PEDAL: heel to toe. Toe down is loudest, and for the wah and the tornado the low end", "SELECTOR: volume, surf, tornado, wah", "SIREN: how loud", "SURF - TORNADO: how loud" }, { "SIREN: a click winds it up, another lets it die away" },
           { { 5, 10, 3, 6 }, {} }, make<TornadoVoice>,
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,

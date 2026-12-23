@@ -43,6 +43,7 @@ const PedalConfig& pedalConfig()
     static auto drive = [] (float level, float hi, float lo, float valve) { return SlotSetting { pedalChauffeur, true, { { level, hi, lo, valve }, {} } }; };
     static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
+    static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
@@ -223,6 +224,13 @@ const PedalConfig& pedalConfig()
         { "Low Waist",     { fly (7, 8, 5, false, true) }, 5.7f },
         { "Rubber Band",   { fly (8, 5, 3, true, true) }, 4.6f },
         { "Fuzz In The Pocket", { hug (5, 6, 5), fly (4, 6, 6) }, -7 },
+        { "Barefoot",      { sole (3) }, 4 },
+        { "Low Tide",      { sole (0) }, 6 },
+        { "Hot Sand",      { sole (6.5f, 6) }, 6 },
+        { "Mud Between Toes", { sole (4, 2) }, 4 },
+        { "Tiptoes",       { sole (2.5f, 9) }, 6 },
+        { "Fuzz On The Beach", { face (5, 9, 9, false), sole (2) }, 8 },
+        { "Phase One",     { scream (6, 5, 7), sole (1.5f), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
         { "Eye Of The Storm", { storm (6, 2, 7) }, 7.5f },
         { "Rough Sea",     { storm (5, 1, 5) }, 4.2f },
         { "Weather Wah",   { storm (4, 3, 5) }, 6 },
