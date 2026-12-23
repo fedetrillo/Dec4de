@@ -135,6 +135,9 @@ const PedalPresets& pedalPresets (int type)
         put (pedalTwins, -1, {
             { "Identical Twins", { { 4, 6, 5, 6, 3, 5 }, { true } } }, { "Blue Shimmer", { { 6.5f, 4, 5, 6, 3, 5 }, { true } } }, { "Seasick Twin", { { 7.5f, 10, 5, 6, 3, 5 }, { true } } }, { "Long Blue Wave", { { 4, 6, 5.5f, 5, 2, 7.5f }, { false, true } } },
             { "Jet Brother", { { 4, 6, 3, 10, 9, 5 }, { false, true } } }, { "Tin Whistle", { { 4, 6, 6, 1.5f, 10, 1.5f }, { false, true } } }, { "Good Twin, Evil Twin", { { 4.5f, 6, 3.5f, 10, 9, 5 }, {} } }, { "Verse And Chorus", { { 2, 4, 7, 6, 2, 6.5f }, {} } } });
+        put (pedalChampion, -1, {
+            { "Red Champion", { { 6, 4.5f, 6 }, {} } }, { "Ringside Slap", { { 2.6f, 2, 6.5f }, {} } }, { "Doubled Corner", { { 0.3f, 0, 9 }, {} } }, { "Twelve Rounds", { { 8, 7.8f, 6.5f }, {} } },
+            { "Echo Without You", { { 9, 5.5f, 8 }, { true } } }, { "Knock Out", { { 10, 9.3f, 5.5f }, {} } } });
         for (size_t t = 0; t < v.size(); ++t)      // a pedal as it is put on the board has a name too, unless one of these is just that
         {
             const auto& d = allPedals()[t]; const auto same = [&] (const PedalPreset& p)

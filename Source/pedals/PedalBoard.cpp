@@ -56,6 +56,7 @@ const PedalConfig& pedalConfig()
     static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static auto tide = [] (float intensity, float speed, float trim = 5) { return SlotSetting { pedalTide, true, { { intensity, speed, trim }, {} } }; };
     static auto twins = [] (int way, float speedA, float widthA, float speedB = 5, float widthB = 6, float flange = 3, float time = 5) { return SlotSetting { pedalTwins, true, { { speedA, widthA, speedB, widthB, flange, time }, { way == 0, way == 2 } } }; };      // way: A, A/B, B
+    static auto champ = [] (float time, float repeat, float level, bool only = false) { return SlotSetting { pedalChampion, true, { { time, repeat, level }, { only } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -310,6 +311,13 @@ const PedalConfig& pedalConfig()
         { "Good Twin, Evil Twin", { twins (1, 4.5f, 6, 3.5f, 10, 9, 5) }, 8 },
         { "Eighty Six",    { opto (6, 7.5f), scream (2, 6, 7), twins (0, 4, 7), oil (7, 3, 6, 5, 4, true, false) }, -8 },
         { "Fuzz From A Jet", { hug (5, 6, 5), twins (2, 4, 6, 2, 10, 8, 5) }, 3.7f },
+        { "Red Champion",  { champ (6, 4.5f, 6) }, 7 },
+        { "Ringside Slap", { champ (2.6f, 2, 6.5f) }, 7 },
+        { "Doubled Corner", { champ (0.3f, 0, 9) }, 6.5f },
+        { "Twelve Rounds", { champ (8, 7.8f, 6.5f) }, 6.5f },
+        { "Echo Without You", { champ (9, 5.5f, 8, true) }, 12 },
+        { "Knock Out",     { champ (10, 9.3f, 5.5f) }, -1 },
+        { "Champion Solo", { scream (6, 5, 7), champ (9, 5, 5.5f) }, 3 },
     } };
     return c;
 }
