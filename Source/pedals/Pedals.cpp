@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/PikPercussion.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,16 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+struct PikVoice : Voice<PikVoice>
+{
+    decade::PikPercussion c;
+    static decade::PikPercussion::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1], k.sw[2], k.sw[3] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +467,11 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "P1C4 H13L0", "Volume, swells and percussion", PedalKind::motion, { "PEDAL: heel to toe. Louder, faster, shorter", "SENSE: how soft a note still counts as picked", "DECAY: of the percussion; the original's in the middle" },
+          { "VOLUME: a volume pedal; rules over the other three", "ATTACK: every note swells in", "PIK: every note is a short burst", "REPEAT: bursts by themselves, the pedal sets how fast" }, { { 5, 5, 5 }, { false, true, false, false } }, make<PikVoice>,
+          { "pik_panel_jpg", "pik_panel_jpg", { { 280, 373, "pik_treadle_jpg", 0.0f, 0.0f, { 100, 74, 360, 598 } }, { 114, 504, "pik_knob_sense_jpg" }, { 446, 504, "pik_knob_decay_jpg" } }, 64.0f, 58.0f,
+            { { { 98, 352, 28, 28 }, "pik_volume_on_jpg", true }, { { 434, 352, 28, 28 }, "pik_attack_on_jpg", true }, { { 98, 564, 28, 28 }, "pik_pik_on_jpg", true }, { { 434, 564, 28, 28 }, "pik_repeat_on_jpg", true } },
+            { { 82, 350, 60, 100 }, { 418, 350, 60, 100 }, { 82, 562, 60, 100 }, { 418, 562, 60, 100 } }, {}, {}, {}, {}, { 60, 0, 440, 700 } } },
     };
     return p;
 }

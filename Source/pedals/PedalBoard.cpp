@@ -27,6 +27,8 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    enum Pik { volume, attack, pik, repeat };
+    static auto pick = [] (Pik m, float pedal, float decay = 5, float sense = 5) { return SlotSetting { pedalPikPercussion, true, { { pedal, sense, decay }, { m == volume, m == attack, m == pik, m == repeat } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +112,12 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Bowed By Light", { pick (attack, 3.5f) }, 0 },
+        { "Slow Tide In",  { pick (attack, 1.5f), oil (8, 6, 5, 7, 5, true, false) }, -4 },
+        { "Ice Pick",      { pick (pik, 5, 5) }, -4 },
+        { "Marimba Hands", { pick (pik, 8.5f, 6), springs (5.5f, 5, 4, 5, 4) }, -3 },
+        { "Woodpecker",    { pick (repeat, 5, 2.5f) }, -3.5f },
+        { "Hammered Fuzz", { three (3, 9), pick (repeat, 3.2f, 3) }, -6 } } };
     return c;
 }

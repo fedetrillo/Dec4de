@@ -90,6 +90,12 @@ void PedalView::paint (Graphics& g)
 {
     g.setImageResamplingQuality (Graphics::highResamplingQuality); const auto& l = def.look;
     if (panel.isValid()) g.drawImage (panel, 0, 0, getWidth(), getHeight(), roundToInt (part.getX() * 2), roundToInt (part.getY() * 2), roundToInt (part.getWidth() * 2), roundToInt (part.getHeight() * 2));
+    for (size_t k = 0; k < l.knobs.size(); ++k) if (const auto& film = l.knobs[k].film; ! film.isEmpty() && strips[k].isValid())      // a treadle, under all the rest: between two places one picture passes into the next
+    {
+        const auto& im = strips[k]; const int h = roundToInt (film.getHeight() * 2), n = im.getHeight() / h; const float at = jlimit (0.0f, 1.0f, (float) knobs[(int) k]->getValue() / 10.0f + turned) * (float) (n - 1); const int i = jmin ((int) at, n - 2);
+        for (int j = 0; j < 2; ++j) { g.setOpacity (j == 0 ? 1.0f : at - (float) i); g.drawImage (im.getClippedImage ({ 0, (i + j) * h, im.getWidth(), h }), place (film)); }
+        g.setOpacity (1.0f);
+    }
     for (size_t k = 0; k < l.switches.size(); ++k) if (switches[(int) k]->getToggleState() == l.switches[k].shownWhen && pieces[k].isValid()) g.drawImage (pieces[k], place (l.switches[k].at));
     for (int k = (int) l.switches.size(); k < switches.size(); ++k) if (switches[k]->isDown()) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (place (l.switchHit[(size_t) k])); }
     if (foot.getToggleState() == l.led.shownWhen && led.isValid()) g.drawImage (led, place (l.led.at));
@@ -108,12 +114,7 @@ void PedalView::paint (Graphics& g)
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const auto& im = strips[k]; if (im.isNull()) continue;
-        if (const auto& film = l.knobs[k].film; ! film.isEmpty())      // between two places one picture passes into the next
-        {
-            const int h = roundToInt (film.getHeight() * 2), n = im.getHeight() / h; const float at = jlimit (0.0f, 1.0f, (float) knobs[(int) k]->getValue() / 10.0f + turned) * (float) (n - 1); const int i = jmin ((int) at, n - 2);
-            for (int j = 0; j < 2; ++j) { g.setOpacity (j == 0 ? 1.0f : at - (float) i); g.drawImage (im.getClippedImage ({ 0, (i + j) * h, im.getWidth(), h }), place (film)); }
-            g.setOpacity (1.0f); continue;
-        }
+        if (! l.knobs[k].film.isEmpty()) continue;
         if (l.knobs[k].travel > 0.0f)
         {
             const auto cap = place (Rectangle<float> ((float) im.getWidth() / 2, (float) im.getHeight() / 2).withCentre ({ l.knobs[k].x, l.knobs[k].y + l.knobs[k].travel * (0.5f - (float) knobs[(int) k]->getValue() / 10.0f) }));
