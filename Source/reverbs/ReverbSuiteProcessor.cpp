@@ -19,7 +19,8 @@ namespace
             {},       // the room's go back to the parameters' own defaults
             { {"sf_gain",6},{"sf_blend",5},{"sf_tone",6},{"sf_reverb",1} },
             { {"ma_intensity",6},{"ma_normal",5},{"ma_dwell",10},{"ma_reverb",1},{"ma_mike",0} },
-            { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} } };
+            { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
+            { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -55,7 +56,14 @@ namespace
                 { "Drip Drop",        kicker, 0, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
                 { "Loose Coils",      kicker, 0, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
                 { "Tight Room",       kicker, 0, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1},{"outmode",STEREO} } },
-                { "Thunder Sheet",    kicker, 0, { {"ki_direct",0},{"ki_reverb",9},{"ki_dwell",8},{"tension",1},{"decay",10},{"kickamt",10},{"outmode",STEREO},{"width",1.5f} } } })
+                { "Thunder Sheet",    kicker, 0, { {"ki_direct",0},{"ki_reverb",9},{"ki_dwell",8},{"tension",1},{"decay",10},{"kickamt",10},{"outmode",STEREO},{"width",1.5f} } },
+
+                { "Break Water",      breaker, 0, {} },
+                { "Low Tide",         breaker, 0, { {"fu_dwell",3},{"fu_mixer",3},{"fu_tone",4} } },
+                { "Dripping Wet",     breaker, 0, { {"fu_dwell",9},{"fu_mixer",6.5f},{"fu_tone",8} } },
+                { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3},{"outmode",STEREO} } },
+                { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"outmode",STEREO},{"width",1.4f},{"predelay",20} } },
+                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF},{"outmode",STEREO} } } })
                 v.push_back (p);
             return v;
         }();
@@ -76,6 +84,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("sf_gain", "SURF Gain", 6); knob ("sf_blend", "SURF Blend", 5); knob ("sf_tone", "SURF Tone", 6); onoff ("sf_reverb", "SURF Reverb (footswitch)", true);
     knob ("ma_intensity", "M4L3T4 Reverb Intensity", 6); knob ("ma_normal", "M4L3T4 Norm Volume", 5); knob ("ma_dwell", "M4L3T4 Dwell", 10); onoff ("ma_reverb", "M4L3T4 Reverb (footswitch)", true); onoff ("ma_mike", "M4L3T4 Mike Jack", false);
     knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
+    knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

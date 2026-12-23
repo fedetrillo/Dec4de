@@ -51,7 +51,7 @@ int main (int argc, char** argv)
         auto on = [] (int model) { return [model] (Proc& p) { p.setCurrentProgram (firstOf (p, model)); }; };
         shot (dir.getChildFile ("gui_room.png"), on (room));
         shot (dir.getChildFile ("gui_room_2.png"), [&] (Proc& p) { on (room) (p); p.apvts.state.setProperty ("roomPage", 1, nullptr); });
-        shot (dir.getChildFile ("gui_surf.png"), on (surf)); shot (dir.getChildFile ("gui_suitcase.png"), on (suitcase)); shot (dir.getChildFile ("gui_kicker.png"), on (kicker));
+        shot (dir.getChildFile ("gui_surf.png"), on (surf)); shot (dir.getChildFile ("gui_suitcase.png"), on (suitcase)); shot (dir.getChildFile ("gui_kicker.png"), on (kicker)); shot (dir.getChildFile ("gui_breaker.png"), on (breaker));
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
         shot (dir.getChildFile ("gui_kicker_1976.png"), [&] (Proc& p) { on (kicker) (p); setP (p, "ki_old", 1); setP (p, "ki_kill", 1); });
@@ -134,7 +134,8 @@ int main (int argc, char** argv)
     struct C { const char* id; int x, y, dy; }; struct F { int model, left; std::vector<C> controls; };
     for (const F& f : std::vector<F> { { surf, 86, { { "sf_gain", 188, 266, -60 }, { "sf_blend", 291, 266, 60 }, { "sf_tone", 394, 266, 60 }, { "sf_reverb", 236, 566, 0 }, { "power", 476, 566, 0 } } },
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
-                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } } })
+                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
+                                       { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } } })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)

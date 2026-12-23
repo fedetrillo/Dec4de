@@ -100,6 +100,20 @@ public:
     }
 };
 
+class BreakerFace : public BoxFace
+{
+public:
+    explicit BreakerFace (ReverbSuiteProcessor& p) : BoxFace (p, "surf_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("fu_dwell", "surf_knob_dwell_jpg", 386, 98, 58, "Dwell: how hard the springs are driven");
+        knob ("fu_mixer", "surf_knob_mixer_jpg", 482, 98, 58, "Mixer: from the straight sound to the springs. At 10 the straight sound is still there, duller: the original is like that. DRY OFF takes it away");
+        knob ("fu_tone", "surf_knob_tone_jpg", 578, 98, 58, "Tone of the springs");
+        lamp ("surf_led_on_jpg", { 72, 72, 52, 52 }, [this] { return on ("power"); }); lamp ("surf_reverb_on_jpg", { 388, 598, 32, 32 }, [this] { return on ("fu_reverb"); });
+        press ({ 424, 574, 80, 80 }, "Reverb: silences the springs, as the original's own cut-off pedal", [this] { toggle ("fu_reverb"); });
+        press ({ 196, 574, 80, 80 }, kFootTip, [this] { toggle ("power"); });
+    }
+};
+
 class KickerFace : public BoxFace
 {
 public:
@@ -129,6 +143,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
