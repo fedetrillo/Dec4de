@@ -22,6 +22,7 @@
 #include "../dsp/ChainSaw.h"
 #include "../dsp/StarvedDrive.h"
 #include "../dsp/MosDrive.h"
+#include "../dsp/BlackSheep.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -39,6 +40,7 @@
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
+#include "../dsp/SixPhaser.h"
 #include "../dsp/DoubleBeat.h"
 #include "../decade/DecadeParams.h"
 
@@ -511,6 +513,18 @@ struct TornadoVoice : Voice<TornadoVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; as loud as the guitar on the whole: three notches take their share
+struct TriPhaseVoice : Voice<TriPhaseVoice>
+{
+    decade::SixPhaser c;
+    static decade::SixPhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.4 * c.process (0.5 * x[i])); }
+    float turn() const override { return 47.0f / 48.0f * (float) std::clamp (std::log (c.corner() / 159.0) / std::log (13000.0 / 159.0), 0.0, 1.0); }      // the window: from the first of its 48 pictures to the last
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -586,6 +600,17 @@ struct MostoVoice : Voice<MostoVoice>
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in and out, as loud as the original
+struct BlackSheepVoice : Voice<BlackSheepVoice>
+{
+    decade::BlackSheep c;
+    static decade::BlackSheep::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, ! k.sw[1], k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
@@ -766,6 +791,16 @@ const std::vector<PedalDef>& allPedals()
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
+        { "0V3J4 N3GR4", "Two-voice fuzz and treble booster", PedalKind::fuzz, { "SUSTAIN: how much fuzz; even at 0 there is some", "TONE", "VOLUME: of the fuzz; it also holds the booster back a little", "LEVEL: of the treble booster" },
+          { "TONE SELECT: SCOOP, the middle taken out; FULL has it all", "TREBLE BOOSTER: instead of the fuzz" }, { { 7, 6, 5.8f, 5 }, {} }, make<BlackSheepVoice>,
+          { "sheep_panel_jpg", "sheep_panel_jpg", { { 146, 180, "sheep_knob_jpg" }, { 232, 180, "sheep_knob_jpg" }, { 318, 180, "sheep_knob_jpg" }, { 414, 180, "sheep_knob_jpg" } }, 84.0f, 76.0f,
+            { { { 138, 422, 28, 28 }, "sheep_scoop_jpg", true }, { { 320, 426, 28, 28 }, "sheep_booster_jpg", true } }, { { 70, 344, 80, 100 }, { 240, 344, 80, 100 } },
+            { { 386, 339, 28, 28 }, "sheep_on_jpg", true }, { 450, 394 }, {}, {}, { 0, 0, 560, 700 } } },
+        { "TR3S F4S3S", "Phaser with three keys and three deep notches", PedalKind::motion, { "VARIABLE SPEED: at 0 the keys alone say how fast; at 10 it is as fast as FAST", "DEPTH: a trimmer inside the original, how far the notches travel; at 0 they stand still", "BIAS: the other trimmer, where they travel, low or high" },
+          { "MEDIUM PHASE: one sweep a second. The speed glides there", "FAST PHASE: six and a half a second, and shallower" }, { { 0, 5, 5 }, {} }, make<TriPhaseVoice>,
+          { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
+            { { { 336, 128, 104, 216 }, "phase_medium_jpg", true }, { { 454, 128, 104, 216 }, "phase_fast_jpg", true } }, { { 344, 136, 88, 200 }, { 462, 136, 88, 200 } },
+            { { 218, 128, 104, 216 }, "phase_slow_jpg", true }, { 270, 236 }, {}, { { 89, 445, 462, 56 }, "phase_window_jpg", 48 }, { 30, 0, 580, 700 }, {}, { 226, 136, 88, 200 } } },
         { "Z4P4T34D0", "Fuzz and wah of the seventies", PedalKind::motion, { "PEDAL: heel to toe", "SUSTAIN: from fuzzy to very fuzzy", "OUT LEVEL: of the fuzz; 10 is the drawing, and very loud", "TOUCH: your playing pushes the pedal down" },
           { "FUZZ: out, the guitar goes by it", "WAH: the original's is under the toe of the treadle", "TONE: round, hardly an edge", "TONE: only the edges" }, { { 4, 7, 5, 0 }, { true, true, false, false } }, make<DoubleBeatVoice>,
           { "beat_panel_jpg", "beat_panel_jpg", { { 199, 322, "beat_treadle_jpg", 0.0f, 0.0f, { 56, 6, 286, 632 } }, { 419, 164, "beat_knob_jpg" }, { 419, 263, "beat_knob_jpg" }, { 391, 474, "beat_touch_jpg", 0.0f, 36.0f } }, 74.0f, 70.0f,

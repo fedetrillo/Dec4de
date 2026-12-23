@@ -46,6 +46,9 @@ const PedalConfig& pedalConfig()
     static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
+    static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
+    enum Key { slow, medium, fast };
+    static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
     static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
@@ -239,6 +242,19 @@ const PedalConfig& pedalConfig()
         { "Air Raid",      { storm (8, 0, 5, 4, true) }, 3 },
         { "Fuzz In A Gale", { rat (6, 4, 4.5f), storm (3.5f, 3, 5) }, -9.5f },
         { "Lost At Sea",   { storm (4, 1, 4), oil (7, 3, 6, 5, 4, true, false) }, 2.5f },
+        { "Black Sheep",   { sheep (7, 6, 5.8f) }, 0 },
+        { "Out Of The Flock", { sheep (10, 8, 5.3f, 5, true) }, 0 },
+        { "Wool Coat",     { sheep (5, 1, 5.8f) }, 0 },
+        { "Counting Sheep", { sheep (0, 6, 6.7f) }, 0 },
+        { "Bell On The Neck", { sheep (7, 6, 5.8f, 4, false, true) }, -7 },
+        { "Shepherd's Crunch", { sheep (7, 6, 5.8f, 4, false, true), scream (5, 5, 5) }, 3 },
+        { "Three Phases",  { trio (slow) }, 4 },
+        { "Blue Key",      { trio (slow, 0, 7, 4) }, 3 },
+        { "Yellow Key",    { trio (medium) }, 5 },
+        { "Red Key",       { trio (fast, 0, 9) }, 5 },
+        { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
+        { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
+        { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
         { "Heel And Toe",  { beat (5.1f, 4, 7, 0, true, true) }, 0 },
         { "Flamenco Fuzz", { beat (4.6f, 4, 6, 0, true, false) }, 0 },
         { "Boots On Wood", { beat (6.2f, 4, 8, 0, true, false, 0) }, 0 },
