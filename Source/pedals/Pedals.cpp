@@ -39,6 +39,7 @@
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
+#include "../dsp/TidePhaser.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -486,6 +487,18 @@ struct FlyVoice : Voice<FlyVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; on average as loud as the guitar
+struct TideVoice : Voice<TideVoice>
+{
+    decade::TidePhaser c;
+    static decade::TidePhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (-2.0 * c.process (0.5 * x[i])); }      // the original turns the sound over; mixed with a dry track that would be a nuisance
+    float turn() const override { return 0.874f * (float) c.opened(); }        // the stripes light up with the sweep: up to the last picture of eight
+};
+
 // 0 dBFS = 0.5 V in; what the 20k and the 50k lose with the volume full on is given back. The selector is a knob with four places; on its way from one to another (the board glides every knob) the ones between do not count
 struct TornadoVoice : Voice<TornadoVoice>
 {
@@ -753,6 +766,9 @@ const std::vector<PedalDef>& allPedals()
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
+        { "M4R34", "Phaser that comes and goes like the tide", PedalKind::motion, { "INTENSITY: how far the sweep goes; at 0 it stands still", "SPEED: from one sweep in eight seconds to ten in one", "TRIM: the trimmer inside the original, where the sweep rests: low is dark, high is bright" }, {}, { { 7, 3.5f, 5 }, {} }, make<TideVoice>,
+          { "tide_panel_jpg", "tide_panel_jpg", { { 197, 170, "tide_main_jpg" }, { 363, 170, "tide_speed_jpg" }, { 280, 282, "tide_trim_jpg", 0.0f, 44.0f } }, 110.0f, 100.0f, {}, {},
+            { { 400, 350, 40, 40 }, "tide_led_on_jpg", true }, { 280, 512 }, {}, { { 116, 426, 328, 192 }, "tide_glow_jpg", 8 }, { 86, 0, 388, 700 }, {}, { 199, 406, 162, 256 } } },
     };
     return p;
 }
