@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/BlendSprings.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in
+struct BlendVoice : Voice<BlendVoice>
+{
+    decade::BlendSprings c;
+    static decade::BlendSprings::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, ! k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,10 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "S0L1D SURF", "Solid-state spring reverb", PedalKind::space, { "GAIN: of the springs", "BLEND: more of one is less of the other, and neither ever goes away", "TONE: of the springs" }, { "REVERB: off cuts the tail" }, { { 6, 5, 6 }, { true } }, make<BlendVoice>,
+          { "blend_panel_jpg", "blend_panel_jpg", { { 298, 266, "blend_knob_gain_jpg" }, { 401, 266, "blend_knob_blend_jpg" }, { 504, 266, "blend_knob_tone_jpg" } }, 82.0f, 80.0f,
+            { { { 276, 462, 48, 48 }, "blend_wet_on_jpg", true } }, { { 260, 526, 80, 80 } },
+            { { 720, 320, 48, 48 }, "blend_led_on_jpg", true }, { 632, 566 }, {}, {}, { 86, 0, 760, 700 } } },
     };
     return p;
 }
