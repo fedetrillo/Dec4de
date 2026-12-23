@@ -66,6 +66,9 @@ jobs:
               Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
               Source/sinmarc/*|Source/suite/SinmarcEntry.cpp|Source/dsp/SinmarcAmp.h|Resources/sinmarc/*) bst=1 ;;
               Source/siberia/*|Source/suite/SiberiaEntry.cpp|Source/dsp/SiberiaAmp.h|Resources/siberia/*) bst=1 ;;
+              Source/coliseum/*|Source/suite/ColiseumEntry.cpp|Source/dsp/ColiseumAmp.h|Resources/coliseum/*) bst=1 ;;
+              Source/futurama/*|Source/suite/FuturamaEntry.cpp|Source/dsp/FuturamaAmp.h|Resources/futurama/*) bst=1 ;;
+              Source/barbara/*|Source/suite/BarbaraEntry.cpp|Source/dsp/BarbaraAmp.h|Resources/barbara/*) bst=1 ;;
               Source/suite/*|Source/dsp/SpeakerBank.h) gst=1; bst=1 ;;
               Source/century/*|Resources/century/*) cen=1; bst=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h|Resources/honey/*) hon=1; gst=1 ;;

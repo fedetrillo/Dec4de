@@ -497,8 +497,14 @@ set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/SinmarcEntry.cpp
     Source/sinmarc/SinmarcFace.cpp
     Source/suite/SiberiaEntry.cpp
-    Source/siberia/SiberiaFace.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg)
+    Source/siberia/SiberiaFace.cpp
+    Source/suite/ColiseumEntry.cpp
+    Source/coliseum/ColiseumFace.cpp
+    Source/suite/FuturamaEntry.cpp
+    Source/futurama/FuturamaFace.cpp
+    Source/suite/BarbaraEntry.cpp
+    Source/barbara/BarbaraFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg BarbaraImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -779,6 +785,28 @@ juce_add_binary_data(SiberiaImg HEADER_NAME SiberiaImg.h NAMESPACE SiberiaImg SO
     Resources/siberia/toggle.jpg
     Resources/siberia/bright.jpg)
 set_target_properties(SiberiaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(ColiseumImg HEADER_NAME ColiseumImg.h NAMESPACE ColiseumImg SOURCES
+    Resources/coliseum/panel.jpg
+    Resources/coliseum/knob.jpg
+    Resources/coliseum/slide.jpg
+    Resources/coliseum/jack1.jpg
+    Resources/coliseum/jack2.jpg
+    Resources/coliseum/pol.jpg
+    Resources/coliseum/pow.jpg)
+set_target_properties(ColiseumImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(FuturamaImg HEADER_NAME FuturamaImg.h NAMESPACE FuturamaImg SOURCES
+    Resources/futurama/panel.jpg
+    Resources/futurama/knob.jpg
+    Resources/futurama/lamp.jpg
+    Resources/futurama/jack1.jpg
+    Resources/futurama/jack2.jpg)
+set_target_properties(FuturamaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(BarbaraImg HEADER_NAME BarbaraImg.h NAMESPACE BarbaraImg SOURCES
+    Resources/barbara/panel.jpg
+    Resources/barbara/knob.jpg
+    Resources/barbara/sw.jpg
+    Resources/barbara/led.jpg)
+set_target_properties(BarbaraImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
     Resources/sinmarc/panel.jpg
@@ -860,7 +888,10 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/sa.jpg
     Resources/suite/cr.jpg
     Resources/suite/md.jpg
-    Resources/suite/tf.jpg)
+    Resources/suite/tf.jpg
+    Resources/suite/cl.jpg
+    Resources/suite/fu.jpg
+    Resources/suite/br.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
