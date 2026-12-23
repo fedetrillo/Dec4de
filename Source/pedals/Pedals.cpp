@@ -471,7 +471,7 @@ const std::vector<PedalDef>& allPedals()
         { "M4L3T4", "Valve spring reverb in a box", PedalKind::space, { "REVERB INTENSITY", "NORM VOLUME: the straight sound, silent at 0", "DWELL: how hard the valve drives the springs; 10 is the original" }, { "REVERB: off, only the straight sound", "MIKE / INSTR: the MIKE jack is louder and dirtier" },
           { { 6, 5, 10 }, { true, false } }, make<SuitcaseVoice>,
           { "case_panel_jpg", "case_panel_jpg", { { 330, 298, "case_knob_intensity_jpg" }, { 330, 430, "case_knob_normal_jpg" }, { 214, 526, "case_knob_dwell_jpg", 0.0f, 60.0f } }, 96.0f, 84.0f,
-            { { { 684, 454, 32, 32 }, "case_reverb_on_jpg", true }, { { 86, 250, 136, 206 }, "case_mike_jpg", true } }, { { 718, 430, 80, 80 }, { 160, 248, 72, 214 } },
+            { { { 684, 454, 32, 32 }, "case_reverb_on_jpg", true }, { { 86, 250, 148, 244 }, "case_mike_jpg", true } }, { { 718, 430, 80, 80 }, { 160, 248, 72, 214 } },
             { { 170, 328, 52, 52 }, "case_led_on_jpg", true }, { 558, 470 }, {}, {}, { 86, 0, 820, 700 } } },
     };
     return p;
