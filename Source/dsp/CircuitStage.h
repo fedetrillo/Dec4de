@@ -581,9 +581,10 @@ private:
             vPrev[(size_t) m] = z1;
             v[(size_t) m] = g;
         }
-        for (int it = 0; it < 100; ++it)
+        for (int it = 0; it < 200; ++it)
         {
             iters = it + 1;
+            if (it == 60) for (int m = 0; m < M; ++m) v[(size_t) m] = vPrev[(size_t) m];      // going round in circles: again from the last solution, in half steps
             for (int m = 0; m < M; ++m)
                 portEval (ports[(size_t) m], v[(size_t) m], vf[m], dvf[m], cur[(size_t) m], di[m]);
             double err = 0.0;
@@ -606,7 +607,7 @@ private:
             {
                 const auto& pt = ports[(size_t) m];
                 const double zo = v[(size_t) m];
-                double zn = zo - dz[m];
+                double zn = zo - (it < 60 ? 1.0 : 0.5) * dz[m];
                 if (pt.type == Port::Square)
                     zn = std::clamp (zn, zo - 1.0, zo + 1.0);
                 else if (pt.type != Port::OpAmp)

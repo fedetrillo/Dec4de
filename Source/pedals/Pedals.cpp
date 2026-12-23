@@ -294,7 +294,7 @@ struct OilCanVoice : Voice<OilCanVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.8 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.4 * c.process (0.5 * x[i])); }
     float turn() const override { return (float) c.phase(); }
 };
 

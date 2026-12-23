@@ -24,7 +24,7 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
         const PedalDef* own = c.fixed > 0 ? &allPedals()[(size_t) c.fixed - 1] : nullptr;
         const String pre = own ? String() : "Slot " + String (s + 1) + " ";
         if (own == nullptr)
-            p.push_back (std::make_unique<AudioParameterInt> (ParameterID { id (s, "type"), 1 }, pre + "Pedal", 0, 31, def.type, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
+            p.push_back (std::make_unique<AudioParameterInt> (ParameterID { id (s, "type"), 1 }, pre + "Pedal", 0, 127, def.type, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
                 { return v <= 0 ? String ("Empty") : v <= (int) allPedals().size() ? String (allPedals()[(size_t) v - 1].name) : String ("-"); })));
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id (s, "on"), 1 }, pre + "Footswitch", def.on));
         for (int k = 0; k < (own ? (int) own->knobs.size() : kFirstKnobs); ++k)
