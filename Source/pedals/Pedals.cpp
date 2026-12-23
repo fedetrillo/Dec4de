@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/BrassBass.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -281,7 +282,7 @@ struct OilCanVoice : Voice<OilCanVoice>
     void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
-    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.4 * c.process (0.5 * x[i])); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.8 * c.process (0.5 * x[i])); }
     float turn() const override { return (float) c.phase(); }
 };
 
@@ -353,6 +354,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     void set (const Controls& k) override { c.set (params (k)); }
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
     float turn() const override { return (float) c.pushed(); }
+};
+
+// 0 dBFS = 0.5 V in. 1 V out is 0.8: with the volumes a little past the middle it is as loud as what goes in
+struct TromboneVoice : Voice<TromboneVoice>
+{
+    decade::BrassBass c;
+    static decade::BrassBass::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.8 * c.process (0.5 * x[i])); }
 };
 
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
@@ -456,6 +468,11 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "TR0MB0N3", "Octave brass for bass, 1971", PedalKind::octave, { "BRASS VOL.: the fuzz with the octave", "SENSITIVITY: how soon the brass speaks, and how long", "BASS VOL.: the clean string under it" }, { "BRASS 2: thin and bright, and quieter; 1 honks in the middle", "HARMONIC 2: the whole octave beside the filter" },
+          { { 4, 6, 6 }, {} }, make<TromboneVoice>,
+          { "tromb_panel_jpg", "tromb_panel_jpg", { { 674, 152, "tromb_knob_brass_jpg" }, { 674, 342, "tromb_knob_sens_jpg" }, { 674, 530, "tromb_knob_bass_jpg" } }, 104.0f, 94.0f,
+            { { { 634, 230, 80, 38 }, "tromb_brass2_jpg", true }, { { 634, 419, 80, 38 }, "tromb_harmonic2_jpg", true } }, { { 634, 230, 80, 38 }, { 634, 419, 80, 38 } },
+            { { 298, 240, 48, 48 }, "tromb_led_on_jpg", true }, { 322, 362 }, {}, {}, { 40, 0, 750, 700 } } },
     };
     return p;
 }
