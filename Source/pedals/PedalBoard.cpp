@@ -46,8 +46,11 @@ const PedalConfig& pedalConfig()
     static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
-    enum Attack { fast, med, slow };
-    static auto preach = [] (float vol, float sustain, Attack a = med, bool tight = false) { return SlotSetting { pedalSermon, true, { { vol, sustain }, { a == fast, a == slow, tight } } }; };
+    static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
+    enum Key { slow, medium, fast };
+    static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
+    enum Attack { fastHand, drawnHand, slowHand };
+    static auto preach = [] (float vol, float sustain, Attack a = drawnHand, bool tight = false) { return SlotSetting { pedalSermon, true, { { vol, sustain }, { a == fastHand, a == slowHand, tight } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -240,11 +243,24 @@ const PedalConfig& pedalConfig()
         { "Air Raid",      { storm (8, 0, 5, 4, true) }, 3 },
         { "Fuzz In A Gale", { rat (6, 4, 4.5f), storm (3.5f, 3, 5) }, -9.5f },
         { "Lost At Sea",   { storm (4, 1, 4), oil (7, 3, 6, 5, 4, true, false) }, 2.5f },
-        { "Sunday Sermon", { preach (6, 5) }, 0 },
-        { "Funky Pulpit",  { preach (6, 4, slow, true) }, 0 },
-        { "Long Amen",     { preach (6, 10) }, 0 },
-        { "Fire And Brimstone", { preach (6, 8, fast), rat (4, 4, 4.5f) }, 0 },
-        { "Holy Water",    { preach (6, 6), sole (1.5f), oil (7, 3, 6, 5, 4, true, false) }, 0 },
+        { "Black Sheep",   { sheep (7, 6, 5.8f) }, 0 },
+        { "Out Of The Flock", { sheep (10, 8, 5.3f, 5, true) }, 0 },
+        { "Wool Coat",     { sheep (5, 1, 5.8f) }, 0 },
+        { "Counting Sheep", { sheep (0, 6, 6.7f) }, 0 },
+        { "Bell On The Neck", { sheep (7, 6, 5.8f, 4, false, true) }, -7 },
+        { "Shepherd's Crunch", { sheep (7, 6, 5.8f, 4, false, true), scream (5, 5, 5) }, 3 },
+        { "Three Phases",  { trio (slow) }, 4 },
+        { "Blue Key",      { trio (slow, 0, 7, 4) }, 3 },
+        { "Yellow Key",    { trio (medium) }, 5 },
+        { "Red Key",       { trio (fast, 0, 9) }, 5 },
+        { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
+        { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
+        { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "Sunday Sermon", { preach (4.2f, 5) }, 0 },
+        { "Funky Pulpit",  { preach (4.1f, 4, slowHand, true) }, 0 },
+        { "Long Amen",     { preach (4.1f, 10) }, 0 },
+        { "Fire And Brimstone", { preach (6, 8, fastHand), rat (4, 4, 4.5f) }, 0 },
+        { "Holy Water",    { preach (4.6f, 6), sole (1.5f), oil (7, 3, 6, 5, 4, true, false) }, 0 },
     } };
     return c;
 }
