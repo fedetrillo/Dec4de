@@ -39,6 +39,7 @@
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
+#include "../dsp/FetSqueeze.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -575,6 +576,17 @@ struct MostoVoice : Voice<MostoVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; it holds the notes at 0.65 V before VOL
+struct SermonVoice : Voice<SermonVoice>
+{
+    decade::FetSqueeze c;
+    static decade::FetSqueeze::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[0] / 10.0, k.sw[0] ? 0 : k.sw[1] ? 2 : 1, k.sw[2] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.6 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -753,6 +765,11 @@ const std::vector<PedalDef>& allPedals()
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
+        { "S3RM0N", "Compressor that holds every note", PedalKind::dynamics, { "VOL", "SUSTAIN: how soft a note is still brought up" }, { "ATTACK: FAST, squashes it all and roughens it", "ATTACK: SLOW, the pick gets through and the note breathes", "TIGHT: half the bass" },
+          { { 6, 5 }, {} }, make<SermonVoice>,
+          { "sermon_panel_jpg", "sermon_panel_jpg", { { 200, 146, "sermon_knob_jpg" }, { 360, 146, "sermon_knob_jpg" } }, 120.0f, 104.0f,
+            { { { 256, 226, 48, 84 }, "sermon_fast_jpg", true }, { { 256, 226, 48, 84 }, "sermon_slow_jpg", true }, { { 350, 460, 48, 88 }, "sermon_tight_jpg", true } }, { { 256, 226, 112, 32 }, { 256, 278, 112, 32 }, { 338, 438, 72, 132 } },
+            { { 162, 480, 48, 48 }, "sermon_led_on_jpg", true }, { 280, 504 }, { { 0, "ATTACK: MED, the drawing's", { 256, 258, 112, 20 } } } } },
     };
     return p;
 }
