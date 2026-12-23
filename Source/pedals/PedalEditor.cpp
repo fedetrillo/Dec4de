@@ -78,7 +78,7 @@ void PedalView::setTurn (float t)
         if (jmax (now, was) > 0.01f) repaint (place (def.look.spin.at).getSmallestIntegerContainer());      // no two flashes alike
         return;
     }
-    for (size_t k = 0; k < def.look.knobs.size(); ++k) if (! def.look.knobs[k].film.isEmpty())      // the playing pushes the treadle
+    if (spin.isNull()) for (size_t k = 0; k < def.look.knobs.size(); ++k) if (! def.look.knobs[k].film.isEmpty())      // the playing pushes the treadle
     {
         const float now = foot.getToggleState() ? t : 0.0f; if (std::abs (now - turned) < 0.003f && (now > 0.0f || turned <= 0.0f)) return;
         turned = now; repaint (place (knobArea (k)).getSmallestIntegerContainer()); return;
@@ -92,7 +92,7 @@ void PedalView::paint (Graphics& g)
     if (panel.isValid()) g.drawImage (panel, 0, 0, getWidth(), getHeight(), roundToInt (part.getX() * 2), roundToInt (part.getY() * 2), roundToInt (part.getWidth() * 2), roundToInt (part.getHeight() * 2));
     for (size_t k = 0; k < l.knobs.size(); ++k) if (const auto& film = l.knobs[k].film; ! film.isEmpty() && strips[k].isValid())      // a treadle, under all the rest: between two places one picture passes into the next
     {
-        const auto& im = strips[k]; const int h = roundToInt (film.getHeight() * 2), n = im.getHeight() / h; const float at = jlimit (0.0f, 1.0f, (float) knobs[(int) k]->getValue() / 10.0f + turned) * (float) (n - 1); const int i = jmin ((int) at, n - 2);
+        const auto& im = strips[k]; const int h = roundToInt (film.getHeight() * 2), n = im.getHeight() / h; const float at = jlimit (0.0f, 1.0f, (float) knobs[(int) k]->getValue() / 10.0f + (spin.isNull() ? turned : 0.0f)) * (float) (n - 1); const int i = jmin ((int) at, n - 2);
         for (int j = 0; j < 2; ++j) { g.setOpacity (j == 0 ? 1.0f : at - (float) i); g.drawImage (im.getClippedImage ({ 0, (i + j) * h, im.getWidth(), h }), place (film)); }
         g.setOpacity (1.0f);
     }
@@ -202,15 +202,13 @@ void PedalWindow::SlotView::mouseUp (const MouseEvent& e)
 }
 void PedalWindow::SlotView::menu()
 {
-    PopupMenu m; const auto& all = allPedals(); const int tall = ((int) all.size() + kKinds) / 3 + 1;      // three columns, a kind never split between two
-    int rows = 0, columns = 1;
-    for (int k = 0; k < kKinds; ++k)
+    PopupMenu m; const auto& all = allPedals();      // two kinds to a column, paired so that the three are about as long; the window has room for some 30 rows
+    const std::pair<PedalKind, bool> order[kKinds] { { PedalKind::fuzz, false }, { PedalKind::space, false }, { PedalKind::drive, true }, { PedalKind::octave, false }, { PedalKind::motion, true }, { PedalKind::dynamics, false } };      // true: starts a column
+    for (const auto& [kind, column] : order)
     {
-        const int here = (int) std::count_if (all.begin(), all.end(), [k] (const PedalDef& d) { return (int) d.kind == k; });
-        if (here == 0) continue;
-        if (rows > 0 && rows + here > tall && columns < 3) { m.addColumnBreak(); rows = 0; ++columns; }
-        m.addSectionHeader (kindName ((PedalKind) k)); rows += here + 1;
-        for (int i = 0; i < (int) all.size(); ++i) if ((int) all[(size_t) i].kind == k) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
+        if (column) m.addColumnBreak();
+        m.addSectionHeader (kindName (kind));
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == kind) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
     }
     m.setLookAndFeel (&ed.lnf);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.putPedal (safe->index, r); } });

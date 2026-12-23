@@ -1,0 +1,36 @@
+* The siren of WeatherPedal.h for ngspice: the button down at 0.1 s, up at 3.1 s
+siren
+.model q NPN(IS=1e-14 BF=200 BR=4 CJC=3.5p CJE=10p TF=0.5n RB=50)
+V1 v 0 9
+VK k 0 PWL(0 0 0.1 0 0.1001 9 3.1 9 3.1001 0)
+R1 v s 1k
+R2 s b3 100k
+R3 b3 0 47k
+R4 e3 0 1k
+C4 e3 0 10u
+R5 s c3 470
+Q3 c3 b3 e3 q
+R6 s c4 150
+C6 c4 b3 10u
+Q4 c4 c3 e4 q
+C7 e4 0 0.5u
+Q5 e4 b5 e5 q
+R8 e5 0 1k
+C8 b5 0 10u
+R9 b5 0 470k
+R10 k2 b5 470k
+S1 v k2 k 0 sw
+.model sw SW(VT=4 VH=0 RON=1 ROFF=1e12)
+C9 c4 o 10u
+R11 o 0 50k
+.options reltol=1e-3
+.tran 10u 6 0 5u
+.control
+run
+linearize v(o) v(e4) v(b5) v(e3) v(c3) v(s) v(b3)
+set wr_singlescale
+option numdgt=6
+wrdata /tmp/h.txt v(o) v(e4) v(b5) v(e3) v(c3) v(s) v(b3)
+quit
+.endc
+.end

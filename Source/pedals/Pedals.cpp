@@ -36,7 +36,9 @@
 #include "../dsp/Sferasound.h"
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
+#include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
+#include "../dsp/FootPhaser.h"
 #include "../dsp/QuackFilter.h"
 #include "../decade/DecadeParams.h"
 
@@ -462,6 +464,18 @@ struct ZipVoice : Voice<ZipVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the SWEEP light: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; between the notches it is as loud as the guitar, and the notches take some of it
+struct BarefootVoice : Voice<BarefootVoice>
+{
+    decade::FootPhaser c;
+    static decade::FootPhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.8 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
+};
+
 // The same filter as it was in 1977: without valves, and with no more volume than the drawing gives
 struct FlyVoice : Voice<FlyVoice>
 {
@@ -471,6 +485,18 @@ struct FlyVoice : Voice<FlyVoice>
     void reset() override { c.reset(); }
     void set (const Controls& k) override { c.set (params (k)); }
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.0 * c.process (0.5 * x[i])); }
+};
+
+// 0 dBFS = 0.5 V in; what the 20k and the 50k lose with the volume full on is given back. The selector is a knob with four places; on its way from one to another (the board glides every knob) the ones between do not count
+struct TornadoVoice : Voice<TornadoVoice>
+{
+    decade::WeatherPedal c; float at = 0; int mode = 0;
+    static decade::WeatherPedal::Params params (const Controls& k, int m) { return { k.knob[0] / 10.0, k.knob[3] / 10.0, k.knob[2] / 10.0, m, k.sw[0] }; }
+    static int place (float v) { return juce::jlimit (0, 3, juce::roundToInt (0.3f * v)); }
+    void prepare (double rate, const Controls& k) override { at = k.knob[1]; mode = place (at); c.set (params (k, mode)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { if (std::abs (k.knob[1] - at) < 0.05f) mode = place (at); at = k.knob[1]; c.set (params (k, mode)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
 };
 
 // 0 dBFS = 0.5 V in; LEVEL 5 with GAIN 5 about as loud as bypassed. Neither LP nor HP is BP
@@ -732,6 +758,14 @@ const std::vector<PedalDef>& allPedals()
           { "fly_panel_jpg", "fly_panel_jpg", { { 148, 156, "fly_knob_jpg" }, { 412, 156, "fly_knob_jpg" }, { 432, 508, "fly_trim_jpg", 0.0f, 44.0f } }, 98.0f, 88.0f,
             { { { 236, 128, 88, 56 }, "fly_quick_jpg", true }, { { 248, 72, 64, 28 }, "fly_low_jpg", true } }, { { 216, 110, 128, 92 }, { 216, 66, 128, 40 } },
             { { 258, 398, 44, 44 }, "fly_led_on_jpg", true }, { 280, 508 }, {}, {}, { 44, 0, 472, 700 } } },
+        { "D3SC4LZ0", "Phaser with one knob and a bare foot", PedalKind::motion, { "RATE: from one sweep in five seconds to seven in one", "BIAS: the trimmer inside the original. Low, the sweep stays dark and rests; high, it stays bright" }, {}, { { 3, 5 }, {} }, make<BarefootVoice>,
+          { "sole_panel_jpg", "sole_panel_jpg", { { 442, 212, "sole_rate_jpg", 0.0f, 0.0f, { 412, 160, 60, 104 } }, { 374, 612, "sole_trim_jpg" } }, 44.0f, 44.0f, {}, {},
+            {}, { 262, 528 }, {}, { { 116, 340, 214, 306 }, "sole_glow_jpg", 8 }, { 80, 0, 408, 700 } } },
+        { "T0RN4D0", "Volume, surf, tornado, wah and siren", PedalKind::motion, { "PEDAL: heel to toe. Toe down is loudest, and for the wah and the tornado the low end", "SELECTOR: volume, surf, tornado, wah", "SIREN: how loud", "SURF - TORNADO: how loud" }, { "SIREN: a click winds it up, another lets it die away" },
+          { { 5, 10, 3, 6 }, {} }, make<TornadoVoice>,
+          { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
+            { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
+            { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
         { "CU4C", "Envelope filter with a lamp, 1972", PedalKind::motion, { "PEAK: how sharp it is", "GAIN: how far your playing opens it, and how loud", "SWEEP: the lamp, inside the original; how high it goes", "LEVEL: the original has none" },
           { "MODE: LP, everything under the peak", "MODE: HP, everything over the peak", "RANGE: HIGH", "DRIVE: DOWN, it starts open and your playing closes it" }, { { 6, 5, 4, 5 }, {} }, make<QuackVoice>,
           { "quack_panel_jpg", "quack_panel_jpg", { { 186, 220, "quack_knob_jpg" }, { 186, 338, "quack_knob_jpg" }, { 140, 546, "quack_trim_jpg", 0.0f, 44.0f }, { 420, 546, "quack_trim_jpg", 0.0f, 44.0f } }, 86.0f, 84.0f,

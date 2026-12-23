@@ -24,7 +24,7 @@ public:
 // Where things are on the rendered pedal, on its stage: 700 high and 560 wide, or more for a wide pedal (the pictures are at 2x)
 struct PedalLook
 {
-    struct Knob { float x, y; const char* strip; float travel = 0.0f, cell = 0.0f; juce::Rectangle<float> film {}; bool across = false; };    // with travel it is a slider: x, y the middle of its way, strip the picture of its cap; across: it goes sideways, 0 at the left. cell: its own size, if not knobCell. film: a treadle, its strip the pictures of all this, heel to toe; what turn() gives is added to it
+    struct Knob { float x, y; const char* strip; float travel = 0.0f, cell = 0.0f; juce::Rectangle<float> film {}; bool across = false; };    // with travel it is a slider: x, y the middle of its way, strip the picture of its cap; across: it goes sideways, 0 at the left. cell: its own size, if not knobCell. film: a treadle, its strip the pictures of all this, heel to toe; what turn() gives is added to it, unless there is a spin to show it
     struct Piece { juce::Rectangle<float> at; const char* image; bool shownWhen; };   // covers the panel in that state
     const char *panel, *boardPanel;      // on the board, without the maker's logo: the window already shows it
     std::vector<Knob> knobs; float knobCell, knobHit;
@@ -39,7 +39,7 @@ struct PedalLook
     juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
-// The menu groups the pedals by these, in this order and in columns; the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
+// The menu groups the pedals by these, in columns (PedalWindow::SlotView::menu); the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
 enum class PedalKind { fuzz, drive, octave, motion, space, dynamics };
 constexpr int kKinds = 6;
 const char* kindName (PedalKind);
@@ -53,7 +53,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalQuack };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalBarefoot, pedalTornado, pedalQuack };
 
 // A pedal's own presets (PedalPresets.cpp), for its slot: they change that pedal and nothing else
 struct PedalPreset { const char* name; PedalVoice::Controls controls; };
