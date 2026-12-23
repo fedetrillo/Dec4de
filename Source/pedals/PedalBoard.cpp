@@ -49,6 +49,7 @@ const PedalConfig& pedalConfig()
     static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
     enum Key { slow, medium, fast };
     static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
+    static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -254,6 +255,12 @@ const PedalConfig& pedalConfig()
         { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
         { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
         { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "Round The Fire", { fire (5, 5, 0, 6.2f) }, 3 },
+        { "Big Box",       { fire (6, 4, 1, 6.4f) }, 3 },
+        { "Bright Solo",   { fire (4, 5, 2, 4.4f) }, 1 },
+        { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, 3 },
+        { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 6 },
+        { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, 0 },
     } };
     return c;
 }

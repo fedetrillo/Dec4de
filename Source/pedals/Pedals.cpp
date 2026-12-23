@@ -38,6 +38,7 @@
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/WeatherPedal.h"
+#include "../dsp/AcousticBox.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
@@ -512,6 +513,17 @@ struct TriPhaseVoice : Voice<TriPhaseVoice>
     float turn() const override { return 47.0f / 48.0f * (float) std::clamp (std::log (c.corner() / 159.0) / std::log (13000.0 / 159.0), 0.0, 1.0); }      // the window: from the first of its 48 pictures to the last
 };
 
+// 0 dBFS = 0.5 V in; LEVEL in the middle is about the bypassed level. MODE is a knob with four places, as the tornado's selector
+struct BonfireVoice : Voice<BonfireVoice>
+{
+    decade::AcousticBox c; float at = 0; int mode = 0;
+    static decade::AcousticBox::Params params (const Controls& k, int m) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, m }; }
+    void prepare (double rate, const Controls& k) override { at = k.knob[3]; mode = TornadoVoice::place (at); c.set (params (k, mode)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { if (std::abs (k.knob[3] - at) < 0.05f) mode = TornadoVoice::place (at); at = k.knob[3]; c.set (params (k, mode)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -788,6 +800,9 @@ const std::vector<PedalDef>& allPedals()
           { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
             { { { 336, 128, 104, 216 }, "phase_medium_jpg", true }, { { 454, 128, 104, 216 }, "phase_fast_jpg", true } }, { { 344, 136, 88, 200 }, { 462, 136, 88, 200 } },
             { { 218, 128, 104, 216 }, "phase_slow_jpg", true }, { 270, 236 }, {}, { { 89, 445, 462, 56 }, "phase_window_jpg", 48 }, { 30, 0, 580, 700 }, {}, { 226, 136, 88, 200 } } },
+        { "H0GU3R4", "An electric guitar turned acoustic", PedalKind::dynamics, { "LEVEL", "BODY: the wood, three resonances of the box", "TOP: the strings. More air is less pick", "MODE: standard, jumbo, enhance, piezo" }, {}, { { 5, 5, 5, 0 }, {} }, make<BonfireVoice>,
+          { "fire_panel_jpg", "fire_panel_jpg", { { 161, 142, "fire_knob_jpg" }, { 240, 142, "fire_knob_jpg" }, { 320, 142, "fire_knob_jpg" }, { 399, 142, "fire_knob_mode_jpg" } }, 72.0f, 66.0f, {}, {},
+            { { 260, 46, 40, 34 }, "fire_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
     };
     return p;
 }
