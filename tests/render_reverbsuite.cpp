@@ -115,6 +115,15 @@ int main (int argc, char** argv)
             expect (pk[1] > 0.1f && pk[1] < 3.0f && pk[1] > 1.3f * pk[0], name + "kick, peak at 2 and at 10: " + juce::String (pk[0], 3) + ", " + juce::String (pk[1], 3));
         }
     }
+    {   // the suite is stereo: every preset gives two different sides from a mono take, and keeps what comes in on one side on its side
+        juce::String same, spilt;
+        for (int i = 0; i < Proc().getNumPrograms(); ++i)
+        {
+            const auto x = noise (0.2f, 0.4); Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); if (p.getProgramName (i) != "Mono Room Mic" /* one microphone, on purpose; its dry sound is stereo */ && difference (run (p, x, 24000)) < 0.01f) same << p.getProgramName (i) << ", ";
+            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
+        }
+        expect (same.isEmpty(), "every preset is stereo " + same); expect (spilt.isEmpty(), "left stays on the left " + spilt);
+    }
     {   // changing machine and output while playing: no click
         Proc p; p.setCurrentProgram (firstOf (p, surf)); start (p);
         const auto y = run (p, sine (110, 0.2f, 8), 384000, [&] (int s) { setP (p, "model", (float) ((int) (s / fs / 0.9) % kModels)); setP (p, "outmode", (float) ((int) (s / fs / 0.35) % 2)); });

@@ -5,12 +5,12 @@ namespace
 {
     using Values = std::vector<std::pair<juce::String, float>>;
     struct Preset { juce::String name; int model; float gain; Values values; };      // gain: OUTPUT, so that they all come out alike
-    enum { MONO, STEREO }; enum { PRE, CLEAN, OFF };
+    enum { PRE, CLEAN, OFF };
 
-    // what a preset does not name goes back to this (the machine's own knobs too)
+    // what a preset does not name goes back to this (the machine's own knobs too). The suite is stereo: MONO is there for who wants it
     const Values& neutral()
     {
-        static const Values v { {"power",1},{"dry",PRE},{"outmode",MONO},{"width",1},{"predelay",0},{"tension",5},{"decay",5},{"send",1},{"kickamt",6} };
+        static const Values v { {"power",1},{"dry",PRE},{"outmode",1},{"width",1},{"predelay",0},{"tension",5},{"decay",5},{"send",1},{"kickamt",6} };
         return v;
     }
     const Values& neutral (int model)
@@ -38,23 +38,23 @@ namespace
                 { "Solid Surf",       surf, 0, {} },
                 { "Silver Room",      surf, -0.5f, { {"sf_gain",5},{"sf_blend",3},{"sf_tone",3} } },
                 { "Big Wave",         surf, -6, { {"sf_gain",10},{"sf_blend",8},{"sf_tone",8} } },
-                { "Two Tanks Wide",   surf, -2.5f, { {"sf_gain",8},{"sf_blend",6},{"outmode",STEREO},{"width",1.4f},{"predelay",18} } },
-                { "Fog Bank",         surf, -4.5f, { {"sf_gain",10},{"sf_blend",9},{"sf_tone",1},{"outmode",STEREO},{"decay",9},{"tension",2},{"predelay",45} } },
-                { "Springs On A Send", surf, -8, { {"sf_gain",10},{"sf_blend",10},{"sf_tone",6},{"dry",OFF},{"outmode",STEREO} } },
+                { "Two Tanks Wide",   surf, -2.5f, { {"sf_gain",8},{"sf_blend",6},{"width",1.4f},{"predelay",18} } },
+                { "Fog Bank",         surf, -4.5f, { {"sf_gain",10},{"sf_blend",9},{"sf_tone",1},{"decay",9},{"tension",2},{"predelay",45} } },
+                { "Springs On A Send", surf, -8, { {"sf_gain",10},{"sf_blend",10},{"sf_tone",6},{"dry",OFF} } },
 
                 { "Sixty Six",        suitcase, -0.5f, {} },
                 { "Beach Luggage",    suitcase, -5, { {"ma_intensity",8.5f},{"ma_normal",4} } },
                 { "Mike Jack",        suitcase, -6, { {"ma_intensity",6.5f},{"ma_normal",4},{"ma_mike",1} } },
-                { "Small Compartment", suitcase, 0, { {"ma_intensity",8},{"ma_normal",5.5f},{"ma_dwell",4},{"decay",1.5f},{"tension",8},{"outmode",STEREO} } },
-                { "Two Suitcases",    suitcase, -3.5f, { {"ma_intensity",7.5f},{"outmode",STEREO},{"dry",CLEAN},{"predelay",25},{"width",1.3f} } },
-                { "Lost Luggage",     suitcase, -9, { {"ma_intensity",10},{"dry",OFF},{"outmode",STEREO},{"decay",8},{"tension",3} } },
+                { "Small Compartment", suitcase, 0, { {"ma_intensity",8},{"ma_normal",5.5f},{"ma_dwell",4},{"decay",1.5f},{"tension",8} } },
+                { "Two Suitcases",    suitcase, -3.5f, { {"ma_intensity",7.5f},{"dry",CLEAN},{"predelay",25},{"width",1.3f} } },
+                { "Lost Luggage",     suitcase, -9, { {"ma_intensity",10},{"dry",OFF},{"decay",8},{"tension",3} } },
 
                 { "Stage Center",     kicker, 0.5f, {} },
                 { "Anderton 76",      kicker, -4.5f, { {"ki_reverb",7},{"ki_dwell",5},{"ki_old",1} } },
                 { "Drip Drop",        kicker, -8.5f, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
                 { "Loose Coils",      kicker, -7, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
-                { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1},{"outmode",STEREO} } },
-                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"outmode",STEREO},{"width",1.5f} } } })
+                { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1} } },
+                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } } })
                 v.push_back (p);
             return v;
         }();
@@ -94,7 +94,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ReverbSuiteProcessor::create
     StringArray models = reverbs::modelNames(); while (models.size() < 24) models.add ("-");        // room for more machines without moving old automation
     choice ("model", "Machine", models, 0);
     db ("input", "Input"); db ("output", "Output"); onoff ("power", "Power", true);
-    choice ("dry", "Dry", { "Preamp", "Clean", "Off" }, 0); choice ("outmode", "Output Mode", { "Mono", "Stereo" }, 0);
+    choice ("dry", "Dry", { "Preamp", "Clean", "Off" }, 0); choice ("outmode", "Output Mode", { "Mono", "Stereo" }, 1);
     flt ("width", "Width", { 0.0f, 2.0f, 0.001f }, 1.0f, [] (float v) { return String (roundToInt (v * 100.0f)) + " %"; });
     NormalisableRange<float> ms (0.0f, 200.0f, 0.1f); ms.setSkewForCentre (40.0f);
     flt ("predelay", "Pre-Delay", ms, 0.0f, [] (float v) { return String (roundToInt (v)) + " ms"; });
