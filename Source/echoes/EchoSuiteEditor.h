@@ -27,7 +27,7 @@ private:
     juce::ToggleButton limitToggle, syncToggle, sendToggle, motorToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, syncAtt, sendAtt, motorAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
-    juce::ComboBox presetBox;
+    juce::ComboBox presetBox; std::vector<int> presetOrder;
     suite::Title title { "3CH0" };
     suite::Picker machineBar { "Previous machine", "Next machine", "Click for every machine" };
     std::array<std::unique_ptr<EchoFace>, echoes::kModels> faces;       // made when first shown

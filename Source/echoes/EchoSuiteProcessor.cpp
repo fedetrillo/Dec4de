@@ -21,10 +21,14 @@ namespace
               {"su_echo1",0},{"su_echo2",0},{"su_echo3",1},{"su_reverb",0},{"su_speed",1},{"outmode",MONO} },
             { {"ng_head1",0},{"ng_head2",8},{"ng_head3",0},{"ng_strength",5.5f},{"ng_duration",5},{"ng_echotone",9},{"ng_speed",2},{"outmode",MONO} },
             { {"eb_record",5},{"eb_repeats",4},{"eb_echo",6},{"eb_tone",9},{"eb_time",263},{"outmode",MONO} },
-            { {"oc_echo",7},{"oc_reverb",4},{"oc_direct",6},{"oc_time",5},{"oc_oil",4},{"oc_long",1},{"oc_short",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
+            { {"oc_echo",7},{"oc_reverb",4},{"oc_direct",6},{"oc_time",5},{"oc_oil",4},{"oc_long",1},{"oc_short",0},{"oc_finger",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
             { {"sl_gain",0},{"sl_blend",5},{"sl_repeats",0},{"sl_time",1},{"sl_filter",1},{"wow",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
             { {"di_input",5},{"di_length",4},{"di_volume",7.5f},{"di_treble",6},{"di_selector",1},{"di_switch",3},{"di_speed",5},{"di_finger",0},{"outmode",MONO} },
-            { {"sw_modulation",6},{"sw_strength",8},{"sw_duration",5},{"sw_tone",10},{"sw_speed",5},{"sw_echo1",1},{"sw_echo2",0},{"sw_echo3",0},{"sw_headb",0},{"outmode",MONO} } };
+            { {"sw_modulation",6},{"sw_strength",8},{"sw_duration",5},{"sw_tone",10},{"sw_speed",5},{"sw_echo1",1},{"sw_echo2",0},{"sw_echo3",0},{"sw_headb",0},{"outmode",MONO} },
+            { {"sk_level",7},{"sk_sustain",5},{"sk_volume",5},{"sk_time",350},{"outmode",MONO} },
+            { {"mz_micro",5},{"mz_repeat",4},{"mz_speed",5},{"mz_treble",5},{"mz_bass",5},{"mz_volume",7},{"mz_mix",4},{"mz_kecho",1},{"mz_khalo",0},{"mz_kreverb",1},{"mz_krepet",0},
+              {"mz_head1",1},{"mz_head2",1},{"mz_head3",1},{"mz_head4",1},{"mz_meter",0},{"outmode",MONO} },
+            { {"du_echo",7},{"du_reverb",4.5f},{"du_delay",1},{"du_direct",3},{"du_speed",5},{"du_oil",3},{"du_finger",0},{"wear",0},{"hiss",0},{"outmode",MONO} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -87,6 +91,27 @@ namespace
             { "Night Train",        swiss, -5.2f, { {"sw_echo1",0},{"sw_echo3",1},{"sw_duration",7},{"sw_tone",5},{"wow",3},{"wear",3} } },
             { "Clockwork Eighths",  swiss, -5.2f, { {"sync",1},{"div",d8D},{"sw_duration",6.5f},{"dry",CLEAN},{"outmode",STEREO} } },
             { "Avalanche",          swiss, -5.7f, { {"sw_echo2",1},{"sw_echo3",1},{"sw_headb",1},{"sw_duration",9},{"sw_modulation",7},{"sw_tone",6},{"wow",3},{"wear",4},{"outmode",STEREO} } },
+
+            { "Loose Tape",         siren, 0, {} },
+            { "Siren Slapback",     siren, 0.5f, { {"sk_time",110},{"sk_sustain",1.5f},{"sk_volume",5.5f} } },
+            { "Pocket Plexi",       siren, -4.6f, { {"sk_time",420},{"sk_sustain",7},{"sk_volume",4.5f},{"sk_level",8} } },
+            { "Drowned Repeats",    siren, 0.1f, { {"sk_time",600},{"sk_sustain",8},{"sk_volume",7.5f},{"wow",4},{"wear",5} } },
+            { "Siren Eighths",      siren, -1.4f, { {"sync",1},{"div",d8D},{"sk_sustain",7},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Air Raid",           siren, -6.1f, { {"sk_time",260},{"sk_sustain",9},{"sk_volume",5},{"sk_level",7.5f},{"wow",4},{"wear",3} } },
+
+            { "Milan By Night",     milano, 0, {} },
+            { "Halo Of Four",       milano, 0.2f, { {"mz_kecho",0},{"mz_khalo",1},{"mz_repeat",3},{"mz_mix",3} } },
+            { "Galloping Twang",    milano, -1.1f, { {"mz_kecho",0},{"mz_khalo",1},{"mz_kreverb",0},{"mz_head2",0},{"mz_head3",0},{"mz_mix",3.5f},{"mz_treble",7} } },
+            { "One-Head Slap",      milano, -0.5f, { {"mz_kecho",0},{"mz_khalo",1},{"mz_kreverb",0},{"mz_head2",0},{"mz_head3",0},{"mz_head4",0},{"mz_mix",4.5f},{"mz_treble",6} } },
+            { "Repet. In Eighths",  milano, 0.7f, { {"mz_kecho",0},{"mz_krepet",1},{"mz_repeat",6},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Whole Orchestra",    milano, 0.3f, { {"mz_khalo",1},{"mz_repeat",7.6f},{"mz_mix",2},{"mz_treble",4},{"wow",3},{"wear",4},{"outmode",STEREO} } },
+
+            { "Temple City",        duette, -2, {} },
+            { "Duet Slapback",      duette, -1.5f, { {"du_echo",7.5f},{"du_reverb",0.5f},{"du_oil",2} } },
+            { "Wet Garage",         duette, -2.5f, { {"du_echo",8.3f},{"du_reverb",7.8f},{"du_delay",2},{"du_oil",5},{"outmode",STEREO} } },
+            { "Short Ring",         duette, -4.6f, { {"du_echo",8},{"du_reverb",5.2f},{"du_delay",0} } },
+            { "Drum Machine",       duette, -2, { {"du_echo",8.3f},{"du_reverb",6.5f},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Memory Loss",        duette, -3, { {"du_echo",9},{"du_reverb",7.8f},{"du_delay",2},{"du_speed",1},{"du_oil",8},{"dry",CLEAN},{"wow",3},{"wear",5},{"hiss",2},{"outmode",STEREO} } },
         };
         return v;
     }
@@ -120,7 +145,7 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
     knob ("ng_strength", "NG4 Reverb Control", 5.5f); knob ("ng_duration", "NG4 Reverb Duration", 5); knob ("ng_echotone", "NG4 Tone Control", 9);
 
     knob ("eb_record", "B4BY Record", 5); knob ("eb_repeats", "B4BY Repeats", 4); knob ("eb_echo", "B4BY Echo", 6); knob ("eb_tone", "B4BY Tone", 9);
-    NormalisableRange<float> ms (100.0f, 500.0f, 0.1f); ms.setSkewForCentre (223.6f);
+    NormalisableRange<float> ms ((float) decade::EcoBaby::kMinMs, (float) decade::EcoBaby::kMaxMs, 0.1f); ms.setSkewForCentre (122.5f);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eb_time", 1 }, "B4BY Head Distance", ms, (float) decade::EcoBaby::kStockMs,
         AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
 
@@ -137,6 +162,19 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
 
     knob ("sw_modulation", "4LP3N Modulation", 6); knob ("sw_strength", "4LP3N Strength", 8); knob ("sw_duration", "4LP3N Duration", 5); knob ("sw_tone", "4LP3N Tone", 10); knob ("sw_speed", "4LP3N Tape Speed", 5);
     onoff ("sw_echo1", "4LP3N Echo 1", true); onoff ("sw_echo2", "4LP3N Echo 2", false); onoff ("sw_echo3", "4LP3N Echo 3", false); onoff ("sw_headb", "4LP3N Playback Head B", false);
+
+    knob ("sk_level", "S1R3N4 Record Level", 7); knob ("sk_sustain", "S1R3N4 Sustain", 5); knob ("sk_volume", "S1R3N4 Echo Volume", 5);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "sk_time", 1 }, "S1R3N4 Echo Delay", NormalisableRange<float> ((float) decade::Sireko::kMinMs, (float) decade::Sireko::kMaxMs, 0.1f), 350.0f,
+        AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
+
+    knob ("mz_micro", "M1L4N0 Micro", 5); knob ("mz_repeat", "M1L4N0 Repeats", 4); knob ("mz_speed", "M1L4N0 Tape Speed", 5); knob ("mz_treble", "M1L4N0 Treble", 5); knob ("mz_bass", "M1L4N0 Bass", 5); knob ("mz_volume", "M1L4N0 Volume", 7); knob ("mz_mix", "M1L4N0 Echo/Normal", 4);
+    onoff ("mz_kecho", "M1L4N0 Key Echo", true); onoff ("mz_khalo", "M1L4N0 Key Halo", false); onoff ("mz_kreverb", "M1L4N0 Key Reverb", true); onoff ("mz_krepet", "M1L4N0 Key Repet", false);
+    onoff ("mz_head1", "M1L4N0 Halo Head 1", true); onoff ("mz_head2", "M1L4N0 Halo Head 2", true); onoff ("mz_head3", "M1L4N0 Halo Head 3", true); onoff ("mz_head4", "M1L4N0 Halo Head 4", true);
+    choice ("mz_meter", "M1L4N0 Meter", { "Record", "Echo", "Output" }, 0);
+
+    knob ("du_echo", "DU3T0 Echo Volume", 7); knob ("du_reverb", "DU3T0 Reverberation", 4.5f); choice ("du_delay", "DU3T0 Echo Delay", { "1", "2", "3" }, 1);
+    knob ("du_direct", "DU3T0 Direct", 3); knob ("du_speed", "DU3T0 Disc Speed", 5); knob ("du_oil", "DU3T0 Oil", 3);
+    onoff ("oc_finger", "C4N Finger On The Disc", false); onoff ("du_finger", "DU3T0 Finger On The Disc", false);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLayout()
@@ -326,7 +364,7 @@ void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (step < 0.0f || fade < 1.0f) for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + step); x[0][i] *= fade; x[1][i] *= fade; }
     }
     inLevel.store (inPeak); recLevel.store ((float) machines[(size_t) playing]->recordLevel());
-    for (int k = 0; k < 4; ++k) headMs[k].store ((float) machines[(size_t) playing]->times[k]);
+    for (int k = 0; k < 6; ++k) headMs[k].store ((float) machines[(size_t) playing]->times[k]);
 
     const int numOut = getMainBusNumOutputChannels(); const bool limitOn = pLimit->load() > 0.5f;
     adv.update();

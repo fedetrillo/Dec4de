@@ -1,0 +1,154 @@
+#include "ReverbSuiteEditor.h"
+
+using namespace juce;
+
+namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 700, kClosedH = kBar + kRowH + kStageH, kOpenH = kClosedH + 438; }
+
+ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
+    : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
+      limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle),
+      preDelay (p.apvts, "predelay", "PRE-DELAY"), tension (p.apvts, "tension", "TENSION"), decay (p.apvts, "decay", "DECAY"), kickAmt (p.apvts, "kickamt", "KICK"), width (p.apvts, "width", "WIDTH"),
+      dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, true), advPanel (p.apvts, p.adv, p.limitGR)
+{
+    setLookAndFeel (&lnf);
+    limitToggle.setButtonText ("LIMIT"); powerToggle.setButtonText ("POWER"); sendToggle.setButtonText ("SEND");
+    powerToggle.setTooltip ("Off = the untouched input goes through (ADVANCED and OUTPUT stay on)");
+    sendToggle.setTooltip ("What goes into the springs. Off = nothing more goes in and the tail rings out");
+    preDelay.slider.setTooltip ("Time before the springs hear you, up to 200 ms. 0 = as the machine");
+    tension.slider.setTooltip ("How tight the springs are: slack ones are long and slow, tight ones short and quick. 5 = the tank as it is");
+    decay.slider.setTooltip ("How long the springs ring. 5 = the tank as it is");
+    kickAmt.slider.setTooltip ("How hard the springs are hit when you press their window");
+    dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
+    outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
+    width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
+    for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
+             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton })
+        addAndMakeVisible (c);
+    pages.setMouseCursor (MouseCursor::PointingHandCursor); pages.onPick = [this] (int n) { setRoomPage (n); };
+    addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
+
+    machineBar.onStep = [this] (int d) { const auto& o = reverbs::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.setParam ("model", (float) o[(size_t) ((at + d + reverbs::kModels) % reverbs::kModels)]); showMachine(); };
+    machineBar.onOpen = [this] { machineMenu(); };
+    prevBtn.getProperties().set ("flat", true); nextBtn.getProperties().set ("flat", true);
+    for (int m : reverbs::menuOrder())      // machine by machine, in the order of their menu
+    {
+        presetBox.addSectionHeading (reverbs::modelNames()[m]);
+        for (int i = 0; i < proc.getNumPrograms(); ++i) if (proc.programModel (i) == m) { presetBox.addItem (proc.getProgramName (i), i + 1); presetOrder.push_back (i); }
+    }
+    presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.setCurrentProgram (i); showMachine(); } };
+    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.setCurrentProgram (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
+    prevBtn.onClick = [step] { step (-1); }; nextBtn.onClick = [step] { step (1); };
+    autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit about -10 dBFS"); autoBtn.onClick = [this] { proc.startAutoInput(); };
+    setAdvanced ((bool) proc.apvts.state.getProperty ("advOpen", false));
+    timerCallback();
+    startTimerHz (30);
+}
+ReverbSuiteView::~ReverbSuiteView() { setLookAndFeel (nullptr); }
+
+void ReverbSuiteView::Pages::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f); const auto half = r.withWidth (0.5f * r.getWidth());
+    g.setColour (Colour (0xff1d1e21)); g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (ui::accent); g.fillRoundedRectangle (page == 0 ? half : half.translated (half.getWidth(), 0), 6.0f);
+    g.setColour (Colour (0xff3a3c42)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    const char* names[] { "SPEAKER / ROOM / MICS", "PREAMP / COMPRESSOR / GATE" };
+    for (int i = 0; i < 2; ++i) { g.setColour (i == page ? Colour (0xff0d0e10) : ui::text); drawTracked (g, names[i], i == 0 ? half : half.translated (half.getWidth(), 0), ui::Fonts::get().interBold (12.0f), 0.1f, Justification::centred); }
+}
+void ReverbSuiteView::setRoomPage (int n)
+{
+    pages.page = n; pages.repaint(); proc.apvts.state.setProperty ("roomPage", n, nullptr);
+    if (auto* f = static_cast<RoomFace*> (faces[reverbs::room].get())) f->body.setPage (n);
+}
+
+void ReverbSuiteView::showMachine()
+{
+    const int m = proc.model(); if (m == shown) return;
+    shown = m; machineBar.show (reverbs::modelNames()[m], false); const bool hasSprings = reverbs::hasSprings (m), hasOutput = reverbs::hasOutput (m);
+    auto& f = faces[(size_t) m];
+    if (! f)
+    {
+        f = makeReverbFace (m, proc); addChildComponent (*f);
+        const int middle = hasSprings || ! hasOutput ? kW / 2 : (cOut.getX() + 4) / 2;      // without springs, the left column is its too
+        f->setTopLeftPosition (middle - f->getWidth() / 2, hasOutput ? stage.getY() + (kStageH - f->getHeight()) / 2 : stage.getY());
+        if (! hasOutput) setRoomPage ((int) proc.apvts.state.getProperty ("roomPage", 0));
+    }
+    for (auto& o : faces) if (o) o->setVisible (o == f);
+    for (Component* c : std::initializer_list<Component*> { &sendToggle, &preDelay, &tension, &decay, &kickAmt, &springs }) c->setVisible (hasSprings);
+    for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
+    pages.setVisible (! hasOutput); f->tick(); repaint();
+}
+void ReverbSuiteView::machineMenu()
+{
+    PopupMenu menu; int last = -1;
+    for (int m : reverbs::menuOrder())
+    {
+        if (const int k = (int) reverbs::kindOf (m); k != last) { last = k; menu.addSectionHeader (reverbs::kindName ((reverbs::Kind) k)); }
+        menu.addItem (m + 1, reverbs::modelNames()[m] + "    " + reverbs::modelNotes()[m], true, m == shown);
+    }
+    menu.setLookAndFeel (&lnf); machineBar.show (reverbs::modelNames()[shown], true);
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&machineBar).withParentComponent (this), [safe = SafePointer<ReverbSuiteView> (this)] (int r)
+    { if (! safe) return; if (r > 0) safe->proc.setParam ("model", (float) (r - 1)); safe->machineBar.show (reverbs::modelNames()[safe->shown], false); safe->showMachine(); });
+}
+void ReverbSuiteView::setAdvanced (bool open)
+{
+    advOpen = open; proc.apvts.state.setProperty ("advOpen", open, nullptr); advButton.setToggleState (open, dontSendNotification); advPanel.setVisible (open);
+    setSize (kW, open ? kOpenH : kClosedH); if (onHeight) onHeight();
+}
+
+void ReverbSuiteView::timerCallback()
+{
+    showMachine(); faces[(size_t) shown]->tick(); springs.tick();
+    inLv = jmax (proc.inLevel.load(), inLv * 0.85f); outLv = jmax (proc.outLevel.load(), outLv * 0.85f); grLv = jmax (proc.limitGR.load(), grLv * 0.85f);
+    for (auto& r : { grRect, inMeter, outMeter }) repaint (r.expanded (2));
+    if (float db; proc.takeAutoResult (db)) proc.setParam ("input", db);
+    const bool listening = proc.isAutoInputRunning(); if (const String t = listening ? "LISTEN" : "AUTO"; autoBtn.getButtonText() != t) autoBtn.setButtonText (t);
+    autoBtn.getProperties().set ("active", listening);
+    if (presetBox.getSelectedId() != proc.getCurrentProgram() + 1) presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
+    width.setAlpha (proc.apvts.getRawParameterValue ("outmode")->load() > 0.5f ? 1.0f : 0.45f);      // in mono there is nothing to widen
+}
+
+void ReverbSuiteView::paint (Graphics& g)
+{
+    g.fillAll (ui::bg);
+    g.setGradientFill (ColourGradient (Colour (0xff18191b), 0, 0, Colour (0xff141517), 0, (float) topBar.getBottom(), false)); g.fillRect (topBar);
+    g.setColour (Colour (0xff131416)); g.fillRect (row);
+    g.setColour (Colour (0xff222326)); g.drawHorizontalLine (topBar.getBottom() - 1, 0, (float) kW); g.drawHorizontalLine (row.getBottom() - 1, 0, (float) kW);
+    paintMakerLogo (g, { 20, 8, 128, 70 });
+    paintMeter (g, inMeter, inLv); paintMeter (g, outMeter, outLv);
+    g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (grRect.toFloat(), 1.5f);
+    const float grDb = -Decibels::gainToDecibels (1.0f - jlimit (0.0f, 0.99f, grLv));
+    g.setColour (ui::accent); g.fillRoundedRectangle (grRect.toFloat().withWidth (jlimit (0.0f, 1.0f, grDb / 6.0f) * (float) grRect.getWidth()), 1.5f);
+
+    g.setGradientFill (ColourGradient (Colour (0xff1c1a19), 0, (float) stage.getY(), Colour (0xff0c0b0b), 0, (float) stage.getBottom(), false)); g.fillRect (stage);
+    if (reverbs::hasSprings (shown)) { paintCard (g, cSprings, "SPRINGS", true, false); paintCard (g, cKick, "HIT THE SPRINGS", true, false); }
+    if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
+}
+
+void ReverbSuiteView::resized()
+{
+    auto r = getLocalBounds(); topBar = r.removeFromTop (kBar); row = r.removeFromTop (kRowH); stage = r.removeFromTop (kStageH);
+    auto t = topBar.reduced (20, 8); t.removeFromLeft (148);
+    inMeter = t.removeFromLeft (4).withSizeKeepingCentre (4, 56); t.removeFromLeft (10);
+    inKnob.setBounds (t.removeFromLeft (64).withSizeKeepingCentre (64, 76)); t.removeFromLeft (6);
+    autoBtn.setBounds (t.removeFromLeft (52).withSizeKeepingCentre (52, 22));
+    sizeBtn.setBounds (t.removeFromRight (20).withSizeKeepingCentre (18, 18)); t.removeFromRight (10);
+    outMeter = t.removeFromRight (4).withSizeKeepingCentre (4, 56); t.removeFromRight (10);
+    outKnob.setBounds (t.removeFromRight (64).withSizeKeepingCentre (64, 76)); t.removeFromRight (14);
+    auto lim = t.removeFromRight (84); limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6)); grRect = { lim.getX(), lim.getCentreY() + 12, 84, 3 }; t.removeFromRight (12);
+    highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76)); lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
+    auto pa = Rectangle<int> (300, 32).withCentre ({ kW / 2, topBar.getCentreY() }); prevBtn.setBounds (pa.removeFromLeft (32)); nextBtn.setBounds (pa.removeFromRight (32)); presetBox.setBounds (pa.reduced (4, 0));
+    title.setBounds (18, row.getY(), 170, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40)); powerToggle.setBounds (kW - 20 - 92, row.getY() + 16, 92, 24);
+
+    // ---- a column on each side of the box: SPRINGS and HIT THE SPRINGS | DRY and STEREO, the ADVANCED tab in the corner
+    auto s = stage.reduced (20, 24); auto left = s.removeFromLeft (276), right = s.removeFromRight (276);
+    cSprings = left.removeFromTop (186); left.removeFromTop (14); cKick = left.removeFromTop (246);
+    layoutRow (cSprings.reduced (8, 8).withTrimmedTop (28).withHeight (92), { &preDelay, &tension, &decay }, 78, 88);
+    sendToggle.setBounds (cSprings.getX() + 16, cSprings.getBottom() - 46, 84, 28);
+    auto k = cKick.reduced (14, 0).withTrimmedTop (42); springs.setBounds (k.removeFromTop (88)); kickAmt.setBounds (k.withSizeKeepingCentre (78, 88));
+    cDry = right.removeFromTop (106); right.removeFromTop (14); cOut = right.removeFromTop (212);
+    dry.setBounds (cDry.reduced (14, 0).withTrimmedTop (50).withHeight (30)); outMode.setBounds (cOut.reduced (14, 0).withTrimmedTop (50).withHeight (30));
+    width.setBounds (cOut.withTrimmedTop (96).withSizeKeepingCentre (78, 88));
+    pages.setBounds (Rectangle<int> (560, 36).withCentre ({ kW / 2, stage.getY() + RoomFace::kH + (kStageH - RoomFace::kH) / 2 }));
+    advButton.setBounds (kW - 20 - 40, stage.getBottom() - 10 - 98, 40, 98); advPanel.setBounds (getLocalBounds().withTop (kClosedH));
+}

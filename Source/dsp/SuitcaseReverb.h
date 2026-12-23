@@ -63,6 +63,7 @@ public:
         wet = level * open * kTank * tank.process (il / 9e-3);
         return c2 * 1e6;
     }
+    SpringTank& springs() { return tank; }
     // for the tests: the voltages at rest
     double plate1() const { return p1; } double plate2() const { return p2; } double cathode6() const { return vk; } double coil() const { return il; } double tankOut() const { return wet; }
 

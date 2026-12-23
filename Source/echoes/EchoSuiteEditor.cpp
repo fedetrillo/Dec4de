@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; bool hasInput2 (int m) { return m == echoes::mini || m == echoes::super62; } }
+namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; bool hasInput2 (int m) { return m == echoes::mini || m == echoes::super62 || m == echoes::duette; } }
 
 EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
@@ -28,17 +28,17 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
         addAndMakeVisible (c);
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
 
-    machineBar.onStep = [this] (int d) { proc.setParam ("model", (float) ((proc.model() + d + echoes::kModels) % echoes::kModels)); showMachine(); };
+    machineBar.onStep = [this] (int d) { const auto& o = echoes::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.setParam ("model", (float) o[(size_t) ((at + d + echoes::kModels) % echoes::kModels)]); showMachine(); };
     machineBar.onOpen = [this] { machineMenu(); };
     prevBtn.getProperties().set ("flat", true); nextBtn.getProperties().set ("flat", true);
-    for (int i = 0, last = -1; i < proc.getNumPrograms(); ++i)
+    for (int m : echoes::menuOrder())      // machine by machine, in the order of their menu
     {
-        if (const int m = proc.programModel (i); m != last) { last = m; presetBox.addSectionHeading (echoes::modelNames()[m]); }
-        presetBox.addItem (proc.getProgramName (i), i + 1);
+        presetBox.addSectionHeading (echoes::modelNames()[m]);
+        for (int i = 0; i < proc.getNumPrograms(); ++i) if (proc.programModel (i) == m) { presetBox.addItem (proc.getProgramName (i), i + 1); presetOrder.push_back (i); }
     }
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
     presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.setCurrentProgram (i); showMachine(); } };
-    auto step = [this] (int d) { const int n = proc.getNumPrograms(); proc.setCurrentProgram ((proc.getCurrentProgram() + d + n) % n); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
+    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.setCurrentProgram (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
     prevBtn.onClick = [step] { step (-1); }; nextBtn.onClick = [step] { step (1); };
     autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit about -10 dBFS"); autoBtn.onClick = [this] { proc.startAutoInput(); };
     setAdvanced ((bool) proc.apvts.state.getProperty ("advOpen", false));
@@ -58,7 +58,12 @@ void EchoSuiteView::showMachine()
 }
 void EchoSuiteView::machineMenu()
 {
-    PopupMenu menu; for (int i = 0; i < echoes::kModels; ++i) menu.addItem (i + 1, echoes::modelNames()[i] + "    " + echoes::modelNotes()[i], true, i == shown);
+    PopupMenu menu; int last = -1;
+    for (int m : echoes::menuOrder())
+    {
+        if (const int k = (int) echoes::kindOf (m); k != last) { last = k; menu.addSectionHeader (echoes::kindName ((echoes::Kind) k)); }
+        menu.addItem (m + 1, echoes::modelNames()[m] + "    " + echoes::modelNotes()[m], true, m == shown);
+    }
     menu.setLookAndFeel (&lnf); machineBar.show (echoes::modelNames()[shown], true);
     menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&machineBar).withParentComponent (this), [safe = SafePointer<EchoSuiteView> (this)] (int r)
     { if (! safe) return; if (r > 0) safe->proc.setParam ("model", (float) (r - 1)); safe->machineBar.show (echoes::modelNames()[safe->shown], false); safe->showMachine(); });
@@ -81,7 +86,7 @@ void EchoSuiteView::timerCallback()
     auto v = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
     const bool sync = v ("sync") > 0.5f; division.setAlpha (sync ? 1.0f : 0.45f);
     length.setAlpha (sync && shown != echoes::mini ? 0.45f : 1.0f);
-    in2.setAlpha (! hasInput2 (shown) ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
+    in2.setAlpha (! hasInput2 (shown) ? 0.3f : shown == echoes::duette || v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
 }
 
 void EchoSuiteView::paint (Graphics& g)
