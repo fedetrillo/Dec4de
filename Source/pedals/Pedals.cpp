@@ -469,9 +469,9 @@ const std::vector<PedalDef>& allPedals()
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
         { "S0L1D SURF", "Solid-state spring reverb", PedalKind::space, { "GAIN: of the springs", "BLEND: more of one is less of the other, and neither ever goes away", "TONE: of the springs" }, { "REVERB: off cuts the tail" }, { { 6, 5, 6 }, { true } }, make<BlendVoice>,
-          { "blend_panel_jpg", "blend_panel_jpg", { { 298, 266, "blend_knob_gain_jpg" }, { 401, 266, "blend_knob_blend_jpg" }, { 504, 266, "blend_knob_tone_jpg" } }, 82.0f, 80.0f,
-            { { { 276, 462, 48, 48 }, "blend_wet_on_jpg", true } }, { { 260, 526, 80, 80 } },
-            { { 720, 320, 48, 48 }, "blend_led_on_jpg", true }, { 632, 566 }, {}, {}, { 86, 0, 760, 700 } } },
+          { "blend_panel_jpg", "blend_panel_jpg", { { 188, 266, "blend_knob_gain_jpg" }, { 291, 266, "blend_knob_blend_jpg" }, { 394, 266, "blend_knob_tone_jpg" } }, 82.0f, 80.0f,
+            { { { 212, 462, 48, 48 }, "blend_wet_on_jpg", true } }, { { 196, 526, 80, 80 } },
+            { { 500, 320, 48, 48 }, "blend_led_on_jpg", true }, { 476, 566 }, {}, {}, { 86, 0, 540, 700 } } },
     };
     return p;
 }
