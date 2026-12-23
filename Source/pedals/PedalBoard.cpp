@@ -51,6 +51,7 @@ const PedalConfig& pedalConfig()
     static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
     static auto toast = [] (float level, float dist, float eq, bool octave = true) { return SlotSetting { pedalFrenchToast, true, { { level, dist, eq }, { octave } } }; };
     static auto lover = [] (float color, float range, float rate, bool matrix = false) { return SlotSetting { pedalMistress, true, { { color, range, rate }, { matrix } } }; };
+    static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -270,6 +271,12 @@ const PedalConfig& pedalConfig()
         { "Tin Heart",     { lover (10, 0, 0, true) }, -3 },
         { "Lead From Afar", { hug (4, 7, 5), lover (4, 9, 1), oil (7, 3, 6, 5, 4, true, false) }, -0.2f },
         { "Clean Secrets", { opto (6, 7.5f), lover (5, 6, 1.5f) }, -4.8f },
+        { "Round The Fire", { fire (5, 5, 0, 6.2f) }, 3 },
+        { "Big Box",       { fire (6, 4, 1, 6.4f) }, 3 },
+        { "Bright Solo",   { fire (4, 5, 2, 4.4f) }, 1 },
+        { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, 3 },
+        { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 6 },
+        { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, 0 },
     } };
     return c;
 }
