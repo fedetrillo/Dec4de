@@ -27,6 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    static auto box = [] (float intensity, float normal, float dwell = 10, bool mike = false) { return SlotSetting { pedalSuitcase, true, { { intensity, normal, dwell }, { true, mike } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +111,12 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Sixty Six",     { box (6, 5) }, 6 },
+        { "Beach Luggage", { box (8.5f, 4) }, 6 },
+        { "Mike Jack",     { box (6.5f, 4, 10, true) }, 2 },
+        { "Small Room",    { box (7, 5.5f, 3) }, 5.5f },
+        { "Lost Luggage",  { box (10, 0) }, 3 },
+        { "Screaming Case", { scream (3, 5, 6), box (6, 4, 7) }, 8 } } };
     return c;
 }

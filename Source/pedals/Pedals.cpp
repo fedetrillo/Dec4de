@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/SuitcaseReverb.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; NORM VOLUME 5 on INSTR is about the bypassed level
+struct SuitcaseVoice : Voice<SuitcaseVoice>
+{
+    decade::SuitcaseReverb c;
+    static decade::SuitcaseReverb::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[0] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.35 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,11 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "M4L3T4", "Valve spring reverb in a box", PedalKind::space, { "REVERB INTENSITY", "NORM VOLUME: the straight sound, silent at 0", "DWELL: how hard the valve drives the springs; 10 is the original" }, { "REVERB: off, only the straight sound", "MIKE / INSTR: the MIKE jack is louder and dirtier" },
+          { { 6, 5, 10 }, { true, false } }, make<SuitcaseVoice>,
+          { "case_panel_jpg", "case_panel_jpg", { { 330, 298, "case_knob_intensity_jpg" }, { 330, 430, "case_knob_normal_jpg" }, { 214, 526, "case_knob_dwell_jpg", 0.0f, 60.0f } }, 96.0f, 84.0f,
+            { { { 684, 454, 32, 32 }, "case_reverb_on_jpg", true }, { { 86, 250, 136, 206 }, "case_mike_jpg", true } }, { { 718, 430, 80, 80 }, { 160, 248, 72, 214 } },
+            { { 170, 328, 52, 52 }, "case_led_on_jpg", true }, { 558, 470 }, {}, {}, { 86, 0, 820, 700 } } },
     };
     return p;
 }
