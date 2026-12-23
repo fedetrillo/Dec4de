@@ -51,7 +51,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalNoPick };
 
 struct SlotSetting { int type = 0; bool on = true; PedalVoice::Controls controls; };
 struct BoardPreset { const char* name; std::vector<SlotSetting> slots; float output = 0.0f; };      // output, dB: all land near -18 dBFS RMS

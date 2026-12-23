@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/SlowSwell.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,12 +356,23 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
+struct NoPickVoice : Voice<NoPickVoice>
+{
+    decade::SlowSwell c;
+    static decade::SlowSwell::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.2 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
 const char* kindName (PedalKind k)
 {
-    static const char* const names[kKinds] { "FUZZ", "DRIVE & PREAMP", "OCTAVE & SYNTH", "WAH & MODULATION", "ECHO & REVERB", "COMPRESSOR" }; return names[(int) k];
+    static const char* const names[kKinds] { "FUZZ", "DRIVE & PREAMP", "OCTAVE & SYNTH", "WAH & MODULATION", "ECHO & REVERB", "DYNAMICS" }; return names[(int) k];
 }
 
 const std::vector<PedalDef>& allPedals()
@@ -456,6 +468,9 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "N0 P1CK", "Every note fades in, no pick", PedalKind::dynamics, { "SENS: how softly you can play and still open it", "ATTACK: how slowly the note comes; past the middle, slower than the original", "TRIM: inside the original. Lower is later and darker, higher opens sooner and clean" }, {}, { { 8, 5, 6 }, {} }, make<NoPickVoice>,
+          { "nopick_panel_jpg", "nopick_panel_jpg", { { 188, 118, "nopick_knob_jpg" }, { 372, 118, "nopick_knob_jpg" }, { 280, 176, "nopick_knob_trim_jpg", 0.0f, 48.0f } }, 108.0f, 96.0f, {}, {},
+            { { 256, 54, 48, 48 }, "nopick_led_on_jpg", true }, { 280, 563 } } },
     };
     return p;
 }

@@ -27,6 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    static auto swell = [] (float sens, float attack, float trim = 6) { return SlotSetting { pedalNoPick, true, { { sens, attack, trim }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +111,11 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Bowed Guitar",  { swell (8, 5) }, 8 },
+        { "Soft Edge",     { swell (8, 2.5f) }, 7 },
+        { "Slow Tape Pad", { swell (9, 7.5f, 7), oil (8, 6, 5, 7, 4, true, true) }, 8 },
+        { "Violin Fuzz",   { swell (9, 6, 7), face (5, 9, 9, false) }, 8 },
+        { "Swell Springs", { swell (8, 6), springs (4, 8, 6, 5, 5) }, 0 } } };
     return c;
 }
