@@ -39,7 +39,7 @@ struct PedalLook
     juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
-// The menu groups the pedals by these, in this order and in columns; the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
+// The menu groups the pedals by these, in columns (PedalWindow::SlotView::menu); the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
 enum class PedalKind { fuzz, drive, octave, motion, space, dynamics };
 constexpr int kKinds = 6;
 const char* kindName (PedalKind);
