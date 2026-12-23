@@ -15,7 +15,7 @@ namespace
         g.setGradientFill (ColourGradient (Colour (0x90ffa820), c, Colour (0x00ffa820), c.translated (17, 0), true)); g.fillEllipse (Rectangle<float> (34, 34).withCentre (c));
         g.setColour (Colour (0xffffd070)); g.fillEllipse (Rectangle<float> (9, 9).withCentre (c));
     }
-    String joined (const float* ms) { StringArray a; for (int k = 0; k < 4; ++k) if (ms[k] > 0.5f) a.add (String (roundToInt (ms[k]))); return a.joinIntoString (" / "); }
+    String joined (const float* ms) { StringArray a; for (int k = 0; k < 6; ++k) if (ms[k] > 0.5f) a.add (String (roundToInt (ms[k]))); return a.joinIntoString (" / "); }
 }
 
 void EchoFace::Key::paint (Graphics& g) { if (shown && pressed.isValid()) { g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (pressed, getLocalBounds().toFloat()); } }
@@ -33,7 +33,7 @@ EchoFace::Key& EchoFace::key (Rectangle<float> at, const char* tip, std::functio
 }
 String EchoFace::timesText (String& division) const
 {
-    float ms[4]; for (int k = 0; k < 4; ++k) ms[k] = proc.headMs[k].load();
+    float ms[6]; for (int k = 0; k < 6; ++k) ms[k] = proc.headMs[k].load();
     division = on ("sync") ? echotime::divisionNames()[(int) value ("div")] : String();
     const auto t = joined (ms); return t.isEmpty() ? String ("OFF") : t + " ms";
 }
@@ -479,6 +479,126 @@ private:
     static constexpr float kY = 360.0f; Image reel; int frame = 0, lit = -1; float turn = 0.0f, speed = 0.0f, eye = 0.0f; bool running = true;
     const Rectangle<float> window { 126, 89, 100, 100 }, glass { 137, 282, 112, 18 }, plate { 991, 162, 150, 48 }; const Rectangle<int> red { 1086, 280, 52, 52 }, white { 1188, 280, 52, 52 };
 };
+
+// ------------------------------------------------------------------------------- S1R3N4
+class SirenFace : public EchoFace
+{
+public:
+    explicit SirenFace (EchoSuiteProcessor& p) : EchoFace (p), slide (*this)
+    {
+        panel = picture ("siren_panel_jpg"); panelDown = picture ("siren_down_jpg"); tape = picture ("siren_tape_jpg"); slide.handle = picture ("siren_slide_png"); const auto strip = film (picture ("siren_knob_jpg"));
+        knob ("sk_sustain", strip, 136, 292, 92, "Sustain: how many times it comes back. At the very end it feeds on itself"); knob ("sk_volume", strip, 318, 292, 92, "Echo volume: a balance. To the left the original alone, to the right the echo alone");
+        knob ("sk_level", strip, 500, 292, 92, "Record level: the screw behind the plug of the real one. More gain for the original and for the tape: past 8 both break up");
+        lever (136, "Power off: the untouched input goes through (ADVANCED and OUTPUT stay on)", "power"); lever (260, "Tape motor (MOTOR below): off, the tape runs down and the echo dies with it", "tape"); lever (384, "The footswitch, ECHO OFF (SEND below): down = no echo and no repeats", "send");
+        slide.setBounds ((int) kX0 - 44, 60, (int) kTravel + 88, 88); addAndMakeVisible (slide); slide.setTooltip ("Echo delay: slides the record head along the tape, 80 to 700 ms. Move it while playing and the echo bends. In SYNC it steps through the divisions");
+    }
+    int height() const override { return 540; }
+    void tick() override
+    {
+        for (auto* q : keys) q->refresh();
+        String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
+        const float ms = proc.headMs[0].load(), at = place (on ("sync") || ! on ("long") ? ms : ms / echotime::kLong);
+        if (std::abs (at - slide.shown) > 0.0005f) { slide.shown += (at - slide.shown) * (slide.held ? 1.0f : 0.45f); slide.repaint(); }
+        // the folds creep towards the way out, a hair at a time
+        speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.10f; if (speed > 0.01f) { creep = std::fmod (creep + 0.22f * speed, 640.0f); repaint (window.toNearestInt()); }
+        if (on ("power") != powered) { powered = on ("power"); repaint(); }
+    }
+    void paint (Graphics& g) override
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
+        {
+            Graphics::ScopedSaveState keep (g); g.reduceClipRegion (window.toNearestInt());
+            for (float x = window.getX() + creep - 640.0f; x < window.getRight(); x += 640.0f) g.drawImage (tape, Rectangle<float> (x, window.getY() - 12.0f, 640.0f, 250.0f));
+            g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.75f), 0, window.getY(), Colours::transparentBlack, 0, window.getY() + 46.0f, false)); g.fillRect (window);      // under the lid
+            g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.45f), window.getX(), 0, Colours::transparentBlack, window.getX() + 16.0f, 0, false)); g.fillRect (window);
+            Path glint; glint.addQuadrilateral (790, 240, 880, 240, 800, 470, 710, 470); glint.addQuadrilateral (905, 240, 925, 240, 845, 470, 825, 470); g.setColour (Colours::white.withAlpha (0.10f)); g.fillPath (glint);
+        }
+        const auto screw = Rectangle<int> (642, 436, 34, 32); g.reduceClipRegion (getLocalBounds()); { Graphics::ScopedSaveState keep (g); Path p; p.addEllipse (screw.toFloat().withSizeKeepingCentre (28, 28)); g.reduceClipRegion (p); g.drawImage (panel.getClippedImage (screw * 2), screw.toFloat()); }
+        if (! powered) { g.drawImage (panelDown.getClippedImage (lamp * 2), lamp.toFloat()); g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (window); }
+        auto& F = ui::Fonts::get(); g.setColour (Colour (0xffffb84d).withAlpha (powered ? 1.0f : 0.3f)); auto r = plate.reduced (3, 2);
+        if (shownDivision.isNotEmpty()) { g.setFont (F.interBold (12.0f)); g.drawText (shownDivision, r.removeFromTop (15), Justification::centred); }
+        g.setFont (F.interBold (shownDivision.isEmpty() ? 21.0f : 16.0f)); g.drawText (shownText, r, Justification::centred);
+    }
+private:
+    static constexpr float kX0 = 116.0f, kTravel = 400.0f, kMin = (float) decade::Sireko::kMinMs, kMax = (float) decade::Sireko::kMaxMs;
+    static float place (float ms) { return jlimit (0.0f, 1.0f, (ms - kMin) / (kMax - kMin)); }
+    void lever (float x, const char* tip, const char* id) { key (Rectangle<float> (60, 82).withCentre ({ x, 428 }), tip, [this, id] { return ! on (id); }, [this, id] { toggle (id); }); }
+
+    struct Slide : Component, SettableTooltipClient
+    {
+        explicit Slide (SirenFace& f) : face (f), time (*f.proc.apvts.getParameter ("sk_time"), [] (float) {}), div (*f.proc.apvts.getParameter ("div"), [] (float) {}) { setMouseCursor (MouseCursor::PointingHandCursor); }
+        void paint (Graphics& g) override
+        {
+            const auto r = Rectangle<float> (96, 96).withCentre ({ 44.0f + shown * kTravel, 44.0f }); g.setColour (Colours::black.withAlpha (0.30f)); g.fillEllipse (r.withSizeKeepingCentre (66, 66).translated (5, 8)); g.setOpacity (1.0f); g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (handle, r);
+        }
+        bool hitTest (int x, int y) override { return std::abs ((float) x - 44.0f - shown * kTravel) < 36.0f || std::abs (y - 44) < 14; }
+        void mouseDown (const MouseEvent& e) override { synced = face.on ("sync"); held = true; (synced ? div : time).beginGesture(); const float x = (e.position.x - 44.0f) / kTravel; grab = ! synced && std::abs (x - shown) * kTravel < 36.0f ? shown - x : 0.0f; mouseDrag (e); }
+        void mouseDrag (const MouseEvent& e) override
+        {
+            const float x = jlimit (0.0f, 1.0f, (e.position.x - 44.0f) / kTravel + grab);
+            if (synced) div.setValueAsPartOfGesture ((float) roundToInt (x * (float) (echotime::kDivs - 1))); else time.setValueAsPartOfGesture (kMin + x * (kMax - kMin));
+        }
+        void mouseUp (const MouseEvent&) override { held = false; (synced ? div : time).endGesture(); }
+        void mouseDoubleClick (const MouseEvent&) override { if (! face.on ("sync")) time.setValueAsCompleteGesture (350.0f); }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { if (! face.on ("sync")) time.setValueAsCompleteGesture (jlimit (kMin, kMax, face.value ("sk_time") + w.deltaY * 80.0f)); }
+        SirenFace& face; ParameterAttachment time, div; Image handle; float shown = 0.4f, grab = 0.0f; bool held = false, synced = false;
+    } slide;
+
+    Image tape; float creep = 0.0f, speed = 0.0f;
+    const Rectangle<float> window { 646, 248, 520, 214 }, plate { 448, 408, 110, 44 }; const Rectangle<int> lamp { 58, 414, 36, 36 };
+};
+
+// ------------------------------------------------------------------------------- M1L4N0
+class MilanoFace : public EchoFace
+{
+public:
+    explicit MilanoFace (EchoSuiteProcessor& p) : EchoFace (p)
+    {
+        panel = picture ("milan_panel_jpg"); panelDown = picture ("milan_down_jpg"); const auto ivory = film (picture ("milan_knob_jpg"));
+        knob ("mz_micro", ivory, 404, 252, 88, "Micro: gain of the input, for the original and for the tape. Past 6 the tape fills up, and then the valves");
+        knob ("mz_repeat", ivory, 514, 252, 88, "Repeats: a trimmer inside the real one. It needs the REVERB. key. Past 7 it feeds on itself");
+        knob ("mz_speed", ivory, 624, 252, 88, "Tape speed: an addition, from half to double. 5 = the machine. SYNC takes its place");
+        knob ("mz_treble", ivory, 784, 168, 88, "Treble of everything that comes out"); knob ("mz_bass", ivory, 898, 168, 88, "Bass of everything that comes out"); knob ("mz_volume", ivory, 1012, 168, 88, "Volume of everything that comes out");
+        knob ("mz_mix", ivory, 790, 364, 88, "Echo: full echo to the left, none to the right. The original stays where it is"); knob ("mz_meter", ivory, 193, 368, 88, "What the meter reads: how full the tape is (stay out of the red), the echo, or the output");
+        static const char* ids[4] { "mz_kecho", "mz_khalo", "mz_kreverb", "mz_krepet" };
+        static const char* tips[4] { "Echo: the sixth head, 603 ms. The keys can be combined", "Halo: heads 1 to 4 at once. The four switches below pick which ones", "Reverb: lets the echoes back onto the tape, so that they repeat (REPEATS says how much). Out = each echo once", "Repet.: the fifth head, 503 ms. With REVERB. in, it alone does the repeating" };
+        for (int k = 0; k < 4; ++k) key ({ 355.0f + 80.0f * (float) k, 122, 78, 48 }, tips[k], [this, id = ids[k]] { return on (id); }, [this, id = ids[k]] { toggle (id); });
+        static const char* heads[4] { "mz_head1", "mz_head2", "mz_head3", "mz_head4" };
+        for (int k = 0; k < 4; ++k) lever (394.0f + 80.0f * (float) k, 388, "One of the four heads of HALO: switched inside the real one, one by one", heads[k]);
+        lever (910, 354, "Power off: the untouched input goes through (ADVANCED and OUTPUT stay on)", "power"); lever (1012, 354, "Tape motor (MOTOR below): off, the tape runs down and the echo dies with it", "tape"); lever (1174, 326, "Remote control, the footswitch of the real one (SEND below): down = no echo", "send");
+    }
+    int height() const override { return 540; }
+    void tick() override
+    {
+        for (auto* q : keys) q->refresh();
+        String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
+        const float to = powered ? jlimit (0.0f, 1.08f, 0.78f * std::pow (jmax (0.0f, proc.recLevel.load()), 0.6f)) : 0.0f, was = needle;       // the red begins where the tape is full
+        needle += (to - needle) * (to > needle ? 0.45f : 0.14f); if (std::abs (needle - was) > 0.0008f) repaint (dial.toNearestInt());
+        int now = 0; if (on ("tape") && on ("power")) for (int k = 0; k < 6; ++k) if (proc.headMs[k].load() > 0.5f) now |= 1 << k;
+        if (now != lit) { lit = now; repaint (876, 424, 204, 52); }
+        if (const int in = (on ("mz_kecho") ? 1 : 0) | (on ("mz_khalo") ? 2 : 0) | (on ("mz_kreverb") ? 4 : 0) | (on ("mz_krepet") ? 8 : 0); in != pressed) { pressed = in; repaint (350, 114, 330, 10); }
+        if (on ("power") != powered) { powered = on ("power"); repaint(); }
+    }
+    void paint (Graphics& g) override
+    {
+        g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
+        if (! powered) { for (const auto& r : { pilot, dial.toNearestInt() }) g.drawImage (panelDown.getClippedImage (r * 2), r.toFloat()); }
+        {
+            Graphics::ScopedSaveState keep (g); Path clip; clip.addRectangle (dial.withTrimmedBottom (1)); g.reduceClipRegion (clip);
+            const float a = degreesToRadians (-46.0f + 92.0f * needle); const Point<float> c (193, 230), tip = c + Point<float> (std::sin (a), -std::cos (a)) * 124.0f, from = c + Point<float> (std::sin (a), -std::cos (a)) * 27.0f;
+            g.setColour (Colours::black.withAlpha (0.20f)); g.drawLine ({ from.translated (4, 5), tip.translated (4, 5) }, 2.0f); g.setColour (Colour (0xff16130f)); g.drawLine ({ from, tip }, 1.7f);
+        }
+        g.setColour (Colour (0xffffb84d).withAlpha (powered ? 1.0f : 0.35f)); for (int k = 0; k < 4; ++k) if (((pressed >> k) & 1) != 0) g.fillRoundedRectangle (379.0f + 80.0f * (float) k, 117.5f, 30.0f, 3.0f, 1.5f);      // the keys that are in
+        for (int k = 0; k < 6; ++k) if (((lit >> k) & 1) != 0) { Graphics::ScopedSaveState keep (g); g.addTransform (AffineTransform::scale (0.8f, 0.8f, 900.0f + 31.0f * (float) k, 444.0f)); glow (g, { 900.0f + 31.0f * (float) k, 444.0f }); }
+        auto& F = ui::Fonts::get(); g.setColour (Colour (0xffffb84d).withAlpha (powered ? 1.0f : 0.3f)); auto r = plate.reduced (3, 2);
+        if (shownDivision.isNotEmpty()) { g.setFont (F.interBold (13.0f)); g.drawText (shownDivision, r.removeFromTop (17), Justification::centred); }
+        g.setFont (F.interBold (shownText.length() < 9 ? (shownDivision.isEmpty() ? 23.0f : 16.0f) : shownText.length() < 20 ? 14.0f : 11.5f)); g.drawFittedText (shownText, r.toNearestInt(), Justification::centred, shownDivision.isEmpty() ? 2 : 1, 0.7f);
+    }
+private:
+    void lever (float x, float y, const char* tip, const char* id) { key (Rectangle<float> (60, 82).withCentre ({ x, y }), tip, [this, id] { return ! on (id); }, [this, id] { toggle (id); }); }
+    float needle = 0.0f; int lit = -1, pressed = -1;
+    const Rectangle<float> dial { 80, 72, 226, 158 }, plate { 1106, 405, 136, 46 }; const Rectangle<int> pilot { 416, 58, 136, 28 };
+};
 }
 
 std::unique_ptr<EchoFace> makeEchoFace (int model, EchoSuiteProcessor& p)
@@ -487,6 +607,8 @@ std::unique_ptr<EchoFace> makeEchoFace (int model, EchoSuiteProcessor& p)
     if (model == echoes::ng4) return std::make_unique<Ng4Face> (p);
     if (model == echoes::oilcan) return std::make_unique<OilFace> (p);
     if (model == echoes::disc) return std::make_unique<DiscFace> (p);
+    if (model == echoes::milano) return std::make_unique<MilanoFace> (p);
+    if (model == echoes::siren) return std::make_unique<SirenFace> (p);
     if (model == echoes::swiss) return std::make_unique<SwissFace> (p);
     if (model == echoes::slapback) return std::make_unique<SlapFace> (p);
     if (model == echoes::baby) return std::make_unique<BabyFace> (p);

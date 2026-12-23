@@ -10,16 +10,28 @@
 #include "../dsp/OilCan.h"
 #include "../dsp/SlapBack.h"
 #include "../dsp/DiscEcho.h"
+#include "../dsp/Meazzi.h"
 #include "../dsp/SwissEcho.h"
+#include "../dsp/Sireko.h"
 #include "../echomini/EchoWidgets.h"
 
 namespace echoes
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { mini, super62, ng4, baby, oilcan, slapback, disc, swiss, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4", "3C0 B4BY", "01L C4N", "SL4P B4CK", "G1R4 D1SC0", "4LP3N 3CH0" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head", "Spanish valve echo, one head that moves", "a wet disc in a can of oil", "one echo out of a chip", "Italian valve echo on a magnetic disc", "Swiss valve echo, three heads write and two read" }; return n; }
+enum Model { mini, super62, ng4, baby, oilcan, slapback, disc, swiss, siren, milano, kModels };
+inline const juce::StringArray& modelNames() { static const juce::StringArray n { "3CH0 M1N1", "SUP3R 62", "NG4", "3C0 B4BY", "01L C4N", "SL4P B4CK", "G1R4 D1SC0", "4LP3N 3CH0", "S1R3N4", "M1L4N0" }; return n; }
+inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "transistors, sliding record head", "valves, 3 + 2 heads, magic band", "gold valve echo, a level for each head", "Spanish valve echo, one head that moves", "a wet disc in a can of oil", "one echo out of a chip", "Italian valve echo on a magnetic disc", "Swiss valve echo, three heads write and two read", "four transistors and a box of loose tape", "Italian valve echo, six heads under four keys" }; return n; }
+
+// The menus go by kind of echo; the numbers above stay as they are, they are what sessions store.
+enum class Kind { valveTape, transistorTape, disc, oil, chip };
+inline const char* kindName (Kind k) { static const char* n[] { "TAPE, WITH VALVES", "TAPE, WITH TRANSISTORS", "MAGNETIC DISC", "OIL CAN", "CHIP" }; return n[(int) k]; }
+inline Kind kindOf (int model) { return model == mini || model == siren ? Kind::transistorTape : model == disc ? Kind::disc : model == oilcan ? Kind::oil : model == slapback ? Kind::chip : Kind::valveTape; }
+inline const std::vector<int>& menuOrder()
+{
+    static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k <= (int) Kind::chip; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
+    return v;
+}
 
 // what every machine shares, read once per block
 struct Common
@@ -48,7 +60,7 @@ public:
     virtual void set (const Common&, double glide) = 0;           // every 32 samples
     virtual void process (const double (&a)[2], const double (&b)[2], double (&out)[2]) = 0;      // input I, input II; +-1 = full scale
     virtual double recordLevel() const = 0;                       // 1 = as much as the tape should get
-    double times[4] {};                                           // ms of each head that sounds, 0 = not in use
+    double times[6] {};                                           // ms of each head that sounds, 0 = not in use
 };
 
 class MiniMachine : public Machine
@@ -306,9 +318,67 @@ private:
     decade::SwissEcho e; Glide modulation, strength, duration, tone, speed; std::atomic<float>* key[4];
 };
 
+class SirenMachine : public Machine
+{
+public:
+    explicit SirenMachine (State& s) { level.bind (s, "sk_level"); sustain.bind (s, "sk_sustain"); volume.bind (s, "sk_volume"); time = s.getRawParameterValue ("sk_time"); }
+    void prepare (double fs, const Common& c) override { set (c, 1.0); e.prepare (fs); }
+    void reset (const Common& c) override { set (c, 1.0); e.reset(); }
+    void set (const Common& c, double g) override
+    {
+        decade::Sireko::Params p; p.level = level.go (g); p.sustain = sustain.go (g); p.volume = volume.go (g);
+        p.timeMs = c.sync ? c.syncMs : time->load() * (c.longTape ? echotime::kLong : 1.0f);
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        times[0] = p.timeMs; e.set (p);
+    }
+    void process (const double (&a)[2], const double (&)[2], double (&o)[2]) override
+    {
+        const double x[2] { a[0] * kIn, a[1] * kIn }; e.process (x, o); o[0] *= kOut; o[1] *= kOut;
+    }
+    double recordLevel() const override { return e.recordLevel(); }
+private:
+    static constexpr double kIn = 0.5, kOut = 0.85;
+    decade::Sireko e; Glide level, sustain, volume; std::atomic<float>* time;
+};
+
+class MilanoMachine : public Machine
+{
+public:
+    explicit MilanoMachine (State& s)
+    {
+        micro.bind (s, "mz_micro"); repeat.bind (s, "mz_repeat"); speed.bind (s, "mz_speed"); treble.bind (s, "mz_treble"); bass.bind (s, "mz_bass"); volume.bind (s, "mz_volume"); mix.bind (s, "mz_mix");
+        static const char* ids[4] { "mz_kecho", "mz_khalo", "mz_kreverb", "mz_krepet" }; static const char* heads[4] { "mz_head1", "mz_head2", "mz_head3", "mz_head4" };
+        for (int k = 0; k < 4; ++k) { key[k] = s.getRawParameterValue (ids[k]); head[k] = s.getRawParameterValue (heads[k]); }
+        meter = s.getRawParameterValue ("mz_meter");
+    }
+    void prepare (double fs, const Common& c) override { set (c, 1.0); e.prepare (fs); }
+    void reset (const Common& c) override { set (c, 1.0); e.reset(); }
+    void set (const Common& c, double g) override
+    {
+        using E = decade::Meazzi; E::Params p; bool heard[E::kHeads] {}; double longest = 0.0;
+        p.keyEcho = heard[5] = key[0]->load() > 0.5f; p.keyHalo = key[1]->load() > 0.5f; p.keyReverb = key[2]->load() > 0.5f; p.keyRepet = heard[4] = key[3]->load() > 0.5f;
+        for (int k = 0; k < 4; ++k) { p.halo[k] = head[k]->load() > 0.5f; heard[k] = p.keyHalo && p.halo[k]; }
+        for (int k = 0; k < E::kHeads; ++k) if (heard[k]) longest = E::kMs[k];
+        p.micro = micro.go (g); p.repeat = repeat.go (g); p.treble = treble.go (g); p.bass = bass.go (g); p.volume = volume.go (g); p.echo = 1.0 - mix.go (g);
+        const double way = std::pow (2.0, 1.0 - 2.0 * speed.go (g));
+        p.stretch = c.sync && longest > 0.0 ? c.syncMs / longest : way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        for (int k = 0; k < E::kHeads; ++k) times[k] = heard[k] ? E::kMs[k] * p.stretch : 0.0;
+        e.set (p);
+    }
+    void process (const double (&a)[2], const double (&)[2], double (&o)[2]) override
+    {
+        const double x[2] { a[0] * kIn, a[1] * kIn }; e.process (x, o); o[0] *= kOut; o[1] *= kOut;
+    }
+    double recordLevel() const override { const int m = (int) meter->load(); return m == 0 ? e.recordLevel() : m == 1 ? e.echoLevel() : e.outputLevel() * kOut; }      // what the big meter reads
+private:
+    static constexpr double kIn = 0.5, kOut = 1.75;
+    decade::Meazzi e; Glide micro, repeat, speed, treble, bass, volume, mix; std::atomic<float> *key[4], *head[4], *meter;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s), std::make_unique<BabyMachine> (s), std::make_unique<OilMachine> (s), std::make_unique<SlapMachine> (s), std::make_unique<DiscMachine> (s), std::make_unique<SwissMachine> (s) };
+    return { std::make_unique<MiniMachine> (s), std::make_unique<SuperMachine> (s), std::make_unique<Ng4Machine> (s), std::make_unique<BabyMachine> (s), std::make_unique<OilMachine> (s), std::make_unique<SlapMachine> (s), std::make_unique<DiscMachine> (s), std::make_unique<SwissMachine> (s), std::make_unique<SirenMachine> (s), std::make_unique<MilanoMachine> (s) };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace echoes

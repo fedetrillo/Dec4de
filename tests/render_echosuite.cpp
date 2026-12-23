@@ -38,6 +38,12 @@ int main (int argc, char** argv)
     const bool check = std::getenv ("CHECK") != nullptr; const char* one = std::getenv ("PRESET");
     if (! check && ! one)
     {
+        if (std::getenv ("MENU"))      // MENU=1: the list of machines, open
+        {
+            Proc p; start (p); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); auto* c = ed->getComponentAt (ed->getWidth() / 2, 114 * ed->getWidth() / 1320); const auto at = c->getLocalBounds().getCentre().toFloat(); const auto now = juce::Time::getCurrentTime();
+            const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, at, now, 1, false); c->mouseDown (e); c->mouseUp (e);
+            const auto f = dir.getChildFile ("gui_menu.png"); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), os); return 0;
+        }
         shot (dir.getChildFile ("gui_mini.png"), [] (Proc& p) { p.setCurrentProgram (3); });
         shot (dir.getChildFile ("gui_super.png"), [] (Proc& p) { p.setCurrentProgram (8); });
         shot (dir.getChildFile ("gui_super_reverb_sync.png"), [] (Proc& p) { p.setCurrentProgram (9); setP (p, "sync", 1); }, 0.7f);
@@ -56,6 +62,13 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_disc.png"), [] (Proc& p) { p.setCurrentProgram (38); });
         shot (dir.getChildFile ("gui_disc_sync.png"), [] (Proc& p) { p.setCurrentProgram (39); setP (p, "sync", 1); });
         shot (dir.getChildFile ("gui_disc_off.png"), [] (Proc& p) { p.setCurrentProgram (36); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_siren.png"), [] (Proc& p) { p.setCurrentProgram (48); });
+        shot (dir.getChildFile ("gui_siren_sync.png"), [] (Proc& p) { p.setCurrentProgram (52); });
+        shot (dir.getChildFile ("gui_siren_off.png"), [] (Proc& p) { p.setCurrentProgram (49); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_milan.png"), [] (Proc& p) { p.setCurrentProgram (54); });
+        shot (dir.getChildFile ("gui_milan_sync.png"), [] (Proc& p) { p.setCurrentProgram (58); });
+        shot (dir.getChildFile ("gui_milan_all.png"), [] (Proc& p) { p.setCurrentProgram (59); });
+        shot (dir.getChildFile ("gui_milan_off.png"), [] (Proc& p) { p.setCurrentProgram (57); setP (p, "power", 0); });
         shot (dir.getChildFile ("gui_swiss.png"), [] (Proc& p) { p.setCurrentProgram (42); });
         shot (dir.getChildFile ("gui_swiss_sync.png"), [] (Proc& p) { p.setCurrentProgram (46); });
         shot (dir.getChildFile ("gui_swiss_off.png"), [] (Proc& p) { p.setCurrentProgram (44); setP (p, "power", 0); });
@@ -87,10 +100,10 @@ int main (int argc, char** argv)
         Proc p; setP (p, "hiss", 0); start (p); const auto y = run (p, sine (110, 0.2f, 6), 288000, [&] (double t) { setP (p, "model", (float) ((int) (t / 0.7) % echoes::kModels)); });
         float step = 0; for (int i = 1; i < 288000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1))); printf ("machine changes: largest step %.3f, peak %.3f\n", step, y.getMagnitude (0, 288000));
     }
-    for (int prog : { 7, 9, 11, 16, 20, 26, 28, 31, 38, 43 })      // where the last echo falls, without and with SYNC (120 bpm)
+    for (int prog : { 7, 9, 11, 16, 20, 26, 28, 31, 38, 43, 48, 55 })      // where the last echo falls, without and with SYNC (120 bpm)
         for (int sync : { 0, 1 })
         {
-            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); setP (p, "eb_repeats", 0); setP (p, "oc_reverb", 0); setP (p, "oc_direct", 0); setP (p, "sl_blend", 10); setP (p, "sw_duration", 0); setP (p, "di_selector", 0); start (p);
+            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); setP (p, "eb_repeats", 0); setP (p, "oc_reverb", 0); setP (p, "oc_direct", 0); setP (p, "sl_blend", 10); setP (p, "sw_duration", 0); setP (p, "di_selector", 0); setP (p, "sk_sustain", 0); setP (p, "mz_repeat", 0); start (p);
             auto x = sine (1000, 0.2f, 0.01); const auto y = run (p, x, 60000); int last = 0; const float pk = y.getMagnitude (0, 60000); for (int i = 0; i < 60000; ++i) if (std::abs (y.getSample (0, i)) > 0.3f * pk) last = i;
             printf ("%-16s sync %d: last echo ends at %.0f ms, shown %.0f %.0f %.0f\n", p.getProgramName (prog).toRawUTF8(), sync, last / fs * 1000 - 10, p.headMs[0].load(), p.headMs[1].load(), p.headMs[2].load());
         }
@@ -100,7 +113,11 @@ int main (int argc, char** argv)
         { 26, { { "oc_echo", 150, 176, 0, -60 }, { "oc_reverb", 310, 176, 0, 60 }, { "oc_direct", 700, 176, 0, 60 }, { "oc_time", 150, 412, 0, 60 }, { "oc_oil", 310, 412, 0, -60 }, { "oc_long", 460, 160, 0, 0 }, { "oc_short", 550, 160, 0, 0 }, { "power", 822, 168, 0, 0 } } },
         { 31, { { "sl_gain", 270, 136, 0, -60 }, { "sl_blend", 470, 128, 0, 60 }, { "sl_repeats", 670, 136, 0, -60 }, { "sl_time", 830, 105, 0, 0 }, { "sl_time", 830, 150, 0, 0 }, { "sl_filter", 130, 128, 0, 0 }, { "send", 1130, 414, 0, 0 }, { "power", 1220, 128, 0, 0 } } },
         { 36, { { "di_input", 130, 426, 0, -60 }, { "di_length", 296, 426, 0, -60 }, { "di_volume", 462, 426, 0, 60 }, { "di_treble", 858, 426, 0, -60 }, { "di_selector", 1024, 426, 0, -160 }, { "di_switch", 1190, 426, 0, -80 }, { "di_speed", 1112, 122, 0, 60 }, { "tape", 592, 295, 0, 0 }, { "send", 660, 295, 0, 0 }, { "power", 728, 295, 0, 0 } } },
-        { 42, { { "sw_modulation", 420, 360, 0, 60 }, { "sw_strength", 560, 360, 0, 60 }, { "sw_duration", 700, 360, 0, -60 }, { "sw_tone", 840, 360, 0, 60 }, { "sw_speed", 980, 360, 0, 60 }, { "sw_echo1", 100, 400, 0, 0 }, { "sw_echo2", 162, 400, 0, 0 }, { "sw_echo3", 224, 400, 0, 0 }, { "sw_headb", 286, 400, 0, 0 }, { "tape", 1112, 386, 0, 0 }, { "power", 1214, 386, 0, 0 } } } };
+        { 42, { { "sw_modulation", 420, 360, 0, 60 }, { "sw_strength", 560, 360, 0, 60 }, { "sw_duration", 700, 360, 0, -60 }, { "sw_tone", 840, 360, 0, 60 }, { "sw_speed", 980, 360, 0, 60 }, { "sw_echo1", 100, 400, 0, 0 }, { "sw_echo2", 162, 400, 0, 0 }, { "sw_echo3", 224, 400, 0, 0 }, { "sw_headb", 286, 400, 0, 0 }, { "tape", 1112, 386, 0, 0 }, { "power", 1214, 386, 0, 0 } } },
+        { 48, { { "sk_sustain", 136, 292, 0, -60 }, { "sk_volume", 318, 292, 0, -60 }, { "sk_level", 500, 292, 0, 60 }, { "sk_time", 290, 104, 90, 0 }, { "sk_time", 200, 104, 0, 0 }, { "tape", 260, 428, 0, 0 }, { "send", 384, 428, 0, 0 }, { "power", 136, 428, 0, 0 } } },
+        { 55, { { "mz_micro", 404, 252, 0, 60 }, { "mz_repeat", 514, 252, 0, -60 }, { "mz_speed", 624, 252, 0, 60 }, { "mz_treble", 784, 168, 0, -60 }, { "mz_bass", 898, 168, 0, -60 }, { "mz_volume", 1012, 168, 0, 60 }, { "mz_mix", 790, 364, 0, 60 }, { "mz_meter", 193, 368, 0, -160 },
+                { "mz_kecho", 394, 146, 0, 0 }, { "mz_khalo", 474, 146, 0, 0 }, { "mz_kreverb", 554, 146, 0, 0 }, { "mz_krepet", 634, 146, 0, 0 }, { "mz_head1", 394, 388, 0, 0 }, { "mz_head2", 474, 388, 0, 0 }, { "mz_head3", 554, 388, 0, 0 }, { "mz_head4", 634, 388, 0, 0 },
+                { "power", 910, 354, 0, 0 }, { "tape", 1012, 354, 0, 0 }, { "send", 1174, 326, 0, 0 } } } };
     for (const auto& [prog, controls] : fronts)
     {
         Proc p; p.setCurrentProgram (prog); start (p); EchoSuiteView view (p); juce::Component* f = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<EchoFace*> (c); q && q->isVisible()) f = q;
