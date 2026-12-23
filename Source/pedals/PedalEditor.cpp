@@ -6,7 +6,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBar = 86, kSlotW = 224, kHead = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
+    constexpr int kBar = 86, kSlotW = 224, kHead = 30, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
     const Rectangle<float> kWhole (0, 0, 560, 700);     // the stage of a single pedal
 
     Image picture (const char* name)
@@ -68,7 +68,7 @@ void PedalView::resized()
     }
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
     for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (k % 3 == 2 ? l.levers[(size_t) k / 3].off : l.switchHit[(size_t) (l.levers[(size_t) k / 3].first + k % 3)]).getSmallestIntegerContainer());
-    foot.setBounds (place (Rectangle<float> (80, 80).withCentre (l.foot)).getSmallestIntegerContainer());
+    foot.setBounds (place (l.footArea()).getSmallestIntegerContainer());
 }
 void PedalView::setTurn (float t)
 {
@@ -135,18 +135,34 @@ void PedalView::paint (Graphics& g)
 PedalWindow::SlotView::SlotView (PedalWindow& e, int i) : ed (e), index (i)
 {
     remove.getProperties().set ("flat", true); remove.setTooltip ("Take this pedal off the board"); remove.onClick = [this] { ed.proc.putPedal (index, 0); }; addChildComponent (remove);
+    presets.setSmall(); addChildComponent (presets); presets.onOpen = [this] { presetMenu(); };
+    presets.onStep = [this] (int d) { const int n = (int) pedalPresets (type).list.size(), now = ed.proc.slotPreset (index); if (n > 0) ed.proc.setSlotPreset (index, now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n); showPreset(); };
 }
 void PedalWindow::SlotView::show (int t)
 {
     if (t == type) return;
-    type = t; view.reset();
+    type = t; view.reset(); shown = -2; last.clear();
     if (t > 0) { view = std::make_unique<PedalView> (ed.proc.apvts, index, allPedals()[(size_t) t - 1], allPedals()[(size_t) t - 1].look.part); addAndMakeVisible (*view); }
-    setSize (t > 0 ? PedalView::widthFor (allPedals()[(size_t) t - 1], kSlotH) : kSlotW, kHead + kSlotH); ed.layBoard();
-    remove.setVisible (t > 0); resized(); repaint();
+    setSize (t > 0 ? PedalView::widthFor (allPedals()[(size_t) t - 1], kSlotH) : kSlotW, kHead + kPick + kSlotH); ed.layBoard();
+    remove.setVisible (t > 0); presets.setVisible (t > 0); showPreset(); resized(); repaint();
 }
 void PedalWindow::SlotView::resized()
 {
-    auto r = getLocalBounds(); auto head = r.removeFromTop (kHead); remove.setBounds (head.withTrimmedBottom (4).removeFromRight (28).reduced (3)); if (view) view->setBounds (r);
+    auto r = getLocalBounds(); auto head = r.removeFromTop (kHead); remove.setBounds (head.withTrimmedBottom (4).removeFromRight (28).reduced (3)); if (type > 0) presets.setBounds (r.removeFromTop (kPick).withTrimmedBottom (4)); if (view) view->setBounds (r);
+}
+void PedalWindow::SlotView::showPreset()       // once its knobs are moved, the preset they come from with a star
+{
+    const int now = type > 0 ? ed.proc.slotPreset (index) : -1; if (now == shown) return;
+    shown = now; if (now >= 0) last = pedalPresets (type).list[(size_t) now].name;
+    presets.show (now >= 0 ? last : last.isEmpty() ? String ("PRESETS") : last + " *", false);
+}
+void PedalWindow::SlotView::presetMenu()
+{
+    if (type <= 0) return;
+    PopupMenu m; const auto& list = pedalPresets (type).list; const int now = ed.proc.slotPreset (index);
+    for (int i = 0; i < (int) list.size(); ++i) m.addItem (i + 1, list[(size_t) i].name, true, i == now);
+    m.setLookAndFeel (&ed.lnf);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (&presets).withParentComponent (&ed).withMinimumWidth (180), [safe = SafePointer<SlotView> (this), t = type] (int r) { if (safe && r > 0 && safe->type == t) { safe->ed.proc.setSlotPreset (safe->index, r - 1); safe->showPreset(); } });
 }
 void PedalWindow::SlotView::paint (Graphics& g)
 {
@@ -217,14 +233,14 @@ PedalWindow::PedalWindow (PedalProcessor& p)
         addAndMakeVisible (board); board.setViewedComponent (&rail, false); board.setScrollBarsShown (false, true); board.setScrollBarThickness (kScroll); board.getHorizontalScrollBar().setColour (ScrollBar::thumbColourId, Colour (0xff5a5d64));
         for (int i = 0; i < proc.config.slots; ++i) { auto* s = slots.add (new SlotView (*this, i)); rail.addAndMakeVisible (s); }
         for (int i = 0; i < proc.config.slots; ++i) slots[i]->show (proc.typeOf (i));
-        setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kSlotH + 2 * kGap + kScroll);
+        setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kPick + kSlotH + 2 * kGap + kScroll);
     }
     timerCallback(); startTimerHz (30);
 }
 void PedalWindow::layBoard()
 {
     int x = kGap; for (auto* s : slots) { s->setTopLeftPosition (x, kGap); x += s->getWidth() + kGap; }
-    rail.setSize (x, kHead + kSlotH + 2 * kGap);
+    rail.setSize (x, kHead + kPick + kSlotH + 2 * kGap);
 }
 void PedalWindow::showPreset() { if (std::exchange (shownPreset, proc.getCurrentProgram()) != shownPreset) board.setViewPosition (0, 0); presets.show (proc.getProgramName (shownPreset), false); }
 void PedalWindow::presetMenu()
@@ -236,7 +252,7 @@ void PedalWindow::presetMenu()
 void PedalWindow::timerCallback()
 {
     inLv = jmax (proc.inLevel.load(), inLv * 0.85f); outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (inMeter.expanded (2)); repaint (outMeter.expanded (2));
-    for (int i = 0; i < slots.size(); ++i) { slots[i]->show (proc.typeOf (i)); if (slots[i]->view) slots[i]->view->setTurn (proc.turn[(size_t) i].load()); }
+    for (int i = 0; i < slots.size(); ++i) { slots[i]->show (proc.typeOf (i)); slots[i]->showPreset(); if (slots[i]->view) slots[i]->view->setTurn (proc.turn[(size_t) i].load()); }
     if (single) single->setTurn (proc.turn[0].load());
     if (dropAt >= 0)       // carried to an edge: the board comes along
     {

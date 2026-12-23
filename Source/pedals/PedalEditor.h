@@ -36,14 +36,15 @@ public:
     SizeButton sizeBtn;
     void paint (juce::Graphics&) override;
     void resized() override;
-    void openMenu (int slot) { slots[slot]->menu(); }      // the pedals to choose from
+    void openMenu (int slot, bool ofPresets = false) { if (ofPresets) slots[slot]->presetMenu(); else slots[slot]->menu(); }      // the pedals to choose from, or the presets of the one there
 private:
     struct SlotView : juce::Component
     {
         SlotView (PedalWindow&, int); void paint (juce::Graphics&) override; void resized() override;
         void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override;
-        void menu(); void show (int type); void follow();
+        void menu(); void presetMenu(); void showPreset(); void show (int type); void follow();
         PedalWindow& ed; int index, type = -1, downX = 0, atX = 0; bool dragging = false; std::unique_ptr<PedalView> view; juce::TextButton remove { "x" };
+        suite::Picker presets { "This pedal's previous preset", "This pedal's next preset", "This pedal's own presets: the rest of the board stays as it is" }; int shown = -2; juce::String last;
     };
     void timerCallback() override; void showPreset(); void presetMenu(); void layBoard();
     PedalProcessor& proc; DecadeLookAndFeel lnf;

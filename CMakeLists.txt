@@ -449,6 +449,7 @@ set(PEDAL_SOURCES
     Source/pedals/PedalProcessor.cpp
     Source/pedals/PedalEditor.cpp
     Source/pedals/Pedals.cpp
+    Source/pedals/PedalPresets.cpp
     Source/ui/Common.cpp)
 function(zurra_pedal target code bundle product config)
     juce_add_plugin(${target}
