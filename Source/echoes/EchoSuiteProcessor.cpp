@@ -20,7 +20,11 @@ namespace
             { {"su_vol1",6},{"su_tone1",6.6f},{"su_vol2",0},{"su_tone2",6},{"su_original",6},{"su_rev12",8.4f},{"su_rev34",7.2f},{"su_rev56",6},{"su_strength",6},{"su_duration",4},{"su_echotone",8},
               {"su_echo1",0},{"su_echo2",0},{"su_echo3",1},{"su_reverb",0},{"su_speed",1},{"outmode",MONO} },
             { {"ng_head1",0},{"ng_head2",8},{"ng_head3",0},{"ng_strength",5.5f},{"ng_duration",5},{"ng_echotone",9},{"ng_speed",2},{"outmode",MONO} },
-            { {"eb_record",5},{"eb_repeats",4},{"eb_echo",6},{"eb_tone",9},{"eb_time",263},{"outmode",MONO} } };
+            { {"eb_record",5},{"eb_repeats",4},{"eb_echo",6},{"eb_tone",9},{"eb_time",263},{"outmode",MONO} },
+            { {"oc_echo",7},{"oc_reverb",4},{"oc_direct",6},{"oc_time",5},{"oc_oil",4},{"oc_long",1},{"oc_short",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
+            { {"sl_gain",0},{"sl_blend",5},{"sl_repeats",0},{"sl_time",1},{"sl_filter",1},{"wow",0},{"wear",0},{"hiss",0},{"outmode",MONO} },
+            { {"di_input",5},{"di_length",4},{"di_volume",7.5f},{"di_treble",6},{"di_selector",1},{"di_switch",3},{"di_speed",5},{"di_finger",0},{"outmode",MONO} },
+            { {"sw_modulation",6},{"sw_strength",8},{"sw_duration",5},{"sw_tone",10},{"sw_speed",5},{"sw_echo1",1},{"sw_echo2",0},{"sw_echo3",0},{"sw_headb",0},{"outmode",MONO} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -57,6 +61,32 @@ namespace
             { "Magic Eye Shut",     baby, -5.9f, { {"eb_record",9},{"eb_repeats",5},{"eb_echo",7},{"eb_tone",8} } },
             { "Baby Dotted Eighth", baby, -1.1f, { {"eb_repeats",5},{"eb_echo",6.5f},{"sync",1},{"div",d8D},{"dry",CLEAN},{"outmode",STEREO} } },
             { "Baby Runaway",       baby, -2.7f, { {"eb_repeats",8.4f},{"eb_echo",6},{"eb_tone",5},{"sync",1},{"div",d4},{"dry",CLEAN},{"wow",3.5f},{"wear",3} } },
+
+            { "Sixties Oil",        oilcan, -2.9f, { {"oc_reverb",3.5f},{"oc_oil",3} } },
+            { "Liquid Room",        oilcan, -1.9f, { {"oc_echo",8},{"oc_reverb",7},{"oc_direct",5},{"oc_oil",6},{"oc_short",1},{"outmode",STEREO} } },
+            { "Seasick Vibrato",    oilcan, -1.9f, { {"oc_echo",10},{"oc_reverb",1},{"oc_direct",0},{"oc_time",3},{"oc_oil",9},{"oc_long",0},{"oc_short",1} } },
+            { "Oil In Time",        oilcan, -2, { {"oc_echo",8.5f},{"oc_reverb",6},{"oc_oil",5},{"sync",1},{"div",d8},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Oil Tanker",         oilcan, -1.4f, { {"oc_echo",9},{"oc_reverb",7.5f},{"oc_oil",7},{"oc_short",1},{"sync",1},{"div",d4D},{"dry",CLEAN},{"wow",3},{"wear",4},{"hiss",2},{"outmode",STEREO} } },
+
+            { "Slap 78",            slapback, -0.2f, {} },
+            { "Rockabilly Chip",    slapback, -4.2f, { {"sl_blend",4.5f},{"sl_time",0},{"sl_gain",1.5f},{"sl_filter",0} } },
+            { "Tight Doubler",      slapback, -1.2f, { {"sl_blend",5},{"sl_time",2},{"sl_filter",0},{"wow",2},{"outmode",STEREO} } },
+            { "Gritty Repeats",     slapback, -9.1f, { {"sl_blend",5.5f},{"sl_repeats",6},{"sl_gain",3},{"sl_time",0},{"long",1},{"wear",3} } },
+            { "Chip Dub",           slapback, -5.2f, { {"sl_blend",6},{"sl_repeats",7.5f},{"sync",1},{"div",d8D},{"dry",CLEAN},{"wow",1.5f},{"outmode",STEREO} } },
+
+            { "Fourth Head",        disc, -1, {} },
+            { "Rome Slapback",      disc, -1.4f, { {"di_selector",0},{"di_switch",1},{"di_volume",8} } },
+            { "Three And Four",     disc, -0.6f, { {"di_switch",6},{"di_length",6},{"di_input",5.5f} } },
+            { "Swell Of Four",      disc, 1, { {"di_selector",2},{"di_switch",11},{"di_length",6.5f},{"di_treble",4},{"outmode",STEREO} } },
+            { "Dark Side Eighths",  disc, -1, { {"sync",1},{"div",d8D},{"di_length",6},{"dry",CLEAN} } },
+            { "Wire Runaway",       disc, 0.7f, { {"di_switch",10},{"di_length",9.3f},{"di_treble",3},{"wow",4},{"wear",4},{"hiss",3},{"outmode",STEREO} } },
+
+            { "Alpine Single",      swiss, -6.2f, {} },
+            { "Three Peaks",        swiss, -4.9f, { {"sw_echo2",1},{"sw_echo3",1},{"sw_duration",3} } },
+            { "Second Head",        swiss, -5.4f, { {"sw_echo2",1},{"sw_headb",1},{"sw_duration",6},{"sw_tone",7} } },
+            { "Night Train",        swiss, -5.2f, { {"sw_echo1",0},{"sw_echo3",1},{"sw_duration",7},{"sw_tone",5},{"wow",3},{"wear",3} } },
+            { "Clockwork Eighths",  swiss, -5.2f, { {"sync",1},{"div",d8D},{"sw_duration",6.5f},{"dry",CLEAN},{"outmode",STEREO} } },
+            { "Avalanche",          swiss, -5.7f, { {"sw_echo2",1},{"sw_echo3",1},{"sw_headb",1},{"sw_duration",9},{"sw_modulation",7},{"sw_tone",6},{"wow",3},{"wear",4},{"outmode",STEREO} } },
         };
         return v;
     }
@@ -93,6 +123,20 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
     NormalisableRange<float> ms (100.0f, 500.0f, 0.1f); ms.setSkewForCentre (223.6f);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eb_time", 1 }, "B4BY Head Distance", ms, (float) decade::EcoBaby::kStockMs,
         AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
+
+    knob ("oc_echo", "C4N Echo Level", 7); knob ("oc_reverb", "C4N Reverb Level", 4); knob ("oc_direct", "C4N Direct", 6); knob ("oc_oil", "C4N Oil", 4);
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "oc_time", 1 }, "C4N Time", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (decade::OilCan::timeMs (v * 0.1))) + " ms"; })));
+    onoff ("oc_long", "C4N Long", true); onoff ("oc_short", "C4N Short", false);
+
+    knob ("sl_gain", "SL4P Gain", 0); knob ("sl_blend", "SL4P Blend", 5); knob ("sl_repeats", "SL4P Repeats", 0);
+    choice ("sl_time", "SL4P Time", { "100 ms", "65 ms", "45 ms" }, 1); onoff ("sl_filter", "SL4P Filter", true);
+
+    knob ("di_input", "G1R4 Input Control", 5); knob ("di_length", "G1R4 Length Of Swell", 4); knob ("di_volume", "G1R4 Volume", 7.5f); knob ("di_treble", "G1R4 Bass/Treble", 6); knob ("di_speed", "G1R4 Disc Speed", 5);
+    choice ("di_selector", "G1R4 Selector", { "ECHO", "REPEAT", "SWELL" }, 1); choice ("di_switch", "G1R4 Switch", { "1", "2", "3", "4", "1+2", "2+3", "3+4", "1+3", "2+4", "1+2+3", "2+3+4", "1+2+3+4" }, 3); onoff ("di_finger", "G1R4 Finger On The Disc", false);
+
+    knob ("sw_modulation", "4LP3N Modulation", 6); knob ("sw_strength", "4LP3N Strength", 8); knob ("sw_duration", "4LP3N Duration", 5); knob ("sw_tone", "4LP3N Tone", 10); knob ("sw_speed", "4LP3N Tape Speed", 5);
+    onoff ("sw_echo1", "4LP3N Echo 1", true); onoff ("sw_echo2", "4LP3N Echo 2", false); onoff ("sw_echo3", "4LP3N Echo 3", false); onoff ("sw_headb", "4LP3N Playback Head B", false);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLayout()
@@ -282,7 +326,7 @@ void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (step < 0.0f || fade < 1.0f) for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + step); x[0][i] *= fade; x[1][i] *= fade; }
     }
     inLevel.store (inPeak); recLevel.store ((float) machines[(size_t) playing]->recordLevel());
-    for (int k = 0; k < 3; ++k) headMs[k].store ((float) machines[(size_t) playing]->times[k]);
+    for (int k = 0; k < 4; ++k) headMs[k].store ((float) machines[(size_t) playing]->times[k]);
 
     const int numOut = getMainBusNumOutputChannels(); const bool limitOn = pLimit->load() > 0.5f;
     adv.update();

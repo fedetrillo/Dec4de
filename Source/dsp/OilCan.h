@@ -28,10 +28,14 @@ class OilCan
 public:
     struct Params { double echo = 0.5, reverb = 0.4, direct = 0.6, time = 0.5, oil = 0.4; bool heads[2] { true, false }; };      // the writers: LONG, SHORT
     // all 0..1; time 0.5 = as built
+    // for the echo suite; left alone, the can is the pedal's, sample for sample
+    struct Extra { double ms = 0.0, sway = 1.0, wear = 0.0, hiss = 0.0, dry = 1.0; bool motor = true, send = true; };      // ms: the time of LONG, instead of TIME
+    static constexpr double kLongMs = 120.0, kShortMs = 70.0;
+    static double timeMs (double time) { return kLongMs * std::pow (2.0, (time - 0.5) * 4.0); }
 
-    void prepare (double rate)
+    void prepare (double rate, double longest = kLongest)
     {
-        fs = rate; for (auto& s : seg) s.prepare ((int) (rate * 0.090 * kLongest * 1.06) + 8);
+        fs = rate; for (auto& s : seg) s.prepare ((int) (rate * 0.090 * longest * 1.06) + 8); most = rate * longest * 1.06;
         slew = 1.0 - std::exp (-1.0 / (0.010 * rate)); belt = 1.0 - std::exp (-1.0 / (0.12 * rate));
         pick.setLowPass (rate, 1.0 / (2 * kPi * 4.7e6 * 250e-12)); out.setLowPass (rate, 1.0 / (2 * kPi * 6e3 * 47e-9)); back.setLowPass (rate, 1.0 / (2 * kPi * 7.5e3 * 4e-6));
         sway[0].setLowPass (rate, 0.7); sway[1].setLowPass (rate, 3.0);
@@ -43,9 +47,10 @@ public:
     void reset()
     {
         for (auto& s : seg) s.clear(); for (auto* f : { &pick, &out, &back, &sway[0], &sway[1], &write[0], &write[1], &read[0], &read[1] }) f->reset();
-        rest(); p = want; speed = wanted(); tilt = colour(); angle = 0; follower = 0; tune();
+        rest(); p = want; speed = wanted(); tilt = colour(); angle = 0; follower = 0; run = ex.motor ? 1.0 : 0.0; sent = ex.send ? 1.0 : 0.0; dry = ex.dry; swing = ex.sway; tune();
     }
-    void set (const Params& np) { want = np; p.heads[0] = np.heads[0]; p.heads[1] = np.heads[1]; }      // every chunk; the pots glide by themselves
+    void set (const Params& np) { want = np; p.heads[0] = np.heads[0]; p.heads[1] = np.heads[1]; }
+    void set (const Params& np, const Extra& e) { set (np); ex = e; extra = true; }      // every chunk; the pots glide by themselves
 
     double process (double x)
     {
@@ -78,18 +83,24 @@ public:
         // ---- the can. All in volts at the wipers; the writers see about the same with their trimmers set
         speed += belt * (wanted() - speed);
         const double n1 = sway[0].lowPass (noise()), n2 = sway[1].lowPass (noise()); angle += speed / (kTurn * fs); if (angle >= 1.0) angle -= 1.0;
-        const double drift = 1.0 + depth * (std::sin (2 * kPi * angle) + 0.35 * std::sin (4 * kPi * angle + 1.0) + kDrift * (n1 / 0.7 + n2 / 3.0) * drifting), len = fs * drift / speed;
-        const double v = kWrite * vz; double q = kKeep * seg[2].read (0.080 * len);                 // from the reader round to the first writer
+        const double drift = 1.0 + depth * (std::sin (2 * kPi * angle) + 0.35 * std::sin (4 * kPi * angle + 1.0) + kDrift * (n1 / 0.7 + n2 / 3.0) * drifting);
+        double len = fs * drift / speed, gone = 1.0;
+        if (extra)
+        {
+            run = std::clamp (run + (ex.motor ? 1.0 / 0.25 : -1.0 / 0.8) / fs, 0.0, 1.0); sent += slew * ((ex.send ? 1.0 : 0.0) - sent);      // motor off: the disc runs down and what is on it fades
+            len = std::min (most, len / (0.4 + 0.6 * run)); gone = std::min (1.0, 2.0 * run) * worn();
+        }
+        const double v = kWrite * vz * sent; double q = kKeep * seg[2].read (0.080 * len);                 // from the reader round to the first writer
         q += cover[0] * ((p.heads[0] ? v : 0.0) - q); seg[0].write ((float) write[0].lowPass (q)); q = seg[0].read (0.050 * len);
         q += cover[1] * ((p.heads[1] ? v : 0.0) - q); seg[1].write ((float) write[1].lowPass (q)); q = seg[1].read (0.070 * len);
         seg[2].write ((float) q);
-        const double got = read[1].lowPass (read[0].lowPass (q));
+        const double got = read[1].lowPass (read[0].lowPass (q)) * gone + (extra ? 0.9 * ex.hiss * ex.hiss * noise() : 0.0);
         // the follower: a little curved, and it runs out of current downwards
         const double u = pick.highPass (got) * kRead; follower = u > -6.0 ? u - 0.004 * u * u : -6.144 + 0.2 * (u + 6.0);
 
         // ---- out: two pots into one jack
         const double e = taper (p.echo), d = taper (p.direct), ve = e * out.highPass (follower), ge = 1.0 / (47e3 + 6e3 * e * (1 - e)), top = 500e3 * (1 - d) + 2.2e6, low = 500e3 * d, gd = 1.0 / (22e3 + top * low / (top + low));
-        return (ve * ge + vn * low / (top + low) * gd) / (ge + gd + 1e-6);
+        return (ve * ge + vn * dry * low / (top + low) * gd) / (ge + gd + 1e-6);
     }
     double phase() const { return angle; }          // of the disc, 0..1
     double plate() const { return vp; }
@@ -117,7 +128,9 @@ private:
     }
     static double grid (double v, double& g) { if (v <= -0.4) { g = 0; return 0; } const double u = v + 0.4; g = 4.2e-4 * u; return 2.1e-4 * u * u; }
     static double zeners (double v, double& g) { const double a = std::abs (v) - kZener; if (a <= 0) { g = 0; return 0; } g = a < 2.0 ? a * 5e-4 : 1e-3; const double i = a < 2.0 ? 2.5e-4 * a * a : 1e-3 * (a - 1.0); return v > 0 ? i : -i; }
-    double wanted() const { return std::pow (2.0, (0.5 - want.time) * 4.0); }      // a quarter of the time to four times
+    // tired oil: three thin places on the disc, where the charge does not hold
+    double worn() const { double g = 1.0; for (double at : { 0.13, 0.46, 0.71 }) { const double d = std::abs (angle - at) / 0.045; if (d < 1.0) g -= 0.85 * ex.wear * (1.0 - d * d) * (1.0 - d * d); } return g; }
+    double wanted() const { return ex.ms > 0.0 ? kLongMs / ex.ms : std::pow (2.0, (0.5 - want.time) * 4.0); }      // a quarter of the time to four times
     double colour() const { return want.oil; }
     double noise() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (double) seed * (2.0 / 4294967296.0) - 1.0; }
     void tune()
@@ -125,7 +138,8 @@ private:
         const double g = 1.0 - std::pow (1.0 - slew, 32.0); auto go = [g] (double& a, double b) { a += g * (b - a); };
         go (p.echo, want.echo); go (p.reverb, want.reverb); go (p.direct, want.direct); go (tilt, colour());
         for (int h = 0; h < 2; ++h) go (cover[h], p.heads[h] ? 0.70 : 0.12);
-        depth = 0.0006 * std::pow (16.0, tilt); drifting = 1.6 * std::sqrt (fs / 96000.0);
+        if (extra) { go (dry, ex.dry); go (swing, ex.sway); }
+        depth = 0.0006 * std::pow (16.0, tilt) * swing; drifting = 1.6 * std::sqrt (fs / 96000.0);
         const double fc = 2600.0 * std::pow (2.2, tilt) * std::pow (std::clamp (speed, 0.25, 4.0), 0.4);
         for (auto& f : write) f.setLowPass (fs, std::min (fc * 1.8, 0.4 * fs)); for (auto& f : read) f.setLowPass (fs, std::min (fc, 0.4 * fs));
     }
@@ -141,6 +155,7 @@ private:
         for (int i = 0; i < 80; ++i) { const double s = vp / kKnee, f = (vp - kSupply) / 470e3 + ia * kTwoOverPi * std::atan (s), d = 1 / 470e3 + ia * kTwoOverPi / kKnee / (1 + s * s); vp = std::clamp (vp - std::clamp (f / d, -20.0, 20.0), 0.0, kSupply); }
         vn = vz = 0; cp = vp; cg = -vg; ck = -vk;
     }
+    Extra ex; bool extra = false; double run = 1.0, sent = 1.0, dry = 1.0, swing = 1.0, most = 0.0;
     Params p, want; double fs = 96000, slew = 0, belt = 0, screen = 0.3, vg = 0, vk = 0, vp = 0, vn = 0, vz = 0, cg = 0, ck = 0, cp = 0, follower = 0;
     double speed = 1, tilt = 0.4, depth = 0, drifting = 1, angle = 0, cover[2] { 0.7, 0.12 }; Segment seg[3]; OnePole pick, out, back, sway[2], write[2], read[2]; std::uint32_t seed = 0x9e3779b9u; unsigned tick = 0;
 };
