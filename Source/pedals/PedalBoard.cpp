@@ -27,6 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    static auto bingo = [] (float range, float speed, float random, float center, bool chance) { return SlotSetting { pedalBingo, true, { { range, speed, random, center }, { chance } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +111,12 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Lucky Numbers", { bingo (6, 6.5f, 5, 3, true) }, 1 },
+        { "Robot Raffle",  { rat (5, 4, 5), bingo (6, 8.5f, 6, 3, true) }, -9 },
+        { "Slow Draw",     { bingo (6, 1, 5, 3.5f, true), oil (7, 5, 5, 6, 4, true, false) }, 0 },
+        { "Follow Me",     { bingo (6, 5, 5, 3, false) }, 3 },
+        { "Fuzzy Quack",   { wasp (7, 9), bingo (4, 5, 5, 3, false) }, -9 },
+        { "Fixed Honk",    { bingo (6, 5, 0, 2.6f, true), three (6, 8, 6) }, -7 } } };
     return c;
 }

@@ -3,6 +3,7 @@
 #include "../dsp/OilCan.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/OptoComp.h"
+#include "../dsp/RandomFilter.h"
 #include "../dsp/ThreeVolt.h"
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
@@ -355,6 +356,18 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; a narrow band is all that comes out, hence the gain behind it
+struct BingoVoice : Voice<BingoVoice>
+{
+    decade::RandomFilter c;
+    static decade::RandomFilter::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.888f * (float) c.opened(); }        // the lights: eight of its nine pictures, so that it never comes round
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +469,11 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "B1NG0", "Filter that follows you, or chance", PedalKind::motion, { "FILTER RANGE: how far your playing opens it (FOLLOW)", "STEP SPEED: 1.7 to 12 a second (CHANCE)", "RANDOM: how far the steps jump; 0 leaves it still", "CENTER: where they jump around" }, { "CHANCE: a new place at every step, instead of following you" },
+          { { 6, 6, 5, 3.5f }, { true } }, make<BingoVoice>,
+          { "bingo_panel_jpg", "bingo_panel_jpg", { { 656, 164, "bingo_knob_jpg" }, { 656, 400, "bingo_knob_jpg" }, { 616, 518, "bingo_trim_jpg", 0.0f, 46.0f }, { 696, 518, "bingo_trim_jpg", 0.0f, 46.0f } }, 98.0f, 84.0f,
+            { { { 622, 268, 80, 46 }, "bingo_hold_jpg", true } }, { { 580, 262, 152, 80 } },
+            { { 323, 228, 48, 48 }, "bingo_led_on_jpg", true }, { 347, 376 }, {}, { { 388, 119, 162, 44 }, "bingo_eye_jpg", 9 }, { 86, 0, 700, 700 } } },
     };
     return p;
 }
