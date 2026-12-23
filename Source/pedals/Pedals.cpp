@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/Punkifier.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; the diodes hold it at 0.5 V before SPIKES
+struct MohawkVoice : Voice<MohawkVoice>
+{
+    decade::Punkifier c;
+    static decade::Punkifier::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,9 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "M0H4WK", "Fuzz and distortion at once", PedalKind::fuzz, { "PUNK: from the fuzz (0) to the distortion (10)", "SLAM: how hard the distortion is driven", "SPIKES: treble, cut or up to ten times more", "MENACE: how loud" }, {}, { { 5, 6, 5, 6 }, {} }, make<MohawkVoice>,
+          { "hawk_panel_jpg", "hawk_panel_jpg", { { 145, 98, "hawk_knob_punk_jpg" }, { 235, 98, "hawk_knob_slam_jpg" }, { 325, 98, "hawk_knob_spikes_jpg" }, { 415, 98, "hawk_knob_menace_jpg" } }, 88.0f, 74.0f,
+            {}, {}, { { 256, 298, 48, 48 }, "hawk_led_on_jpg", true }, { 280, 574 } } },
     };
     return p;
 }
