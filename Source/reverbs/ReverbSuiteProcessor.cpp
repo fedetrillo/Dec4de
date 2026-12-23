@@ -20,7 +20,7 @@ namespace
             { {"sf_gain",6},{"sf_blend",5},{"sf_tone",6},{"sf_reverb",1} },
             { {"ma_intensity",6},{"ma_normal",5},{"ma_dwell",10},{"ma_reverb",1},{"ma_mike",0} },
             { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
-            { {"sr_intensity",4},{"sr_range",1},{"sr_reverb",1} } };
+            { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -58,9 +58,9 @@ namespace
                 { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } },
 
                 { "Sixty One",        jolt, 0, {} },
-                { "Grey Cloth",       jolt, 0, { {"sr_intensity",2},{"sr_range",0} } },
-                { "Bright Spark",     jolt, 0, { {"sr_intensity",4.5f},{"sr_range",2} } },
-                { "Concert Hall Magic", jolt, 0, { {"sr_intensity",7},{"decay",7},{"predelay",20},{"width",1.3f} } },
+                { "Grey Cloth",       jolt, 0, { {"sr_intensity",3},{"sr_range",0} } },
+                { "Bright Spark",     jolt, 0, { {"sr_intensity",5.5f},{"sr_range",2} } },
+                { "Concert Hall Magic", jolt, 0, { {"sr_intensity",8},{"decay",7},{"predelay",20},{"width",1.3f} } },
                 { "Storm Far Away",   jolt, 0, { {"sr_intensity",10},{"sr_range",0},{"dry",CLEAN},{"decay",9},{"tension",2},{"predelay",60} } },
                 { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } } })
                 v.push_back (p);
@@ -83,7 +83,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("sf_gain", "SURF Gain", 6); knob ("sf_blend", "SURF Blend", 5); knob ("sf_tone", "SURF Tone", 6); onoff ("sf_reverb", "SURF Reverb (footswitch)", true);
     knob ("ma_intensity", "M4L3T4 Reverb Intensity", 6); knob ("ma_normal", "M4L3T4 Norm Volume", 5); knob ("ma_dwell", "M4L3T4 Dwell", 10); onoff ("ma_reverb", "M4L3T4 Reverb (footswitch)", true); onoff ("ma_mike", "M4L3T4 Mike Jack", false);
     knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
-    knob ("sr_intensity", "CH1SP4 Intensity", 4); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
+    knob ("sr_intensity", "CH1SP4 Intensity", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

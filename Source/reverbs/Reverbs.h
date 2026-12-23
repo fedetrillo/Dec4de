@@ -166,8 +166,8 @@ public:
     explicit JoltMachine (State& s) { intensity = s.getRawParameterValue ("sr_intensity"); range = s.getRawParameterValue ("sr_range"); reverb = s.getRawParameterValue ("sr_reverb"); }
 protected:
     decade::SuproSprings::Params params (const Common& c) const override { return { intensity->load() * 0.1, c.original, (int) range->load(), reverb->load() > 0.5f }; }
-    double makeUp() const override { return 2.0; }
-    double kickWeight() const override { return 60.0; }
+    double makeUp() const override { return 2.6; }
+    double kickWeight() const override { return 480.0; }
 private:
     std::atomic<float> *intensity, *range, *reverb;
 };

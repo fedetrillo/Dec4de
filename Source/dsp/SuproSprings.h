@@ -90,7 +90,7 @@ public:
 private:
     static constexpr double kB1 = 280.4, kB2 = 256.0, kFollower = 0.536e-3, kUnity = 0.955, kClick = 0.004;
     static constexpr double kMu = 6.0, kK = 1.75e-3, kC1 = 185e-12, kC3 = 44e-12;                  // 150 V, -17.5 V: 35 mA, 6500 umho
-    static constexpr double kLin = 0.23, kLout = 0.35, kLoss = 15e3, kCore = 12e-3, kTank = 4e-3;
+    static constexpr double kLin = 0.23, kLout = 0.35, kLoss = 15e3, kCore = 12e-3, kTank = 1.4e-3;
     static double hang (int r) { return 200e-12 + (r == treble ? 20e-9 : r == bass ? 1e-6 : 0.0); }      // the cable is always there
     // 6DR7: the small half (fitted to 250 V, -3 V: 1.4 mA, 1600 umho, 40k, and to the drawing's own 65 V and 1.18 V), the big one with volts to spare or without
     static double small (double g, double v, double& dg, double& dp)
