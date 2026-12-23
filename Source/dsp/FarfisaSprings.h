@@ -25,7 +25,7 @@ namespace decade
 class FarfisaSprings
 {
 public:
-    struct Params { double volume = 0.5, bass = 0.5, treble = 0.5, reverb = 0.5, dry = 1.0; bool locked = false; };      // 0..1; dry = 0: the springs alone
+    struct Params { double volume = 0.5, bass = 0.5, treble = 0.5, reverb = 0.5, dry = 1.0; bool locked = false; double pad = 1.0; };      // 0..1; dry = 0: the springs alone; pad: before the input
 
     void prepare (double sampleRate)
     {
@@ -44,7 +44,7 @@ public:
     double process (double x)
     {
         if ((++tick & 31) == 0) glide();
-        const double a = front.process (-x, o1), forSprings = fold.process (a);
+        const double a = front.process (-x * p.pad, o1), forSprings = fold.process (a);
         if (++count >= div) { count = 0; y0 = y1; y1 = throughTank (forSprings); }
         const double wet = div == 1 ? y1 : y0 + (y1 - y0) * (double) count / (double) div;
         return -mix.process (a, out, wet);
@@ -62,7 +62,7 @@ private:
         drive.process (a, coilTop); const double i = drive.nodeVoltage (coilLow) / 0.01;     // 10 milliohms under the coil read its current
         amps = i;
         const double c = i / std::sqrt (1.0 + (i / kCore) * (i / kCore)), u = kR * c + kL * fs * (c - core); core = c;      // the core fills up; the springs feel the coil's voltage
-        free += hold * ((want.locked ? 0.0 : 1.0) - free); tank.ring (0.3 + 0.7 * free);
+        free += hold * ((want.locked ? 0.0 : 1.0) - free);
         return free * tank.process (free * kLoss * u);
     }
 
@@ -79,7 +79,7 @@ private:
     {
         bool moved = false;
         auto go = [&] (double& a, double b) { if (a == b) return; moved = true; a = std::abs (b - a) < 1e-4 ? b : a + slew * (b - a); };
-        go (p.volume, want.volume); go (p.bass, want.bass); go (p.treble, want.treble); go (p.reverb, want.reverb); go (p.dry, want.dry); p.locked = want.locked;
+        go (p.volume, want.volume); go (p.bass, want.bass); go (p.treble, want.treble); go (p.reverb, want.reverb); go (p.dry, want.dry); p.locked = want.locked; p.pad = want.pad;
         if (moved) { pots(); mix.rebuild(); }
     }
 
