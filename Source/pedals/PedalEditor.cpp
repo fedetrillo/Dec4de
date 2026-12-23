@@ -27,7 +27,7 @@ namespace
 // ---------------------------------------------------------------- one pedal
 PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef& d, Rectangle<float> seen) : def (d), part (seen)
 {
-    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
+    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.turns.image != nullptr) led2 = picture (l.turns.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const bool treadle = ! l.knobs[k].film.isEmpty(), fader = l.knobs[k].travel > 0.0f || treadle; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
@@ -50,6 +50,11 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
         }
     foot.setTooltip ("Footswitch"); foot.changed = [this] { repaint(); };
     buttonAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, PedalProcessor::id (slot, "on"), foot)); if (! l.foot.isOrigin()) addAndMakeVisible (foot);
+    if (l.turns.second >= 0)
+    {
+        for (int k = 0; k < 2; ++k) switches[l.levers[0].first + k]->changed = [this] { switches[def.look.turns.second]->setVisible (between()); repaint(); };
+        auto* b = switches[l.turns.second]; b->setVisible (between()); b->onClick = [this] { if (! foot.getToggleState()) foot.setToggleState (true, sendNotificationSync); }; b->toFront (false);
+    }
     setInterceptsMouseClicks (false, true);
 }
 Rectangle<float> PedalView::knobArea (size_t k) const
@@ -97,8 +102,9 @@ void PedalView::paint (Graphics& g)
         g.setOpacity (1.0f);
     }
     for (size_t k = 0; k < l.switches.size(); ++k) if (switches[(int) k]->getToggleState() == l.switches[k].shownWhen && pieces[k].isValid()) g.drawImage (pieces[k], place (l.switches[k].at));
-    for (int k = (int) l.switches.size(); k < switches.size(); ++k) if (switches[k]->isDown()) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (place (l.switchHit[(size_t) k])); }
-    if (foot.getToggleState() == l.led.shownWhen && led.isValid()) g.drawImage (led, place (l.led.at));
+    for (int k = (int) l.switches.size(); k < switches.size(); ++k) if (switches[k]->isDown() && k != l.turns.second) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (place (l.switchHit[(size_t) k])); }
+    const bool other = l.turns.second >= 0 && (switches[l.levers[0].first + 1]->getToggleState() || (between() && switches[l.turns.second]->getToggleState()));
+    if (foot.getToggleState() == l.led.shownWhen && led.isValid()) { if (other) g.drawImage (led2, place (l.turns.at)); else g.drawImage (led, place (l.led.at)); }
     if (l.arcs.rx > 0.0f && foot.getToggleState())      // the window glows with the coil
     {
         if (spin.isValid()) { g.setOpacity (0.35f + 0.65f * turned); g.drawImage (spin, place (l.spin.at)); g.setOpacity (1.0f); }

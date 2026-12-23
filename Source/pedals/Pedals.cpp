@@ -37,6 +37,7 @@
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/WeatherPedal.h"
+#include "../dsp/TwinChorus.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../decade/DecadeParams.h"
@@ -498,6 +499,20 @@ struct TornadoVoice : Voice<TornadoVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; the guitar goes through as loud as it came and the chorus is added to it
+struct TwinsVoice : Voice<TwinsVoice>
+{
+    decade::TwinChorus c;
+    static decade::TwinChorus::Params params (const Controls& k)
+    {
+        using T = decade::TwinChorus; return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.knob[5] / 10.0, k.sw[0] ? T::onlyA : k.sw[1] ? T::onlyB : T::turns, k.sw[2] };
+    }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.7 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -753,6 +768,11 @@ const std::vector<PedalDef>& allPedals()
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
+        { "G3M3L0S", "Two choruses that take turns, one is a flanger", PedalKind::motion, { "A SPEED", "A WIDTH", "B SPEED: from half a minute a sweep to one in under a second", "B WIDTH: at 10 it sweeps all there is and D-TIME does nothing", "B FLANGE: how much goes round again", "B D-TIME: from one thousandth of a second to fifteen" },
+          { "A: chorus", "B: the slow one, with FLANGE and D-TIME", "A/B: the pedal goes from one to the other" }, { { 4, 6, 5, 6, 3, 5 }, { true } }, make<TwinsVoice>,
+          { "twin_panel_jpg", "twin_panel_jpg", { { 159, 122, "twin_knob_jpg" }, { 159, 222, "twin_knob_jpg" }, { 280, 122, "twin_knob_jpg" }, { 280, 222, "twin_knob_jpg" }, { 401, 122, "twin_knob_jpg" }, { 401, 222, "twin_knob_jpg" } }, 72.0f, 66.0f,
+            { { { 242, 36, 76, 26 }, "twin_slide_a_jpg", true }, { { 242, 36, 76, 26 }, "twin_slide_b_jpg", true } }, { { 228, 32, 40, 32 }, { 292, 32, 40, 32 }, { 204, 364, 252, 316 } },
+            { { 192, 28, 40, 40 }, "twin_lamp_a_jpg", true }, { 330, 522 }, { { 0, "A/B: the pedal goes from one to the other", { 268, 32, 24, 32 } } }, {}, { 86, 0, 388, 700 }, {}, { 204, 364, 252, 316 }, { 2, { 328, 28, 40, 40 }, "twin_lamp_b_jpg" } } },
     };
     return p;
 }

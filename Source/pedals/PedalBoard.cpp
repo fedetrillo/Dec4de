@@ -46,6 +46,7 @@ const PedalConfig& pedalConfig()
     static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
+    static auto twins = [] (int way, float speedA, float widthA, float speedB = 5, float widthB = 6, float flange = 3, float time = 5) { return SlotSetting { pedalTwins, true, { { speedA, widthA, speedB, widthB, flange, time }, { way == 0, way == 2 } } }; };      // way: A, A/B, B
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -238,6 +239,14 @@ const PedalConfig& pedalConfig()
         { "Air Raid",      { storm (8, 0, 5, 4, true) }, 3 },
         { "Fuzz In A Gale", { rat (6, 4, 4.5f), storm (3.5f, 3, 5) }, -9.5f },
         { "Lost At Sea",   { storm (4, 1, 4), oil (7, 3, 6, 5, 4, true, false) }, 2.5f },
+        { "Identical Twins", { twins (0, 4, 6) }, 8 },
+        { "Seasick Twin",  { twins (0, 7.5f, 10) }, 8 },
+        { "Long Blue Wave", { twins (2, 4, 6, 5.5f, 5, 2, 7.5f) }, 8 },
+        { "Jet Brother",   { twins (2, 4, 6, 3, 10, 9, 5) }, 8 },
+        { "Tin Whistle",   { twins (2, 4, 6, 6, 1.5f, 10, 1.5f) }, 8 },
+        { "Good Twin, Evil Twin", { twins (1, 4.5f, 6, 3.5f, 10, 9, 5) }, 8 },
+        { "Eighty Six",    { opto (6, 7.5f), scream (2, 6, 7), twins (0, 4, 7), oil (7, 3, 6, 5, 4, true, false) }, -8 },
+        { "Fuzz From A Jet", { hug (5, 6, 5), twins (2, 4, 6, 2, 10, 8, 5) }, 3.7f },
     } };
     return c;
 }

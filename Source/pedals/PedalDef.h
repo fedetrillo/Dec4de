@@ -36,6 +36,7 @@ struct PedalLook
     juce::Rectangle<float> part { 86, 0, 388, 700 };      // what the board shows of the stage, as high as its slot: a wider part makes a wider pedal
     struct Arcs { juce::Rectangle<float> room; juce::Point<float> top; float rx = 0, ry = 0; juce::Point<float> balls[2]; } arcs {};      // the window of the Tesla coil: its toroid, and the balls it strikes. Its spin picture is the window lit
     juce::Rectangle<float> pad {};      // a footswitch that is drawn as a pad: all of it is clicked, not only the usual 80 x 80 around foot
+    struct Turns { int second = -1; juce::Rectangle<float> at {}; const char* image = nullptr; } turns {};     // two sounds that take turns while the first lever stands between them: then the footswitch does not turn the pedal off, it moves the switch `second`. led is the lamp of the first sound, this that of the other
     juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
@@ -53,7 +54,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalBarefoot, pedalTornado };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalBarefoot, pedalTornado, pedalTwins };
 
 // A pedal's own presets (PedalPresets.cpp), for its slot: they change that pedal and nothing else
 struct PedalPreset { const char* name; PedalVoice::Controls controls; };
