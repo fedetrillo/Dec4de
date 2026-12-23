@@ -641,7 +641,11 @@ private:
         }
     }
 
+#ifdef CIRCUITSTAGE_PORTS      // a test that solves a whole pedal at once
+    static constexpr int kMaxPorts = CIRCUITSTAGE_PORTS;
+#else
     static constexpr int kMaxPorts = 16;
+#endif
 
     static void invertSmall (std::vector<double>& A, int n)
     {
