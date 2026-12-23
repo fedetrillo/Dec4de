@@ -803,7 +803,7 @@ const std::vector<PedalDef>& allPedals()
         { "T0RR1J4", "Fuzz with the octave above", PedalKind::octave, { "LEVEL", "DIST: how much fuzz; even at 0 there is some", "EQ: dark to bright, with the middle taken out half way" },
           { "OCTAVE: up, the note an octave higher; clearest with one note at a time, past the 7th fret" }, { { 6.6f, 7, 5 }, { true } }, make<FrenchToastVoice>,
           { "toast_panel_jpg", "toast_panel_jpg", { { 196, 88, "toast_knob_jpg" }, { 257, 118, "toast_knob_jpg" }, { 374, 90, "toast_knob_jpg" } }, 72.0f, 60.0f,
-            { { { 302, 90, 36, 62 }, "toast_octave_jpg", true } }, { { 296, 86, 46, 80 } },
+            { { { 290, 86, 76, 84 }, "toast_octave_jpg", true } }, { { 296, 86, 46, 80 } },
             { { 250, 190, 60, 64 }, "toast_on_jpg", true }, { 280, 520 }, {}, {}, { 50, 0, 460, 700 } } },
     };
     return p;
