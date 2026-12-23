@@ -110,6 +110,9 @@ const PedalPresets& pedalPresets (int type)
             { "Button Up", { { 7, 7, 5 }, {} } }, { "Half Open", { { 3, 3, 6 }, {} } }, { "Snap Fastener", { { 8, 5, 6 }, { true, false } } }, { "Low Waist", { { 7, 8, 5 }, { false, true } } }, { "Rubber Band", { { 8, 5, 3 }, { true, true } } } });
         put (pedalTornado, -1, {
             { "Eye Of The Storm", { { 6, 6.66f, 3, 7 }, {} } }, { "Rough Sea", { { 5, 3.33f, 3, 5 }, {} } }, { "Weather Wah", { { 4, 10, 3, 5 }, {} } }, { "Swell Pedal", { { 10, 0, 3, 5 }, {} } }, { "Air Raid", { { 8, 0, 4, 5 }, { true } } }, { "Hurricane", { { 10, 6.66f, 3, 10 }, {} } } });
+        put (pedalChampion, -1, {
+            { "Red Champion", { { 6, 4.5f, 6 }, {} } }, { "Ringside Slap", { { 2.6f, 2, 6.5f }, {} } }, { "Doubled Corner", { { 0.3f, 0, 9 }, {} } }, { "Twelve Rounds", { { 8, 7.8f, 6.5f }, {} } },
+            { "Echo Without You", { { 9, 5.5f, 8 }, { true } } }, { "Knock Out", { { 10, 9.3f, 5.5f }, {} } } });
         for (size_t t = 0; t < v.size(); ++t)      // a pedal as it is put on the board has a name too, unless one of these is just that
         {
             const auto& d = allPedals()[t]; const auto same = [&] (const PedalPreset& p)

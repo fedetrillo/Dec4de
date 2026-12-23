@@ -39,6 +39,7 @@
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
+#include "../dsp/ChampDelay.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -575,6 +576,17 @@ struct MostoVoice : Voice<MostoVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.2 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in and out: with LEVEL at 0 it is as loud as without it, and at 10 the echo is as loud as the guitar
+struct ChampionVoice : Voice<ChampionVoice>
+{
+    decade::ChampDelay c;
+    static decade::ChampDelay::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -753,6 +765,9 @@ const std::vector<PedalDef>& allPedals()
           { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
+        { "C4MP30N", "Dark echo out of a chip, 20 to 300 ms", PedalKind::space, { "TIME: 20 to 300 ms", "REPEAT: from about 9 on it runs away by itself", "LEVEL: how loud the echo" }, { "DRY OUT: a lead in this jack takes the straight sound away, only the echo is left" }, { { 6, 4.5f, 6 }, {} }, make<ChampionVoice>,
+          { "champ_panel_jpg", "champ_panel_jpg", { { 166, 140, "champ_knob_jpg" }, { 280, 140, "champ_knob_jpg" }, { 394, 140, "champ_knob_jpg" } }, 80.0f, 74.0f,
+            { { { 258, 0, 44, 26 }, "champ_plug_jpg", true } }, { { 238, 0, 84, 46 } }, { { 258, 46, 44, 44 }, "champ_led_on_jpg", true }, { 330, 522 }, {}, {}, { 86, 0, 388, 700 }, {}, { 204, 364, 252, 316 } } },
     };
     return p;
 }

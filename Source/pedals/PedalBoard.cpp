@@ -46,6 +46,7 @@ const PedalConfig& pedalConfig()
     static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
     static auto storm = [] (float pedal, int mode, float noise, float siren = 3, bool wail = false) { return SlotSetting { pedalTornado, true, { { pedal, mode == 3 ? 10.0f : mode * 3.33f, siren, noise }, { wail } } }; };      // mode: volume, surf, tornado, wah
+    static auto champ = [] (float time, float repeat, float level, bool only = false) { return SlotSetting { pedalChampion, true, { { time, repeat, level }, { only } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -238,6 +239,13 @@ const PedalConfig& pedalConfig()
         { "Air Raid",      { storm (8, 0, 5, 4, true) }, 3 },
         { "Fuzz In A Gale", { rat (6, 4, 4.5f), storm (3.5f, 3, 5) }, -9.5f },
         { "Lost At Sea",   { storm (4, 1, 4), oil (7, 3, 6, 5, 4, true, false) }, 2.5f },
+        { "Red Champion",  { champ (6, 4.5f, 6) }, 7 },
+        { "Ringside Slap", { champ (2.6f, 2, 6.5f) }, 7 },
+        { "Doubled Corner", { champ (0.3f, 0, 9) }, 6.5f },
+        { "Twelve Rounds", { champ (8, 7.8f, 6.5f) }, 6.5f },
+        { "Echo Without You", { champ (9, 5.5f, 8, true) }, 12 },
+        { "Knock Out",     { champ (10, 9.3f, 5.5f) }, -1 },
+        { "Champion Solo", { scream (6, 5, 7), champ (9, 5, 5.5f) }, 3 },
     } };
     return c;
 }
