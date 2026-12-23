@@ -36,6 +36,7 @@
 #include "../dsp/Sferasound.h"
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
+#include "../dsp/WeatherPedal.h"
 #include "../dsp/ZipFilter.h"
 #include "../decade/DecadeParams.h"
 
@@ -461,6 +462,18 @@ struct ZipVoice : Voice<ZipVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the SWEEP light: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; what the 20k and the 50k lose with the volume full on is given back. The selector is a knob with four places; on its way from one to another (the board glides every knob) the ones between do not count
+struct TornadoVoice : Voice<TornadoVoice>
+{
+    decade::WeatherPedal c; float at = 0; int mode = 0;
+    static decade::WeatherPedal::Params params (const Controls& k, int m) { return { k.knob[0] / 10.0, k.knob[3] / 10.0, k.knob[2] / 10.0, m, k.sw[0] }; }
+    static int place (float v) { return juce::jlimit (0, 3, juce::roundToInt (0.3f * v)); }
+    void prepare (double rate, const Controls& k) override { at = k.knob[1]; mode = place (at); c.set (params (k, mode)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { if (std::abs (k.knob[1] - at) < 0.05f) mode = place (at); at = k.knob[1]; c.set (params (k, mode)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -703,6 +716,11 @@ const std::vector<PedalDef>& allPedals()
             { { { 110, 490, 32, 50 }, "zip_down_jpg", true }, { { 166, 490, 32, 50 }, "zip_trill_jpg", true }, { { 222, 490, 32, 50 }, "zip_quick_jpg", true }, { { 278, 490, 32, 50 }, "zip_low_jpg", true } },
             { { 100, 468, 52, 94 }, { 156, 468, 52, 94 }, { 212, 468, 52, 94 }, { 268, 468, 52, 94 } },
             { { 72, 322, 416, 114 }, "zip_valves_on_jpg", true }, { 372, 610 }, {}, { { 336, 492, 116, 46 }, "zip_lights_jpg", 9 }, { 66, 0, 428, 700 } } },
+        { "T0RN4D0", "Volume, surf, tornado, wah and siren", PedalKind::motion, { "PEDAL: heel to toe. Toe down is loudest, and for the wah and the tornado the low end", "SELECTOR: volume, surf, tornado, wah", "SIREN: how loud", "SURF - TORNADO: how loud" }, { "SIREN: a click winds it up, another lets it die away" },
+          { { 5, 10, 3, 6 }, {} }, make<TornadoVoice>,
+          { "weather_panel_jpg", "weather_panel_jpg", { { 231, 383, "weather_treadle_jpg", 0.0f, 0.0f, { 112, 122, 238, 522 } }, { 407, 210, "weather_knob_mode_jpg" }, { 407, 346, "weather_knob_siren_jpg" }, { 407, 466, "weather_knob_noise_jpg" } }, 64.0f, 58.0f,
+            { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
+            { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
     };
     return p;
 }
