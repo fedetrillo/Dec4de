@@ -485,8 +485,10 @@ set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/suite/TriunfoEntry.cpp
     Source/triunfo/TriunfoFace.cpp
     Source/suite/AgudoEntry.cpp
-    Source/agudo/AgudoFace.cpp)
-set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg MaderaImg TriunfoImg AgudoImg)
+    Source/agudo/AgudoFace.cpp
+    Source/suite/Gold100Entry.cpp
+    Source/gold100/Gold100Face.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg MaderaImg TriunfoImg AgudoImg Gold100Img)
 set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/B400Entry.cpp
     Source/b400/B400Face.cpp
@@ -844,6 +846,12 @@ juce_add_binary_data(TriunfoImg HEADER_NAME TriunfoImg.h NAMESPACE TriunfoImg SO
     Resources/triunfo/knob.jpg)
 set_target_properties(TriunfoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(Gold100Img HEADER_NAME Gold100Img.h NAMESPACE Gold100Img SOURCES
+    Resources/gold100/panel.jpg
+    Resources/gold100/panel_on.jpg
+    Resources/gold100/knob.jpg)
+set_target_properties(Gold100Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(AgudoImg HEADER_NAME AgudoImg.h NAMESPACE AgudoImg SOURCES
     Resources/agudo/panel.jpg
     Resources/agudo/panel_on.jpg
@@ -904,7 +912,8 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/cl.jpg
     Resources/suite/fu.jpg
     Resources/suite/br.jpg
-    Resources/suite/ag.jpg)
+    Resources/suite/ag.jpg
+    Resources/suite/gd.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES

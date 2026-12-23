@@ -91,6 +91,7 @@ AmpDef saturnAmp();
 AmpDef crocoAmp();
 AmpDef maderaAmp();
 AmpDef triunfoAmp();
+AmpDef gold100Amp();
 AmpDef b400Amp();
 AmpDef centuryAmp();
 AmpDef b115Amp();
