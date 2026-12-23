@@ -53,7 +53,7 @@ struct PedalDef
     PedalLook look;
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
-enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip };
+enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly };
 
 // A pedal's own presets (PedalPresets.cpp), for its slot: they change that pedal and nothing else
 struct PedalPreset { const char* name; PedalVoice::Controls controls; };
