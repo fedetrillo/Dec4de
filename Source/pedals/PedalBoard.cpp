@@ -44,6 +44,8 @@ const PedalConfig& pedalConfig()
     static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
     static auto sole = [] (float rate, float bias = 5) { return SlotSetting { pedalBarefoot, true, { { rate, bias }, {} } }; };
+    enum Key { slow, medium, fast };
+    static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -223,6 +225,13 @@ const PedalConfig& pedalConfig()
         { "Tiptoes",       { sole (2.5f, 9) }, 6 },
         { "Fuzz On The Beach", { face (5, 9, 9, false), sole (2) }, 8 },
         { "Phase One",     { scream (6, 5, 7), sole (1.5f), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "Three Phases",  { trio (slow) }, 4 },
+        { "Blue Key",      { trio (slow, 0, 7, 4) }, 3 },
+        { "Yellow Key",    { trio (medium) }, 5 },
+        { "Red Key",       { trio (fast, 0, 9) }, 5 },
+        { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
+        { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
+        { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
     } };
     return c;
 }

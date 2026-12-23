@@ -38,6 +38,7 @@
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
+#include "../dsp/SixPhaser.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -474,6 +475,18 @@ struct BarefootVoice : Voice<BarefootVoice>
     float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
 };
 
+// 0 dBFS = 0.5 V in; as loud as the guitar on the whole: three notches take their share
+struct TriPhaseVoice : Voice<TriPhaseVoice>
+{
+    decade::SixPhaser c;
+    static decade::SixPhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (3.4 * c.process (0.5 * x[i])); }
+    float turn() const override { return 47.0f / 48.0f * (float) std::clamp (std::log (c.corner() / 159.0) / std::log (13000.0 / 159.0), 0.0, 1.0); }      // the window: from the first of its 48 pictures to the last
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -719,6 +732,11 @@ const std::vector<PedalDef>& allPedals()
         { "D3SC4LZ0", "Phaser with one knob and a bare foot", PedalKind::motion, { "RATE: from one sweep in five seconds to seven in one", "BIAS: the trimmer inside the original. Low, the sweep stays dark and rests; high, it stays bright" }, {}, { { 3, 5 }, {} }, make<BarefootVoice>,
           { "sole_panel_jpg", "sole_panel_jpg", { { 442, 212, "sole_rate_jpg", 0.0f, 0.0f, { 412, 160, 60, 104 } }, { 374, 612, "sole_trim_jpg" } }, 44.0f, 44.0f, {}, {},
             {}, { 262, 528 }, {}, { { 116, 340, 214, 306 }, "sole_glow_jpg", 8 }, { 80, 0, 408, 700 } } },
+        { "TR3S F4S3S", "Phaser with three keys and three deep notches", PedalKind::motion, { "VARIABLE SPEED: at 0 the keys alone say how fast; at 10 it is as fast as FAST", "DEPTH: a trimmer inside the original, how far the notches travel; at 0 they stand still", "BIAS: the other trimmer, where they travel, low or high" },
+          { "MEDIUM PHASE: one sweep a second. The speed glides there", "FAST PHASE: six and a half a second, and shallower" }, { { 0, 5, 5 }, {} }, make<TriPhaseVoice>,
+          { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
+            { { { 336, 128, 104, 216 }, "phase_medium_jpg", true }, { { 454, 128, 104, 216 }, "phase_fast_jpg", true } }, { { 344, 136, 88, 200 }, { 462, 136, 88, 200 } },
+            { { 218, 128, 104, 216 }, "phase_slow_jpg", true }, { 270, 236 }, {}, { { 89, 445, 462, 56 }, "phase_window_jpg", 48 }, { 30, 0, 580, 700 }, {}, { 226, 136, 88, 200 } } },
     };
     return p;
 }
