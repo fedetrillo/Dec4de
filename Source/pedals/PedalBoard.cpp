@@ -49,6 +49,7 @@ const PedalConfig& pedalConfig()
     static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
     enum Key { slow, medium, fast };
     static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
+    static auto lover = [] (float color, float range, float rate, bool matrix = false) { return SlotSetting { pedalMistress, true, { { color, range, rate }, { matrix } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -254,6 +255,14 @@ const PedalConfig& pedalConfig()
         { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
         { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
         { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "Walking On Ice", { lover (4, 5, 2) }, 3 },
+        { "Steel And Silk", { lover (2, 8, 1) }, 4.4f },
+        { "Jet Affair",    { lover (8.5f, 10, 1.5f) }, -0.6f },
+        { "Quick Goodbye", { lover (3, 6, 8) }, 4 },
+        { "Frozen Kiss",   { lover (8, 4, 0, true) }, 0.8f },
+        { "Tin Heart",     { lover (10, 0, 0, true) }, -3 },
+        { "Lead From Afar", { hug (4, 7, 5), lover (4, 9, 1), oil (7, 3, 6, 5, 4, true, false) }, -0.2f },
+        { "Clean Secrets", { opto (6, 7.5f), lover (5, 6, 1.5f) }, -4.8f },
     } };
     return c;
 }
