@@ -20,6 +20,7 @@
 #include "../dsp/BlendSprings.h"
 #include "../dsp/Punkifier.h"
 #include "../dsp/ChainSaw.h"
+#include "../dsp/StarvedDrive.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -501,6 +502,17 @@ struct ChainSawVoice : Voice<ChainSawVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; OUT LEVEL 5 is about the bypassed level
+struct ChauffeurVoice : Voice<ChauffeurVoice>
+{
+    decade::StarvedDrive c;
+    static decade::StarvedDrive::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -654,6 +666,9 @@ const std::vector<PedalDef>& allPedals()
           { "saw_panel_jpg", "saw_panel_jpg", { { 161, 132, "saw_knob_jpg" }, { 240, 132, "saw_knob_jpg" }, { 320, 132, "saw_knob_jpg" }, { 399, 132, "saw_knob_jpg" } }, 72.0f, 66.0f,
             { { { 244, 204, 72, 32 }, "saw_old_jpg", true } }, { { 210, 204, 140, 32 } },
             { { 260, 43, 40, 30 }, "saw_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
+        { "CH0F3R", "Real valve overdrive on 28 volts", PedalKind::drive, { "OUT LEVEL", "HI", "LO", "VALVE DRIVE: first the op-amp pushes the valve, past the middle both give in" }, {}, { { 6, 5, 6, 5 }, {} }, make<ChauffeurVoice>,
+          { "chofer_panel_jpg", "chofer_panel_jpg", { { 148, 220, "chofer_knob_jpg" }, { 236, 220, "chofer_knob_jpg" }, { 324, 220, "chofer_knob_jpg" }, { 412, 220, "chofer_knob_jpg" } }, 72.0f, 66.0f, {}, {},
+            { { 356, 154, 24, 24 }, "chofer_led_on_jpg", true }, { 280, 514 } } },
     };
     return p;
 }

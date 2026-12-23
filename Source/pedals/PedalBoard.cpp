@@ -40,6 +40,7 @@ const PedalConfig& pedalConfig()
     static auto surf = [] (float gain, float blend, float tone) { return SlotSetting { pedalSolidSurf, true, { { gain, blend, tone }, { true } } }; };
     static auto hawk = [] (float punk, float slam, float spikes, float menace) { return SlotSetting { pedalMohawk, true, { { punk, slam, spikes, menace }, {} } }; };
     static auto saw = [] (float level, float low, float high, float dist, bool old = false) { return SlotSetting { pedalChainSaw, true, { { level, low, high, dist }, { old } } }; };
+    static auto drive = [] (float level, float hi, float lo, float valve) { return SlotSetting { pedalChauffeur, true, { { level, hi, lo, valve }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -193,6 +194,12 @@ const PedalConfig& pedalConfig()
         { "Scooped Garage", { saw (6, 9, 2, 6) }, -0.4f },
         { "Rusty Chain",   { saw (6, 4, 7, 2, true) }, -1 },
         { "Saw In The Can", { saw (5, 6, 7, 8), oil (7, 3, 6, 5, 4, true, false) }, -4 },
+        { "At Your Service", { drive (6, 5, 6, 5) }, 1.5f },
+        { "Sunday Drive",  { drive (7, 5.5f, 5, 2) }, 4.5f },
+        { "Night Shift",   { drive (6, 2.5f, 7, 6.5f) }, 0.7f },
+        { "Pedal To The Metal", { drive (6, 5, 8, 10) }, -2.2f },
+        { "Two Valves, One Road", { drive (5, 5, 6, 4), gold (6, 5, 10, true) }, 2.4f },
+        { "Singing In The Tunnel", { opto (6, 7.5f), drive (6, 5, 6, 7), oil (7, 4, 6, 6, 4, true, false) }, -7.9f },
     } };
     return c;
 }
