@@ -23,6 +23,7 @@ const PedalConfig& pedalConfig()
     static auto oil = [] (float echo, float reverb, float direct, float time, float oilHeat, bool isLong, bool isShort) { return SlotSetting { pedalOilCan, true, { { echo, reverb, direct, time, oilHeat }, { isLong, isShort } } }; };
     static auto springs = [] (float direct, float reverb, float dwell, float tension, float kick, bool old = false) { return SlotSetting { pedalSprings, true, { { direct, reverb, dwell, tension, kick }, { old, false, false } } }; };
     static auto opto = [] (float sustain, float level, float blend = 0, bool full = false) { return SlotSetting { pedalOpto, true, { { sustain, level, blend }, { full } } }; };
+    static auto slap = [] (float gain, float blend, float repeats = 0, int time = 1, bool filter = true) { return SlotSetting { pedalSlapBack, true, { { gain, blend, repeats }, { time == 0, time == 2, filter } } }; };      // time: 100, 65, 45
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
@@ -93,6 +94,11 @@ const PedalConfig& pedalConfig()
         { "Cold Morning",  { three (7, 10, 2) }, -4 },
         { "Paper Trumpet", { opto (6, 8), three (6, 8, 4) }, -9.5f },
         { "Three Volt Surf", { three (6, 9, 6), springs (5.5f, 6, 5, 5, 5) }, -10 },
+        { "Slap 78",       { slap (0, 5) }, 8.8f },
+        { "Rockabilly Chip", { slap (1.5f, 4.5f, 0, 0, false) }, 4.8f },
+        { "Tight Doubler", { slap (0, 5, 0, 2, false) }, 7.9f },
+        { "Gritty Repeats", { slap (4, 5.5f, 7, 0) }, -3.2f },
+        { "Mid Push Slap", { scream (3, 5, 7), slap (0, 4.5f, 1, 0, false) }, -0.1f },
         { "Angry Hornet",  { buzz (10, 5) }, 2.5f },
         { "Warm Nest",     { buzz (2, 7) }, 4.5f },
         { "London 1966",   { buzz (7, 6) }, 5.5f },

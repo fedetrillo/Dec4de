@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; }
+namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; bool hasInput2 (int m) { return m == echoes::mini || m == echoes::super62; } }
 
 EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
@@ -54,7 +54,7 @@ void EchoSuiteView::showMachine()
     auto& f = faces[(size_t) m];
     if (! f) { f = makeEchoFace (m, proc); f->setBounds (0, stage.getY() + (kStageH - f->height()) / 2, kW, f->height()); addChildComponent (*f); }
     for (auto& o : faces) if (o) o->setVisible (o == f);
-    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (m != echoes::ng4 && m != echoes::baby); repaint();
+    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (hasInput2 (m)); repaint();
 }
 void EchoSuiteView::machineMenu()
 {
@@ -81,7 +81,7 @@ void EchoSuiteView::timerCallback()
     auto v = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
     const bool sync = v ("sync") > 0.5f; division.setAlpha (sync ? 1.0f : 0.45f);
     length.setAlpha (sync && shown != echoes::mini ? 0.45f : 1.0f);
-    in2.setAlpha (shown == echoes::ng4 || shown == echoes::baby ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
+    in2.setAlpha (! hasInput2 (shown) ? 0.3f : v (shown == echoes::mini ? "mi_vol2" : "su_vol2") > 0.05f ? 1.0f : 0.6f);
 }
 
 void EchoSuiteView::paint (Graphics& g)
