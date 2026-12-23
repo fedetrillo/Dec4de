@@ -23,6 +23,7 @@
 #include "../dsp/StarvedDrive.h"
 #include "../dsp/MosDrive.h"
 #include "../dsp/BlackSheep.h"
+#include "../dsp/FrenchToast.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -600,6 +601,17 @@ struct BlackSheepVoice : Voice<BlackSheepVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in and out, as loud as the original
+struct FrenchToastVoice : Voice<FrenchToastVoice>
+{
+    decade::FrenchToast c;
+    static decade::FrenchToast::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -788,6 +800,11 @@ const std::vector<PedalDef>& allPedals()
           { "phase_panel_jpg", "phase_panel_jpg", { { 142, 162, "phase_speed_jpg", 0.0f, 88.0f }, { 106, 316, "phase_trim_jpg", 0.0f, 44.0f }, { 178, 316, "phase_trim_jpg", 0.0f, 44.0f } }, 88.0f, 76.0f,
             { { { 336, 128, 104, 216 }, "phase_medium_jpg", true }, { { 454, 128, 104, 216 }, "phase_fast_jpg", true } }, { { 344, 136, 88, 200 }, { 462, 136, 88, 200 } },
             { { 218, 128, 104, 216 }, "phase_slow_jpg", true }, { 270, 236 }, {}, { { 89, 445, 462, 56 }, "phase_window_jpg", 48 }, { 30, 0, 580, 700 }, {}, { 226, 136, 88, 200 } } },
+        { "T0RR1J4", "Fuzz with the octave above", PedalKind::octave, { "LEVEL", "DIST: how much fuzz; even at 0 there is some", "EQ: dark to bright, with the middle taken out half way" },
+          { "OCTAVE: up, the note an octave higher; clearest with one note at a time, past the 7th fret" }, { { 6.6f, 7, 5 }, { true } }, make<FrenchToastVoice>,
+          { "toast_panel_jpg", "toast_panel_jpg", { { 196, 88, "toast_knob_jpg" }, { 257, 118, "toast_knob_jpg" }, { 374, 90, "toast_knob_jpg" } }, 72.0f, 60.0f,
+            { { { 302, 90, 36, 62 }, "toast_octave_jpg", true } }, { { 296, 86, 46, 80 } },
+            { { 250, 190, 60, 64 }, "toast_on_jpg", true }, { 280, 520 }, {}, {}, { 50, 0, 460, 700 } } },
     };
     return p;
 }

@@ -49,6 +49,7 @@ const PedalConfig& pedalConfig()
     static auto sheep = [] (float sustain, float tone, float volume, float boost = 5, bool scoop = false, bool booster = false) { return SlotSetting { pedalBlackSheep, true, { { sustain, tone, volume, boost }, { scoop, booster } } }; };
     enum Key { slow, medium, fast };
     static auto trio = [] (Key key, float speed = 0, float depth = 5, float bias = 5) { return SlotSetting { pedalTriPhase, true, { { speed, depth, bias }, { key == medium, key == fast } } }; };
+    static auto toast = [] (float level, float dist, float eq, bool octave = true) { return SlotSetting { pedalFrenchToast, true, { { level, dist, eq }, { octave } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -254,6 +255,12 @@ const PedalConfig& pedalConfig()
         { "Lunar Orbit",   { trio (slow, 2.5f, 6, 7) }, 5 },
         { "Fuzz Eclipse",  { face (5, 9, 9, false), trio (slow) }, 8 },
         { "Dark Side",     { scream (5, 5, 7), trio (slow, 1, 7, 6), oil (7, 3, 6, 5, 4, true, false) }, -2.5f },
+        { "French Toast",  { toast (6.6f, 7, 5) }, 0 },
+        { "Burnt Toast",   { toast (5.2f, 10, 8) }, 0 },
+        { "Plain Bread",   { toast (6.9f, 7, 5, false) }, 0 },
+        { "Cinnamon Lead", { toast (7, 8, 3), slap (5, 4, 3, 0) }, -13 },
+        { "Dipped In Oil", { toast (7, 6, 6), oil (7, 3, 6, 5, 4, true, false) }, -7 },
+        { "Holy Week",     { toast (7, 7, 5), sole (2) }, -1.5f },
     } };
     return c;
 }
