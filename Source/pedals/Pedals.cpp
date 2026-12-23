@@ -37,6 +37,7 @@
 #include "../dsp/SquareWave.h"
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/ZipFilter.h"
+#include "../dsp/FootPhaser.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -461,6 +462,18 @@ struct ZipVoice : Voice<ZipVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the SWEEP light: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; between the notches it is as loud as the guitar, and the notches take some of it
+struct BarefootVoice : Voice<BarefootVoice>
+{
+    decade::FootPhaser c;
+    static decade::FootPhaser::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0 }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.8 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -703,6 +716,9 @@ const std::vector<PedalDef>& allPedals()
             { { { 110, 490, 32, 50 }, "zip_down_jpg", true }, { { 166, 490, 32, 50 }, "zip_trill_jpg", true }, { { 222, 490, 32, 50 }, "zip_quick_jpg", true }, { { 278, 490, 32, 50 }, "zip_low_jpg", true } },
             { { 100, 468, 52, 94 }, { 156, 468, 52, 94 }, { 212, 468, 52, 94 }, { 268, 468, 52, 94 } },
             { { 72, 322, 416, 114 }, "zip_valves_on_jpg", true }, { 372, 610 }, {}, { { 336, 492, 116, 46 }, "zip_lights_jpg", 9 }, { 66, 0, 428, 700 } } },
+        { "D3SC4LZ0", "Phaser with one knob and a bare foot", PedalKind::motion, { "RATE: from one sweep in five seconds to seven in one", "BIAS: the trimmer inside the original. Low, the sweep stays dark and rests; high, it stays bright" }, {}, { { 3, 5 }, {} }, make<BarefootVoice>,
+          { "sole_panel_jpg", "sole_panel_jpg", { { 442, 212, "sole_rate_jpg", 0.0f, 0.0f, { 412, 160, 60, 104 } }, { 374, 612, "sole_trim_jpg" } }, 44.0f, 44.0f, {}, {},
+            {}, { 262, 528 }, {}, { { 116, 340, 214, 306 }, "sole_glow_jpg", 8 }, { 80, 0, 408, 700 } } },
     };
     return p;
 }
