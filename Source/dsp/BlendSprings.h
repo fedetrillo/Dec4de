@@ -28,7 +28,7 @@ namespace decade
 class BlendSprings
 {
 public:
-    struct Params { double gain = 0.5, blend = 0.5, tone = 0.5; bool kill = false; };      // 0..1
+    struct Params { double gain = 0.5, blend = 0.5, tone = 0.5; bool kill = false; double dry = 1.0; };      // 0..1; dry: how much of the straight sound gets out, 1 = as it was
 
     void prepare (double sampleRate)
     {
@@ -52,6 +52,7 @@ public:
         shut += cut * ((want.kill ? 0.0 : 1.0) - shut);
         return stop (air.lowPass (kLast * (toDry * dryHp.highPass (e) + toWet * shut * wet)), 3.2, 9.0);
     }
+    SpringTank& springs() { return tank; }
     double coil() const { return amps; }            // for the test: the current in the tank
     double volts (const char* node) { return drive.nodeVoltage (node); }
 
@@ -74,9 +75,9 @@ private:
     void tune()
     {
         auto go = [this] (double& a, double b) { a = std::abs (b - a) < 1e-5 ? b : a + slew * (b - a); };
-        if (tick != 0) { go (p.gain, want.gain); go (p.blend, want.blend); go (p.tone, want.tone); }
+        if (tick != 0) { go (p.gain, want.gain); go (p.blend, want.blend); go (p.tone, want.tone); go (p.dry, want.dry); }
         const double hz = 1.0 / (2 * kPi), dry = 4.7e3 + 10e3 * p.blend, wet = 4.7e3 + 10e3 * (1.0 - p.blend);
-        inHp.setLowPass (rate, hz / (3.4e6 * 10e-9)); dryHp.setLowPass (rate, hz / (dry * 1e-6)); toDry = 10e3 / dry;
+        inHp.setLowPass (rate, hz / (3.4e6 * 10e-9)); dryHp.setLowPass (rate, hz / (dry * 1e-6)); toDry = 10e3 / dry * p.dry;
         const double low = 10e3 * p.gain, under = low * wet / (low + wet), all = 10e3 - low + under;      // GAIN with BLEND hanging from its wiper
         toWet = 10e3 / wet * under / all; backHp.setLowPass (fs, hz / (22e3 * 0.1e-6)); potHp.setLowPass (fs, hz / (all * 0.1e-6));
         // the recovery amplifier: 1 + Z / 1k8, Z being 12k beside 47n + (TONE // 4n7)
