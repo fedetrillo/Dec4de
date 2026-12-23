@@ -10,7 +10,7 @@ int main()
     s.set (p); s.prepare (fs); double rest = 0; for (int i = 0; i < 9600; ++i) rest = std::max (rest, std::abs (s.process (0)));
     auto v = [&] (int k, const char* n) { return -s.stage (k).nodeVoltage (n); };
     std::printf ("rest: supply %.2f V (11), TR1 collector %.2f, TR3 %.1f mA, middle of the pair %.2f (10), TR4 %.2f mA, TR2 collector %.2f, TR6 collector %.2f, output %.1e V\n",
-                 v (1, "v"), v (0, "c"), (v (1, "v") - v (1, "e")) / 0.015, v (1, "m"), (20 - v (1, "e4")) / 0.015, v (2, "c"), v (2, "rc"), rest);
+                 v (1, "v"), v (0, "c"), (v (1, "v") - v (1, "e")) / 0.015, v (1, "m"), (20 - v (1, "e4")) / 0.015, v (2, "c"), v (3, "c"), rest);
     for (double a : { 0.03, 0.06, 0.15, 0.3, 0.6 })
     {
         s.reset(); double lo[5], hi[5]; for (int k = 0; k < 5; ++k) { lo[k] = 1e9; hi[k] = -1e9; }

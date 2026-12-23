@@ -5,7 +5,7 @@
 //   2. here: a class like SurfMachine, a line at the END of Model, modelNames(), modelNotes() and makeMachines() (sessions store the order), and kindOf()
 //   3. ReverbSuiteProcessor.cpp: its parameters in addMachineParameters(), what they are at rest in neutral (model) and its presets
 //   4. ReverbFaces.cpp: its front, a BoxFace of up to 700 x 700 points (pictures at 2x), and its pictures in CMakeLists.txt (ReverbSuiteImg)
-// PRE-DELAY, TENSION, DECAY, SEND, KICK, DRY, MONO / STEREO and WIDTH come with the suite.
+// PRE-DELAY, TENSION, DECAY, SEND, KICK, DRY, MONO / STEREO and WIDTH come with the suite. It is a stereo plugin: every preset is in STEREO.
 // One without springs goes straight on Machine (as RoomMachine) and is of another Kind: it gets no SPRINGS column, so its front may be 980 wide.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
