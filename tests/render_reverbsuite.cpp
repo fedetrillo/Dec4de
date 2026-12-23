@@ -58,6 +58,8 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_adv.png"), [&] (Proc& p) { on (surf) (p); p.apvts.state.setProperty ("advOpen", true, nullptr); });
         shot (dir.getChildFile ("gui_faro.png"), on (faro));
         shot (dir.getChildFile ("gui_faro_locked.png"), [&] (Proc& p) { on (faro) (p); setP (p, "power", 0); setP (p, "fa_lock", 1); });
+        shot (dir.getChildFile ("gui_neptune.png"), on (neptune));
+        shot (dir.getChildFile ("gui_neptune_strong.png"), [&] (Proc& p) { on (neptune) (p); setP (p, "ne_strong", 1); setP (p, "ne_foot", 0); setP (p, "power", 0); });
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -147,6 +149,7 @@ int main (int argc, char** argv)
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
                                        { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
                                        { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } },
+                                       { neptune, 0, { { "ne_reverb", 212, 298, -60 }, { "ne_foot", 350, 610, 0 }, { "ne_strong", 84, 220, 0 }, { "power", 620, 300, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;

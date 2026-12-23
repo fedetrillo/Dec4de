@@ -601,6 +601,12 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/far_led.jpg
     Resources/reverbs/far_on.jpg
     Resources/reverbs/far_locked.jpg
+    Resources/pedals/nep_panel.jpg
+    Resources/pedals/nep_knob.jpg
+    Resources/pedals/nep_led_on.jpg
+    Resources/pedals/nep_wet_on.jpg
+    Resources/pedals/nep_power_on.jpg
+    Resources/pedals/nep_strong.jpg
     )
 set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

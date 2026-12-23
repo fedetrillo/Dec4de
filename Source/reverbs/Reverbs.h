@@ -13,6 +13,7 @@
 #include "../dsp/StageSprings.h"
 #include "../dsp/SuitcaseReverb.h"
 #include "../dsp/FarfisaSprings.h"
+#include "../dsp/CeramicSprings.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -26,6 +27,7 @@ enum Model
     suitcase,
     kicker,
     faro,
+    neptune,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -36,6 +38,7 @@ inline const juce::StringArray& modelNames()
         "M4L3T4",
         "SPR1NG K1CK",
         "F4R0",
+        "N3PTUN0",
     };
     return n;
 }
@@ -47,6 +50,7 @@ inline const juce::StringArray& modelNotes()
         "two valves in a box with a handle",
         "a stage reverb from a magazine, to play and to hit",
         "F4R0",
+        "N3PTUN0",
     };
     return n;
 }
@@ -61,6 +65,7 @@ inline Kind kindOf (int m)
         Kind::valves,
         Kind::transistors,
         Kind::transistors,
+        Kind::valves,
     };
     return k[m];
 }
@@ -211,6 +216,18 @@ private:
     std::atomic<float> *volume, *bass, *treble, *reverb, *lock;
 };
 
+class NeptuneMachine : public SpringMachine<decade::CeramicSprings>
+{
+public:
+    explicit NeptuneMachine (State& s) { reverb = s.getRawParameterValue ("ne_reverb"); strong = s.getRawParameterValue ("ne_strong"); foot = s.getRawParameterValue ("ne_foot"); }
+protected:
+    decade::CeramicSprings::Params params (const Common& c) const override { return { reverb->load() * 0.1, c.original, foot->load() > 0.5f, strong->load() > 0.5f }; }
+    double makeUp() const override { return 1.7; }
+    double kickWeight() const override { return 70.0; }           // what its far block hears is small
+private:
+    std::atomic<float> *reverb, *strong, *foot;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -219,6 +236,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<SuitcaseMachine> (s),
         std::make_unique<KickerMachine> (s),
         std::make_unique<FaroMachine> (s),
+        std::make_unique<NeptuneMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
