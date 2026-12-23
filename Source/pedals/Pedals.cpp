@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/BulbVibe.h"
 #include "../dsp/OctaveDivider.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
@@ -367,6 +368,18 @@ struct DiverVoice : Voice<DiverVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (c.process (1.5 * x[i]) / 1.5); }
 };
 
+// 0 dBFS = 0.5 V in
+struct ThrobVoice : Voice<ThrobVoice>
+{
+    decade::BulbVibe c;
+    static decade::BulbVibe::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return 0.875f * (float) c.glow(); }        // the bulb, up to the last picture of eight
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -472,6 +485,11 @@ const std::vector<PedalDef>& allPedals()
           { "sub_panel_jpg", "sub_panel_jpg", { { 200, 214, "sub_knob_direct_jpg" }, { 360, 214, "sub_knob_effect_jpg" }, { 280, 286, "sub_knob_track_jpg", 0.0f, 44.0f } }, 110.0f, 100.0f,
             { { { 244, 92, 72, 40 }, "sub_b_jpg", true } }, { { 240, 88, 80, 66 } },
             { { 400, 350, 40, 40 }, "sub_led_on_jpg", true }, { 280, 512 } } },
+        { "THR0B", "A bulb and four photocells, 1968", PedalKind::motion, { "VOLUME", "INTENSITY: how far the bulb swings", "SPEED: from one throb in three seconds to eight in one", "LAMP: how bright the bulb rests; dim is dark and slow to wake" }, { "CHORUS / VIBRATO" },
+          { { 7, 7, 4, 5 }, { false } }, make<ThrobVoice>,
+          { "throb_panel_jpg", "throb_panel_jpg", { { 132, 250, "throb_knob_jpg" }, { 432, 250, "throb_knob_jpg" }, { 432, 408, "throb_knob_jpg" }, { 590, 250, "throb_knob_lamp_jpg", 0.0f, 48.0f } }, 88.0f, 84.0f,
+            { { { 240, 216, 84, 56 }, "throb_vibrato_jpg", true } }, { { 190, 216, 184, 94 } },
+            { { 684, 228, 44, 44 }, "throb_led_on_jpg", true }, { 410, 562 }, {}, { { 534, 336, 212, 130 }, "throb_window_jpg", 8 }, { 0, 0, 820, 700 } } },
     };
     return p;
 }

@@ -123,7 +123,7 @@ private:
             for (int i = 0; i < 4; ++i) n[i] = (n[i] + dt / 0.012 * sees[i] * L) / (1.0 + dt / 0.012 * std::pow (std::max (n[i], 1e-6), 0.4));
         }
         double cell (int i) const { return held > 0 ? held : 1.0 / (n[i] / 4000.0 + 1.0 / 4e6); }
-        double glow() const { return std::clamp ((T - 900.0) / 1400.0, 0.0, 1.0); }
+        double glow() const { return std::clamp ((T - 1150.0) / 850.0, 0.0, 1.0); }
     };
     Pre pre; Phase st[4]; Lamp lfo; Params want, now; double rate = 48000, slow = 0, dcD = 0, dcW = 0, mix = 0, cross = 0.001, held = 0, r0[4] {}, r1[4] {}; int every = 0, phase = 0;
 };

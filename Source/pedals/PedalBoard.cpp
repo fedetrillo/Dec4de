@@ -28,6 +28,7 @@ const PedalConfig& pedalConfig()
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
     static auto sub = [] (float direct, float octave, float track = 6, bool b = true) { return SlotSetting { pedalDiver, true, { { direct, octave, track }, { b } } }; };
+    static auto throb = [] (float volume, float intensity, float speed, float lamp = 5, bool vibrato = false) { return SlotSetting { pedalThrob, true, { { volume, intensity, speed, lamp }, { vibrato } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -116,6 +117,12 @@ const PedalConfig& pedalConfig()
         { "Only The Deep", { sub (0, 10) }, 11 },
         { "Lost Sonar",    { sub (3, 9, 0) }, 8 },
         { "Eighties Dive", { opto (6, 7.5f), sub (5, 8) }, -3 },
-        { "Torpedo Fuzz",  { sub (4, 8), rat (6, 5, 5) }, -3 } } };
+        { "Torpedo Fuzz",  { sub (4, 8), rat (6, 5, 5) }, -3 },
+        { "Slow Throb",    { throb (8, 7, 3) }, 6 },
+        { "Church Chorale", { throb (8, 5, 7, 6) }, 6 },
+        { "Seasick Bulb",  { throb (8, 10, 6.5f, 5, true) }, 5 },
+        { "Dying Filament", { throb (8, 10, 2, 2.5f) }, 6 },
+        { "Fuzz On The Moon", { face (5, 9, 9, false), throb (7, 8, 3.5f) }, 9 },
+        { "Pulse And Oil", { throb (7, 8, 5), oil (7, 5, 6, 6, 4, true, false) }, 6 } } };
     return c;
 }
