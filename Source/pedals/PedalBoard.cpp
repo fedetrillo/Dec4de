@@ -44,6 +44,7 @@ const PedalConfig& pedalConfig()
     static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static auto zip = [] (float master, float res, float freq, float sens, float drive, float gain, bool down = false, bool trill = false, bool quick = false, bool low = false) { return SlotSetting { pedalZip, true, { { res, freq, sens, master, drive, gain }, { down, trill, quick, low } } }; };
     static auto fly = [] (float range, float q, float trim, bool quick = false, bool low = false) { return SlotSetting { pedalFly, true, { { range, q, trim }, { quick, low } } }; };
+    static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -222,6 +223,13 @@ const PedalConfig& pedalConfig()
         { "Low Waist",     { fly (7, 8, 5, false, true) }, 5.7f },
         { "Rubber Band",   { fly (8, 5, 3, true, true) }, 4.6f },
         { "Fuzz In The Pocket", { hug (5, 6, 5), fly (4, 6, 6) }, -7 },
+        { "Heel And Toe",  { beat (5.1f, 4, 7, 0, true, true) }, 0 },
+        { "Flamenco Fuzz", { beat (4.6f, 4, 6, 0, true, false) }, 0 },
+        { "Boots On Wood", { beat (6.2f, 4, 8, 0, true, false, 0) }, 0 },
+        { "Castanets",     { beat (4.7f, 4, 8, 0, true, false, 2) }, 0 },
+        { "Talking Heels", { beat (5.8f, 1, 8, 9, true, true) }, 0 },
+        { "Clean Steps",   { beat (5, 1.5f, 5, 8, false, true) }, 6 },
+        { "Cocked Heel",   { beat (5.4f, 6.5f, 10, 0, true, true, 2) }, 0 },
     } };
     return c;
 }
