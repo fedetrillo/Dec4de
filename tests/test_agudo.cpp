@@ -1,6 +1,6 @@
 // 4GUD0 Y GR4V3 circuit checks: idle point, tone, power, feedback, both channels, bias drift, sample rate, abuse, speed.
 //   g++ -O3 -std=c++17 -fno-math-errno -ffp-contract=fast tests/test_agudo.cpp -o test_agudo
-//   test_agudo curves: gain (dB) and distortion at the settings that were compared with ngspice (within 0.6 dB to 5 kHz)
+//   test_agudo curves: gain (dB) and distortion at the settings that were compared with ngspice (within 0.2 dB to 1 kHz, 1.1 dB at 5 kHz)
 #include "../Source/dsp/AgudoAmp.h"
 #include <chrono>
 #include <cstdio>
