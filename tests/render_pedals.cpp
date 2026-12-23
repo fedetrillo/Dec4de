@@ -106,6 +106,15 @@ int main (int argc, char** argv)
         }
         printf ("switches the mouse can reach: %d of %d\n", found, all);
     }
+    if (PedalProcessor().config.fixed == 0)
+    {   // a slider that goes sideways stays under the mouse: dragged half its way to the right
+        PedalProcessor p; p.putPedal (0, pedalClanger); auto* v = p.apvts.getParameter (PedalProcessor::id (0, "k2")); v->setValueNotifyingHost (0.2f); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Slider* sl = nullptr;
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Slider*> (&c); b != nullptr && b->getTooltip().startsWith ("PITCH")) sl = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+        const auto& n = allPedals()[pedalClanger - 1].look.knobs[1]; const auto now = juce::Time::getCurrentTime(); const auto from = sl->getLocalBounds().getCentre().toFloat(), to = from.translated (0.5f * n.travel * (float) sl->getWidth() / (n.travel + 60.0f), 0);
+        auto ev = [&] (juce::Point<float> at, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, sl, sl, now, from, now, 1, moved); };
+        sl->setPopupDisplayEnabled (false, false, nullptr);      // no desktop here to show it on
+        const bool there = ed->getComponentAt (ed->getLocalPoint (sl, from.toInt())) == sl; sl->mouseDown (ev (from, false)); sl->mouseDrag (ev (to, true)); sl->mouseUp (ev (to, true)); printf ("sideways slider: %s, from 2.0 to %.1f (7.0 wanted)\n", there ? "the mouse finds it" : "NOT THERE", 10.0f * v->getValue());
+    }
     {   // the window: any size keeps the shape and is remembered with the session; a pedal is dragged right at 75 %
         PedalProcessor p; fresh (p, p.config.slots > 1 ? 1 : 0); bool ok = true;
         {

@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/RingMod.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 0.5 V in; VOLUME in the middle is about the bypassed level
+struct ClangerVoice : Voice<ClangerVoice>
+{
+    decade::RingMod c;
+    static decade::RingMod::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (0.7 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,11 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "CL4NG3R", "Ring modulator", PedalKind::motion, { "VOLUME: also how hard it is driven", "PITCH: of the oscillator", "MODULATION: from your guitar to only what the ring makes of it", "SQUELCH: how loud you must play to open it", "TOUCH: your playing raises the pitch" },
+          { "PITCH RANGE: up, 200 Hz to 2.5 kHz; down, 20 to 220 Hz", "MODULATE" }, { { 5, 5, 8, 3.5f, 0 }, { true, true } }, make<ClangerVoice>,
+          { "clang_panel_jpg", "clang_panel_jpg", { { 218, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 450, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 682, 150, "clang_cap_jpg", 150, 0.0f, {}, true }, { 326, 542, "clang_knob_squelch_jpg" }, { 574, 542, "clang_knob_touch_jpg" } }, 64.0f, 58.0f,
+            { { { 140, 490, 64, 112 }, "clang_low_jpg", false }, { { 696, 490, 64, 112 }, "clang_off_jpg", false } }, { { 140, 490, 120, 112 }, { 640, 490, 120, 112 } },
+            { { 428, 476, 44, 44 }, "clang_led_on_jpg", true }, { 450, 570 }, {}, {}, { 70, 0, 760, 700 } } },
     };
     return p;
 }

@@ -27,6 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    static auto clang = [] (float volume, float pitch, float modulation, bool high, float touch = 0, float squelch = 3.5f) { return SlotSetting { pedalClanger, true, { { volume, pitch, modulation, squelch, touch }, { high, true } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +111,12 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Broken Bells",  { clang (7, 6, 10, true) }, 6 },
+        { "Robot Riff",    { clang (8, 1.5f, 10, false) }, 5 },
+        { "Radio Between Stations", { clang (7, 8, 6, true) }, 1 },
+        { "Fast Shiver",   { clang (7, 0, 5, false) }, 5 },
+        { "Falling Metal", { clang (7, 1, 8, true, 7) }, 2 },
+        { "Clang In Oil",  { clang (5, 4, 7, true), oil (8, 5.5f, 6, 5, 4, true, false) }, 2 } } };
     return c;
 }
