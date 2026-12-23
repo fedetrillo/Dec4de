@@ -884,7 +884,7 @@ if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderEchoSuite PRODUCT_NAME "RenderEchoSuite")
     target_sources(RenderEchoSuite PRIVATE tests/render_echosuite.cpp ${ECHO_SOURCES})
     target_compile_options(RenderEchoSuite PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderEchoSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 3CH0")
+    target_compile_definitions(RenderEchoSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 3CH0")
     target_link_libraries(RenderEchoSuite PRIVATE EchoSuiteImg EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSportsman PRODUCT_NAME "RenderSportsman")

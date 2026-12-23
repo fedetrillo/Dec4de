@@ -246,7 +246,10 @@ void MiniKnob::paint (Graphics& g)
     drawTracked (g, label, r.removeFromTop (14.0f), ui::Fonts::get().interBold (big ? 11.0f : 10.0f), 0.14f, Justification::centred);
     g.setColour (Colour (0xffd6d7d9));
     g.setFont (ui::Fonts::get().interMed (big ? 12.0f : 11.0f));
-    g.drawText (param != nullptr ? param->getCurrentValueAsText() : String(), r.removeFromBottom (15.0f), Justification::centred, false);
+    String value = param != nullptr ? param->getCurrentValueAsText() : String();
+    if (GlyphArrangement::getStringWidth (g.getCurrentFont(), value) > r.getWidth() - 2.0f)      // narrow (the EQ bands): the unit goes, not the end of the text
+        value = value.replace (" kHz", "k").replace (" Hz", {}).replace (" dB", {});
+    g.drawText (value, r.removeFromBottom (15.0f), Justification::centred, false);
 }
 
 // ============================================================ FaceKnob

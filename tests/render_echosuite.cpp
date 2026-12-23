@@ -150,6 +150,25 @@ int main (int argc, char** argv)
         if (prog != 20) continue;
         setP (p, "sync", 1); const float was = p.apvts.getRawParameterValue ("div")->load(); mouse (300, 340, 100, 10); printf ("mouse on the needle in SYNC: division %.0f -> %.0f\n", was, p.apvts.getRawParameterValue ("div")->load());
     }
+    for (const bool late : { false, true })
+    {   // a host that gives less room than asked for, during the call or a moment later (as in render_suite.cpp): all of the window has to be in it, and shutting the drawer gives the size back
+        struct Host : juce::Component, juce::Timer
+        {
+            void childBoundsChanged (juce::Component*) override { if (inside) return; if (late) { startTimer (60); return; } answer (false); }
+            void timerCallback() override { stopTimer(); answer (true); }
+            void answer (bool tell) { const juce::ScopedValueSetter<bool> guard (inside, true); setSize (juce::jmin (1000, ed->getWidth()), juce::jmin (640, ed->getHeight())); if (tell) ed->setBounds (getLocalBounds()); }
+            juce::AudioProcessorEditor* ed = nullptr; bool late = false, inside = false;
+        };
+        Proc p; Host host; host.late = late; std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<EchoSuiteEditor&> (*ed);
+        e.setScale (0.7f); host.ed = ed.get(); host.setSize (ed->getWidth(), ed->getHeight()); host.addAndMakeVisible (*ed);
+        auto wait = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (900); };
+        auto tab = [&e] { for (auto* c : e.view.getChildren()) if (auto* b = dynamic_cast<AdvancedTab*> (c)) b->onClick(); };
+        auto fits = [&] { const auto v = e.getLocalArea (&e.view, e.view.getLocalBounds()); return host.getLocalBounds().expanded (1).contains (ed->getBounds()) && ed->getLocalBounds().expanded (1).contains (v); };
+        wait(); const int w = ed->getWidth(), h = ed->getHeight(); bool ok = fits();
+        for (int k = 0; k < 2; ++k) { tab(); wait(); printf ("ADVANCED open in 1000 x 640: window %d x %d, scale %.3f\n", ed->getWidth(), ed->getHeight(), e.getScale()); ok = ok && fits() && e.getScale() > 0.4f; tab(); wait(); ok = ok && fits() && std::abs (ed->getWidth() - w) <= 1 && std::abs (ed->getHeight() - h) <= 1; }
+        host.removeChildComponent (ed.get()); ed.reset(); juce::PropertiesFile prefs (suite::settingsFile()); prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
+        printf ("the window fits, host answers %s: %s\n", late ? "late" : "at once", ok ? "ok" : "CUT");
+    }
     {   // INSTR. 2 of the SUP3R 62 hears the side-chain
         for (int src : { 0, 1 })
         {
