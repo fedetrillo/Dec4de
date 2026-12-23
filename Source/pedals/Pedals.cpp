@@ -44,6 +44,7 @@
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
+#include "../dsp/QuackFilter.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -538,6 +539,18 @@ struct BonfireVoice : Voice<BonfireVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; at GAIN 7 and LEVEL 4 a pick peaks near full scale. Neither LP nor HP is BP
+struct QuackVoice : Voice<QuackVoice>
+{
+    decade::QuackFilter c;
+    static decade::QuackFilter::Params params (const Controls& k) { using Q = decade::QuackFilter; return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0] ? Q::low : k.sw[1] ? Q::high : Q::band, k.sw[2], k.sw[3] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) c.process (0.5 * x[i]); }
+    float turn() const override { return 0.888f * (float) c.opened(); }        // the bill: eight of its nine pictures, so that it never comes round
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -838,6 +851,12 @@ const std::vector<PedalDef>& allPedals()
         { "H0GU3R4", "An electric guitar turned acoustic", PedalKind::dynamics, { "LEVEL", "BODY: the wood, three resonances of the box", "TOP: the strings. More air is less pick", "MODE: standard, jumbo, enhance, piezo" }, {}, { { 5, 5, 5, 0 }, {} }, make<BonfireVoice>,
           { "fire_panel_jpg", "fire_panel_jpg", { { 161, 142, "fire_knob_jpg" }, { 240, 142, "fire_knob_jpg" }, { 320, 142, "fire_knob_jpg" }, { 399, 142, "fire_knob_mode_jpg" } }, 72.0f, 66.0f, {}, {},
             { { 260, 46, 40, 34 }, "fire_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
+        { "CU4C", "Envelope filter with a lamp, 1972", PedalKind::motion, { "PEAK: how sharp it is", "GAIN: how far your playing opens it, and how loud", "SWEEP: the lamp, inside the original; how high it goes", "LEVEL: the original has none" },
+          { "MODE: LP, everything under the peak", "MODE: HP, everything over the peak", "RANGE: HIGH", "DRIVE: DOWN, it starts open and your playing closes it" }, { { 6, 7, 3, 3.6f }, {} }, make<QuackVoice>,
+          { "quack_panel_jpg", "quack_panel_jpg", { { 186, 220, "quack_knob_jpg" }, { 186, 338, "quack_knob_jpg" }, { 140, 546, "quack_trim_jpg", 0.0f, 44.0f }, { 420, 546, "quack_trim_jpg", 0.0f, 44.0f } }, 86.0f, 84.0f,
+            { { { 140, 62, 92, 90 }, "quack_lp_jpg", true }, { { 140, 62, 92, 90 }, "quack_hp_jpg", true }, { { 326, 176, 90, 42 }, "quack_high_jpg", true }, { { 326, 250, 90, 42 }, "quack_down_jpg", true } },
+            { { 134, 44, 34, 108 }, { 204, 44, 34, 108 }, { 280, 176, 182, 42 }, { 266, 250, 196, 42 } }, { { 326, 324, 90, 42 }, "quack_on_jpg", true }, { 280, 576 }, { { 0, "MODE: BP, only what is around the peak", { 168, 44, 36, 108 } } },
+            { { 340, 40, 108, 92 }, "quack_bill_jpg", 9 }, { 66, 0, 428, 700 } } },
     };
     return p;
 }

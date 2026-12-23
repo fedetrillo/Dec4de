@@ -52,6 +52,7 @@ const PedalConfig& pedalConfig()
     static auto toast = [] (float level, float dist, float eq, bool octave = true) { return SlotSetting { pedalFrenchToast, true, { { level, dist, eq }, { octave } } }; };
     static auto lover = [] (float color, float range, float rate, bool matrix = false) { return SlotSetting { pedalMistress, true, { { color, range, rate }, { matrix } } }; };
     static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
+    static auto quack = [] (float peak, float gain, float sweep, float level, int mode = 1, bool high = false, bool down = false) { return SlotSetting { pedalQuack, true, { { peak, gain, sweep, level }, { mode == 0, mode == 2, high, down } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -277,6 +278,13 @@ const PedalConfig& pedalConfig()
         { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, -5.5f },
         { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 4 },
         { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, -2 },
+        { "Duck Walk",     { quack (6, 7, 3, 3.6f) }, 0 },
+        { "Low Pond",      { quack (7, 7, 3, 3.1f, 0) }, 0 },
+        { "Backwards Bill", { quack (6, 7, 2, 5.5f, 0, false, true) }, 0 },
+        { "Thin Feathers", { quack (5, 6.5f, 1, 4.5f, 2) }, 0 },
+        { "High Flyer",    { quack (7, 7, 1, 3.1f, 1, true) }, 0 },
+        { "Rubber Duck",   { quack (9.5f, 6.5f, 3, 2.8f) }, 0 },
+        { "Angry Goose",   { hug (5, 6, 5), quack (6, 5.5f, 4, 3.5f, 0) }, 4 },
     } };
     return c;
 }
