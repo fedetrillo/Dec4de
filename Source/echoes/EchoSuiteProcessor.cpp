@@ -137,7 +137,7 @@ void echoes::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudio
     knob ("ng_strength", "NG4 Reverb Control", 5.5f); knob ("ng_duration", "NG4 Reverb Duration", 5); knob ("ng_echotone", "NG4 Tone Control", 9);
 
     knob ("eb_record", "B4BY Record", 5); knob ("eb_repeats", "B4BY Repeats", 4); knob ("eb_echo", "B4BY Echo", 6); knob ("eb_tone", "B4BY Tone", 9);
-    NormalisableRange<float> ms (100.0f, 500.0f, 0.1f); ms.setSkewForCentre (223.6f);
+    NormalisableRange<float> ms ((float) decade::EcoBaby::kMinMs, (float) decade::EcoBaby::kMaxMs, 0.1f); ms.setSkewForCentre (122.5f);
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "eb_time", 1 }, "B4BY Head Distance", ms, (float) decade::EcoBaby::kStockMs,
         AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
 

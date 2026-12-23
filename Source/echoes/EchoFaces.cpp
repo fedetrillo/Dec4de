@@ -203,7 +203,7 @@ public:
         lever (72, 334, "Power off: the untouched input goes through (ADVANCED and OUTPUT stay on)", "power"); lever (72, 440, "Tape motor (MOTOR below): off, the tape runs down and the echo dies with it", "tape");
         lever (1130, kY, "The machine's pedal (SEND below): off = no echo", "send");
         needle.arm = picture ("baby_needle_png"); needle.setBounds (Rectangle<int> (340, 216).withPosition (130, 294)); addAndMakeVisible (needle);
-        needle.setTooltip ("Head distance: slides the playback head along the tape, 100 to 500 ms. The red mark is our guess of where it stood (263 ms). In SYNC it steps through the divisions");
+        needle.setTooltip ("Head distance: slides the playback head along the tape, 30 to 500 ms. The red mark is our guess of where it stood (263 ms). In SYNC it steps through the divisions");
     }
     int height() const override { return 540; }
     void tick() override
@@ -212,8 +212,8 @@ public:
         const float was = eye; eye = jmax (proc.recLevel.load(), eye * 0.88f); if (std::abs (was - eye) > 0.002f) repaint (glass.toNearestInt().expanded (3));
         String d; const auto t = timesText (d); if (t != shownText || d != shownDivision) { shownText = t; shownDivision = d; repaint (plate.toNearestInt()); }
         // the head goes where the needle says; the wheels turn with the tape
-        const float ms = proc.headMs[0].load(), at = jlimit (100.0f, 500.0f, on ("sync") || ! on ("long") ? ms : ms / echotime::kLong);
-        if (std::abs (at - shownMs) > 0.2f) { shownMs = shownMs == 0.0f || std::abs (at - shownMs) < 0.5f ? at : shownMs + (at - shownMs) * 0.45f; needle.angle = swing (shownMs); needle.repaint(); repaint (240, 60, 390, 70); }
+        const float ms = proc.headMs[0].load(), at = jlimit (kMin, kMax, on ("sync") || ! on ("long") ? ms : ms / echotime::kLong);
+        if (std::abs (at - shownMs) > 0.2f) { shownMs = shownMs == 0.0f || std::abs (at - shownMs) < 0.5f ? at : shownMs + (at - shownMs) * 0.45f; needle.angle = swing (shownMs); needle.repaint(); repaint (190, 60, 440, 70); }
         speed += ((on ("tape") && on ("power") ? 1.0f : 0.0f) - speed) * 0.12f;
         if (speed > 0.01f) { turn = std::fmod (turn + 0.23f * speed, MathConstants<float>::twoPi); for (auto c : wheels) repaint (Rectangle<float> (60, 60).withCentre (c).toNearestInt()); }
         if (on ("power") != powered) { powered = on ("power"); repaint(); }
@@ -223,7 +223,7 @@ public:
         g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
         if (! powered) g.drawImage (panelDown.getClippedImage (lamp * 2), lamp.toFloat());
         for (auto c : wheels) g.drawImageTransformed (wheel, AffineTransform::translation (-0.5f * (float) wheel.getWidth(), -0.5f * (float) wheel.getHeight()).scaled (0.5f).rotated (turn).translated (c.x, c.y));
-        const auto h = Rectangle<float> ((float) head.getWidth() * 0.5f, (float) head.getHeight() * 0.5f).withCentre ({ 175.0f + 0.8f * shownMs, kHeadY });
+        const auto h = Rectangle<float> ((float) head.getWidth() * 0.5f, (float) head.getHeight() * 0.5f).withCentre ({ 221.0f + 0.753f * (shownMs - kMin), kHeadY });
         g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (h.reduced (9, 12).translated (4, 5), 4.0f); g.setOpacity (1.0f); g.drawImage (head, h);
         if (powered)
         {   // the magic eye: two bars that grow until they meet
@@ -240,8 +240,9 @@ public:
         g.setFont (F.interBold (shownDivision.isEmpty() ? 24.0f : 18.0f)); g.drawText (shownText, r, Justification::centred);
     }
 private:
-    static constexpr float kY = 384.0f, kHeadY = 288.5f - 28.0f - 86.0f;
-    static float place (float ms) { return std::log (ms / 100.0f) / std::log (5.0f); }
+    static constexpr float kY = 384.0f, kMin = (float) decade::EcoBaby::kMinMs, kMax = (float) decade::EcoBaby::kMaxMs, kHeadY = 288.5f - 28.0f - 86.0f;
+    static float place (float ms) { return std::log (ms / kMin) / std::log (kMax / kMin); }
+    static float msAt (float p) { return kMin * std::pow (kMax / kMin, jlimit (0.0f, 1.0f, p)); }
     static float swing (float ms) { return degreesToRadians (-52.0f + 104.0f * place (ms)); }
     void lever (float x, float y, const char* tip, const char* id) { key (Rectangle<float> (x > 1000 ? 110.0f : 48.0f, 78).withCentre ({ x, y }), tip, [this, id] { return ! on (id); }, [this, id] { toggle (id); }); }
 
@@ -264,11 +265,11 @@ private:
         void mouseDrag (const MouseEvent& e) override
         {
             if (synced) div.setValueAsPartOfGesture ((float) roundToInt (jlimit (0.0f, 1.0f, at (e)) * (float) (echotime::kDivs - 1)));
-            else time.setValueAsPartOfGesture (100.0f * std::pow (5.0f, jlimit (0.0f, 1.0f, at (e) + grab)));
+            else time.setValueAsPartOfGesture (msAt (at (e) + grab));
         }
         void mouseUp (const MouseEvent&) override { (synced ? div : time).endGesture(); }
         void mouseDoubleClick (const MouseEvent&) override { if (! face.on ("sync")) time.setValueAsCompleteGesture ((float) decade::EcoBaby::kStockMs); }
-        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { if (! face.on ("sync")) time.setValueAsCompleteGesture (100.0f * std::pow (5.0f, jlimit (0.0f, 1.0f, place (face.value ("eb_time")) + w.deltaY * 0.25f))); }
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { if (! face.on ("sync")) time.setValueAsCompleteGesture (msAt (place (face.value ("eb_time")) + w.deltaY * 0.25f)); }
         static float at (const MouseEvent& e) { const auto d = e.position - pivot(); return (radiansToDegrees (std::atan2 (d.x, jmax (1.0f, -d.y))) + 52.0f) / 104.0f; }
         BabyFace& face; ParameterAttachment time, div; Image arm; float angle = 0.0f, grab = 0.0f; bool synced = false;
     } needle;
@@ -393,6 +394,7 @@ public:
         turn = std::fmod (turn + 0.118f * speed * fast, 1.0f);      // a third of a turn: the disc looks the same three times round
         if (const int f = (int) (turn * 16.0f) % 16; f != frame) { frame = f; repaint (window.toNearestInt()); }
         if (now != lit) { lit = now; repaint (440, 20, 440, 230); }
+        if (const int in = (on ("tape") ? 1 : 0) | (on ("send") ? 2 : 0) | (on ("power") ? 4 : 0); in != working) { working = in; repaint (550, 262, 220, 60); }
         if (on ("power") != powered) { powered = on ("power"); repaint(); }
     }
     void paint (Graphics& g) override
@@ -413,6 +415,21 @@ public:
         if (shownDivision.isNotEmpty()) { g.setFont (F.interBold (13.0f)); g.drawText (shownDivision, r.removeFromTop (17), Justification::centred); }
         g.setFont (F.interBold (shownText.length() < 9 && shownDivision.isEmpty() ? 23.0f : shownText.length() < 18 ? 15.0f : 12.0f)); g.drawText (shownText, r, Justification::centred);
     }
+    // the three keys are lamps too: lit while what they switch is on, dark while it is not
+    void paintOverChildren (Graphics& g) override
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto cap = Rectangle<float> (59, 39).withCentre ({ 592.0f + 68.0f * (float) k, 295.0f });
+            if (powered && ((working >> k) & 1) != 0)
+            {
+                g.setGradientFill (ColourGradient (Colour (0xd0ffb52e), cap.getCentre(), Colour (0x90ff8a10), cap.getTopLeft(), true)); g.fillRoundedRectangle (cap, 3.0f);
+                g.setGradientFill (ColourGradient (Colour (0x90fff2c0), cap.getCentre(), Colour (0x00fff2c0), cap.getCentre().translated (24, 0), true)); g.fillRoundedRectangle (cap, 3.0f);
+                g.setColour (Colour (0x30ffa820)); g.drawRoundedRectangle (cap.expanded (2.5f), 5.0f, 4.0f);
+            }
+            else { g.setColour (Colours::black.withAlpha (0.62f)); g.fillRoundedRectangle (cap.expanded (1.0f), 3.0f); }
+        }
+    }
 private:
     struct Finger : Component, SettableTooltipClient
     {
@@ -422,7 +439,7 @@ private:
         void mouseUp (const MouseEvent&) override { hold.setValueAsPartOfGesture (0.0f); hold.endGesture(); }
         ParameterAttachment hold;
     } finger;
-    static constexpr float kY = 426.0f; Image disc; int frame = 0, lit = 0; float turn = 0.0f, speed = 0.0f, eye = 0.0f;
+    static constexpr float kY = 426.0f; Image disc; int frame = 0, lit = 0, working = -1; float turn = 0.0f, speed = 0.0f, eye = 0.0f;
     const Rectangle<float> window { 476, 68, 368, 180 }, glass { 626, 372, 68, 68 }, plate { 126, 102, 158, 48 };
 };
 

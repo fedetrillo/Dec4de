@@ -61,6 +61,8 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_slap_off.png"), [] (Proc& p) { p.setCurrentProgram (33); setP (p, "power", 0); setP (p, "send", 0); });
         shot (dir.getChildFile ("gui_disc.png"), [] (Proc& p) { p.setCurrentProgram (38); });
         shot (dir.getChildFile ("gui_disc_sync.png"), [] (Proc& p) { p.setCurrentProgram (39); setP (p, "sync", 1); });
+        shot (dir.getChildFile ("gui_disc_keys.png"), [] (Proc& p) { p.setCurrentProgram (36); setP (p, "tape", 0); });
+        shot (dir.getChildFile ("gui_baby_30.png"), [] (Proc& p) { p.setCurrentProgram (20); setP (p, "eb_time", 30); });
         shot (dir.getChildFile ("gui_disc_off.png"), [] (Proc& p) { p.setCurrentProgram (36); setP (p, "power", 0); });
         shot (dir.getChildFile ("gui_siren.png"), [] (Proc& p) { p.setCurrentProgram (48); });
         shot (dir.getChildFile ("gui_siren_sync.png"), [] (Proc& p) { p.setCurrentProgram (52); });
