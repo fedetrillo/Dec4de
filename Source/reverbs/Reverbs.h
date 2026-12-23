@@ -12,6 +12,7 @@
 #include "../dsp/BlendSprings.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/SuitcaseReverb.h"
+#include "../dsp/FarfisaSprings.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -24,6 +25,7 @@ enum Model
     surf,
     suitcase,
     kicker,
+    faro,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -33,6 +35,7 @@ inline const juce::StringArray& modelNames()
         "S0L1D SURF",
         "M4L3T4",
         "SPR1NG K1CK",
+        "F4R0",
     };
     return n;
 }
@@ -43,6 +46,7 @@ inline const juce::StringArray& modelNotes()
         "ten transistors that push a current into the springs",
         "two valves in a box with a handle",
         "a stage reverb from a magazine, to play and to hit",
+        "F4R0",
     };
     return n;
 }
@@ -55,6 +59,7 @@ inline Kind kindOf (int m)
         Kind::rooms,
         Kind::transistors,
         Kind::valves,
+        Kind::transistors,
         Kind::transistors,
     };
     return k[m];
@@ -193,6 +198,19 @@ private:
     std::atomic<float> *direct, *reverb, *dwell, *old, *kill;
 };
 
+class FaroMachine : public SpringMachine<decade::FarfisaSprings>
+{
+public:
+    explicit FaroMachine (State& s) { volume = s.getRawParameterValue ("fa_volume"); bass = s.getRawParameterValue ("fa_bass"); treble = s.getRawParameterValue ("fa_treble"); reverb = s.getRawParameterValue ("fa_reverb"); lock = s.getRawParameterValue ("fa_lock"); }
+protected:
+    decade::FarfisaSprings::Params params (const Common& c) const override { return { volume->load() * 0.1, bass->load() * 0.1, treble->load() * 0.1, reverb->load() * 0.1, c.original, lock->load() > 0.5f, 0.5 }; }      // an organ gave it 60 mV: full scale is a quarter of a volt here
+    double makeUp() const override { return 1.0; }
+    double kickWeight() const override { return 15.0; }
+    void stretch (decade::FarfisaSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, other); if (lock->load() > 0.5f) e.springs().ring (0.3); }      // held springs do not ring
+private:
+    std::atomic<float> *volume, *bass, *treble, *reverb, *lock;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -200,6 +218,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<SurfMachine> (s),
         std::make_unique<SuitcaseMachine> (s),
         std::make_unique<KickerMachine> (s),
+        std::make_unique<FaroMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

@@ -120,6 +120,19 @@ public:
 private:
     SpringWindow springs;
 };
+
+class FaroFace : public BoxFace
+{
+public:
+    explicit FaroFace (ReverbSuiteProcessor& p) : BoxFace (p, "far_panel_jpg", { 0, 0, 420, 700 })
+    {
+        struct { const char *id, *tip; } k[] { { "fa_volume", "Volume: at the way out, after everything else" }, { "fa_bass", "Bass" }, { "fa_treble", "Treble" }, { "fa_reverb", "Reverb: how much of the springs joins the straight sound" } };
+        for (int i = 0; i < 4; ++i) knob (k[i].id, "far_knob_jpg", 84.0f + 84.0f * (float) i, 460, 70, k[i].tip);
+        lamp ("far_locked_jpg", { 64, 252, 74, 96 }, [this] { return on ("fa_lock"); }); lamp ("far_on_jpg", { 142, 534, 36, 52 }, [this] { return on ("power"); }); lamp ("far_led_jpg", { 122, 618, 48, 48 }, [this] { return on ("power"); });
+        press ({ 62, 240, 86, 118 }, "Locked: the lever that holds the springs still to carry the box. No reverb", [this] { toggle ("fa_lock"); });
+        press ({ 140, 530, 40, 60 }, "Off: the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -129,6 +142,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::faro:     return std::make_unique<FaroFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
