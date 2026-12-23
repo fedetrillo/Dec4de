@@ -19,7 +19,8 @@ private:
     struct Hit : juce::Button { Hit() : juce::Button ("hit") { setClickingTogglesState (true); } std::function<void()> changed; void paintButton (juce::Graphics&, bool, bool) override {} void buttonStateChanged() override { if (changed) changed(); } };
     juce::Rectangle<float> place (juce::Rectangle<float> stage) const { return stage.translated (-part.getX(), -part.getY()) * scale; }
     const PedalDef& def; juce::Rectangle<float> part; float scale = 1.0f;     // part: what is seen of the stage
-    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led, spin; float turned = 0.0f; juce::Random dice;
+    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led, led2, spin; float turned = 0.0f; juce::Random dice;
+    bool between() const { const auto& l = def.look; return l.turns.second >= 0 && ! switches[l.levers[0].first]->getToggleState() && ! switches[l.levers[0].first + 1]->getToggleState(); }      // its two sounds take turns
     juce::Rectangle<float> knobArea (size_t) const;    // of the stage: where it is drawn, all its way if it is a slider
     juce::OwnedArray<Film> knobs; juce::OwnedArray<Hit> switches; Hit foot; juce::OwnedArray<Hit> places;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> knobAtt; juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> buttonAtt;
@@ -36,13 +37,15 @@ public:
     SizeButton sizeBtn;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void openMenu (int slot, bool ofPresets = false) { if (ofPresets) slots[slot]->presetMenu(); else slots[slot]->menu(); }      // the pedals to choose from, or the presets of the one there
 private:
     struct SlotView : juce::Component
     {
         SlotView (PedalWindow&, int); void paint (juce::Graphics&) override; void resized() override;
         void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override;
-        void menu(); void show (int type); void follow();
+        void menu(); void presetMenu(); void showPreset(); void show (int type); void follow();
         PedalWindow& ed; int index, type = -1, downX = 0, atX = 0; bool dragging = false; std::unique_ptr<PedalView> view; juce::TextButton remove { "x" };
+        suite::Picker presets { "This pedal's previous preset", "This pedal's next preset", "This pedal's own presets: the rest of the board stays as it is" }; int shown = -2; juce::String last;
     };
     void timerCallback() override; void showPreset(); void presetMenu(); void layBoard();
     PedalProcessor& proc; DecadeLookAndFeel lnf;

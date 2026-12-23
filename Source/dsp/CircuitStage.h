@@ -191,6 +191,14 @@ public:
         ports.push_back (r);
     }
 
+    // PNP transistor between NPNs (a circuit that is all PNP is simulated as its mirror image instead): the same two junctions, turned round.
+    void addPNP (const std::string& b, const std::string& c, const std::string& e,
+                 double Is, double betaF, double betaR, double n = 1.0, double Vt = 0.02585)
+    {
+        addNPN (b, c, e, Is, betaF, betaR, n, Vt);
+        for (size_t k = ports.size() - 2; k < ports.size(); ++k) { std::swap (ports[k].a, ports[k].b); for (auto& i : ports[k].inj) i.second = -i.second; }
+    }
+
     // N-channel MOSFET, square law from cutoff through triode: the current is f(Vgate - Vsource) - f(Vgate - Vdrain) with
     // f(v) = beta / 2 * (v - Vth)^2 above threshold, rounded off below it. No gate current, no body diode.
     void addNMOS (const std::string& g, const std::string& d, const std::string& s, double beta, double Vth, double n = 1.6, double Vt = 0.02585)
@@ -573,9 +581,10 @@ private:
             vPrev[(size_t) m] = z1;
             v[(size_t) m] = g;
         }
-        for (int it = 0; it < 100; ++it)
+        for (int it = 0; it < 200; ++it)
         {
             iters = it + 1;
+            if (it == 60) for (int m = 0; m < M; ++m) v[(size_t) m] = vPrev[(size_t) m];      // going round in circles: again from the last solution, in half steps
             for (int m = 0; m < M; ++m)
                 portEval (ports[(size_t) m], v[(size_t) m], vf[m], dvf[m], cur[(size_t) m], di[m]);
             double err = 0.0;
@@ -598,7 +607,7 @@ private:
             {
                 const auto& pt = ports[(size_t) m];
                 const double zo = v[(size_t) m];
-                double zn = zo - dz[m];
+                double zn = zo - (it < 60 ? 1.0 : 0.5) * dz[m];
                 if (pt.type == Port::Square)
                     zn = std::clamp (zn, zo - 1.0, zo + 1.0);
                 else if (pt.type != Port::OpAmp)
@@ -641,7 +650,11 @@ private:
         }
     }
 
+#ifdef CIRCUITSTAGE_PORTS      // a test that solves a whole pedal at once
+    static constexpr int kMaxPorts = CIRCUITSTAGE_PORTS;
+#else
     static constexpr int kMaxPorts = 16;
+#endif
 
     static void invertSmall (std::vector<double>& A, int n)
     {
