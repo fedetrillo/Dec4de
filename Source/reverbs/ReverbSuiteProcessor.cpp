@@ -27,35 +27,34 @@ namespace
         using namespace reverbs;
         static const std::vector<Preset> all = []
         {
-            const float roomGain[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
             std::vector<Preset> v;
-            for (size_t i = 0; i < VrEngine::presets().size(); ++i)       // those of V1NT4GE R00M, as they are there
+            for (size_t i = 0; i < VrEngine::presets().size(); ++i)       // those of V1NT4GE R00M, as they are there: they were already alike
             {
-                const auto& p = VrEngine::presets()[i]; Preset q { p.name, room, roomGain[i], {} };
+                const auto& p = VrEngine::presets()[i]; Preset q { p.name, room, 0, {} };
                 for (auto& [id, value] : p.values) q.values.push_back ({ juce::String ("vr_") + id, value });
                 v.push_back (q);
             }
             for (const auto& p : std::vector<Preset> {
                 { "Solid Surf",       surf, 0, {} },
-                { "Silver Room",      surf, 0, { {"sf_gain",5},{"sf_blend",3},{"sf_tone",3} } },
-                { "Big Wave",         surf, 0, { {"sf_gain",10},{"sf_blend",8},{"sf_tone",8} } },
-                { "Two Tanks Wide",   surf, 0, { {"sf_gain",8},{"sf_blend",6},{"outmode",STEREO},{"width",1.4f},{"predelay",18} } },
-                { "Fog Bank",         surf, 0, { {"sf_gain",10},{"sf_blend",9},{"sf_tone",1},{"outmode",STEREO},{"decay",9},{"tension",2},{"predelay",45} } },
-                { "Springs On A Send", surf, 0, { {"sf_gain",10},{"sf_blend",10},{"sf_tone",6},{"dry",OFF},{"outmode",STEREO} } },
+                { "Silver Room",      surf, -0.5f, { {"sf_gain",5},{"sf_blend",3},{"sf_tone",3} } },
+                { "Big Wave",         surf, -6, { {"sf_gain",10},{"sf_blend",8},{"sf_tone",8} } },
+                { "Two Tanks Wide",   surf, -2.5f, { {"sf_gain",8},{"sf_blend",6},{"outmode",STEREO},{"width",1.4f},{"predelay",18} } },
+                { "Fog Bank",         surf, -4.5f, { {"sf_gain",10},{"sf_blend",9},{"sf_tone",1},{"outmode",STEREO},{"decay",9},{"tension",2},{"predelay",45} } },
+                { "Springs On A Send", surf, -8, { {"sf_gain",10},{"sf_blend",10},{"sf_tone",6},{"dry",OFF},{"outmode",STEREO} } },
 
-                { "Sixty Six",        suitcase, 0, {} },
-                { "Beach Luggage",    suitcase, 0, { {"ma_intensity",8.5f},{"ma_normal",4} } },
-                { "Mike Jack",        suitcase, 0, { {"ma_intensity",6.5f},{"ma_normal",4},{"ma_mike",1} } },
+                { "Sixty Six",        suitcase, -0.5f, {} },
+                { "Beach Luggage",    suitcase, -5, { {"ma_intensity",8.5f},{"ma_normal",4} } },
+                { "Mike Jack",        suitcase, -6, { {"ma_intensity",6.5f},{"ma_normal",4},{"ma_mike",1} } },
                 { "Small Compartment", suitcase, 0, { {"ma_intensity",8},{"ma_normal",5.5f},{"ma_dwell",4},{"decay",1.5f},{"tension",8},{"outmode",STEREO} } },
-                { "Two Suitcases",    suitcase, 0, { {"ma_intensity",7.5f},{"outmode",STEREO},{"dry",CLEAN},{"predelay",25},{"width",1.3f} } },
-                { "Lost Luggage",     suitcase, 0, { {"ma_intensity",10},{"dry",OFF},{"outmode",STEREO},{"decay",8},{"tension",3} } },
+                { "Two Suitcases",    suitcase, -3.5f, { {"ma_intensity",7.5f},{"outmode",STEREO},{"dry",CLEAN},{"predelay",25},{"width",1.3f} } },
+                { "Lost Luggage",     suitcase, -9, { {"ma_intensity",10},{"dry",OFF},{"outmode",STEREO},{"decay",8},{"tension",3} } },
 
-                { "Stage Center",     kicker, 0, {} },
-                { "Anderton 76",      kicker, 0, { {"ki_reverb",7},{"ki_dwell",5},{"ki_old",1} } },
-                { "Drip Drop",        kicker, 0, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
-                { "Loose Coils",      kicker, 0, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
-                { "Tight Room",       kicker, 0, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1},{"outmode",STEREO} } },
-                { "Thunder Sheet",    kicker, 0, { {"ki_direct",0},{"ki_reverb",9},{"ki_dwell",8},{"tension",1},{"decay",10},{"kickamt",10},{"outmode",STEREO},{"width",1.5f} } } })
+                { "Stage Center",     kicker, 0.5f, {} },
+                { "Anderton 76",      kicker, -4.5f, { {"ki_reverb",7},{"ki_dwell",5},{"ki_old",1} } },
+                { "Drip Drop",        kicker, -8.5f, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
+                { "Loose Coils",      kicker, -7, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
+                { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1},{"outmode",STEREO} } },
+                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"outmode",STEREO},{"width",1.5f} } } })
                 v.push_back (p);
             return v;
         }();
