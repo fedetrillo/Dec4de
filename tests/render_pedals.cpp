@@ -180,6 +180,7 @@ int main (int argc, char** argv)
         PedalProcessor p; fresh (p, p.config.slots > 1 ? 1 : 0); bool ok = true;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<PedalEditor&> (*ed); const int w = juce::roundToInt (0.75 * e.view.getWidth());
+            juce::Thread::sleep (650);      // a size that comes right after opening is the host's answer, not a choice
             ed->setSize (w, juce::roundToInt (0.75 * e.view.getHeight())); ok = std::abs (e.getScale() - 0.75f) < 2.0e-3f;
             if (p.config.slots > 1)
             {
