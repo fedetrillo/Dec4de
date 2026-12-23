@@ -17,6 +17,7 @@
 #include "MiniSpeaker.h"
 #include "SpeakerDrive.h"
 #include "SpectraAmp.h"
+#include "TriunfoAmp.h"
 
 namespace decade
 {
@@ -31,13 +32,14 @@ public:
               headphones,      // none at all: the headphone output of the R0CK 4CE, as it is (not in the menu, CAB off does the same)
               direct,          // the same, for the preamps that carry their own speaker voicing (PS4-1, S4NS CL4SSIC)
               spectra2x15,
+              triunfo3x10,     // three 10 x 6" ellipticals
               kCount };
 
     static const char* name (int id)
     {
         static const char* n[kCount] { "Amp's own", "2\" HON3Y", "5\" P1GNO1SE", "6\"", "8\"", "10\"", "12\"", "Your IR",
             "15\" THUND3R", "2x12\" SP0RTSM4N", "2x12\" SUPR3M", "8\" DIC4DE", "8\" DIC4DE original", "6.5\" M4H4FF4Y", "Oval G2S7", "TUB3 II speaker sim", "4MPER phone",
-            "1x12\"", "2x12\"", "4x12\"", "4x12\" V30", "Bass 1x15\"", "Bass 2x10\"", "Bass 4x10\"", "Bass 8x10\"", "4MPER earpiece", "headphone output", "line output", "2x15\" SP3CTR4" };
+            "1x12\"", "2x12\"", "4x12\"", "4x12\" V30", "Bass 1x15\"", "Bass 2x10\"", "Bass 4x10\"", "Bass 8x10\"", "4MPER earpiece", "headphone output", "line output", "2x15\" SP3CTR4", "3x10x6\" TR1UNF0" };
         return id >= 0 && id < kCount ? n[id] : "-";
     }
 
@@ -55,6 +57,7 @@ public:
             case in10: return { 95.0, 1.05 };
             case thunder15: return { 65.0, 1.0 };
             case spectra2x15: return { 55.0, 0.75 };
+            case triunfo3x10: return { 100.0, 0.8 };
             case sportsman2x12: case suprem2x12: case open2x12: return { 85.0, 0.8 };
             case closed4x12: case closed4x12v30: return { 100.0, 0.65 };
             case bass1x15: return { 50.0, 0.9 };
@@ -69,7 +72,7 @@ public:
     static const std::vector<Group>& groups()      // the order of the menu
     {
         static const std::vector<Group> g {
-            { "ORIGINAL SPEAKERS", { thunder15, spectra2x15, sportsman2x12, suprem2x12, decade8, decade8stock, mahaffay65, pig5, g257oval, mini2, tube2sim, amper, earpiece } },
+            { "ORIGINAL SPEAKERS", { thunder15, spectra2x15, sportsman2x12, suprem2x12, triunfo3x10, decade8, decade8stock, mahaffay65, pig5, g257oval, mini2, tube2sim, amper, earpiece } },
             { "GUITAR CABS",       { open1x12, open2x12, closed4x12, closed4x12v30 } },
             { "SINGLE SPEAKERS",   { in6, in8, in10, in12 } },
             { "BASS CABS",         { bass1x15, bass2x10, bass4x10, bass8x10 } } };
@@ -114,6 +117,7 @@ private:
             case ir: break;      // the convolution keeps running on from wherever it was; the crossfade covers it
             case thunder15: thunder.prepare (fs); break;
             case spectra2x15: spectra.prepare (fs); break;
+            case triunfo3x10: triunfo.prepare (fs); break;
             case sportsman2x12: sportsman.prepare (fs); break;
             case suprem2x12: suprem.prepare (fs); break;
             case decade8: dic.prepare (fs); break;
@@ -138,6 +142,7 @@ private:
             case in6: case in8: case in10: case in12: each (plain[id - in6], in, out, n); break;
             case thunder15: each (thunder, in, out, n); break;
             case spectra2x15: each (spectra, in, out, n); break;
+            case triunfo3x10: each (triunfo, in, out, n); break;
             case sportsman2x12: each (sportsman, in, out, n); break;
             case suprem2x12: each (suprem, in, out, n); break;
             case decade8: each (dic, in, out, n); break;
@@ -165,7 +170,7 @@ private:
     float fade = 1.0f;
     juce::HeapBlock<float> tmp;
     MiniSpeaker mini; PignoseSpeaker pig; CabVoicing plain[4];
-    ThunderSpeaker thunder; SpectraSpeaker spectra; SportsmanSpeaker sportsman; SupremSpeaker suprem;
+    ThunderSpeaker thunder; SpectraSpeaker spectra; TriunfoSpeaker triunfo; SportsmanSpeaker sportsman; SupremSpeaker suprem;
     DecadeSpeaker dic; DecadeSpeakerStock dicStock; MahaffaySpeaker mahaffay; G257Speaker g257;
     Tube2SpeakerSim tube2; AmperSpeaker phone; AmperEarpiece ear;
     GuitarCab12 twelve[4]; BassCabVoicing bass[4];
