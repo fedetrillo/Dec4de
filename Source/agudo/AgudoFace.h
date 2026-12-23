@@ -20,7 +20,7 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 
-// 4GUD0 Y GR4V3's front: a worn black panel in three boxes, BASS and NORMAL channel and the power switch, over the hexagon
+// TR3BØL 50's front: a worn black panel in three boxes, BASS and NORMAL channel and the power switch, over the hexagon
 // cloth. The jacks are where the guitar goes; with both channels in use a lead joins the second jack of BASS to NORMAL.
 class AgudoFace : public AmpFace
 {

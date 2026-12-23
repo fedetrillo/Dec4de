@@ -126,7 +126,7 @@ void SuiteView::showAmp()
     if (a == shown) return;
     shown = a;
     const auto& def = proc.config.amps[(size_t) a];
-    ampBar.show (def.name, gallery.isVisible());
+    ampBar.show (String::fromUTF8 (def.name), gallery.isVisible());
     face = def.makeFace (proc.apvts, def.prefix, proc.supplyOf (a));
     {
         auto& voice = proc.voiceOf (a);
@@ -154,7 +154,7 @@ void SuiteView::showAmp()
 void SuiteView::setGallery (bool open)
 {
     if (open) gallery.open (shown); else gallery.setVisible (false);
-    ampBar.show (proc.config.amps[(size_t) shown].name, open);
+    ampBar.show (String::fromUTF8 (proc.config.amps[(size_t) shown].name), open);
     if (tuner.isOpen()) tuner.big.toFront (false);
 }
 
