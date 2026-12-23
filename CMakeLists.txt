@@ -491,8 +491,10 @@ set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
     Source/suite/ColiseumEntry.cpp
     Source/coliseum/ColiseumFace.cpp
     Source/suite/FuturamaEntry.cpp
-    Source/futurama/FuturamaFace.cpp)
-set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg)
+    Source/futurama/FuturamaFace.cpp
+    Source/suite/BarbaraEntry.cpp
+    Source/barbara/BarbaraFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg BarbaraImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -789,6 +791,12 @@ juce_add_binary_data(FuturamaImg HEADER_NAME FuturamaImg.h NAMESPACE FuturamaImg
     Resources/futurama/jack1.jpg
     Resources/futurama/jack2.jpg)
 set_target_properties(FuturamaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(BarbaraImg HEADER_NAME BarbaraImg.h NAMESPACE BarbaraImg SOURCES
+    Resources/barbara/panel.jpg
+    Resources/barbara/knob.jpg
+    Resources/barbara/sw.jpg
+    Resources/barbara/led.jpg)
+set_target_properties(BarbaraImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
     Resources/sinmarc/panel.jpg
@@ -837,6 +845,7 @@ juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/sb.jpg
     Resources/suite/cl.jpg
     Resources/suite/fu.jpg
+    Resources/suite/br.jpg
     Resources/suite/mv.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

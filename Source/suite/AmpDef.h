@@ -96,3 +96,4 @@ AmpDef sinmarcAmp();
 AmpDef siberiaAmp();
 AmpDef coliseumAmp();
 AmpDef futuramaAmp();
+AmpDef barbaraAmp();
