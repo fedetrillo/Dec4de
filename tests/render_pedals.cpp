@@ -105,6 +105,29 @@ int main (int argc, char** argv)
             }
         }
         printf ("switches the mouse can reach: %d of %d\n", found, all);
+        int feet = 0, pads = 0, clicked = 0;     // and its footswitch turns it off and on again, clicked anywhere on the pad it is drawn as
+        for (size_t t = 0; t < allPedals().size(); ++t)
+        {
+            const auto& l = allPedals()[t].look; if (l.foot.isOrigin()) continue;
+            p.putPedal (0, (int) t + 1); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Button* foot = nullptr; ++feet;
+            std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == "Footswitch" && foot == nullptr) foot = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+            const auto want = l.footArea(); const auto part = l.part; auto* view = foot != nullptr ? foot->getParentComponent() : nullptr; bool ok = view != nullptr; if (! l.pad.isEmpty()) ++pads;
+            for (float u : { 0.04f, 0.5f, 0.96f }) for (float v : { 0.04f, 0.5f, 0.96f }) if (ok)
+            {
+                const float k = (float) view->getWidth() / part.getWidth(); const auto at = (want.getRelativePoint (u, v) - part.getPosition()) * k; const auto now = juce::Time::getCurrentTime();
+                if (ed->getComponentAt (ed->getLocalPoint (view, at.toInt())) != foot) { ok = false; printf ("%s: at %.2f, %.2f of its pad there is something else\n", allPedals()[t].name, u, v); break; }
+                const auto in = foot->getLocalPoint (view, at); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), in, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, foot, foot, now, in, now, 1, false);
+                auto* on = p.apvts.getParameter (PedalProcessor::id (0, "on")); const float was = on->getValue(); juce::Component& c = *foot; c.mouseDown (e); c.mouseUp (e); if (std::abs (on->getValue() - was) < 0.5f) { ok = false; printf ("%s: the click does nothing\n", allPedals()[t].name); }
+            }
+            if (ok)      // and off it is the guitar, on it is not
+            {
+                juce::AudioBuffer<float> tone (1, 24064); for (int i = 0; i < tone.getNumSamples(); ++i) tone.setSample (0, i, 0.2f * std::sin (0.0288f * (float) i)); float far[2];
+                for (int w = 0; w < 2; ++w) { p.apvts.getParameter (PedalProcessor::id (0, "on"))->setValueNotifyingHost ((float) w); p.setPlayConfigDetails (2, 2, 48000, 256); p.prepareToPlay (48000, 256); const auto r = run (p, tone); const int L = p.getLatencySamples(); far[w] = 0; for (int i = 4800; i < 24000; ++i) far[w] = juce::jmax (far[w], std::abs (r.out.getSample (0, i) - tone.getSample (0, i - L))); }
+                if (far[0] > 1.0e-4f || far[1] < 1.0e-3f) { ok = false; printf ("%s: off it differs from the input by %g, on by %g\n", allPedals()[t].name, far[0], far[1]); }
+            }
+            clicked += ok;
+        }
+        printf ("footswitches that work, wherever they are clicked: %d of %d (%d of them pads)\n", clicked, feet, pads);
     }
     if (PedalProcessor().config.fixed == 0)
     {   // a slider that goes sideways stays under the mouse: dragged half its way to the right

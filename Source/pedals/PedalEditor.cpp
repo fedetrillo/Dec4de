@@ -68,7 +68,7 @@ void PedalView::resized()
     }
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
     for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (k % 3 == 2 ? l.levers[(size_t) k / 3].off : l.switchHit[(size_t) (l.levers[(size_t) k / 3].first + k % 3)]).getSmallestIntegerContainer());
-    foot.setBounds (place (Rectangle<float> (80, 80).withCentre (l.foot)).getSmallestIntegerContainer());
+    foot.setBounds (place (l.footArea()).getSmallestIntegerContainer());
 }
 void PedalView::setTurn (float t)
 {

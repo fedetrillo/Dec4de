@@ -35,6 +35,8 @@ struct PedalLook
     struct Spin { juce::Rectangle<float> at; const char* strip = nullptr; int frames = 0; } spin {};    // pictures of a light at each place of its turn, drawn while the pedal is on
     juce::Rectangle<float> part { 86, 0, 388, 700 };      // what the board shows of the stage, as high as its slot: a wider part makes a wider pedal
     struct Arcs { juce::Rectangle<float> room; juce::Point<float> top; float rx = 0, ry = 0; juce::Point<float> balls[2]; } arcs {};      // the window of the Tesla coil: its toroid, and the balls it strikes. Its spin picture is the window lit
+    juce::Rectangle<float> pad {};      // a footswitch that is drawn as a pad: all of it is clicked, not only the usual 80 x 80 around foot
+    juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
 // The menu groups the pedals by these, in this order and in columns; the names are in Pedals.cpp. Where a pedal stands in allPedals() does not matter here
