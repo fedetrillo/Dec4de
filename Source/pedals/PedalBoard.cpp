@@ -53,6 +53,7 @@ const PedalConfig& pedalConfig()
     static auto lover = [] (float color, float range, float rate, bool matrix = false) { return SlotSetting { pedalMistress, true, { { color, range, rate }, { matrix } } }; };
     static auto fire = [] (float body, float top, int mode = 0, float level = 5) { return SlotSetting { pedalBonfire, true, { { level, body, top, mode == 3 ? 10.0f : mode * 3.33f }, {} } }; };      // mode: standard, jumbo, enhance, piezo
     static auto quack = [] (float peak, float gain, float sweep, float level, int mode = 1, bool high = false, bool down = false) { return SlotSetting { pedalQuack, true, { { peak, gain, sweep, level }, { mode == 0, mode == 2, high, down } } }; };
+    static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -285,6 +286,13 @@ const PedalConfig& pedalConfig()
         { "High Flyer",    { quack (7, 7, 1, 3.1f, 1, true) }, 0 },
         { "Rubber Duck",   { quack (9.5f, 6.5f, 3, 2.8f) }, 0 },
         { "Angry Goose",   { hug (5, 6, 5), quack (6, 5.5f, 4, 3.5f, 0) }, 4 },
+        { "Heel And Toe",  { beat (5.1f, 4, 7, 0, true, true) }, 0 },
+        { "Flamenco Fuzz", { beat (4.6f, 4, 6, 0, true, false) }, 0 },
+        { "Boots On Wood", { beat (6.2f, 4, 8, 0, true, false, 0) }, 0 },
+        { "Castanets",     { beat (4.7f, 4, 8, 0, true, false, 2) }, 0 },
+        { "Talking Heels", { beat (5.8f, 1, 8, 9, true, true) }, 0 },
+        { "Clean Steps",   { beat (5, 1.5f, 5, 8, false, true) }, 6 },
+        { "Cocked Heel",   { beat (5.4f, 6.5f, 10, 0, true, true, 2) }, 0 },
     } };
     return c;
 }

@@ -45,6 +45,7 @@
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
 #include "../dsp/QuackFilter.h"
+#include "../dsp/DoubleBeat.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -481,6 +482,18 @@ struct BarefootVoice : Voice<BarefootVoice>
     float turn() const override { return 0.874f * (float) c.swing(); }        // the foot glows with the sweep: up to the last picture of eight
 };
 
+// 0 dBFS = 0.5 V in, and out: with both its switches out it is a wire
+struct DoubleBeatVoice : Voice<DoubleBeatVoice>
+{
+    decade::DoubleBeat c;
+    static decade::DoubleBeat::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0], k.sw[1], k.sw[2] ? decade::DoubleBeat::sine : k.sw[3] ? decade::DoubleBeat::spikes : decade::DoubleBeat::square }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return (float) c.pushed(); }
+};
+
 // The same filter as it was in 1977: without valves, and with no more volume than the drawing gives
 struct FlyVoice : Voice<FlyVoice>
 {
@@ -857,6 +870,11 @@ const std::vector<PedalDef>& allPedals()
             { { { 140, 62, 92, 90 }, "quack_lp_jpg", true }, { { 140, 62, 92, 90 }, "quack_hp_jpg", true }, { { 326, 176, 90, 42 }, "quack_high_jpg", true }, { { 326, 250, 90, 42 }, "quack_down_jpg", true } },
             { { 134, 44, 34, 108 }, { 204, 44, 34, 108 }, { 280, 176, 182, 42 }, { 266, 250, 196, 42 } }, { { 326, 324, 90, 42 }, "quack_on_jpg", true }, { 280, 576 }, { { 0, "MODE: BP, only what is around the peak", { 168, 44, 36, 108 } } },
             { { 340, 40, 108, 92 }, "quack_bill_jpg", 9 }, { 66, 0, 428, 700 } } },
+        { "Z4P4T34D0", "Fuzz and wah of the seventies", PedalKind::motion, { "PEDAL: heel to toe", "SUSTAIN: from fuzzy to very fuzzy", "OUT LEVEL: of the fuzz; 10 is the drawing, and very loud", "TOUCH: your playing pushes the pedal down" },
+          { "FUZZ: out, the guitar goes by it", "WAH: the original's is under the toe of the treadle", "TONE: round, hardly an edge", "TONE: only the edges" }, { { 4, 7, 5, 0 }, { true, true, false, false } }, make<DoubleBeatVoice>,
+          { "beat_panel_jpg", "beat_panel_jpg", { { 199, 322, "beat_treadle_jpg", 0.0f, 0.0f, { 56, 6, 286, 632 } }, { 419, 164, "beat_knob_jpg" }, { 419, 263, "beat_knob_jpg" }, { 391, 474, "beat_touch_jpg", 0.0f, 36.0f } }, 74.0f, 70.0f,
+            { { { 441, 538, 28, 28 }, "beat_fuzz_on_jpg", true }, { { 435, 428, 28, 28 }, "beat_wah_on_jpg", true }, { { 383, 345, 72, 62 }, "beat_sine_jpg", true }, { { 383, 345, 72, 62 }, "beat_spikes_jpg", true } },
+            { { 372, 526, 100, 98 }, { 424, 426, 50, 80 }, { 368, 324, 34, 82 }, { 436, 324, 34, 82 } }, {}, {}, { { 2, "TONE: everything the fuzz makes", { 402, 324, 34, 82 } } }, {}, { 40, 0, 482, 700 } } },
     };
     return p;
 }
