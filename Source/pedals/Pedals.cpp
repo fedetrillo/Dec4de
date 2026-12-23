@@ -7,6 +7,7 @@
 #include "../dsp/SlapBack.h"
 #include "../dsp/BuzzTone.h"
 #include "../dsp/FuzzWahRepeat.h"
+#include "../dsp/OctaveDivider.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -355,6 +356,17 @@ struct BopWahVoice : Voice<BopWahVoice>
     float turn() const override { return (float) c.pushed(); }
 };
 
+// 0 dBFS = 1.5 V in, as hot as a humbucker: the detector stumbles on weak notes
+struct DiverVoice : Voice<DiverVoice>
+{
+    decade::OctaveDivider c;
+    static decade::OctaveDivider::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (c.process (1.5 * x[i]) / 1.5); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -456,6 +468,10 @@ const std::vector<PedalDef>& allPedals()
           { "bop_panel_jpg", "bop_panel_jpg", { { 280, 436, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 176, 244, 520 } }, { 128, 504, "bop_knob_balance_jpg" }, { 432, 504, "bop_knob_speed_jpg" }, { 400, 136, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
             { { { 110, 562, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 562, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 560, 58, 106 }, { 406, 560, 58, 106 } },
             { { 138, 114, 44, 44 }, "bop_led_on_jpg", true }, { 280, 136 } } },
+        { "SUBM4R1N0", "The octave below, by a divider", PedalKind::octave, { "DIRECT LEVEL: about 6 is as loud as the guitar", "OCTAVE LEVEL", "TRACK: how much treble the divider is spared; 0 is the drawing" }, { "POLARITY: B, the other side of the note is counted; try it if the octave stumbles" }, { { 5.5f, 8, 6 }, {} }, make<DiverVoice>,
+          { "sub_panel_jpg", "sub_panel_jpg", { { 200, 214, "sub_knob_direct_jpg" }, { 360, 214, "sub_knob_effect_jpg" }, { 280, 286, "sub_knob_track_jpg", 0.0f, 44.0f } }, 110.0f, 100.0f,
+            { { { 244, 92, 72, 40 }, "sub_b_jpg", true } }, { { 240, 88, 80, 66 } },
+            { { 400, 350, 40, 40 }, "sub_led_on_jpg", true }, { 280, 512 } } },
     };
     return p;
 }
