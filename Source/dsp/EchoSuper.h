@@ -75,6 +75,7 @@ namespace echosuper
     struct Deck
     {
         double fs = 96000.0, h = 1.0 / 96000.0, motor = 1.0, cms = 44.0, speed = 44.0, S = 0.0, stopped = 0.0, stretch = 1.0, p1 = 0.1, p2 = 0.4, p3 = 0.7;
+        double loop = kLoop;                                          // cm
         double drop = 1.0, dropTo = 1.0, dropT = 0.0, splice = 0.0;
         bool dirty = false;
         OnePole d1, d2; tape::Noise n, rnd;
@@ -92,7 +93,7 @@ namespace echosuper
             motor = std::clamp (motor + (on ? 1.0 / 0.15 : -1.0 / 0.35) / fs, 0.0, 1.0);
             auto osc = [this] (double& p, double hz) { p += hz / fs; if (p >= 1.0) p -= 1.0; return std::sin (2.0 * kPi * p); };
             const double d = d2.lowPass (d1.lowPass (n.next())) * std::sqrt (fs / 1.2) * 0.9;
-            const double w = 0.45 * osc (p1, cms / kLoop) + 0.30 * osc (p2, cms * 0.105) + 0.08 * osc (p3, 24.9) + 0.35 * std::clamp (d, -2.0, 2.0);
+            const double w = 0.45 * osc (p1, cms / loop) + 0.30 * osc (p2, cms * 0.105) + 0.08 * osc (p3, 24.9) + 0.35 * std::clamp (d, -2.0, 2.0);
             speed = motor * motor * (3.0 - 2.0 * motor) * cms * (1.0 + 0.01 * (wow * 1.2 + wear * 0.5) * w);
             stretch += (str - stretch) * 7.0 / fs;
             if (speed >= 0.4) { S += speed * h; stopped = 0.0; dirty = true; return false; }
@@ -111,7 +112,7 @@ namespace echosuper
                 if (dropTo < 1.0) { dropTo = 1.0; dropT = (0.05 + 1.6 * r) * (1.3 - wear); }
                 else { dropTo = 1.0 - wear * (0.15 + 0.65 * r); dropT = 0.008 + 0.05 * r; }
             }
-            if (splice > kLoop) { splice = 0.0; dropTo = 1.0 - 0.6 * wear; dropT = 0.012; }
+            if (splice > loop) { splice = 0.0; dropTo = 1.0 - 0.6 * wear; dropT = 0.012; }
             drop += (dropTo - drop) * 250.0 / fs;
             return drop;
         }

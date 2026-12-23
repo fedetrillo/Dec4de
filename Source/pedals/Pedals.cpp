@@ -4,6 +4,7 @@
 #include "../dsp/StageSprings.h"
 #include "../dsp/OptoComp.h"
 #include "../dsp/ThreeVolt.h"
+#include "../dsp/SlapBack.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -318,6 +319,17 @@ struct ThreeVoltVoice : Voice<ThreeVoltVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; 1.9 makes BLEND in the middle as loud as the input. The switch closed is 45 ms; 100 is the reissue's
+struct SlapBackVoice : Voice<SlapBackVoice>
+{
+    decade::SlapBack c;
+    static decade::SlapBack::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.sw[0] ? 100.0 : k.sw[1] ? 45.0 : 65.0, k.sw[2] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.9 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -402,6 +414,10 @@ const std::vector<PedalDef>& allPedals()
         { "THR33 V0LT", "The first fuzz, three germaniums", { "VOLUME", "ATTACK: how much fuzz, and how long it holds", "HEAT: germanium cold and sputtering to hot and smooth" }, {}, { { 6, 8, 5 }, {} }, make<ThreeVoltVoice>,
           { "three_panel_jpg", "three_panel_jpg", { { 188, 138, "three_knob_jpg" }, { 372, 138, "three_knob_jpg" }, { 280, 182, "three_knob_heat_jpg", 0.0f, 44.0f } }, 110.0f, 104.0f, {}, {},
             { { 360, 446, 48, 48 }, "three_led_on_jpg", true }, { 280, 470 } } },
+        { "SL4P B4CK", "One echo out of a chip", { "GAIN: up to 20 dB more; 0 is the drawing", "BLEND: straight to echo", "REPEATS: 0 is the one echo of the drawing" }, { "TIME: 100 ms", "TIME: 45 ms", "FILTER: the dark echo of the drawing" }, { { 0, 5, 0 }, { false, false, true } }, make<SlapBackVoice>,
+          { "slap_panel_jpg", "slap_panel_jpg", { { 172, 120, "slap_knob_small_jpg", 0.0f, 74.0f }, { 280, 128, "slap_knob_blend_jpg" }, { 388, 120, "slap_knob_small_jpg", 0.0f, 74.0f } }, 114.0f, 104.0f,
+            { { { 384, 191, 42, 106 }, "slap_100_jpg", true }, { { 384, 191, 42, 106 }, "slap_45_jpg", true }, { { 136, 190, 42, 88 }, "slap_filter_jpg", true } }, { { 356, 199, 74, 34 }, { 356, 255, 74, 34 }, { 136, 190, 100, 88 } },
+            { { 360, 514, 48, 48 }, "slap_led_on_jpg", true }, { 280, 538 }, { { 0, "TIME: 65 ms", { 356, 233, 74, 22 } } } } },
     };
     return p;
 }

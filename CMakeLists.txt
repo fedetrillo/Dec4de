@@ -649,7 +649,25 @@ juce_add_binary_data(EchoSuiteImg HEADER_NAME EchoSuiteImg.h NAMESPACE EchoSuite
     Resources/echoes/baby_knob.jpg
     Resources/echoes/baby_needle.png
     Resources/echoes/baby_head.png
-    Resources/echoes/baby_wheel.png)
+    Resources/echoes/baby_wheel.png
+    Resources/echoes/oil_panel.jpg
+    Resources/echoes/oil_down.jpg
+    Resources/echoes/oil_can.jpg
+    Resources/echoes/oil_knob.jpg
+    Resources/echoes/oil_knob_aqua.jpg
+    Resources/echoes/slap_panel.jpg
+    Resources/echoes/slap_down.jpg
+    Resources/echoes/slap_45.jpg
+    Resources/echoes/slap_knob_small.jpg
+    Resources/echoes/slap_knob_blend.jpg
+    Resources/echoes/disc_panel.jpg
+    Resources/echoes/disc_down.jpg
+    Resources/echoes/disc_spin.jpg
+    Resources/echoes/disc_knob.jpg
+    Resources/echoes/swiss_panel.jpg
+    Resources/echoes/swiss_down.jpg
+    Resources/echoes/swiss_reel.jpg
+    Resources/echoes/swiss_knob.jpg)
 set_target_properties(EchoSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE SportsmanImg SOURCES

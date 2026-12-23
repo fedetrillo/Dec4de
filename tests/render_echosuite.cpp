@@ -47,6 +47,18 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_baby.png"), [] (Proc& p) { p.setCurrentProgram (20); });
         shot (dir.getChildFile ("gui_baby_sync.png"), [] (Proc& p) { p.setCurrentProgram (24); });
         shot (dir.getChildFile ("gui_baby_off.png"), [] (Proc& p) { p.setCurrentProgram (22); setP (p, "power", 0); setP (p, "tape", 0); setP (p, "send", 0); });
+        shot (dir.getChildFile ("gui_oil.png"), [] (Proc& p) { p.setCurrentProgram (26); });
+        shot (dir.getChildFile ("gui_oil_sync.png"), [] (Proc& p) { p.setCurrentProgram (30); });
+        shot (dir.getChildFile ("gui_oil_off.png"), [] (Proc& p) { p.setCurrentProgram (27); setP (p, "power", 0); setP (p, "oc_long", 0); });
+        shot (dir.getChildFile ("gui_slap.png"), [] (Proc& p) { p.setCurrentProgram (31); });
+        shot (dir.getChildFile ("gui_slap_sync.png"), [] (Proc& p) { p.setCurrentProgram (35); });
+        shot (dir.getChildFile ("gui_slap_off.png"), [] (Proc& p) { p.setCurrentProgram (33); setP (p, "power", 0); setP (p, "send", 0); });
+        shot (dir.getChildFile ("gui_disc.png"), [] (Proc& p) { p.setCurrentProgram (38); });
+        shot (dir.getChildFile ("gui_disc_sync.png"), [] (Proc& p) { p.setCurrentProgram (39); setP (p, "sync", 1); });
+        shot (dir.getChildFile ("gui_disc_off.png"), [] (Proc& p) { p.setCurrentProgram (36); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_swiss.png"), [] (Proc& p) { p.setCurrentProgram (42); });
+        shot (dir.getChildFile ("gui_swiss_sync.png"), [] (Proc& p) { p.setCurrentProgram (46); });
+        shot (dir.getChildFile ("gui_swiss_off.png"), [] (Proc& p) { p.setCurrentProgram (44); setP (p, "power", 0); });
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -57,7 +69,9 @@ int main (int argc, char** argv)
         Proc names;
         for (int i = one ? atoi (one) : 0; i < (one ? atoi (one) + 1 : names.getNumPrograms()); ++i)
         {
-            Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const auto out = run (p, di, total, {}, &cpu); bool finite = true;
+            Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const char* hold = std::getenv ("HOLD");      // HOLD=a,b: a finger on the disc from second a to second b
+            const double from = hold ? atof (hold) : 0, to = hold ? atof (std::strchr (hold, ',') + 1) : 0; std::function<void (double)> press; if (hold) press = [&] (double t) { setP (p, "di_finger", t > from && t < to ? 1.0f : 0.0f); };
+            const auto out = run (p, di, total, press, &cpu); bool finite = true;
             for (int c = 0; c < 2; ++c) for (int s = 0; s < total; ++s) finite = finite && std::isfinite (out.getSample (c, s));
             printf ("%02d %-20s peak %.3f  rms %.1f dB (DI %.1f)  finite %d  cpu %.1f%%\n", i, p.getProgramName (i).toRawUTF8(), out.getMagnitude (0, total), juce::Decibels::gainToDecibels (out.getRMSLevel (0, 0, di.getNumSamples())), in, finite, cpu);
             save (dir.getChildFile (juce::String (i).paddedLeft ('0', 2) + "_" + p.getProgramName (i).toLowerCase().replaceCharacters (" -", "__") + ".wav"), out);
@@ -73,24 +87,42 @@ int main (int argc, char** argv)
         Proc p; setP (p, "hiss", 0); start (p); const auto y = run (p, sine (110, 0.2f, 6), 288000, [&] (double t) { setP (p, "model", (float) ((int) (t / 0.7) % echoes::kModels)); });
         float step = 0; for (int i = 1; i < 288000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1))); printf ("machine changes: largest step %.3f, peak %.3f\n", step, y.getMagnitude (0, 288000));
     }
-    for (int prog : { 7, 9, 11, 16, 20 })      // where the last echo falls, without and with SYNC (120 bpm)
+    for (int prog : { 7, 9, 11, 16, 20, 26, 28, 31, 38, 43 })      // where the last echo falls, without and with SYNC (120 bpm)
         for (int sync : { 0, 1 })
         {
-            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); setP (p, "eb_repeats", 0); start (p);
+            Proc p; p.setCurrentProgram (prog); setP (p, "sync", (float) sync); setP (p, "div", 3); setP (p, "dry", 2); setP (p, "wow", 0); setP (p, "wear", 0); setP (p, "hiss", 0); setP (p, "limiton", 0); setP (p, "su_duration", 0); setP (p, "ng_duration", 0); setP (p, "eb_repeats", 0); setP (p, "oc_reverb", 0); setP (p, "oc_direct", 0); setP (p, "sl_blend", 10); setP (p, "sw_duration", 0); setP (p, "di_selector", 0); start (p);
             auto x = sine (1000, 0.2f, 0.01); const auto y = run (p, x, 60000); int last = 0; const float pk = y.getMagnitude (0, 60000); for (int i = 0; i < 60000; ++i) if (std::abs (y.getSample (0, i)) > 0.3f * pk) last = i;
             printf ("%-16s sync %d: last echo ends at %.0f ms, shown %.0f %.0f %.0f\n", p.getProgramName (prog).toRawUTF8(), sync, last / fs * 1000 - 10, p.headMs[0].load(), p.headMs[1].load(), p.headMs[2].load());
         }
-    {   // 3C0 B4BY: the mouse reaches every control of its front
-        Proc p; p.setCurrentProgram (20); start (p); EchoSuiteView view (p); juce::Component* f = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<EchoFace*> (c); q && q->isVisible()) f = q;
+    struct C { const char* id; float x, y, dx, dy; };      // the mouse reaches every control of a front
+    const std::pair<int, std::vector<C>> fronts[] {
+        { 20, { { "eb_record", 530, 384, 0, -60 }, { "eb_repeats", 690, 384, 0, -60 }, { "eb_echo", 850, 384, 0, -60 }, { "eb_tone", 1010, 384, 0, 60 }, { "eb_time", 300, 340, 60, 10 }, { "power", 72, 334, 0, 0 }, { "tape", 72, 440, 0, 0 }, { "send", 1130, 384, 0, 0 } } },
+        { 26, { { "oc_echo", 150, 176, 0, -60 }, { "oc_reverb", 310, 176, 0, 60 }, { "oc_direct", 700, 176, 0, 60 }, { "oc_time", 150, 412, 0, 60 }, { "oc_oil", 310, 412, 0, -60 }, { "oc_long", 460, 160, 0, 0 }, { "oc_short", 550, 160, 0, 0 }, { "power", 822, 168, 0, 0 } } },
+        { 31, { { "sl_gain", 270, 136, 0, -60 }, { "sl_blend", 470, 128, 0, 60 }, { "sl_repeats", 670, 136, 0, -60 }, { "sl_time", 830, 105, 0, 0 }, { "sl_time", 830, 150, 0, 0 }, { "sl_filter", 130, 128, 0, 0 }, { "send", 1130, 414, 0, 0 }, { "power", 1220, 128, 0, 0 } } },
+        { 36, { { "di_input", 130, 426, 0, -60 }, { "di_length", 296, 426, 0, -60 }, { "di_volume", 462, 426, 0, 60 }, { "di_treble", 858, 426, 0, -60 }, { "di_selector", 1024, 426, 0, -160 }, { "di_switch", 1190, 426, 0, -80 }, { "di_speed", 1112, 122, 0, 60 }, { "tape", 592, 295, 0, 0 }, { "send", 660, 295, 0, 0 }, { "power", 728, 295, 0, 0 } } },
+        { 42, { { "sw_modulation", 420, 360, 0, 60 }, { "sw_strength", 560, 360, 0, 60 }, { "sw_duration", 700, 360, 0, -60 }, { "sw_tone", 840, 360, 0, 60 }, { "sw_speed", 980, 360, 0, 60 }, { "sw_echo1", 100, 400, 0, 0 }, { "sw_echo2", 162, 400, 0, 0 }, { "sw_echo3", 224, 400, 0, 0 }, { "sw_headb", 286, 400, 0, 0 }, { "tape", 1112, 386, 0, 0 }, { "power", 1214, 386, 0, 0 } } } };
+    for (const auto& [prog, controls] : fronts)
+    {
+        Proc p; p.setCurrentProgram (prog); start (p); EchoSuiteView view (p); juce::Component* f = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<EchoFace*> (c); q && q->isVisible()) f = q;
         auto mouse = [&] (float x, float y, float dx, float dy)
         {
             auto* c = f->getComponentAt ((int) x, (int) y); if (c == nullptr || c == f) return; const auto a = c->getLocalPoint (f, juce::Point<float> (x, y)), b = a + juce::Point<float> (dx, dy); const auto src = juce::Desktop::getInstance().getMainMouseSource(); const auto now = juce::Time::getCurrentTime();
             auto ev = [&] (juce::Point<float> at) { return juce::MouseEvent (src, at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, a, now, 1, at != a); };
             c->mouseDown (ev (a)); if (dx != 0 || dy != 0) c->mouseDrag (ev (b)); c->mouseUp (ev (b));
         };
-        struct C { const char* id; float x, y, dx, dy; };
-        for (const C& c : { C { "eb_record", 530, 384, 0, -60 }, C { "eb_repeats", 690, 384, 0, -60 }, C { "eb_echo", 850, 384, 0, -60 }, C { "eb_tone", 1010, 384, 0, 60 }, C { "eb_time", 300, 340, 60, 10 }, C { "power", 72, 334, 0, 0 }, C { "tape", 72, 440, 0, 0 }, C { "send", 1130, 384, 0, 0 } })
+        for (const C& c : controls)
         { const float was = p.apvts.getRawParameterValue (c.id)->load(); mouse (c.x, c.y, c.dx, c.dy); const float is = p.apvts.getRawParameterValue (c.id)->load(); printf ("mouse on %-10s %.2f -> %.2f %s\n", c.id, was, is, std::abs (was - is) > 0.01f ? "ok" : "DEAD"); }
+        if (prog == 36)
+        {   // a finger on the disc: pressed and let go; and with a steady tone in the echo it stops, silent, and comes back
+            auto* c = f->getComponentAt (600, 150); const auto a = juce::Point<float> (120, 80); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), a, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, c, c, now, a, now, 1, false);
+            auto* held = p.apvts.getRawParameterValue ("di_finger"); c->mouseDown (e); const float down = held->load(); c->mouseUp (e); printf ("finger on the disc: %.0f, let go: %.0f\n", down, held->load());
+            Proc q; q.setCurrentProgram (36); setP (q, "di_selector", 0); setP (q, "dry", 2); setP (q, "hiss", 0); setP (q, "wow", 0); setP (q, "wear", 0); start (q);
+            const auto y = run (q, sine (440, 0.1f, 5), 240000, [&] (double t) { setP (q, "di_finger", t > 1.5 && t < 3.0 ? 1.0f : 0.0f); }); printf ("  440 Hz through it, level and pitch:"); float step = 0;
+            for (int i = 1; i < 240000; ++i) step = std::max (step, std::abs (y.getSample (0, i) - y.getSample (0, i - 1)));
+            for (double t : { 1.3, 1.6, 1.7, 1.8, 2.5, 3.2, 3.5, 3.8, 4.5 }) { const int n = (int) (t * fs); int up = 0; for (int i = n; i < n + 4800; ++i) up += y.getSample (0, i) <= 0 && y.getSample (0, i + 1) > 0; printf ("  %.1f s %.3f %d Hz", t, y.getMagnitude (0, n, 4800), up * 10); }
+            printf ("; largest step %.3f\n", step);
+        }
+        if (prog != 20) continue;
         setP (p, "sync", 1); const float was = p.apvts.getRawParameterValue ("div")->load(); mouse (300, 340, 100, 10); printf ("mouse on the needle in SYNC: division %.0f -> %.0f\n", was, p.apvts.getRawParameterValue ("div")->load());
     }
     {   // INSTR. 2 of the SUP3R 62 hears the side-chain
