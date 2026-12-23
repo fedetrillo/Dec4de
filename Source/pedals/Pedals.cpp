@@ -4,6 +4,7 @@
 #include "../dsp/StageSprings.h"
 #include "../dsp/OptoComp.h"
 #include "../dsp/ThreeVolt.h"
+#include "../dsp/FuzzWahRepeat.h"
 #include "../dsp/TeslaCoil.h"
 #include "../dsp/RiffsHug.h"
 #include "../dsp/Ng51Pre.h"
@@ -318,6 +319,18 @@ struct ThreeVoltVoice : Voice<ThreeVoltVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in
+struct BopWahVoice : Voice<BopWahVoice>
+{
+    decade::FuzzWahRepeat c;
+    static decade::FuzzWahRepeat::Params params (const Controls& k) { return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.sw[0], k.sw[1] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
+    float turn() const override { return (float) c.pushed(); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -402,6 +415,11 @@ const std::vector<PedalDef>& allPedals()
         { "THR33 V0LT", "The first fuzz, three germaniums", { "VOLUME", "ATTACK: how much fuzz, and how long it holds", "HEAT: germanium cold and sputtering to hot and smooth" }, {}, { { 6, 8, 5 }, {} }, make<ThreeVoltVoice>,
           { "three_panel_jpg", "three_panel_jpg", { { 188, 138, "three_knob_jpg" }, { 372, 138, "three_knob_jpg" }, { 280, 182, "three_knob_heat_jpg", 0.0f, 44.0f } }, 110.0f, 104.0f, {}, {},
             { { 360, 446, 48, 48 }, "three_led_on_jpg", true }, { 280, 470 } } },
+        { "B0P W4H", "Fuzz, wah and chopper of 1968", { "PEDAL: heel to toe", "BALANCE: the fuzz against the clean guitar", "SPEED: the original's in the middle, slower and faster past it", "TOUCH: your playing pushes the pedal down" }, { "FUZZ", "REPEAT" },
+          { { 4, 2, 5, 0 }, { true, false } }, make<BopWahVoice>,
+          { "bop_panel_jpg", "bop_panel_jpg", { { 280, 266, "bop_treadle_jpg", 0.0f, 0.0f, { 158, 6, 244, 520 } }, { 128, 170, "bop_knob_balance_jpg" }, { 432, 170, "bop_knob_speed_jpg" }, { 400, 564, "bop_knob_touch_jpg" } }, 64.0f, 58.0f,
+            { { { 110, 86, 28, 28 }, "bop_fuzz_on_jpg", true }, { { 422, 86, 28, 28 }, "bop_repeat_on_jpg", true } }, { { 96, 20, 58, 96 }, { 406, 20, 58, 96 } },
+            { { 138, 542, 44, 44 }, "bop_led_on_jpg", true }, { 280, 564 } } },
     };
     return p;
 }

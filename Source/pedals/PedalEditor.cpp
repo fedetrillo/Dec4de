@@ -30,7 +30,7 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
     const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
-        const bool fader = l.knobs[k].travel > 0.0f; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
+        const bool treadle = ! l.knobs[k].film.isEmpty(), fader = l.knobs[k].travel > 0.0f || treadle; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
         auto* sl = knobs.add (new Film); sl->setSliderStyle (fader ? Slider::RotaryVerticalDrag : Slider::RotaryHorizontalVerticalDrag); sl->setTextBoxStyle (Slider::NoTextBox, false, 0, 0); sl->setMouseDragSensitivity (220);
         sl->moved = [this, k] { repaint (place (knobArea (k)).getSmallestIntegerContainer()); };
         sl->setPopupDisplayEnabled (true, true, nullptr); sl->setTooltip (d.knobs[k]);
@@ -54,7 +54,7 @@ PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef&
 }
 Rectangle<float> PedalView::knobArea (size_t k) const
 {
-    const auto& n = def.look.knobs[k]; const float c = def.look.knobCell;
+    const auto& n = def.look.knobs[k]; const float c = def.look.knobCell; if (! n.film.isEmpty()) return n.film;
     return n.travel > 0.0f ? Rectangle<float> (60, n.travel + 60).withCentre ({ n.x, n.y }) : Rectangle<float> (c, c).withCentre ({ n.x, n.y });
 }
 void PedalView::resized()
@@ -62,9 +62,9 @@ void PedalView::resized()
     scale = (float) getWidth() / part.getWidth(); const auto& l = def.look;
     for (int k = 0; k < knobs.size(); ++k)
     {
-        const auto& n = l.knobs[(size_t) k]; const bool fader = n.travel > 0.0f;
+        const auto& n = l.knobs[(size_t) k]; const bool treadle = ! n.film.isEmpty(), fader = n.travel > 0.0f || treadle;
         knobs[k]->setBounds (place (fader ? knobArea ((size_t) k) : Rectangle<float> (n.cell > 0.0f ? n.cell : l.knobHit, n.cell > 0.0f ? n.cell : l.knobHit).withCentre ({ n.x, n.y })).getSmallestIntegerContainer());
-        if (fader) knobs[k]->setMouseDragSensitivity (jmax (1, roundToInt (n.travel * scale)));      // the cap stays under the mouse
+        if (fader) knobs[k]->setMouseDragSensitivity (jmax (1, roundToInt ((treadle ? 260.0f : n.travel) * scale)));      // the cap stays under the mouse
     }
     for (int k = 0; k < switches.size(); ++k) switches[k]->setBounds (place (l.switchHit[(size_t) k]).getSmallestIntegerContainer());
     for (int k = 0; k < places.size(); ++k) places[k]->setBounds (place (k % 3 == 2 ? l.levers[(size_t) k / 3].off : l.switchHit[(size_t) (l.levers[(size_t) k / 3].first + k % 3)]).getSmallestIntegerContainer());
@@ -77,6 +77,11 @@ void PedalView::setTurn (float t)
         const float now = foot.getToggleState() ? jlimit (0.0f, 1.0f, t) : 0.0f, was = std::exchange (turned, now);
         if (jmax (now, was) > 0.01f) repaint (place (def.look.spin.at).getSmallestIntegerContainer());      // no two flashes alike
         return;
+    }
+    for (size_t k = 0; k < def.look.knobs.size(); ++k) if (! def.look.knobs[k].film.isEmpty())      // the playing pushes the treadle
+    {
+        const float now = foot.getToggleState() ? t : 0.0f; if (std::abs (now - turned) < 0.003f && (now > 0.0f || turned <= 0.0f)) return;
+        turned = now; repaint (place (knobArea (k)).getSmallestIntegerContainer()); return;
     }
     if (spin.isNull() || ! foot.getToggleState() || std::abs (t - turned) < 0.004f) return;
     turned = t; repaint (place (def.look.spin.at).getSmallestIntegerContainer());
@@ -103,6 +108,12 @@ void PedalView::paint (Graphics& g)
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const auto& im = strips[k]; if (im.isNull()) continue;
+        if (const auto& film = l.knobs[k].film; ! film.isEmpty())      // between two places one picture passes into the next
+        {
+            const int h = roundToInt (film.getHeight() * 2), n = im.getHeight() / h; const float at = jlimit (0.0f, 1.0f, (float) knobs[(int) k]->getValue() / 10.0f + turned) * (float) (n - 1); const int i = jmin ((int) at, n - 2);
+            for (int j = 0; j < 2; ++j) { g.setOpacity (j == 0 ? 1.0f : at - (float) i); g.drawImage (im.getClippedImage ({ 0, (i + j) * h, im.getWidth(), h }), place (film)); }
+            g.setOpacity (1.0f); continue;
+        }
         if (l.knobs[k].travel > 0.0f)
         {
             const auto cap = place (Rectangle<float> ((float) im.getWidth() / 2, (float) im.getHeight() / 2).withCentre ({ l.knobs[k].x, l.knobs[k].y + l.knobs[k].travel * (0.5f - (float) knobs[(int) k]->getValue() / 10.0f) }));
