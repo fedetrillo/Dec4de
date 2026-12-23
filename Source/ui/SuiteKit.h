@@ -101,7 +101,9 @@ private:
 
 // An editor that shows one fixed layout at any size: drag the corner (the shape is kept) or use the gear menu.
 // The size goes with the session ("uiScale" in the plugin state) and is the one new instances open at.
-class ScaledEditor : public juce::AudioProcessorEditor
+// When that size does not fit (a drawer opens on a small screen, or the host gives less room than asked for)
+// everything is drawn smaller, all of it in view, and the chosen size comes back as soon as there is room.
+class ScaledEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     static constexpr float kMin = 0.5f, kMax = 2.0f;
@@ -110,10 +112,10 @@ public:
     {
         if (! chosen) return;
         juce::PropertiesFile f (settingsFile());
-        f.setValue ("windowScale", scale); f.saveIfNeeded();
+        f.setValue ("windowScale", wanted); f.saveIfNeeded();
     }
     float getScale() const { return scale; }
-    void setScale (float s) { scale = juce::jlimit (kMin, kMax, s); chosen = true; fit(); }
+    void setScale (float s) { wanted = juce::jlimit (kMin, kMax, s); chosen = true; fit(); }
     void viewResized() { fit(); }
 
     void paint (juce::Graphics& g) override { g.fillAll (ui::bg); }
@@ -122,12 +124,19 @@ public:
         if (view == nullptr) return;
         if (! fitting)       // dragged by the corner, or by the host
         {
-            const float s = juce::jlimit (kMin, kMax, (float) getWidth() / (float) view->getWidth());
-            if (std::abs (s - scale) > 1.0e-4f) { scale = s; chosen = true; }
-            apvts.state.setProperty ("uiScale", scale, nullptr);
+            scale = scaleFor (getWidth(), getHeight());
+            // right after asking for a size it is the host's answer, not a size somebody chose
+            if (juce::Time::getMillisecondCounter() - asked > (juce::uint32) kAnswerMs && std::abs (scale - wanted) > 1.0e-4f)
+            {
+                wanted = scale; chosen = true;
+                apvts.state.setProperty ("uiScale", wanted, nullptr);
+            }
         }
-        view->setTransform (juce::AffineTransform::scale (scale));
+        place();
     }
+    // Some hosts (Ableton Live) cut the window to the screen while it is being asked for, and then only the frame
+    // around the editor hears about it.
+    void parentSizeChanged() override { if (! fitting) startTimer (kSettleMs); }
 
 protected:
     // last thing in the constructor. The view already has its size, at 100 %
@@ -141,33 +150,71 @@ protected:
             menu->getScale = [this] { return scale; };
             menu->setScale = [this] (float s) { setScale (s); };
         }
-        scale = apvts.state.hasProperty ("uiScale") ? (float) apvts.state["uiScale"] : (float) juce::PropertiesFile (settingsFile()).getDoubleValue ("windowScale", 1.0);
-        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())      // never open larger than the screen
-            scale = juce::jmin (scale, 0.96f * (float) d->userArea.getWidth() / (float) v.getWidth(), 0.92f * (float) d->userArea.getHeight() / (float) v.getHeight());
-        scale = juce::jlimit (kMin, kMax, scale);
+        wanted = apvts.state.hasProperty ("uiScale") ? (float) apvts.state["uiScale"] : (float) juce::PropertiesFile (settingsFile()).getDoubleValue ("windowScale", 1.0);
+        wanted = juce::jlimit (kMin, kMax, wanted);
         setResizable (true, true);
         fit();
     }
 
 private:
+    static constexpr int kSettleMs = 250, kAnswerMs = 600;
+
+    // the largest scale that shows the whole view in that room
+    float scaleFor (int w, int h) const
+    {
+        const float byWidth = (float) w / (float) view->getWidth(), byHeight = (float) (h + 1) / (float) view->getHeight();     // + 1: the height is rounded
+        return juce::jlimit (0.1f, kMax, juce::jmin (byWidth, byHeight));
+    }
+    void place()
+    {
+        const float left = juce::jmax (0.0f, 0.5f * ((float) getWidth() - scale * (float) view->getWidth()));
+        view->setTransform (juce::AffineTransform::scale (scale).translated (left < 1.0f ? 0.0f : left, 0.0f));
+    }
+    // never larger than the screen the window is on
+    float screenLimit() const
+    {
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const auto* d = getPeer() != nullptr ? displays.getDisplayForRect (getScreenBounds()) : displays.getPrimaryDisplay();
+        if (d == nullptr) return kMax;
+        return juce::jmin (0.96f * (float) d->userArea.getWidth() / (float) view->getWidth(), 0.92f * (float) d->userArea.getHeight() / (float) view->getHeight());
+    }
     void fit()
     {
         if (view == nullptr) return;
+        ask (juce::jmax (kMin, juce::jmin (wanted, screenLimit())));
+        if (chosen) apvts.state.setProperty ("uiScale", wanted, nullptr);
+        startTimer (kSettleMs);
+    }
+    void ask (float s)
+    {
         const juce::ScopedValueSetter<bool> guard (fitting, true);
+        asked = juce::Time::getMillisecondCounter();
+        scale = s;
         const int w = view->getWidth(), h = view->getHeight();
-        auto at = [] (int n, float s) { return juce::roundToInt ((float) n * s); };
+        auto at = [] (int n, float f) { return juce::roundToInt ((float) n * f); };
         if (auto* c = getConstrainer())
         {
+            const float low = juce::jmin (kMin, s);
             c->setFixedAspectRatio ((double) w / (double) h);
-            c->setSizeLimits (at (w, kMin), at (h, kMin), at (w, kMax), at (h, kMax));
+            c->setSizeLimits (at (w, low), at (h, low), at (w, kMax), at (h, kMax));
         }
-        setSize (at (w, scale), at (h, scale));
-        resized();           // the size may not have changed, the view may have
-        if (chosen) apvts.state.setProperty ("uiScale", scale, nullptr);
+        setSize (at (w, s), at (h, s));
+        place();             // the size may not have changed, the view may have
     }
+    // once the host has had its say: if the frame it left is smaller than the window, the window goes down to it
+    void timerCallback() override
+    {
+        stopTimer();
+        const auto* frame = getParentComponent();
+        if (view == nullptr || frame == nullptr || frame->getWidth() < 50 || frame->getHeight() < 50) return;
+        if (frame->getWidth() >= getWidth() - 1 && frame->getHeight() >= getHeight() - 1) return;
+        ask (scaleFor (frame->getWidth(), frame->getHeight() - 1));
+    }
+
     juce::AudioProcessorValueTreeState& apvts;
     juce::Component* view = nullptr;
-    float scale = 1.0f;
+    float scale = 1.0f, wanted = 1.0f;      // as drawn, and as chosen
+    juce::uint32 asked = 0;
     bool fitting = false, chosen = false;
 };
 

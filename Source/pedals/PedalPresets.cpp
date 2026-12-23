@@ -121,8 +121,8 @@ const PedalPresets& pedalPresets (int type)
             { "Walking On Ice", { { 4, 5, 2 }, {} } }, { "Steel And Silk", { { 2, 8, 1 }, {} } }, { "Jet Affair", { { 8.5f, 10, 1.5f }, {} } }, { "Quick Goodbye", { { 3, 6, 8 }, {} } },
             { "Frozen Kiss", { { 8, 4, 0 }, { true } } }, { "Tin Heart", { { 10, 0, 0 }, { true } } } });
         put (pedalBonfire, 0, {
-            { "Round The Fire", { { 6.2f, 5, 5, 0 }, {} } }, { "Big Box", { { 6.4f, 6, 4, 3.33f }, {} } }, { "Bright Solo", { { 4.4f, 4, 5, 6.66f }, {} } }, { "Under The Saddle", { { 6.8f, 5, 4, 10 }, {} } },
-            { "All Strings", { { 5, 1, 7, 0 }, {} } }, { "Old Parlour", { { 7.6f, 7, 0, 0 }, {} } } });
+            { "Round The Fire", { { 3.9f, 5, 5, 0 }, {} } }, { "Big Box", { { 4, 6, 4, 3.33f }, {} } }, { "Bright Solo", { { 2.7f, 4, 5, 6.66f }, {} } }, { "Under The Saddle", { { 4.3f, 5, 4, 10 }, {} } },
+            { "All Strings", { { 3, 1, 7, 0 }, {} } }, { "Old Parlour", { { 7.6f, 7, 0, 0 }, {} } } });
         put (pedalQuack, 3, {
             { "Duck Walk", { { 6, 7, 3, 3.6f }, {} } }, { "Low Pond", { { 7, 7, 3, 3.1f }, { true } } }, { "Backwards Bill", { { 6, 7, 2, 5.5f }, { true, false, false, true } } }, { "Thin Feathers", { { 5, 6.5f, 1, 4.5f }, { false, true } } },
             { "High Flyer", { { 7, 7, 1, 3.1f }, { false, false, true } } }, { "Rubber Duck", { { 9.5f, 6.5f, 3, 2.8f }, {} } }, { "Barely A Quack", { { 3, 5.5f, 5, 6.1f }, { true } } } });

@@ -557,7 +557,7 @@ struct MistressVoice : Voice<MistressVoice>
     float turn() const override { return 0.874f * (float) c.swing(); }        // the lamp is brightest where the delay is longest
 };
 
-// 0 dBFS = 0.5 V in; LEVEL in the middle is about the bypassed level. MODE is a knob with four places, as the tornado's selector
+// 0 dBFS = 0.5 V in; LEVEL at 4 to 6 is about the bypassed level, by how bright the pickup is. MODE is a knob with four places, as the tornado's selector
 struct BonfireVoice : Voice<BonfireVoice>
 {
     decade::AcousticBox c; float at = 0; int mode = 0;
@@ -913,7 +913,7 @@ const std::vector<PedalDef>& allPedals()
           { "lover_panel_jpg", "lover_panel_jpg", { { 518, 246, "lover_color_jpg" }, { 518, 372, "lover_range_jpg" }, { 518, 498, "lover_rate_jpg" } }, 92.0f, 84.0f,
             { { { 474, 122, 90, 36 }, "lover_matrix_jpg", true } }, { { 470, 116, 98, 48 } },
             {}, { 118, 528 }, {}, { { 266, 488, 80, 80 }, "lover_glow_jpg", 8 }, { 12, 0, 616, 700 } } },
-        { "H0GU3R4", "An electric guitar turned acoustic", PedalKind::dynamics, { "LEVEL", "BODY: the wood, three resonances of the box", "TOP: the strings. More air is less pick", "MODE: standard, jumbo, enhance, piezo" }, {}, { { 5, 5, 5, 0 }, {} }, make<BonfireVoice>,
+        { "H0GU3R4", "An electric guitar turned acoustic", PedalKind::dynamics, { "LEVEL", "BODY: the wood, three resonances of the box", "TOP: the strings. More air is less pick", "MODE: standard, jumbo, enhance, piezo" }, {}, { { 3.9f, 5, 5, 0 }, {} }, make<BonfireVoice>,
           { "fire_panel_jpg", "fire_panel_jpg", { { 161, 142, "fire_knob_jpg" }, { 240, 142, "fire_knob_jpg" }, { 320, 142, "fire_knob_jpg" }, { 399, 142, "fire_knob_mode_jpg" } }, 72.0f, 66.0f, {}, {},
             { { 260, 46, 40, 34 }, "fire_led_on_jpg", true }, { 280, 572 }, {}, {}, { 86, 0, 388, 700 }, {}, { 122, 494, 316, 160 } } },
         { "CU4C", "Envelope filter with a lamp, 1972", PedalKind::motion, { "PEAK: how sharp it is", "GAIN: how far your playing opens it, and how loud", "SWEEP: the lamp, inside the original; how high it goes", "LEVEL: the original has none" },
