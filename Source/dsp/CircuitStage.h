@@ -191,6 +191,14 @@ public:
         ports.push_back (r);
     }
 
+    // PNP transistor, the same model with its junctions the other way round, for a circuit that has both kinds.
+    void addPNP (const std::string& b, const std::string& c, const std::string& e,
+                 double Is, double betaF, double betaR, double n = 1.0, double Vt = 0.02585)
+    {
+        const size_t first = ports.size(); addNPN (b, c, e, Is, betaF, betaR, n, Vt);
+        for (size_t k = first; k < ports.size(); ++k) { std::swap (ports[k].a, ports[k].b); for (auto& [node_, coef] : ports[k].inj) coef = -coef; }
+    }
+
     // N-channel MOSFET, square law from cutoff through triode: the current is f(Vgate - Vsource) - f(Vgate - Vdrain) with
     // f(v) = beta / 2 * (v - Vth)^2 above threshold, rounded off below it. No gate current, no body diode.
     void addNMOS (const std::string& g, const std::string& d, const std::string& s, double beta, double Vth, double n = 1.6, double Vt = 0.02585)

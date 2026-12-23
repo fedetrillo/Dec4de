@@ -27,6 +27,7 @@ const PedalConfig& pedalConfig()
     static auto three = [] (float volume, float attack, float heat = 5) { return SlotSetting { pedalThreeVolt, true, { { volume, attack, heat }, {} } }; };
     static auto buzz = [] (float depth, float volume) { return SlotSetting { pedalBuzzTone, true, { { depth, volume }, {} } }; };
     static auto bop = [] (float pedal, float balance, float speed, float touch, bool fuzz, bool repeat) { return SlotSetting { pedalBopWah, true, { { pedal, balance, speed, touch }, { fuzz, repeat } } }; };
+    static auto saw = [] (float level, float low, float high, float dist, bool old = false) { return SlotSetting { pedalChainSaw, true, { { level, low, high, dist }, { old } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -110,6 +111,12 @@ const PedalConfig& pedalConfig()
         { "Clean Quack",   { bop (1.5f, 4, 5, 8, false, false) }, 13 },
         { "Talking Fuzz",  { bop (1, 2, 5, 9, true, false) }, 0 },
         { "Machine Gun Wah", { bop (2, 3, 9, 7, true, true) }, 1 },
-        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f } } };
+        { "Bop In Oil",    { bop (3.5f, 2, 4, 3, true, true), oil (8, 5.5f, 6, 5, 4, true, false) }, -6.5f },
+        { "Angry Chain",   { saw (5, 6, 6, 7) }, 1.8f },
+        { "Swedish Saw",   { saw (5, 10, 10, 10, true) }, -10 },
+        { "Bay Area Rhythm", { scream (1, 6, 8), saw (5, 7, 5.5f, 4) }, 2 },
+        { "Scooped Garage", { saw (6, 9, 2, 6) }, -0.4f },
+        { "Rusty Chain",   { saw (6, 4, 7, 2, true) }, -1 },
+        { "Saw In The Can", { saw (5, 6, 7, 8), oil (7, 3, 6, 5, 4, true, false) }, -4 } } };
     return c;
 }
