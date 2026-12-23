@@ -57,6 +57,8 @@ const PedalConfig& pedalConfig()
     static auto tide = [] (float intensity, float speed, float trim = 5) { return SlotSetting { pedalTide, true, { { intensity, speed, trim }, {} } }; };
     static auto twins = [] (int way, float speedA, float widthA, float speedB = 5, float widthB = 6, float flange = 3, float time = 5) { return SlotSetting { pedalTwins, true, { { speedA, widthA, speedB, widthB, flange, time }, { way == 0, way == 2 } } }; };      // way: A, A/B, B
     static auto champ = [] (float time, float repeat, float level, bool only = false) { return SlotSetting { pedalChampion, true, { { time, repeat, level }, { only } } }; };
+    enum Attack { fastHand, drawnHand, slowHand };
+    static auto preach = [] (float vol, float sustain, Attack a = drawnHand, bool tight = false) { return SlotSetting { pedalSermon, true, { { vol, sustain }, { a == fastHand, a == slowHand, tight } } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -318,6 +320,11 @@ const PedalConfig& pedalConfig()
         { "Echo Without You", { champ (9, 5.5f, 8, true) }, 12 },
         { "Knock Out",     { champ (10, 9.3f, 5.5f) }, -1 },
         { "Champion Solo", { scream (6, 5, 7), champ (9, 5, 5.5f) }, 3 },
+        { "Sunday Sermon", { preach (4.2f, 5) }, 0 },
+        { "Funky Pulpit",  { preach (4.1f, 4, slowHand, true) }, 0 },
+        { "Long Amen",     { preach (4.1f, 10) }, 0 },
+        { "Fire And Brimstone", { preach (6, 8, fastHand), rat (4, 4, 4.5f) }, 0 },
+        { "Holy Water",    { preach (4.6f, 6), sole (1.5f), oil (7, 3, 6, 5, 4, true, false) }, 0 },
     } };
     return c;
 }

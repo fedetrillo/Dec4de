@@ -49,6 +49,7 @@
 #include "../dsp/DoubleBeat.h"
 #include "../dsp/TidePhaser.h"
 #include "../dsp/ChampDelay.h"
+#include "../dsp/FetSqueeze.h"
 #include "../decade/DecadeParams.h"
 
 namespace
@@ -703,6 +704,17 @@ struct FrenchToastVoice : Voice<FrenchToastVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.0 * c.process (0.5 * x[i])); }
 };
 
+// 0 dBFS = 0.5 V in; it holds the notes at 0.65 V before VOL
+struct SermonVoice : Voice<SermonVoice>
+{
+    decade::FetSqueeze c;
+    static decade::FetSqueeze::Params params (const Controls& k) { return { k.knob[1] / 10.0, k.knob[0] / 10.0, k.sw[0] ? 0 : k.sw[1] ? 2 : 1, k.sw[2] }; }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.6 * c.process (0.5 * x[i])); }
+};
+
 template <typename V> std::unique_ptr<PedalVoice> make() { return std::make_unique<V>(); }
 }
 
@@ -926,6 +938,11 @@ const std::vector<PedalDef>& allPedals()
         { "C4MP30N", "Dark echo out of a chip, 20 to 300 ms", PedalKind::space, { "TIME: 20 to 300 ms", "REPEAT: from about 9 on it runs away by itself", "LEVEL: how loud the echo" }, { "DRY OUT: a lead in this jack takes the straight sound away, only the echo is left" }, { { 6, 4.5f, 6 }, {} }, make<ChampionVoice>,
           { "champ_panel_jpg", "champ_panel_jpg", { { 166, 140, "champ_knob_jpg" }, { 280, 140, "champ_knob_jpg" }, { 394, 140, "champ_knob_jpg" } }, 80.0f, 74.0f,
             { { { 258, 0, 44, 26 }, "champ_plug_jpg", true } }, { { 238, 0, 84, 46 } }, { { 258, 46, 44, 44 }, "champ_led_on_jpg", true }, { 330, 522 }, {}, {}, { 86, 0, 388, 700 }, {}, { 204, 364, 252, 316 } } },
+        { "S3RM0N", "Compressor that holds every note", PedalKind::dynamics, { "VOL", "SUSTAIN: how soft a note is still brought up" }, { "ATTACK: FAST, squashes it all and roughens it", "ATTACK: SLOW, the pick gets through and the note breathes", "TIGHT: half the bass" },
+          { { 4.2f, 5 }, {} }, make<SermonVoice>,
+          { "sermon_panel_jpg", "sermon_panel_jpg", { { 200, 146, "sermon_knob_jpg" }, { 360, 146, "sermon_knob_jpg" } }, 120.0f, 104.0f,
+            { { { 244, 226, 92, 100 }, "sermon_fast_jpg", true }, { { 244, 226, 92, 100 }, "sermon_slow_jpg", true }, { { 330, 454, 92, 110 }, "sermon_tight_jpg", true } }, { { 256, 226, 112, 32 }, { 256, 278, 112, 32 }, { 338, 438, 72, 132 } },
+            { { 162, 480, 48, 48 }, "sermon_led_on_jpg", true }, { 280, 504 }, { { 0, "ATTACK: MED, the drawing's", { 256, 258, 112, 20 } } } } },
     };
     return p;
 }
