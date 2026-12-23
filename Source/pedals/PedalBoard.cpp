@@ -40,6 +40,7 @@ const PedalConfig& pedalConfig()
     static auto surf = [] (float gain, float blend, float tone) { return SlotSetting { pedalSolidSurf, true, { { gain, blend, tone }, { true } } }; };
     static auto hawk = [] (float punk, float slam, float spikes, float menace) { return SlotSetting { pedalMohawk, true, { { punk, slam, spikes, menace }, {} } }; };
     static auto saw = [] (float level, float low, float high, float dist, bool old = false) { return SlotSetting { pedalChainSaw, true, { { level, low, high, dist }, { old } } }; };
+    static auto mosto = [] (float dist, float bass, float middle, float treble, float level) { return SlotSetting { pedalMosto, true, { { dist, bass, middle, treble, level }, {} } }; };
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -193,6 +194,12 @@ const PedalConfig& pedalConfig()
         { "Scooped Garage", { saw (6, 9, 2, 6) }, -0.4f },
         { "Rusty Chain",   { saw (6, 4, 7, 2, true) }, -1 },
         { "Saw In The Can", { saw (5, 6, 7, 8), oil (7, 3, 6, 5, 4, true, false) }, -4 },
+        { "Green Grapes",  { mosto (5, 5, 6, 5, 5) }, 0 },
+        { "Nashville Must", { mosto (2.5f, 4, 7, 6, 7) }, 0 },
+        { "Harvest Crunch", { mosto (7, 6, 5, 6, 5) }, 0 },
+        { "Scooped Barrel", { mosto (9, 8, 1.5f, 7, 5) }, 0 },
+        { "Pressed Hard",  { mosto (10, 10, 10, 10, 3) }, 0 },
+        { "Cellar Echo",   { mosto (6, 5, 7, 5, 5), oil (7, 3, 6, 5, 4, true, false) }, 0 },
     } };
     return c;
 }
