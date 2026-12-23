@@ -271,12 +271,12 @@ const PedalConfig& pedalConfig()
         { "Tin Heart",     { lover (10, 0, 0, true) }, -3 },
         { "Lead From Afar", { hug (4, 7, 5), lover (4, 9, 1), oil (7, 3, 6, 5, 4, true, false) }, -0.2f },
         { "Clean Secrets", { opto (6, 7.5f), lover (5, 6, 1.5f) }, -4.8f },
-        { "Round The Fire", { fire (5, 5, 0, 6.2f) }, 3 },
-        { "Big Box",       { fire (6, 4, 1, 6.4f) }, 3 },
-        { "Bright Solo",   { fire (4, 5, 2, 4.4f) }, 1 },
-        { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, 3 },
-        { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 6 },
-        { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, 0 },
+        { "Round The Fire", { fire (5, 5, 0, 6.2f) }, -6 },
+        { "Big Box",       { fire (6, 4, 1, 6.4f) }, -4.8f },
+        { "Bright Solo",   { fire (4, 5, 2, 4.4f) }, -5.3f },
+        { "Under The Saddle", { fire (5, 4, 3, 6.8f) }, -5.5f },
+        { "Old Parlour",   { fire (7, 0, 0, 7.6f) }, 4 },
+        { "Campfire In A Cave", { opto (4, 6), fire (5, 4), oil (7, 3, 6, 5, 4, true, false) }, -2 },
     } };
     return c;
 }
