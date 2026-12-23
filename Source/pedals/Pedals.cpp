@@ -41,6 +41,7 @@
 #include "../dsp/TubeScreamer.h"
 #include "../dsp/WeatherPedal.h"
 #include "../dsp/AcousticBox.h"
+#include "../dsp/TwinChorus.h"
 #include "../dsp/ZipFilter.h"
 #include "../dsp/FootPhaser.h"
 #include "../dsp/SixPhaser.h"
@@ -577,6 +578,20 @@ struct QuackVoice : Voice<QuackVoice>
     float turn() const override { return 0.888f * (float) c.opened(); }        // the bill: eight of its nine pictures, so that it never comes round
 };
 
+// 0 dBFS = 0.5 V in; the guitar goes through as loud as it came and the chorus is added to it
+struct TwinsVoice : Voice<TwinsVoice>
+{
+    decade::TwinChorus c;
+    static decade::TwinChorus::Params params (const Controls& k)
+    {
+        using T = decade::TwinChorus; return { k.knob[0] / 10.0, k.knob[1] / 10.0, k.knob[2] / 10.0, k.knob[3] / 10.0, k.knob[4] / 10.0, k.knob[5] / 10.0, k.sw[0] ? T::onlyA : k.sw[1] ? T::onlyB : T::turns, k.sw[2] };
+    }
+    void prepare (double rate, const Controls& k) override { c.set (params (k)); c.prepare (rate); }
+    void reset() override { c.reset(); }
+    void set (const Controls& k) override { c.set (params (k)); }
+    void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (1.7 * c.process (0.5 * x[i])); }
+};
+
 // 0 dBFS = 0.5 V in; what the FET and its 22k lose at rest is given back
 struct NoPickVoice : Voice<NoPickVoice>
 {
@@ -891,6 +906,11 @@ const std::vector<PedalDef>& allPedals()
         { "M4R34", "Phaser that comes and goes like the tide", PedalKind::motion, { "INTENSITY: how far the sweep goes; at 0 it stands still", "SPEED: from one sweep in eight seconds to ten in one", "TRIM: the trimmer inside the original, where the sweep rests: low is dark, high is bright" }, {}, { { 7, 3.5f, 5 }, {} }, make<TideVoice>,
           { "tide_panel_jpg", "tide_panel_jpg", { { 197, 170, "tide_main_jpg" }, { 363, 170, "tide_speed_jpg" }, { 280, 282, "tide_trim_jpg", 0.0f, 44.0f } }, 110.0f, 100.0f, {}, {},
             { { 400, 350, 40, 40 }, "tide_led_on_jpg", true }, { 280, 512 }, {}, { { 116, 426, 328, 192 }, "tide_glow_jpg", 8 }, { 86, 0, 388, 700 }, {}, { 199, 406, 162, 256 } } },
+        { "G3M3L0S", "Two choruses that take turns, one is a flanger", PedalKind::motion, { "A SPEED", "A WIDTH", "B SPEED: from half a minute a sweep to one in under a second", "B WIDTH: at 10 it sweeps all there is and D-TIME does nothing", "B FLANGE: how much goes round again", "B D-TIME: from one thousandth of a second to fifteen" },
+          { "A: chorus", "B: the slow one, with FLANGE and D-TIME", "A/B: the pedal goes from one to the other" }, { { 4, 6, 5, 6, 3, 5 }, { true } }, make<TwinsVoice>,
+          { "twin_panel_jpg", "twin_panel_jpg", { { 159, 122, "twin_knob_jpg" }, { 159, 222, "twin_knob_jpg" }, { 280, 122, "twin_knob_jpg" }, { 280, 222, "twin_knob_jpg" }, { 401, 122, "twin_knob_jpg" }, { 401, 222, "twin_knob_jpg" } }, 72.0f, 66.0f,
+            { { { 242, 36, 76, 26 }, "twin_slide_a_jpg", true }, { { 242, 36, 76, 26 }, "twin_slide_b_jpg", true } }, { { 228, 32, 40, 32 }, { 292, 32, 40, 32 }, { 204, 364, 252, 316 } },
+            { { 192, 28, 40, 40 }, "twin_lamp_a_jpg", true }, { 330, 522 }, { { 0, "A/B: the pedal goes from one to the other", { 268, 32, 24, 32 } } }, {}, { 86, 0, 388, 700 }, {}, { 204, 364, 252, 316 }, { 2, { 328, 28, 40, 40 }, "twin_lamp_b_jpg" } } },
     };
     return p;
 }

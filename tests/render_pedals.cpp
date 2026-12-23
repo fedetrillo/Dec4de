@@ -116,6 +116,7 @@ int main (int argc, char** argv)
         for (size_t t = 0; t < allPedals().size(); ++t)
         {
             p.putPedal (0, (int) t + 1); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true);
+            if (allPedals()[t].look.turns.second >= 0) for (int w = 0; w < 2; ++w) p.apvts.getParameter (PedalProcessor::id (0, PedalProcessor::sw (w)))->setValueNotifyingHost (0.0f);      // only there while the two sounds take turns
             for (const auto* name : allPedals()[t].switches)
             {
                 bool ok = false; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == name) ok = ok || ed->getComponentAt (ed->getLocalPoint (b, b->getLocalBounds().getCentre())) == b; for (auto* k : c.getChildren()) find (*k); };
@@ -154,6 +155,17 @@ int main (int argc, char** argv)
         const bool there = next != nullptr && ed->getComponentAt (ed->getLocalPoint (next, next->getLocalBounds().getCentre())) == next; const auto now = juce::Time::getCurrentTime();
         if (there) next->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), next->getLocalBounds().getCentre().toFloat(), juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, next, next, now, {}, now, 1, false });
         const int after = p.slotPreset (0); p.movePedal (0, 1); printf ("a slot's own presets: %s, from %d to %d, the other pedal %s, moved along with it: %s\n", there ? "the mouse finds the arrow" : "NO ARROW", before, after, p.slotPreset (0) == springs ? "as it was" : "CHANGED", p.typeOf (1) == pedalRat && p.slotPreset (1) == after ? "yes" : "NO");
+    }
+    if (PedalProcessor().config.fixed == 0)
+    {   // two sounds that take turns: with the lever between them the treadle goes from one to the other and leaves the pedal on; off, it turns it on. And how that sounds
+        PedalProcessor p; for (int i = 0; i < programs; ++i) if (p.getProgramName (i).startsWith ("Good Twin")) fresh (p, i); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true); juce::Button* pad = nullptr;
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && b->getTooltip() == allPedals()[pedalTwins - 1].switches[2] && b->getHeight() > b->getParentHeight() / 4) pad = b; for (auto* k : c.getChildren()) find (*k); }; find (*ed);
+        auto* on = p.apvts.getParameter (PedalProcessor::id (0, "on")); auto* turn = p.apvts.getParameter (PedalProcessor::id (0, "c")); juce::String went; const auto now = juce::Time::getCurrentTime();
+        const auto click = [&] { const auto at = pad->getLocalBounds().getCentre().toFloat(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, pad, pad, now, at, now, 1, false); juce::Component& c = *pad; c.mouseDown (e); c.mouseUp (e); went << (on->getValue() > 0.5f ? (turn->getValue() > 0.5f ? "B " : "A ") : "off "); };
+        const bool there = pad != nullptr && ed->getComponentAt (ed->getLocalPoint (pad, pad->getLocalBounds().getCentre())) == pad;
+        if (there) { click(); click(); on->setValueNotifyingHost (0.0f); click(); shot (p, dir.getChildFile ("gui_turns.png")); if (turn->getValue() > 0.5f) click(); }
+        double next = 2.4; const auto r = run (p, di, [&] (double t) { if (t >= next) { turn->setValueNotifyingHost (1.0f - turn->getValue()); next += 2.4; } }); save (dir.getChildFile ("turns.wav"), r.out);
+        printf ("taking turns: %s, clicked: %s(B A, then from off to on), biggest step %.3f\n", there ? "the mouse finds the treadle" : "NO TREADLE", went.toRawUTF8(), r.jump);
     }
     if (PedalProcessor().config.fixed == 0)
     {   // a slider that goes sideways stays under the mouse: dragged half its way to the right

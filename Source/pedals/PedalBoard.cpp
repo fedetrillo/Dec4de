@@ -55,6 +55,7 @@ const PedalConfig& pedalConfig()
     static auto quack = [] (float peak, float gain, float sweep, float level, int mode = 1, bool high = false, bool down = false) { return SlotSetting { pedalQuack, true, { { peak, gain, sweep, level }, { mode == 0, mode == 2, high, down } } }; };
     static auto beat = [] (float level, float pedal, float sustain, float touch, bool fuzz, bool wah, int tone = 1) { return SlotSetting { pedalDoubleBeat, true, { { pedal, sustain, level, touch }, { fuzz, wah, tone == 0, tone == 2 } } }; };      // tone: round, all, edges
     static auto tide = [] (float intensity, float speed, float trim = 5) { return SlotSetting { pedalTide, true, { { intensity, speed, trim }, {} } }; };
+    static auto twins = [] (int way, float speedA, float widthA, float speedB = 5, float widthB = 6, float flange = 3, float time = 5) { return SlotSetting { pedalTwins, true, { { speedA, widthA, speedB, widthB, flange, time }, { way == 0, way == 2 } } }; };      // way: A, A/B, B
     static const PedalConfig c { "ZURR4 P3D4LS", 5, 0, {
         { "Empty Board",   {} },      // what a new instance opens with
         { "All Three",     { oct (10, 0, 6, 0), hug (5, 6, 5), gold (6, 5, 10, true) }, -1 },
@@ -301,6 +302,14 @@ const PedalConfig& pedalConfig()
         { "Stuck Buoy",    { tide (0, 0, 4) }, 6 },
         { "Fuzz At High Water", { face (5, 9, 9, false), tide (9, 2) }, 6.5f },
         { "Harbour At Night", { scream (6, 5, 7), tide (6, 4, 6), oil (7, 3, 6, 5, 4, true, false) }, -4 },
+        { "Identical Twins", { twins (0, 4, 6) }, 8 },
+        { "Seasick Twin",  { twins (0, 7.5f, 10) }, 8 },
+        { "Long Blue Wave", { twins (2, 4, 6, 5.5f, 5, 2, 7.5f) }, 8 },
+        { "Jet Brother",   { twins (2, 4, 6, 3, 10, 9, 5) }, 8 },
+        { "Tin Whistle",   { twins (2, 4, 6, 6, 1.5f, 10, 1.5f) }, 8 },
+        { "Good Twin, Evil Twin", { twins (1, 4.5f, 6, 3.5f, 10, 9, 5) }, 8 },
+        { "Eighty Six",    { opto (6, 7.5f), scream (2, 6, 7), twins (0, 4, 7), oil (7, 3, 6, 5, 4, true, false) }, -8 },
+        { "Fuzz From A Jet", { hug (5, 6, 5), twins (2, 4, 6, 2, 10, 8, 5) }, 3.7f },
     } };
     return c;
 }
