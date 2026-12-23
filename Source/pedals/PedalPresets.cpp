@@ -111,8 +111,8 @@ const PedalPresets& pedalPresets (int type)
         put (pedalTornado, -1, {
             { "Eye Of The Storm", { { 6, 6.66f, 3, 7 }, {} } }, { "Rough Sea", { { 5, 3.33f, 3, 5 }, {} } }, { "Weather Wah", { { 4, 10, 3, 5 }, {} } }, { "Swell Pedal", { { 10, 0, 3, 5 }, {} } }, { "Air Raid", { { 8, 0, 4, 5 }, { true } } }, { "Hurricane", { { 10, 6.66f, 3, 10 }, {} } } });
         put (pedalQuack, 3, {
-            { "Duck Walk", { { 6, 5, 4, 5 }, {} } }, { "Low Pond", { { 7, 5, 4, 5 }, { true } } }, { "Backwards Bill", { { 6, 4.5f, 3, 5 }, { true, false, false, true } } }, { "Thin Feathers", { { 5, 4, 2, 5 }, { false, true } } },
-            { "High Flyer", { { 7, 4.5f, 3, 5 }, { false, false, true } } }, { "Rubber Duck", { { 9.5f, 4, 4, 5 }, {} } }, { "Barely A Quack", { { 3, 2.5f, 4, 5 }, { true } } } });
+            { "Duck Walk", { { 6, 7, 3, 3.6f }, {} } }, { "Low Pond", { { 7, 7, 3, 3.1f }, { true } } }, { "Backwards Bill", { { 6, 7, 2, 5.5f }, { true, false, false, true } } }, { "Thin Feathers", { { 5, 6.5f, 1, 4.5f }, { false, true } } },
+            { "High Flyer", { { 7, 7, 1, 3.1f }, { false, false, true } } }, { "Rubber Duck", { { 9.5f, 6.5f, 3, 2.8f }, {} } }, { "Barely A Quack", { { 3, 5.5f, 5, 6.1f }, { true } } } });
         for (size_t t = 0; t < v.size(); ++t)      // a pedal as it is put on the board has a name too, unless one of these is just that
         {
             const auto& d = allPedals()[t]; const auto same = [&] (const PedalPreset& p)

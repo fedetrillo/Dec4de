@@ -499,7 +499,7 @@ struct TornadoVoice : Voice<TornadoVoice>
     void process (float* x, int n) override { for (int i = 0; i < n; ++i) x[i] = (float) (2.5 * c.process (0.5 * x[i])); }
 };
 
-// 0 dBFS = 0.5 V in; LEVEL 5 with GAIN 5 about as loud as bypassed. Neither LP nor HP is BP
+// 0 dBFS = 0.5 V in; at GAIN 7 and LEVEL 4 a pick peaks near full scale. Neither LP nor HP is BP
 struct QuackVoice : Voice<QuackVoice>
 {
     decade::QuackFilter c;
@@ -767,7 +767,7 @@ const std::vector<PedalDef>& allPedals()
             { { { 254, 34, 60, 60 }, "weather_siren_on_jpg", true } }, { { 244, 24, 80, 90 } },
             { { 384, 38, 52, 52 }, "weather_led_on_jpg", true }, { 150, 64 }, {}, {}, { 70, 0, 428, 700 } } },
         { "CU4C", "Envelope filter with a lamp, 1972", PedalKind::motion, { "PEAK: how sharp it is", "GAIN: how far your playing opens it, and how loud", "SWEEP: the lamp, inside the original; how high it goes", "LEVEL: the original has none" },
-          { "MODE: LP, everything under the peak", "MODE: HP, everything over the peak", "RANGE: HIGH", "DRIVE: DOWN, it starts open and your playing closes it" }, { { 6, 5, 4, 5 }, {} }, make<QuackVoice>,
+          { "MODE: LP, everything under the peak", "MODE: HP, everything over the peak", "RANGE: HIGH", "DRIVE: DOWN, it starts open and your playing closes it" }, { { 6, 7, 3, 3.6f }, {} }, make<QuackVoice>,
           { "quack_panel_jpg", "quack_panel_jpg", { { 186, 220, "quack_knob_jpg" }, { 186, 338, "quack_knob_jpg" }, { 140, 546, "quack_trim_jpg", 0.0f, 44.0f }, { 420, 546, "quack_trim_jpg", 0.0f, 44.0f } }, 86.0f, 84.0f,
             { { { 140, 62, 92, 90 }, "quack_lp_jpg", true }, { { 140, 62, 92, 90 }, "quack_hp_jpg", true }, { { 326, 176, 90, 42 }, "quack_high_jpg", true }, { { 326, 250, 90, 42 }, "quack_down_jpg", true } },
             { { 134, 44, 34, 108 }, { 204, 44, 34, 108 }, { 280, 176, 182, 42 }, { 266, 250, 196, 42 } }, { { 326, 324, 90, 42 }, "quack_on_jpg", true }, { 280, 576 }, { { 0, "MODE: BP, only what is around the peak", { 168, 44, 36, 108 } } },

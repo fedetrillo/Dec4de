@@ -239,13 +239,13 @@ const PedalConfig& pedalConfig()
         { "Air Raid",      { storm (8, 0, 5, 4, true) }, 3 },
         { "Fuzz In A Gale", { rat (6, 4, 4.5f), storm (3.5f, 3, 5) }, -9.5f },
         { "Lost At Sea",   { storm (4, 1, 4), oil (7, 3, 6, 5, 4, true, false) }, 2.5f },
-        { "Duck Walk",     { quack (6, 5, 4, 5) }, 0 },
-        { "Low Pond",      { quack (7, 5, 4, 5, 0) }, 0 },
-        { "Backwards Bill", { quack (6, 4.5f, 3, 5, 0, false, true) }, 0 },
-        { "Thin Feathers", { quack (5, 4, 2, 5, 2) }, 0 },
-        { "High Flyer",    { quack (7, 4.5f, 3, 5, 1, true) }, 0 },
-        { "Rubber Duck",   { quack (9.5f, 4, 4, 5) }, 0 },
-        { "Angry Goose",   { hug (5, 6, 5), quack (6, 3, 4, 5, 0) }, 0 },
+        { "Duck Walk",     { quack (6, 7, 3, 3.6f) }, 0 },
+        { "Low Pond",      { quack (7, 7, 3, 3.1f, 0) }, 0 },
+        { "Backwards Bill", { quack (6, 7, 2, 5.5f, 0, false, true) }, 0 },
+        { "Thin Feathers", { quack (5, 6.5f, 1, 4.5f, 2) }, 0 },
+        { "High Flyer",    { quack (7, 7, 1, 3.1f, 1, true) }, 0 },
+        { "Rubber Duck",   { quack (9.5f, 6.5f, 3, 2.8f) }, 0 },
+        { "Angry Goose",   { hug (5, 6, 5), quack (6, 5.5f, 4, 3.5f, 0) }, 4 },
     } };
     return c;
 }
