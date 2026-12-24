@@ -19,7 +19,8 @@ namespace
             {},       // the room's go back to the parameters' own defaults
             { {"sf_gain",6},{"sf_blend",5},{"sf_tone",6},{"sf_reverb",1} },
             { {"ma_intensity",6},{"ma_normal",5},{"ma_dwell",10},{"ma_reverb",1},{"ma_mike",0} },
-            { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} } };
+            { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
+            { {"pi_time",7},{"pi_mode",1},{"pi_two",1} } };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -54,7 +55,14 @@ namespace
                 { "Drip Drop",        kicker, -8.5f, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
                 { "Loose Coils",      kicker, -7, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
                 { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1} } },
-                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } } })
+                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } },
+
+                { "Walnut Box",       fan, 0, {} },
+                { "Listening Room",   fan, 0, { {"pi_time",5},{"decay",3.5f},{"tension",7} } },
+                { "Two And A Half Seconds", fan, 0, { {"pi_time",10},{"decay",7},{"width",1.3f} } },
+                { "Hi-Fi Salon",      fan, 0, { {"pi_time",7.5f},{"dry",CLEAN},{"predelay",28},{"highcut",6500} } },
+                { "Open Fan",         fan, 0, { {"pi_time",9},{"tension",3},{"decay",8},{"predelay",15},{"width",1.6f} } },
+                { "Tape Return",      fan, 0, { {"pi_time",10},{"dry",OFF} } } })
                 v.push_back (p);
             return v;
         }();
@@ -75,6 +83,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("sf_gain", "SURF Gain", 6); knob ("sf_blend", "SURF Blend", 5); knob ("sf_tone", "SURF Tone", 6); onoff ("sf_reverb", "SURF Reverb (footswitch)", true);
     knob ("ma_intensity", "M4L3T4 Reverb Intensity", 6); knob ("ma_normal", "M4L3T4 Norm Volume", 5); knob ("ma_dwell", "M4L3T4 Dwell", 10); onoff ("ma_reverb", "M4L3T4 Reverb (footswitch)", true); onoff ("ma_mike", "M4L3T4 Mike Jack", false);
     knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
+    knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

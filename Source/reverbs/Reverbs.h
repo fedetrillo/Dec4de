@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/BlendSprings.h"
+#include "../dsp/PioneerSprings.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/SuitcaseReverb.h"
 #include "../vintageroom/VrEngine.h"
@@ -18,9 +19,9 @@ namespace reverbs
 {
 using State = juce::AudioProcessorValueTreeState;
 
-enum Model { room, surf, suitcase, kicker, kModels };
-inline const juce::StringArray& modelNames() { static const juce::StringArray n { "V1NT4GE R00M", "S0L1D SURF", "M4L3T4", "SPR1NG K1CK" }; return n; }
-inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "a speaker in a room, two mics and a tape machine's preamp", "ten transistors that push a current into the springs", "two valves in a box with a handle", "a stage reverb from a magazine, to play and to hit" }; return n; }
+enum Model { room, surf, suitcase, kicker, fan, kModels };
+inline const juce::StringArray& modelNames() { static const juce::StringArray n { "V1NT4GE R00M", "S0L1D SURF", "M4L3T4", "SPR1NG K1CK", "4B4N1C0" }; return n; }
+inline const juce::StringArray& modelNotes() { static const juce::StringArray n { "a speaker in a room, two mics and a tape machine's preamp", "ten transistors that push a current into the springs", "two valves in a box with a handle", "a stage reverb from a magazine, to play and to hit", "a walnut box from Japan with a fan of light" }; return n; }
 
 enum class Kind { rooms, valves, transistors, digital, kKinds };
 inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
@@ -159,9 +160,23 @@ private:
     std::atomic<float> *direct, *reverb, *dwell, *old, *kill;
 };
 
+class FanMachine : public SpringMachine<decade::PioneerSprings>
+{
+public:
+    explicit FanMachine (State& s) { time = s.getRawParameterValue ("pi_time"); mode = s.getRawParameterValue ("pi_mode"); two = s.getRawParameterValue ("pi_two"); unit[1].share (&unit[0]); }
+    void process (float* left, float* right, int n, const Common& c) override { unit[0].pair (c.stereo); SpringMachine::process (left, right, n, c); }
+protected:
+    decade::PioneerSprings::Params params (const Common& c) const override { return { time->load() * 0.1, mode->load() < 0.5f, two->load() < 0.5f, c.original }; }
+    double makeUp() const override { return 1.16; }
+    double kickWeight() const override { return 1.0; }
+    void stretch (decade::PioneerSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, 0.85 * other); }      // a shorter tank than the others'
+private:
+    std::atomic<float> *time, *mode, *two;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
-    return { std::make_unique<RoomMachine> (s), std::make_unique<SurfMachine> (s), std::make_unique<SuitcaseMachine> (s), std::make_unique<KickerMachine> (s) };
+    return { std::make_unique<RoomMachine> (s), std::make_unique<SurfMachine> (s), std::make_unique<SuitcaseMachine> (s), std::make_unique<KickerMachine> (s), std::make_unique<FanMachine> (s) };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
 } // namespace reverbs

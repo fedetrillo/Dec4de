@@ -120,6 +120,30 @@ public:
 private:
     SpringWindow springs;
 };
+
+class FanFace : public BoxFace
+{
+public:
+    explicit FanFace (ReverbSuiteProcessor& p) : BoxFace (p, "fan_panel_jpg", { 0, 172, 700, 360 }), film (reverbPicture ("fan_film_jpg"))
+    {
+        knob ("pi_time", "fan_knob_jpg", 352, 439, 78, "Time: how loud the springs are, which is what the original's knob does. The fan of light opens with it. DECAY makes them longer");
+        lamp ("fan_on_jpg", { 66, 401, 76, 76 }, [this] { return on ("power"); }); lamp ("fan_mode_jpg", { 430, 401, 76, 76 }, [this] { return on ("pi_mode"); });
+        lamp ("fan_two_jpg", { 552, 401, 76, 76 }, [this] { return on ("pi_two"); }); lamp ("fan_led_jpg", { 92, 272, 26, 26 }, [this] { return on ("power"); });
+        press ({ 66, 392, 76, 80 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        press ({ 430, 392, 76, 80 }, "Mode: off silences the springs and puts out the fan", [this] { toggle ("pi_mode"); });
+        press ({ 552, 392, 76, 80 }, "Springs: ONE tank for both sides, as the original, or TWO, one for each", [this] { toggle ("pi_two"); });
+        shown = frame();
+    }
+    void tick() override { BoxFace::tick(); if (const int f = frame(); f != shown) { shown = f; repaint (window); } }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const int h = film.getHeight() / (kOut + 1); g.drawImage (film.getClippedImage ({ 0, shown * h, film.getWidth(), h }), window.toFloat());
+    }
+private:
+    static constexpr int kOut = 33;                      // 33 openings of the fan, and the window with its lamps out
+    int frame() const { return on ("power") && on ("pi_mode") ? roundToInt (value ("pi_time") * 0.1f * (float) (kOut - 1)) : kOut; }
+    const Image film; const Rectangle<int> window { 229, 251 - 172, 226, 68 }; int shown = 0;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -129,6 +153,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::fan:      return std::make_unique<FanFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }

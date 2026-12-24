@@ -55,6 +55,7 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
         shot (dir.getChildFile ("gui_kicker_1976.png"), [&] (Proc& p) { on (kicker) (p); setP (p, "ki_old", 1); setP (p, "ki_kill", 1); });
+        shot (dir.getChildFile ("gui_fan.png"), on (fan)); shot (dir.getChildFile ("gui_fan_off.png"), [&] (Proc& p) { on (fan) (p); setP (p, "power", 0); setP (p, "pi_mode", 0); setP (p, "pi_two", 0); });
         shot (dir.getChildFile ("gui_adv.png"), [&] (Proc& p) { on (surf) (p); p.apvts.state.setProperty ("advOpen", true, nullptr); });
         if (std::getenv ("GUI")) return 0;
     }
@@ -140,15 +141,16 @@ int main (int argc, char** argv)
         expect (mag > 0.02f && finite (io), "mono in, stereo out: " + juce::String (mag, 3));
     }
     // the mouse reaches every control of a box, in the coordinates of its picture
-    struct C { const char* id; int x, y, dy; }; struct F { int model, left; std::vector<C> controls; };
+    struct C { const char* id; int x, y, dy; }; struct F { int model, left; std::vector<C> controls; int top() const { return model == fan ? 172 : 0; } };
     for (const F& f : std::vector<F> { { surf, 86, { { "sf_gain", 188, 266, -60 }, { "sf_blend", 291, 266, 60 }, { "sf_tone", 394, 266, 60 }, { "sf_reverb", 236, 566, 0 }, { "power", 476, 566, 0 } } },
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
-                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } } })
+                                       { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
+                                       { fan, 0, { { "pi_time", 352, 439, 60 }, { "pi_mode", 468, 430, 0 }, { "pi_two", 590, 430, 0 }, { "power", 104, 430, 0 } } } })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)
         {
-            const float was = getP (p, c.id); auto* at = view.getComponentAt (face->getPosition() + juce::Point<int> (c.x - f.left, c.y)); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
+            const float was = getP (p, c.id); auto* at = view.getComponentAt (face->getPosition() + juce::Point<int> (c.x - f.left, c.y - f.top())); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y - f.top()).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
             auto ev = [&] (juce::Point<float> q) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, at, at, now, a, now, 1, q != a); };
             at->mouseDown (ev (a)); if (c.dy) at->mouseDrag (ev (b)); at->mouseUp (ev (b)); expect (std::abs (getP (p, c.id) - was) > 0.01f, juce::String ("mouse on ") + c.id);
         }

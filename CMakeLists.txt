@@ -595,7 +595,14 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/pedals/spring_led_on.jpg
     Resources/pedals/spring_1976.jpg
     Resources/pedals/spring_kill.jpg
-    Resources/pedals/spring_window.jpg)
+    Resources/pedals/spring_window.jpg
+    Resources/reverbs/fan_panel.jpg
+    Resources/reverbs/fan_knob.jpg
+    Resources/reverbs/fan_film.jpg
+    Resources/reverbs/fan_on.jpg
+    Resources/reverbs/fan_mode.jpg
+    Resources/reverbs/fan_two.jpg
+    Resources/reverbs/fan_led.jpg)
 set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(REVERB_SOURCES
