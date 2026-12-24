@@ -6,7 +6,9 @@ namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStri
 
 ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
-      size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), clock (p.apvts, "ca_clock", "CLOCK"), swirl (p.apvts, "ca_swirl", "SWIRL"), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle), holdAtt (p.apvts, "ca_hold", holdToggle),
+      size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), clock (p.apvts, "ca_clock", "CLOCK"), swirl (p.apvts, "ca_swirl", "SWIRL"),
+      weSize (p.apvts, "we_size", "SIZE"), weTone (p.apvts, "we_tone", "TONE"), weDrift (p.apvts, "we_drift", "DRIFT"), weHiss (p.apvts, "we_hiss", "HISS"),
+      limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle), holdAtt (p.apvts, "ca_hold", holdToggle),
       preDelay (p.apvts, "predelay", "PRE-DELAY"), tension (p.apvts, "tension", "TENSION"), decay (p.apvts, "decay", "DECAY"), kickAmt (p.apvts, "kickamt", "KICK"), width (p.apvts, "width", "WIDTH"),
       dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, "spring_window_jpg", true), advPanel (p.apvts, p.adv, p.limitGR)
 {
@@ -24,11 +26,15 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     clock.slider.setTooltip ("The clock of the chip, from 16 to 48 kHz. Slower is longer, darker and lower: turn it while it rings. 5 = its own crystal, 32768 Hz, up to 15 kHz of treble");
     swirl.slider.setTooltip ("How much the tail moves inside. 0 = still, a little metallic; 5 = as the program was written");
     holdToggle.setTooltip ("Keeps what is ringing, and nothing more goes in. PITCH ECHO and REVERSE have nothing to hold");
+    weSize.slider.setTooltip ("The capacitor of the clock, from half to twice: how far DELAY reaches. Larger is also coarser and hissier. 5 = 109 ms with DELAY at 10, as drawn");
+    weTone.slider.setTooltip ("How dark the reverb is, and gets on every turn. 5 = the original, 3 kHz");
+    weDrift.slider.setTooltip ("Play hard and the clock slows down, then slowly comes back: the pitch of the tail wanders. 5 = the original, some 2 %; 0 = still");
+    weHiss.slider.setTooltip ("The noise of the buckets. 5 = as the chip's data sheet; 0 = none");
     dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
     outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
     width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
-             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle })
+             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &weSize, &weTone, &weDrift, &weHiss })
         addAndMakeVisible (c);
     pages.setMouseCursor (MouseCursor::PointingHandCursor); pages.onPick = [this] (int n) { setRoomPage (n); };
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -83,12 +89,14 @@ void ReverbSuiteView::showMachine()
     for (Component* c : std::initializer_list<Component*> { &sendToggle, &tension, &kickAmt, &springs }) c->setVisible (hasSprings);
     const bool hasTail = reverbs::hasTail (m); for (Component* c : std::initializer_list<Component*> { &size, &tailTone, &wobble }) c->setVisible (hasTail);
     const bool hasFog = reverbs::hasFog (m), hasChip = reverbs::hasChip (m); for (Component* c : std::initializer_list<Component*> { &clock, &swirl, &holdToggle }) c->setVisible (hasChip);
-    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog); decay.setVisible (hasSprings || hasTail);
+    const bool buckets = reverbs::hasBuckets (m); for (Component* c : std::initializer_list<Component*> { &weSize, &weTone, &weDrift, &weHiss }) c->setVisible (buckets);
+    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog || buckets); decay.setVisible (hasSprings || hasTail);
     if (hasTail) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &size, &decay, &tailTone, &wobble }, 74, 88);
     else if (hasChip) layoutRow (cTail.withTrimmedRight (130).reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &clock, &swirl }, 74, 88);
     else if (hasFog) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay }, 74, 88);
+    else if (buckets) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &weSize, &weTone, &weDrift, &weHiss }, 74, 88);
     else layoutRow (cSprings.withTrimmedRight (82).reduced (10, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &tension, &decay }, 74, 88);
-    preDelay.slider.setTooltip (hasChip ? "Time before the chip hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
+    preDelay.slider.setTooltip (hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
     decay.slider.setTooltip (hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
     pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).withTrimmedTop (hasOutput ? 10 : 47).withTrimmedBottom (hasOutput ? 10 : 4)); f->tick(); repaint();
@@ -142,6 +150,7 @@ void ReverbSuiteView::paint (Graphics& g)
     if (reverbs::hasTail (shown)) paintCard (g, cTail, "THE TAIL", true, false);
     if (reverbs::hasChip (shown)) paintCard (g, cTail, "THE CHIP", true, false);
     if (reverbs::hasFog (shown)) paintCard (g, cTail, "THE CHIPS", true, false);
+    if (reverbs::hasBuckets (shown)) paintCard (g, cTail, "THE BUCKETS", true, false);
     if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
 }
 

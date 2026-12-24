@@ -36,6 +36,8 @@ public:
     void kickNow() { setParam ("kick", apvts.getRawParameterValue ("kick")->load() > 0.5f ? 0.0f : 1.0f); }
     VrEngine& roomEngine() { return static_cast<reverbs::RoomMachine&> (*machines[reverbs::room]).engine; }
 
+    const reverbs::WellMachine& well() const { return static_cast<const reverbs::WellMachine&> (*machines[reverbs::well]); }
+
     juce::AudioProcessorValueTreeState apvts;
     decade::Advanced adv;
     std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 };

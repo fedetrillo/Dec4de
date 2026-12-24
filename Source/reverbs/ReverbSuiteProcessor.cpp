@@ -29,6 +29,7 @@ namespace
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0} },
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
+            { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
         };
         return v[model];
     }
@@ -131,6 +132,13 @@ namespace
                 { "Low Cloud",        fog, -4, { {"ni_size",6},{"ni_time",6},{"ni_tone",1.5f},{"ni_depth",3},{"predelay",25} } },
                 { "Seasick",          fog, -5, { {"ni_size",6},{"ni_time",5},{"ni_tone",6},{"ni_speed",6.5f},{"ni_depth",7},{"ni_mix",5.5f} } },
                 { "Lost Ship",        fog, -0.5f, { {"ni_size",8},{"ni_time",9},{"ni_tone",3.5f},{"ni_speed",2},{"ni_depth",7.5f},{"ni_bloom",1},{"ni_mix",10},{"dry",OFF} } },
+
+                { "Down The Well",    well, 0, {} },
+                { "Stone Steps",      well, 0, { {"we_reverb",4.5f},{"we_decay",4},{"we_delay",4.5f},{"we_tone",6.5f} } },
+                { "Rusty Bucket",     well, 0, { {"we_reverb",5.5f},{"we_decay",9.5f},{"we_delay",1.5f},{"we_tone",7} } },
+                { "Rope And Pulley",  well, 0, { {"we_reverb",6},{"we_decay",7.5f},{"we_delay",10},{"we_size",6},{"we_drift",10},{"width",1.3f} } },
+                { "Deep Water",       well, 0, { {"we_reverb",6},{"we_decay",9.5f},{"we_delay",10},{"we_size",8.5f},{"we_tone",3},{"we_hiss",3},{"predelay",30} } },
+                { "Only The Echo Of It", well, 0, { {"we_reverb",10},{"we_decay",8.5f},{"we_delay",9},{"we_size",6.5f},{"we_hiss",3},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -165,6 +173,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
     knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
     onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
+    knob ("we_reverb", "P0Z0 Reverb", 5); knob ("we_decay", "P0Z0 Decay", 6); knob ("we_delay", "P0Z0 Delay", 8); knob ("we_size", "P0Z0 Size", 5); knob ("we_tone", "P0Z0 Tone", 5); knob ("we_drift", "P0Z0 Drift", 5); knob ("we_hiss", "P0Z0 Hiss", 5);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

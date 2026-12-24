@@ -33,6 +33,7 @@ private:
     DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 700 };
     MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl;
+    MiniKnob weSize, weTone, weDrift, weHiss;
     juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
