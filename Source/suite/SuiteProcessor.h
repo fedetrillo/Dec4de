@@ -10,6 +10,7 @@
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
 // in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB ([SPEAKER DRIVE] -> SpeakerBank, + LID)
+//       (twice, left and right, for the amps with a stereo output) -> [effect of the amp]
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
 // Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
 class SuiteProcessor : public juce::AudioProcessor
@@ -57,6 +58,7 @@ public:
     void set (const juce::String& id, float value) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (value)); }
     int ownSpeaker (int amp) const { return voices[(size_t) amp]->speaker (config.amps[(size_t) amp].ownSpeaker); }
     std::atomic<float>& supplyOf (int i) { return voices[(size_t) i]->supply; }
+    AmpVoice& voiceOf (int i) { return *voices[(size_t) i]; }
 
     static constexpr int kAmpSlots = 32, kCabSlots = 64;   // room for the future without shifting old automation
 
@@ -83,11 +85,16 @@ private:
     decade::PignoseBoost boost[kOrders];
     bool boostWasOn = false;
     int lastQ = -1, pad[kOrders] {};
-    decade::SpeakerBank speakers;
-    bool driveWasOn = false;
-    decade::SpeakerDrive spkDrive;           // ahead of the bank, on the cab's signal only; bypassed at 0
-    decade::PignoseLid lidFilter;
-    juce::HeapBlock<float> cabBuf, coneBuf, inTap;
+    decade::SpeakerBank speakers[2];         // left (and every mono amp), right
+    bool driveWasOn = false, rightWasOn = false;
+    decade::SpeakerDrive spkDrive[2];         // ahead of the bank, on the cab's signal only; bypassed at 0
+    decade::PignoseLid lidFilter[2];
+    int effectAmp = -1;                      // the amp whose effect runs after the cab, -1 none
+    float effectGain = 0.0f;
+    juce::HeapBlock<float> cabBuf, coneBuf, inTap, right;
+    bool anyDirect = false;                  // some amp has a path around the speaker (AmpVoice::direct)
+    juce::HeapBlock<float> directAdd, directKeep;
+    float keepNow = 1.0f;
     double volts[kChunk * 4] {};
     juce::File irFile;
     std::atomic<bool> irLoaded { false };
@@ -109,7 +116,7 @@ private:
     double sr = 48000.0;
     Transport transport;
 
-    juce::SmoothedValue<float> sBoost, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain, sDrive;
+    juce::SmoothedValue<float> sBoost, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sPower, sCabGain, sDrive, sSides;      // sSides: 0 = the right is a copy of the left, 1 = it has its own cab
     float levelGain (int amp) const { return juce::Decibels::decibelsToGain (pLevel[(size_t) amp]->load()); }
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }

@@ -57,7 +57,7 @@ public:
         }
         foot.removeFromRight (40);
         g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f));
-        g.drawText (def.name, foot.removeFromTop (24), Justification::centredLeft);
+        g.drawText (String::fromUTF8 (def.name), foot.removeFromTop (24), Justification::centredLeft);
         g.setColour (Colour (0xffb4b7bd)); g.setFont (F.interMed (12.5f));
         g.drawText (def.blurb, foot, Justification::topLeft, true);
     }

@@ -2,35 +2,12 @@
 #include "B115Editor.h"
 #include "../ui/IrLoader.h"
 
-namespace
-{
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.05;     // line out: a 0.3 V bass at GAIN / VOLUME 5 gives about 3.3 V = -15 dBFS
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Studio Flat",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"compon",0} } },
-            { "Motown Thump",     { {"gain",4},{"bass",7},{"lomid",6},{"himid",3},{"treble",2},{"volume",6},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",0},{"compon",1},{"compthr",-22},{"compratio",3},{"compatt",20},{"comprel",250},{"compknee",10},{"compmakeup",3},{"compmix",1},{"comphpf",20},{"compdetect",1},{"compautorel",1},{"compautomk",0} } },
-            { "Ultra Lo Scoop",   { {"gain",5},{"bass",6},{"lomid",4},{"himid",5},{"treble",6},{"volume",6},{"ultralo",1},{"ultrahi",0},{"cabon",1},{"cabtype",1},{"compon",1},{"compthr",-20},{"compratio",4},{"compatt",10},{"comprel",150},{"compknee",6},{"compmakeup",4},{"compmix",1},{"comphpf",60},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
-            { "Pick Clank",       { {"gain",5},{"bass",5},{"lomid",4},{"himid",7},{"treble",7},{"volume",5},{"ultralo",0},{"ultrahi",1},{"cabon",1},{"cabtype",1},{"compon",1},{"compthr",-26},{"compratio",6},{"compatt",2},{"comprel",120},{"compknee",3},{"compmakeup",6},{"compmix",0.7f},{"comphpf",20},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
-            { "Growl",            { {"gain",8},{"bass",6},{"lomid",7},{"himid",6},{"treble",5},{"volume",4},{"ultralo",0},{"ultrahi",0},{"cabon",1},{"cabtype",2},{"compon",1},{"compthr",-18},{"compratio",3},{"compatt",15},{"comprel",200},{"compknee",8},{"compmakeup",2},{"compmix",1},{"comphpf",20},{"compdetect",1},{"compautorel",1},{"compautomk",0} } },
-            { "Full Grind",       { {"gain",10},{"bass",5},{"lomid",6},{"himid",7},{"treble",4},{"volume",4},{"ultralo",1},{"ultrahi",1},{"cabon",1},{"cabtype",2},{"compon",1},{"compthr",-30},{"compratio",8},{"compatt",5},{"comprel",100},{"compknee",4},{"compmakeup",8},{"compmix",0.6f},{"comphpf",80},{"compdetect",0},{"compautorel",0},{"compautomk",0} } },
-            { "DI Line Out",      { {"gain",5},{"bass",5},{"lomid",5},{"himid",5},{"treble",5},{"volume",5},{"ultralo",0},{"ultrahi",0},{"cabon",0},{"compon",0} } },
-        };
-        return p;
-    }
-}
+using namespace b115kit;
 
 juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -41,47 +18,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout(
     {
         p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def));
     };
-    auto unit = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
-            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; })));
-    };
 
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -70.0f);
-    const char* knobNames[kNumKnobs] { "Gain", "Bass", "Low Mid", "High Mid", "Treble", "Volume" };
-    for (int i = 0; i < kNumKnobs; ++i) knob (kKnobIds[i], knobNames[i], 5.0f);
-    onoff ("ultralo", "Ultra Lo", false);
-    onoff ("ultrahi", "Ultra Hi", false);
+    b115kit::addAmpParameters (p);
     onoff ("bypass", "Bypass", false);
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type",
                                                          StringArray { "1x15", "4x10", "8x10", "IR" }, 0));
     // ---- compressor (first in the chain)
-    onoff ("compon", "Comp", false);
-    db ("compthr", "Comp Threshold", -60.0f, 0.0f, -24.0f);
-    {
-        NormalisableRange<float> r (1.0f, 20.0f, 0.1f); r.setSkewForCentre (4.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "compratio", 1 }, "Comp Ratio", r, 4.0f,
-            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + ":1"; })));
-        NormalisableRange<float> a (0.1f, 100.0f, 0.1f); a.setSkewForCentre (10.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "compatt", 1 }, "Comp Attack", a, 10.0f,
-            AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + " ms"; })));
-        NormalisableRange<float> rl (10.0f, 2000.0f, 1.0f); rl.setSkewForCentre (200.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "comprel", 1 }, "Comp Release", rl, 150.0f,
-            AudioParameterFloatAttributes().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
-        NormalisableRange<float> h (20.0f, 300.0f, 1.0f); h.setSkewForCentre (80.0f);
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "comphpf", 1 }, "Comp SC HPF", h, 20.0f,
-            AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
-            { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; })));
-    }
-    db ("compknee", "Comp Knee", 0.0f, 24.0f, 6.0f);
-    db ("compmakeup", "Comp Makeup", -12.0f, 24.0f, 0.0f);
-    unit ("compmix", "Comp Mix", 1.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "compdetect", 1 }, "Comp Detector", StringArray { "Peak", "RMS" }, 0));
-    onoff ("compautorel", "Comp Auto Release", false);
-    onoff ("compautomk", "Comp Auto Makeup", false);
+    b115kit::addCompParameters (p);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
     onoff ("hq", "HQ", false);
@@ -95,6 +42,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -112,6 +60,7 @@ B115Processor::B115Processor()
     pCompKnee = P ("compknee"); pCompMakeup = P ("compmakeup"); pCompMix = P ("compmix"); pCompHpf = P ("comphpf");
     pCompDetect = P ("compdetect"); pCompAutoRel = P ("compautorel"); pCompAutoMk = P ("compautomk");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int B115Processor::getNumPrograms() { return (int) presets().size(); }
@@ -161,6 +110,7 @@ void B115Processor::updateComp()
 
 void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -184,17 +134,17 @@ void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     cab.prepare (sampleRate);
     comp.prepare (sampleRate);
     updateComp();
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
     irBuf.allocate ((size_t) maxBlock, true);
+    inTap.allocate ((size_t) maxBlock, true);
 
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxBlock, 1 };
     convolution.prepare (spec);
     if (irFile.existsAsFile() && ! irLoaded) loadImpulseResponse (irFile);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + convolution.getLatency() + adv.latency());
 }
 
 void B115Processor::loadImpulseResponse (const juce::File& file)
@@ -210,8 +160,9 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); }
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); irBuf.allocate ((size_t) numSamples, true); inTap.allocate ((size_t) numSamples, true); }
 
     for (int i = 0; i < kNumKnobs; ++i) sKnob[i].setTargetValue (pKnob[i]->load() / 10.0f);
     sBypass.setTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
@@ -264,6 +215,7 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             if (compOn) { v = comp.process (v); grMax = juce::jmax (grMax, (float) comp.gainReductionDb()); }
             x[i] = (float) v;
@@ -318,23 +270,25 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
 
-    // ---- output filter + output + limiter ----
+    // ---- output filter + output + ADVANCED (EQ, limiter / clipper) ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         const double g = sOutGain.getNextValue();
-        float l = (float) (g * outFilter.process (m[i], 0));
-        float r = (float) (g * outFilter.process (m[i], 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (m[i], 0));
+        float r = (float) (g * adv.cut (m[i], 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void B115Processor::getStateInformation (juce::MemoryBlock& destData)

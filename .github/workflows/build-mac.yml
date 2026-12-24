@@ -49,22 +49,42 @@ jobs:
             fi
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0; gst=0; pdb=0; g51=0; ecs=0; vrm=0; rvs=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0; gst=0; bst=0; pdb=0; g51=0; ecs=0; vrm=0; rvs=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
-              Source/suite/*|Source/dsp/SpeakerBank.h) gst=1 ;;
-              Source/century/*) cen=1 ;;
-              Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
+              Source/suites/*) gst=1; bst=1; pdb=1; ecs=1; rvs=1 ;;   # only=suites: the five of them
+              Source/suite/GuitarSuite.cpp|Source/guitarsuite/*) gst=1 ;;
+              Source/commander/*|Source/suite/CommanderEntry.cpp|Source/dsp/CommanderAmp.h|Resources/commander/*) gst=1 ;;
+              Source/camerano/*|Source/suite/CameranoEntry.cpp|Source/dsp/CameranoAmp.h|Resources/camerano/*) gst=1 ;;
+              Source/tr70/*|Source/suite/Tr70Entry.cpp|Source/dsp/Tr70Amp.h|Source/dsp/Sferasound.h|Resources/tr70/*) gst=1 ;;
+              Source/mvalve/*|Source/suite/MvalveEntry.cpp|Source/dsp/MvalveAmp.h|Resources/mvalve/*) gst=1 ;;
+              Source/spectra/*|Source/suite/SpectraEntry.cpp|Source/dsp/SpectraAmp.h|Resources/spectra/*) gst=1 ;;
+              Source/saturn/*|Source/suite/SaturnEntry.cpp|Source/dsp/SaturnAmp.h|Resources/saturn/*) gst=1 ;;
+              Source/croco/*|Source/suite/CrocoEntry.cpp|Source/dsp/CrocoAmp.h|Resources/croco/*) gst=1 ;;
+              Source/madera/*|Source/suite/MaderaEntry.cpp|Source/dsp/MaderaAmp.h|Resources/madera/*) gst=1 ;;
+              Source/triunfo/*|Source/suite/TriunfoEntry.cpp|Source/dsp/TriunfoAmp.h|Resources/triunfo/*) gst=1 ;;
+              Source/gold100/*|Source/suite/Gold100Entry.cpp|Source/dsp/Gold100Amp.h|Resources/gold100/*) gst=1 ;;
+              Source/agudo/*|Source/suite/AgudoEntry.cpp|Source/dsp/AgudoAmp.h|Resources/agudo/*) gst=1; bst=1 ;;
+              Source/suite/BassSuite.cpp|Source/basssuite/*) bst=1 ;;   # only=guitarsuite, only=basssuite; only=suite is both
+              Source/sinmarc/*|Source/suite/SinmarcEntry.cpp|Source/dsp/SinmarcAmp.h|Resources/sinmarc/*) bst=1 ;;
+              Source/siberia/*|Source/suite/SiberiaEntry.cpp|Source/dsp/SiberiaAmp.h|Resources/siberia/*) bst=1 ;;
+              Source/coliseum/*|Source/suite/ColiseumEntry.cpp|Source/dsp/ColiseumAmp.h|Resources/coliseum/*) bst=1 ;;
+              Source/futurama/*|Source/suite/FuturamaEntry.cpp|Source/dsp/FuturamaAmp.h|Resources/futurama/*) bst=1 ;;
+              Source/barbara/*|Source/suite/BarbaraEntry.cpp|Source/dsp/BarbaraAmp.h|Resources/barbara/*) bst=1 ;;
+              Source/suite/*|Source/dsp/SpeakerBank.h) gst=1; bst=1 ;;
+              Source/century/*|Resources/century/*) cen=1; bst=1 ;;
+              Source/honey/*|Source/dsp/HoneyPreamp.h|Resources/honey/*) hon=1; gst=1 ;;
               Source/denoise/*|Resources/denoise/*) den=1; case "$f" in Resources/*) vrm=1; rvs=1 ;; esac ;;
-              Source/city/*) cty=1 ;;
-              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
-              Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
-              Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
-              Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
-              Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
-              Source/pignose/*) pig=1 ;;
-              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1; gst=1 ;; esac ;;
+              Source/city/*|Resources/city/*) cty=1; gst=1; bst=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1; spm=1; gst=1; bst=1 ;;
+              Source/tube2/*|Source/dsp/Tube2Preamp.h|Resources/tube2/*) tb2=1; gst=1 ;;
+              Source/sans/*|Resources/sans/*|Source/dsp/SansPreamp.h) sns=1; gst=1; bst=1 ;;
+              Source/ps41/*|Resources/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1; gst=1; bst=1 ;;
+              Source/bassking/*|Source/dsp/BassKingAmp.h|Resources/bassking/*) bst=1 ;;
+              Source/b115/*|Source/dsp/B115Preamp.h|Resources/b115/*) b15=1; bst=1 ;;
+              Source/pignose/*|Resources/pignose/*) pig=1; gst=1 ;;
+              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; gst=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1 ;; esac ;;
               Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1; gst=1; case "$f" in Source/dsp/*) spm=1; gst=1 ;; esac ;;
               Source/sportsman/*|Source/dsp/SportsmanAmp.h|Source/dsp/SpringTank.h|Source/dsp/FastTubes.h|Resources/sportsman/*) spm=1; gst=1; case "$f" in *SpringTank.h|*FastTubes.h) rvs=1; pdb=1 ;; esac ;;
               Source/suprem/*|Source/dsp/SupremAmp.h|Resources/suprem/*) sup=1; gst=1 ;;
@@ -76,19 +96,20 @@ jobs:
               Source/gold51/*|Source/pedals/Gold51.cpp) g51=1 ;;   # only=gold51
               Source/pedals/PedalBoard.cpp|Source/pedalboard/*) pdb=1 ;;   # only=pedalboard
               Source/pedals/*|Source/dsp/Ng51Pre.h|Source/dsp/RiffsHug.h|Resources/pedals/*) pdb=1; g51=1 ;;
-              Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1 ;;
+              Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1; gst=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
-              Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; case "$f" in *Tape.h) ecm=1; ecs=1 ;; esac ;;
-              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; ecs=1; vrm=1; rvs=1 ;;
-              Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
-              Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
+              Source/g257/*|Resources/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; gst=1; case "$f" in *Tape.h) ecm=1; ecs=1 ;; esac ;;
+              Source/ui/SuiteKit.h|Source/ui/Compare.h|Source/dsp/LevelMatch.h) gst=1; bst=1; pdb=1; g51=1; ecs=1; rvs=1 ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; hon=1; tb2=1; rka=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; ecs=1; vrm=1; rvs=1 ;;
+              Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h|Resources/rockace/*) rka=1; gst=1 ;;
+              Source/b400/*|Source/dsp/Bass400Preamp.h|Resources/b400/*) b4=1; bst=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
-              Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
-              Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
+              Source/dsp/CenturyPreamp.h) cen=1; b4=1; bst=1 ;;
+              Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1; gst=1; bst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -118,6 +139,7 @@ jobs:
           [ $ecs = 1 ] && targets="$targets EchoSuite_AU EchoSuite_VST3" && packs="$packs EchoSuite:ZURR4_3CH0:Es01"
           [ $vrm = 1 ] && targets="$targets VintageRoom_AU VintageRoom_VST3" && packs="$packs VintageRoom:V1NT4GE_R00M:Vrm1"
           [ $rvs = 1 ] && targets="$targets ReverbSuite_AU ReverbSuite_VST3" && packs="$packs ReverbSuite:ZURR4_R3V3RB:Rs01"
+          [ $bst = 1 ] && targets="$targets BassSuite_AU BassSuite_VST3" && packs="$packs BassSuite:ZURR4_B4SS:Bu01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"

@@ -3,15 +3,18 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/SansPreamp.h"
+#include "SansParams.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
 
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
 //    -> op-amp clipper -> speaker filters -> HIGH -> LEVEL, eight voicing DIP switches)
-//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
 class SansProcessor : public juce::AudioProcessor
 {
 public:
@@ -44,13 +47,13 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
-
-    static constexpr const char* kDipIds[8] { "dip1", "dip2", "dip3", "dip4", "dip5", "dip6", "dip7", "dip8" };
 
 private:
     static constexpr int kOversampleOrder = 1; // 2x
@@ -63,8 +66,6 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     int roomTail = 0;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
@@ -76,10 +77,12 @@ private:
     std::atomic<bool> autoReady { false };
 
     juce::AudioBuffer<float> mono;
+    juce::HeapBlock<float> inTap;
     double sr = 48000.0;
+    float leadGain() const;
     int currentProgram = 0;
 
-    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain;
+    juce::SmoothedValue<float> sPres, sDrive, sHigh, sLevel, sInGain, sOutGain, sRoomMix, sRoomGain, sLead;
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::atomic<float>* pDip[8] {};

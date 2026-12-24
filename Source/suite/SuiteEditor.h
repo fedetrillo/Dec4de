@@ -35,13 +35,15 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void setGallery (bool open);
+    void showAmp();                      // the front, cards and presets of the amp that plays
     std::function<void()> onHeight;      // the ADVANCED drawer opened or closed
     SizeButton sizeBtn;
 
 private:
     void timerCallback() override;
-    void showAmp();
     void setAdvanced (bool open);
+    int stageHeight() const;
+    void fitHeight();
     void stepPreset (int d);
 
     SuiteProcessor& proc;

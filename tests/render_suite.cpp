@@ -1,4 +1,4 @@
-// Offline checks of the guitar suite.
+// Offline checks of the suites (RenderSuite: guitar, RenderBassSuite: bass).
 //   RenderSuite outDir            GUI shots of every amp, plus the checks below
 //   RenderSuite outDir thumbs     the pictures of the gallery (Resources/suite)
 //   RenderSuite outDir presets    every preset of every amp through DI=mono48k.wav, to compare with the single plugins
@@ -7,17 +7,26 @@
 #include "../Source/suite/SuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
+#include <cstring>
 #include "limiter_shot.h"
 
 static const double fs = 48000; static const int block = 256;
 static int bad = 0;
 static void check (bool ok, const char* what) { std::printf ("%-6s %s\n", ok ? "ok" : "FAIL", what); if (! ok) ++bad; }
 
+// DRIVE=0.5: with the meter of the amp at work
+static void showDrive (AmpFace& face)
+{
+    const char* d = std::getenv ("DRIVE"); if (d == nullptr) return;
+    std::atomic<float> v { (float) std::atof (d) }; auto* keep = face.drive;
+    face.drive = &v; for (int k = 0; k < 60; ++k) face.tick(); face.drive = keep;
+}
 static void shot (SuiteProcessor& p, const juce::File& f, bool adv, bool gallery = false)
 {
     p.apvts.state.setProperty ("advOpen", adv, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     if (gallery) dynamic_cast<SuiteEditor&> (*ed).view.setGallery (true);
+    for (auto* c : dynamic_cast<SuiteEditor&> (*ed).view.getChildren()) if (auto* face = dynamic_cast<AmpFace*> (c)) showDrive (*face);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -50,6 +59,7 @@ int main (int argc, char** argv)
             auto face = def.makeFace (p.apvts, def.prefix, p.supplyOf ((int) i));
             DecadeLookAndFeel lnf; face->setLookAndFeel (&lnf);
             face->setSize (1320, face->height()); face->tick();
+            showDrive (*face);
             auto img = face->createComponentSnapshot (face->getLocalBounds().withHeight (face->pictureHeight()), true, 0.6f).convertedToFormat (juce::Image::RGB);
             auto f = outDir.getChildFile (juce::String (def.prefix).removeCharacters ("_") + ".jpg"); f.deleteFile();
             juce::FileOutputStream os (f); juce::JPEGImageFormat jpg; jpg.setQuality (0.88f); jpg.writeImageToStream (img, os);
@@ -57,17 +67,31 @@ int main (int argc, char** argv)
         }
         return 0;
     }
+    if (argc > 2 && juce::String (argv[2]) == "show")      // RenderSuite outDir show "AMP" 3: the window with the third preset of an amp
+    {
+        for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
+            if (argc > 4 && std::strcmp (argv[3], suiteConfig().amps[(size_t) i].name) == 0)
+            {
+                SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, std::atoi (argv[4]) - 1); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+                shot (p, outDir.getChildFile ("show.png"), false);
+            }
+        return 0;
+    }
     if (argc > 2)
     {
         juce::AudioBuffer<float> di;
         std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::FileInputStream (juce::File (std::getenv ("DI"))), true));
         di.setSize (1, (int) r->lengthInSamples); r->read (&di, 0, di.getNumSamples(), 0, true, false);
-        const juce::String only = juce::String (std::getenv ("AMP"));
-        for (int i = 0; i < SuiteProcessor().getNumPrograms(); ++i)
+        const std::string only = std::getenv ("AMP") != nullptr ? std::getenv ("AMP") : "";
+        std::vector<const char*> owner;      // of each program, so that AMP= does not build the ones it skips
+        for (const auto& d : suiteConfig().amps) owner.insert (owner.end(), d.presets().size(), d.name);
+        const char* preset = std::getenv ("PRESET");      // PRESET=3: only the third of each amp
+        for (int i = 0, k = 0; i < (int) owner.size(); ++i)
         {
+            k = i > 0 && owner[(size_t) i] == owner[(size_t) i - 1] ? k + 1 : 1;
+            if ((! only.empty() && only != owner[(size_t) i]) || (preset != nullptr && k != std::atoi (preset))) continue;
             SuiteProcessor p; p.setCurrentProgram (i);
             const auto& def = p.config.amps[(size_t) p.ampIndex()];
-            if (only.isNotEmpty() && only != def.name) continue;
             if (const char* cab = std::getenv ("CAB")) p.set ("cabmodel", (float) std::atoi (cab));
             if (std::getenv ("ASPLUGIN")) p.set (juce::String (def.prefix) + "level", 0.0f);
             for (const auto& kv : juce::StringArray::fromTokens (juce::String (std::getenv ("SET")), " ", {}))      // SET="id=value id=value"
@@ -77,7 +101,7 @@ int main (int argc, char** argv)
             juce::AudioBuffer<float> out; const double t0 = juce::Time::getMillisecondCounterHiRes();
             run (p, di, out);
             const double cpu = (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0 / (di.getNumSamples() / fs);
-            const auto name = juce::String (def.name).toLowerCase() + "_" + juce::String (p.presetIndex() + 1).paddedLeft ('0', 2) + "_"
+            const auto name = juce::String::fromUTF8 (def.name).toLowerCase() + "_" + juce::String (p.presetIndex() + 1).paddedLeft ('0', 2) + "_"
                 + juce::String (def.presets()[(size_t) p.presetIndex()].name).toLowerCase().replaceCharacter (' ', '_').removeCharacters ("\"");
             std::printf ("%-40s peak=%.3f rms=%.4f cpu=%.1f%% latency=%d\n", name.toRawUTF8(), out.getMagnitude (0, out.getNumSamples()), out.getRMSLevel (0, 0, out.getNumSamples()), cpu, p.getLatencySamples());
             auto f = outDir.getChildFile (name + ".wav"); f.deleteFile();
@@ -95,6 +119,7 @@ int main (int argc, char** argv)
     {   // a steady low tone while switching: the largest jump between samples must stay near that of the amps themselves
         SuiteProcessor p; p.set ("roomon", 0); p.set ("limiton", 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
         juce::MidiBuffer midi; long n = 0; float last = 0, steady = 0, sw = 0; bool finite = true;
+        double took[SuiteProcessor::kAmpSlots] {};
         const int amps = (int) p.config.amps.size(), cabs = decade::SpeakerBank::kCount;
         for (int k = 0; k < 6000; ++k)
         {
@@ -106,7 +131,9 @@ int main (int argc, char** argv)
             }
             juce::AudioBuffer<float> io (2, block); io.clear();
             for (int i = 0; i < block; ++i, ++n) io.setSample (0, i, 0.02f * (float) std::sin (n * 6.283185307 * 110.0 / fs));
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
             p.processBlock (io, midi);
+            if (const double ms = juce::Time::getMillisecondCounterHiRes() - t0; k >= 600 && k < 3000 && since < 20) took[p.ampIndex()] = juce::jmax (took[p.ampIndex()], ms);
             for (int i = 0; i < block; ++i)
             {
                 const float v = io.getSample (0, i), d = std::abs (v - last); last = v; finite = finite && std::isfinite (v);
@@ -114,15 +141,18 @@ int main (int argc, char** argv)
                 if (k >= 600 && since < 20) sw = juce::jmax (sw, d); else steady = juce::jmax (steady, d);
             }
         }
+        std::printf ("longest block when an amp comes in (of %.1f ms):", 1000.0 * block / fs);
+        for (int a = 0; a < amps; ++a) std::printf (" %s %.1f", p.config.amps[(size_t) a].name, took[a]);
+        std::printf ("\n");
         std::printf ("largest step: %.4f playing, %.4f around the switches\n", steady, sw);
         check (finite && sw < 1.3f * steady, "no clicks when changing amp or speaker");
     }
     {   // every amp keeps its own knobs, and all of it survives a save
-        SuiteProcessor a; a.loadPreset (0, 3); a.selectAmp (2); a.loadPreset (2, 6); a.set ("output", 3.0f); a.set ("cabmodel", (float) decade::SpeakerBank::thunder15);
-        const float v0 = a.apvts.getRawParameterValue ("td_volume")->load();
+        SuiteProcessor a; const int other = 2, last = (int) a.config.amps[(size_t) other].presets().size() - 1;
+        a.loadPreset (0, 3); a.selectAmp (other); a.loadPreset (other, last); a.set ("output", 3.0f); a.set ("cabmodel", (float) decade::SpeakerBank::thunder15);
         juce::MemoryBlock mb; a.getStateInformation (mb);
         SuiteProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
-        bool same = b.ampIndex() == 2 && b.presetIndex() == 6 && std::abs (v0 - 8.0f) < 0.01f;
+        bool same = b.ampIndex() == other && b.presetIndex() == last;
         for (auto* q : a.getParameters()) if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (q))
             same = same && std::abs (r->getValue() - b.apvts.getParameter (r->paramID)->getValue()) < 1.0e-4f;
         b.selectAmp (0); same = same && b.presetIndex() == 3 && std::abs (b.apvts.getRawParameterValue ("output")->load() - 3.0f) < 0.01f;
@@ -151,7 +181,7 @@ int main (int argc, char** argv)
         for (int k = 0; k < 2; ++k)
         {
             SuiteProcessor p; p.loadPreset (0, 2); p.set ("limiton", 0); p.set ("spkdrive", 8);
-            if (k == 1) { p.set ("td_level", p.config.amps[0].presetLevels[2] + 6.0f); p.set ("output", -6.0f); }
+            if (k == 1) { p.set (juce::String (p.config.amps[0].prefix) + "level", p.config.amps[0].presetLevels[2] + 6.0f); p.set ("output", -6.0f); }
             p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block); run (p, in, out[k]);
         }
         float e = 0; for (int i = 0; i < 48000; ++i) e = juce::jmax (e, std::abs (out[0].getSample (0, i) - out[1].getSample (0, i)));
@@ -163,6 +193,7 @@ int main (int argc, char** argv)
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<SuiteEditor&> (*ed);
             const double shape = (double) e.view.getWidth() / e.view.getHeight();
+            juce::Thread::sleep (650);                                   // a size that comes right after opening is the host's answer, not a choice
             ed->setSize (990, juce::roundToInt (990 / shape));           // what dragging the corner does
             ok = ok && std::abs (e.getScale() - 0.75f) < 1.0e-3f && std::abs (e.view.getTransform().mat00 - 0.75f) < 1.0e-3f;
             const int shut = ed->getHeight();
@@ -178,8 +209,48 @@ int main (int argc, char** argv)
         ok = ok && ed->getWidth() == 990 && ed->isResizable();
         juce::PropertiesFile prefs (suite::settingsFile());
         ok = ok && std::abs (prefs.getDoubleValue ("windowScale") - 0.75) < 1.0e-3;
+        auto above = [&q] (int a) { const auto& d = q.config.amps[(size_t) a]; return juce::jmax (0, d.makeFace (q.apvts, d.prefix, q.supplyOf (a))->height() - 300); };
+        auto& e = dynamic_cast<SuiteEditor&> (*ed); q.selectAmp (0); e.view.showAmp(); const int low = ed->getHeight();
+        for (int a = 0; a < (int) q.config.amps.size(); ++a)       // the taller fronts take the room they need, and give it back
+        {
+            q.selectAmp (a); e.view.showAmp();
+            const int extra = above (a) - above (0);
+            ok = ok && ed->getWidth() == 990 && std::abs (ed->getHeight() - low - juce::roundToInt (0.75 * extra)) <= 1;
+        }
         prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
         check (ok, "the window scales, keeps its shape and is remembered");
+    }
+    for (const bool late : { false, true })
+    {   // a host that gives less room than asked for (Ableton Live clamps to the screen, during the call or a moment later):
+        // the whole window has to be in it with the drawer open, and shutting the drawer gives the size back
+        struct Host : juce::Component, juce::Timer
+        {
+            // the JUCE wrapper: what the host answers during the call reaches the wrapper but not the editor
+            void childBoundsChanged (juce::Component*) override { if (inside) return; if (late) { startTimer (60); return; } answer (false); }
+            void timerCallback() override { stopTimer(); answer (true); }
+            void answer (bool tellEditor)
+            {
+                const juce::ScopedValueSetter<bool> guard (inside, true);
+                setSize (juce::jmin (maxW, ed->getWidth()), juce::jmin (maxH, ed->getHeight()));
+                if (tellEditor) ed->setBounds (getLocalBounds());
+            }
+            juce::AudioProcessorEditor* ed = nullptr; int maxW = 1000, maxH = 600; bool late = false, inside = false;
+        };
+        SuiteProcessor p; Host host; host.late = late;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = dynamic_cast<SuiteEditor&> (*ed);
+        e.setScale (0.75f); host.ed = ed.get(); host.setSize (ed->getWidth(), ed->getHeight()); host.addAndMakeVisible (*ed);
+        auto wait = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (900); };
+        auto tab = [&e] { for (auto* c : e.view.getChildren()) if (auto* b = dynamic_cast<AdvancedTab*> (c)) b->onClick(); };
+        auto fits = [&] { const auto v = e.getLocalArea (&e.view, e.view.getLocalBounds()); return host.getLocalBounds().expanded (1).contains (ed->getBounds()) && ed->getLocalBounds().expanded (1).contains (v); };
+        wait(); const int w = ed->getWidth(), h = ed->getHeight(); bool ok = fits();
+        for (int k = 0; k < 2; ++k)
+        {
+            tab(); wait(); std::printf ("host with room for %dx%d, drawer open: window %dx%d, scale %.3f\n", host.maxW, host.maxH, ed->getWidth(), ed->getHeight(), e.getScale()); ok = ok && fits() && e.getScale() > 0.4f;
+            tab(); wait(); ok = ok && fits() && std::abs (ed->getWidth() - w) <= 1 && std::abs (ed->getHeight() - h) <= 1;
+        }
+        host.removeChildComponent (ed.get()); ed.reset();
+        juce::PropertiesFile prefs (suite::settingsFile()); prefs.removeValue ("windowScale"); prefs.saveIfNeeded();
+        check (ok, late ? "ADVANCED fits in a host that answers late" : "ADVANCED fits in a host that gives less room");
     }
     {   // a star survives closing the window, and is seen from another one
         Favourites a, b; const bool was = a.has ("dc_"); a.toggle ("dc_"); b.reload();
@@ -188,9 +259,10 @@ int main (int argc, char** argv)
     }
     for (int i = 0; i < (int) suiteConfig().amps.size(); ++i)
     {
-        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, i == 3 ? 4 : 0); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
-        shot (p, outDir.getChildFile ("gui_" + juce::String (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
-        if (i == 0) shot (p, outDir.getChildFile ("gui_advanced.png"), true);
+        SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, juce::String (p.config.amps[(size_t) i].prefix) == "dc_" ? 4 : 0);
+        for (const auto& kv : juce::StringArray::fromTokens (juce::String (std::getenv ("SET")), " ", {})) p.set (kv.upToFirstOccurrenceOf ("=", false, false), kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue()); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
+        shot (p, outDir.getChildFile ("gui_" + juce::String::fromUTF8 (p.config.amps[(size_t) i].name).toLowerCase() + ".png"), false);
+        if (i == 0 || std::getenv ("ADVANCED")) shot (p, outDir.getChildFile ("gui_advanced" + (i == 0 ? juce::String() : "_" + juce::String (p.config.amps[(size_t) i].prefix)) + ".png"), true);      // ADVANCED=1: the drawer under every amp
         if (i == 0) shot (p, outDir.getChildFile ("gui_gallery.png"), false, true);
     }
     return bad;

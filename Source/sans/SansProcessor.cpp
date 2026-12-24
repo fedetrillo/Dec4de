@@ -1,36 +1,12 @@
 #include "SansProcessor.h"
 #include "SansEditor.h"
 
-namespace
-{
-    constexpr double kVoltsPerFS = 1.0;   // 0 dBFS in = 1 V at the jack
-    constexpr double kOutToFS = 0.7;      // full clip (about 2 V at IC2d) at LEVEL 6 = about -9 dBFS; LEVEL 10 leaves the clean voicings room
-
-    // DIP order: 1 mid boost 1, 2 mid boost 2, 3 low drive, 4 clean amp, 5 bright, 6 vintage tubes, 7 speaker edge, 8 close miking
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Studio Clean",   { {"inputsel",1},{"presence",4},{"drive",6},{"high",6},{"level",10},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",1},{"gateon",0} } },
-            { "Glass Clean",    { {"inputsel",1},{"presence",6},{"drive",6.5f},{"high",7},{"level",10},{"dip1",0},{"dip2",0},{"dip3",0},{"dip4",1},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",0} } },
-            { "Plexi Crunch",   { {"inputsel",1},{"presence",6},{"drive",5},{"high",5},{"level",7},{"dip1",1},{"dip2",0},{"dip3",0},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",0},{"dip8",0},{"gateon",0} } },
-            { "Tweed Blues",    { {"inputsel",1},{"presence",4},{"drive",6},{"high",4},{"level",7},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",0},{"dip8",0},{"gateon",0} } },
-            { "Singing Lead",   { {"inputsel",0},{"presence",5},{"drive",8},{"high",5},{"level",6},{"dip1",0},{"dip2",1},{"dip3",1},{"dip4",0},{"dip5",0},{"dip6",1},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-62} } },
-            { "Scooped Hi-Gain",{ {"inputsel",0},{"presence",8},{"drive",10},{"high",7},{"level",6},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",0},{"dip5",1},{"dip6",0},{"dip7",1},{"dip8",0},{"gateon",1},{"gatethr",-58} } },
-            { "Bass DI",        { {"inputsel",2},{"presence",3},{"drive",6},{"high",5},{"level",10},{"dip1",0},{"dip2",0},{"dip3",1},{"dip4",1},{"dip5",0},{"dip6",0},{"dip7",0},{"dip8",1},{"gateon",0} } },
-        };
-        return p;
-    }
-}
+using namespace sanskit;
 
 juce::AudioProcessorValueTreeState::ParameterLayout SansProcessor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -50,13 +26,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SansProcessor::createLayout(
     db ("input", "Input", -24.0f, 24.0f, 0.0f);
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "inputsel", 1 }, "Input Voicing", StringArray { "Lead", "Normal", "Bass" }, 1));
-    knob ("presence", "Presence Drive", 5.0f);
-    knob ("drive", "Amp Drive", 5.0f);
-    knob ("high", "High", 5.0f);
-    knob ("level", "Level", 6.0f);
-    const char* dipNames[8] { "Mid Boost 1", "Mid Boost 2", "Low Drive", "Clean Amp", "Bright", "Vintage Tubes", "Speaker Edge", "Close Miking" };
-    for (int i = 0; i < 8; ++i) onoff (kDipIds[i], dipNames[i], false);
+    sanskit::addAmpParameters (p);
     onoff ("roomon", "Room", true);
     unit ("roommix", "Room Mix", 0.15f);
     unit ("roomsize", "Room Size", 0.3f);
@@ -73,6 +43,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SansProcessor::createLayout(
             AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
     return { p.begin(), p.end() };
 }
 
@@ -87,6 +58,7 @@ SansProcessor::SansProcessor()
     for (int i = 0; i < 8; ++i) pDip[i] = P (kDipIds[i]);
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    adv.bind (apvts);
 }
 
 int SansProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -112,6 +84,11 @@ bool SansProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
+float SansProcessor::leadGain() const
+{
+    return (int) pSel->load() == 0 ? juce::Decibels::decibelsToGain (kLeadBoostDb) : 1.0f;
+}
+
 void SansProcessor::updatePreamp (int q, int chunkLen)
 {
     auto next = [chunkLen] (juce::SmoothedValue<float>& s) { s.skip (juce::jmax (0, chunkLen - 1)); return (double) s.getNextValue(); };
@@ -124,6 +101,7 @@ void SansProcessor::updatePreamp (int q, int chunkLen)
 
 void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -134,9 +112,10 @@ void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sPres.setCurrentAndTargetValue (pPres->load() / 10.0f);
     sDrive.setCurrentAndTargetValue (pDrive->load() / 10.0f);
     sHigh.setCurrentAndTargetValue (pHigh->load() / 10.0f);
-    for (auto* s : { &sLevel, &sInGain, &sOutGain, &sRoomMix, &sRoomGain }) s->reset (sampleRate, 0.03);
+    for (auto* s : { &sLevel, &sInGain, &sOutGain, &sRoomMix, &sRoomGain, &sLead }) s->reset (sampleRate, 0.03);
     sLevel.setCurrentAndTargetValue ((float) decade::SansPreamp::audioTaper (pLevel->load() / 10.0f));
     sInGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sLead.setCurrentAndTargetValue (leadGain());
     sOutGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setCurrentAndTargetValue (pRoomMix->load());
     sRoomGain.setCurrentAndTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -148,12 +127,12 @@ void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    outFilter.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
+    inTap.allocate ((size_t) maxBlock, true);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
 void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -161,14 +140,16 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
     sPres.setTargetValue (pPres->load() / 10.0f);
     sDrive.setTargetValue (pDrive->load() / 10.0f);
     sHigh.setTargetValue (pHigh->load() / 10.0f);
     sLevel.setTargetValue ((float) decade::SansPreamp::audioTaper (pLevel->load() / 10.0f));
     sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    sLead.setTargetValue (leadGain());
     sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     sRoomMix.setTargetValue (pRoomMix->load());
     sRoomGain.setTargetValue (pRoomOn->load() > 0.5f ? 1.0f : 0.0f);
@@ -213,8 +194,9 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
-            x[i] = (float) v;
+            x[i] = (float) (v * sLead.getNextValue());
         }
         float* chans[] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
@@ -232,11 +214,11 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         for (int i = 0; i < n; ++i) x[i] = (float) (dcBlock.highPass (x[i]) * sLevel.getNextValue());
     }
     inLevel.store (inPeak);
-    drive.store (clipPeak / 2.05f);   // IC2d swing at full clip
+    drive.store (clipPeak / (float) kDriveSwing);
 
-    // ---- room + output filter + output + limiter ----
+    // ---- room + output filter + output + ADVANCED (EQ, limiter / clipper) ----
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -245,16 +227,18 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (mix > 0.0 || roomTail > 0) { room.process (m[i], wl, wr); if (mix <= 0.0) --roomTail; else roomTail = (int) (2.0 * sr); }
         const double g = sOutGain.getNextValue();
         const double dryPart = m[i] * (1.0 - 0.35 * mix);
-        float l = (float) (g * outFilter.process (dryPart + 1.1 * mix * wl, 0));
-        float r = (float) (g * outFilter.process (dryPart + 1.1 * mix * wr, 1));
-        limiter.process (l, r, limitOn);
+        float l = (float) (g * adv.cut (dryPart + 1.1 * mix * wl, 0));
+        float r = (float) (g * adv.cut (dryPart + 1.1 * mix * wr, 1));
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (l + r);
         peak = juce::jmax (peak, std::abs (l), std::abs (r));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    adv.endBlock();
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void SansProcessor::getStateInformation (juce::MemoryBlock& destData)

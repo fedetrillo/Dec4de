@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kRowH = 56, kStageH = 300, kClosedH = 86 + kRowH + kStageH + 164, kOpenH = kClosedH + 438; }
+namespace { constexpr int kW = 1320, kRowH = 56, kStageH = 300, kStripH = 164, kDrawerH = 438; }
 
 // ---------------------------------------------------------------------------------------------- CabBox
 CabBox::CabBox (AudioProcessorValueTreeState& s, const String& id)
@@ -126,28 +126,35 @@ void SuiteView::showAmp()
     if (a == shown) return;
     shown = a;
     const auto& def = proc.config.amps[(size_t) a];
-    ampBar.show (def.name, gallery.isVisible());
+    ampBar.show (String::fromUTF8 (def.name), gallery.isVisible());
     face = def.makeFace (proc.apvts, def.prefix, proc.supplyOf (a));
+    {
+        auto& voice = proc.voiceOf (a);
+        face->drive = &voice.drive; face->lfo = &voice.lfo; face->gainReduction = &voice.gainReduction;
+        face->loadPreset = [this] (int i) { proc.loadPreset (shown, i); };
+        face->presetIndex = [this] { return proc.presetIndex(); };
+        face->presetName = [this] (int i) { const auto& l = proc.config.amps[(size_t) shown].presets(); return isPositiveAndBelow (i, (int) l.size()) ? String (l[(size_t) i].name) : String(); };
+    }
     addAndMakeVisible (*face);
     level = std::make_unique<MiniKnob> (proc.apvts, String (def.prefix) + "level", "VOLUME");
     level->slider.setTooltip ("Volume of this amp in the suite, after its circuit: it does not change the drive. Each amp remembers its own, so you can match them");
     addAndMakeVisible (*level);
     cards = def.makeCards != nullptr ? def.makeCards (proc.apvts, def.prefix) : nullptr;
-    if (cards != nullptr) addAndMakeVisible (*cards);
+    if (cards != nullptr) { cards->supply = &proc.supplyOf (a); cards->gainReduction = &proc.voiceOf (a).gainReduction; addAndMakeVisible (*cards); }
     presetBox.clear (dontSendNotification);
     { int i = 0; for (auto& pr : def.presets()) presetBox.addItem (pr.name, ++i); }
     presetBox.setSelectedItemIndex (proc.presetIndex(), dontSendNotification);
     cabType.setOwnSpeaker (proc.ownSpeaker (a));
     if (gallery.isVisible()) gallery.open (a);
     if (tuner.isOpen()) tuner.big.toFront (false);
-    resized();
+    fitHeight();
     repaint();
 }
 
 void SuiteView::setGallery (bool open)
 {
     if (open) gallery.open (shown); else gallery.setVisible (false);
-    ampBar.show (proc.config.amps[(size_t) shown].name, open);
+    ampBar.show (String::fromUTF8 (proc.config.amps[(size_t) shown].name), open);
     if (tuner.isOpen()) tuner.big.toFront (false);
 }
 
@@ -164,7 +171,16 @@ void SuiteView::setAdvanced (bool open)
     proc.apvts.state.setProperty ("advOpen", open, nullptr);
     advButton.setToggleState (open, dontSendNotification);
     advPanel.setVisible (open);
-    setSize (kW, open ? kOpenH : kClosedH);
+    fitHeight();
+}
+
+// the taller fronts (P1GNO1SE, 4MPER) make the window taller, like the drawer does
+int SuiteView::stageHeight() const { return jmax (kStageH, face != nullptr ? face->height() : 0); }
+void SuiteView::fitHeight()
+{
+    const int h = 86 + kRowH + stageHeight() + kStripH + (advOpen ? kDrawerH : 0);
+    if (h == getHeight() && getWidth() == kW) { resized(); return; }
+    setSize (kW, h);
     if (onHeight) onHeight();
 }
 
@@ -236,10 +252,11 @@ void SuiteView::resized()
     auto r = getLocalBounds();
     topBar = r.removeFromTop (86);
     ampRow = r.removeFromTop (kRowH);
-    stage = r.removeFromTop (kStageH);
+    stage = r.removeFromTop (stageHeight());
+    const int closedH = stage.getBottom() + kStripH;
     ampBar.setBounds (ampRow.withSizeKeepingCentre (440, 40));
     title.setBounds (Rectangle<int> (18, ampRow.getY(), 132, ampRow.getHeight()));     // right under the ZURR4 of the top bar: the two read as one
-    gallery.setBounds (0, ampRow.getBottom(), getWidth(), kClosedH - ampRow.getBottom());
+    gallery.setBounds (0, ampRow.getBottom(), getWidth(), closedH - ampRow.getBottom());
 
     // ---- top bar (same as the rest of the family)
     auto t = topBar.reduced (20, 8);
@@ -275,7 +292,7 @@ void SuiteView::resized()
         auto tcol = t.withSizeKeepingCentre (jmin (300, t.getWidth()), 60);
         auto pa = tcol.removeFromTop (32);
         tuner.mini.setBounds (tcol.removeFromBottom (22));
-        tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (kRowH + kStageH));
+        tuner.big.setBounds (getLocalBounds().withTop (topBar.getBottom()).withHeight (kRowH + stage.getHeight()));
         prevBtn.setBounds (pa.removeFromLeft (32));
         nextBtn.setBounds (pa.removeFromRight (32));
         presetBox.setBounds (pa.reduced (4, 0));
@@ -285,10 +302,10 @@ void SuiteView::resized()
     if (face != nullptr) face->setBounds (stage.withSizeKeepingCentre (kW, face->height()));
 
     // ---- strip: BOOST | the amp's own cards | AMP LEVEL | CAB | ROOM | ADVANCED tab (signal order), the drawer under it
-    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), kClosedH - stage.getBottom()).reduced (14, 10);
+    auto s = Rectangle<int> (0, stage.getBottom(), getWidth(), closedH - stage.getBottom()).reduced (14, 10);
     advButton.setBounds (s.removeFromRight (40));
     s.removeFromRight (10);
-    advPanel.setBounds (getLocalBounds().withTop (kClosedH));
+    advPanel.setBounds (getLocalBounds().withTop (closedH));
     constexpr int kH = 100;
     auto oneKnob = [] (Rectangle<int> card, Component& k) { k.setBounds (card.reduced (10, 8).withTrimmedTop (26).withSizeKeepingCentre (80, kH)); };
     const bool tight = cards != nullptr && cards->width() > 300;    // the cab keeps room for its menu

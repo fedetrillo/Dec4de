@@ -59,7 +59,7 @@ public:
         const int w = name.small ? 24 : 40; prev.setBounds (r.removeFromLeft (w)); next.setBounds (r.removeFromRight (w));
         name.setBounds (r.reduced (name.small ? 2 : 4, 0));
     }
-    static juce::Font font (float height) { return ui::Fonts::get().interBold (height).withExtraKerningFactor (0.05f); }
+    static juce::Font font (float height) { return ui::Fonts::get().interBold (height); }      // the lettering of the preset box
 private:
     struct Hot : juce::Component, juce::SettableTooltipClient
     {
@@ -87,7 +87,7 @@ private:
             auto r = getLocalBounds().toFloat().reduced (0.5f);
             g.setColour (juce::Colour (open || isMouseOver() ? 0xff34363b : 0xff27282c)); g.fillRoundedRectangle (r, 6.0f);
             g.setColour (open ? ui::accent : juce::Colour (0xff4a4d53)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
-            g.setColour (juce::Colours::white); g.setFont (font (small ? 14.0f : 22.0f));
+            g.setColour (ui::text); g.setFont (font (small ? 14.0f : 22.0f));
             if (small) { g.drawText (text, r.reduced (8.0f, 0.0f), juce::Justification::centred); return; }
             g.drawText (text, r.reduced (34.0f, 0.0f), juce::Justification::centred);
             juce::Path p; const float x = r.getRight() - 22.0f, y = r.getCentreY(), d = open ? -3.0f : 3.0f;

@@ -1,38 +1,12 @@
 #include "B400Processor.h"
 #include "B400Editor.h"
 
-namespace
-{
-    constexpr double kVoltsPerFS = 1.0;     // 0 dBFS in = 1 V at the jack
-    constexpr double kPowerToFS = 0.5;      // full power-amp output = -6 dBFS
-    constexpr const char* kBandIds[6] = { "eq100", "eq300", "eq600", "eq1k2", "eq2k5", "eq5k" };
-
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
-    const std::vector<Preset>& presets()
-    {
-        static const std::vector<Preset> p {
-            { "Normal Clean",   { {"channel",1},{"vol2",2.5f},{"middle",6},{"bass",5.5f},{"treble",4.5f},{"cabon",1},{"cabtype",0},{"gateon",0} } },
-            { "Harmonics Grit",    { {"channel",0},{"vol1",4},{"harm",8},{"level",7},{"harmon",1},{"slope",6},
-                                     {"eq100",6},{"eq300",5},{"eq600",6},{"eq1k2",5},{"eq2k5",3.5f},{"eq5k",2},{"cabon",1},{"cabtype",2},{"gateon",1},{"gatethr",-62} } },
-            { "Six-Band Scoop",    { {"channel",0},{"vol1",2.5f},{"harm",0},{"level",5},{"harmon",0},{"slope",8},
-                                     {"eq100",8},{"eq300",4},{"eq600",2},{"eq1k2",3},{"eq2k5",4},{"eq5k",3},{"cabon",1},{"cabtype",2},{"gateon",0} } },
-            { "Dub Room",          { {"channel",1},{"vol2",3},{"middle",3},{"bass",8},{"treble",2},{"cabon",1},{"cabtype",0},{"gateon",0} } },
-            { "Both Channels",     { {"channel",2},{"vol1",2},{"harm",6},{"level",6},{"harmon",1},{"slope",3},
-                                     {"eq100",3},{"eq300",4},{"eq600",6},{"eq1k2",6},{"eq2k5",5},{"eq5k",3},
-                                     {"vol2",2.5f},{"middle",5},{"bass",7},{"treble",4},{"cabon",1},{"cabtype",3},{"gateon",1},{"gatethr",-64} } },
-        };
-        return p;
-    }
-}
+using namespace b400kit;
 
 juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    auto knob = [&] (const char* id, const char* name, float def)
-    {
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def));
-    };
     auto db = [&] (const char* id, const char* name, float lo, float hi, float def)
     {
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.1f), def,
@@ -48,26 +22,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "injack", 1 }, "Input Jack", StringArray { "High", "Low" }, 0));
     onoff ("gateon", "Gate", false);
     db ("gatethr", "Gate Threshold", -90.0f, -20.0f, -66.0f);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "channel", 1 }, "Channel", StringArray { "Distortion", "Normal", "Both" }, 1));
-
-    knob ("vol1", "Distortion Volume", 2.5f);
-    knob ("harm", "Harmonics", 0.0f);
-    knob ("level", "Levels", 5.0f);
-    onoff ("harmon", "Footswitch", true);
-    knob ("slope", "Slope", 5.0f);
-    const char* bandNames[6] = { "Lo Bass", "Hi Bass", "Lo Mid", "Hi Mid", "Lo Treble", "Hi Treble" };
-    for (int k = 0; k < 6; ++k)   // 0..10 with 5 = flat, shown as -12..+12 dB like the panel
-        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kBandIds[k], 1 }, bandNames[k], NormalisableRange<float> (0.0f, 10.0f, 0.01f), 5.0f,
-            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
-            {
-                const float d = 2.4f * (v - 5.0f);
-                return (d > 0.05f ? "+" : "") + String (d, 1) + " dB";
-            })));
-
-    knob ("vol2", "Normal Volume", 2.5f);
-    knob ("middle", "Middle", 5.0f);
-    knob ("bass", "Bass", 5.0f);
-    knob ("treble", "Treble", 5.0f);
+    b400kit::addAmpParameters (p);
 
     onoff ("cabon", "Cab", true);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "cabtype", 1 }, "Cab Type", StringArray { "1x15", "2x10", "4x10", "8x10" }, 0));
@@ -84,6 +39,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
             juce::AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int)
             { return v >= 19500.0f ? juce::String ("OFF") : juce::String (v / 1000.0f, 1) + " kHz"; })));
     }
+    decade::Advanced::addParameters (p);   // ADVANCED: cut slopes, six-band EQ, limiter / clipper
 
     return { p.begin(), p.end() };
 }
@@ -97,7 +53,8 @@ B400Processor::B400Processor()
     pIn = P ("input"); pInJack = P ("injack"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pChannel = P ("channel"); pVol1 = P ("vol1"); pHarm = P ("harm"); pLevel = P ("level"); pHarmOn = P ("harmon"); pSlope = P ("slope");
     pVol2 = P ("vol2"); pMid = P ("middle"); pBass = P ("bass"); pTreble = P ("treble");
-    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pHQ = P ("hq"); pLowCut = P ("lowcut"); pHighCut = P ("highcut");
+    pCabOn = P ("cabon"); pCabType = P ("cabtype"); pLimit = P ("limiton"); pHQ = P ("hq");
+    adv.bind (apvts);
     for (int k = 0; k < 6; ++k) pBand[k] = P (kBandIds[k]);
 }
 
@@ -126,6 +83,7 @@ bool B400Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
     oversampler.reset();
@@ -158,17 +116,18 @@ void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (int k = 0; k < 2; ++k) { ch1s[k].setParams (p1); ch1s[k].prepare (k == 1 ? osRate : sampleRate); }
     decade::Bass400Ch2::Params p2 { sVol2.getCurrentValue(), sMid.getCurrentValue(), sBass.getCurrentValue(), sTreble.getCurrentValue(), p1.lowJack };
     for (int k = 0; k < 2; ++k) { ch2s[k].setParams (p2); ch2s[k].prepare (k == 1 ? osRate : sampleRate); }
+    for (int k = 0; k < 2; ++k) sags[k].prepare (k == 1 ? osRate : sampleRate);
     ecoDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
     ecoDelay.setDelay ((float) std::round (oversampler.getLatencyInSamples()));   // ECO keeps the HQ latency
 
     gate.prepare (sampleRate);
     cab.prepare (sampleRate);
-    limiter.prepare (sampleRate, -0.3);
-    outFilter.prepare (sampleRate);
+    adv.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
+    inTap.allocate ((size_t) maxBlock, true);
 
-    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + limiter.latency());
+    setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
 void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -176,8 +135,9 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
+    tunerFeed.push (buffer, numIn);
     const int numOut = getTotalNumOutputChannels();
-    if (numSamples > mono.getNumSamples()) mono.setSize (1, numSamples);
+    if (numSamples > mono.getNumSamples()) { mono.setSize (1, numSamples); inTap.allocate ((size_t) numSamples, true); }
 
     sVol1.setTargetValue (pVol1->load() / 10.0f);
     sHarm.setTargetValue (pHarm->load() / 10.0f);
@@ -228,6 +188,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     auto& ch1 = ch1s[q];
     auto& ch2 = ch2s[q];
+    auto& sag = sags[q];
     float inPeak = 0.0f;
     for (int start = 0; start < numSamples; start += kChunk)
     {
@@ -250,6 +211,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             double v = x[i] * sInGain.getNextValue();
             inPeak = juce::jmax (inPeak, (float) std::abs (v));
+            inTap[start + i] = (float) v;
             if (gateOn) v = gate.process (v);
             x[i] = (float) v;
         }
@@ -265,7 +227,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             // only the channels in use are simulated; both outputs meet through 10k resistors
             if (g1 > 1.0e-4) y += g1 * ch1.process (vin);
             if (g2 > 1.0e-4) y += g2 * ch2.process (vin);
-            u[i] = (float) (kPowerToFS * decade::bass400PowerAmp (y / 3.0));
+            u[i] = (float) (kPowerToFS * decade::bass400PowerAmp (kSagMakeup * sag.process (y * kDrive)));
         }
         if (q == 1) oversampler.processSamplesDown (block);
         else for (int i = 0; i < n; ++i) { ecoDelay.pushSample (0, x[i]); x[i] = ecoDelay.popSample (0); }
@@ -274,21 +236,23 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     inLevel.store (inPeak);
 
     const bool limitOn = pLimit->load() > 0.5f;
-    outFilter.set (pLowCut->load(), pHighCut->load());
+    adv.update();
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
         const float g = sCabGain.getNextValue();
-        const float y = (float) outFilter.process (g * (float) cab.process (m[i]) + (1.0f - g) * m[i], 0);
+        const float y = (float) adv.cut (g * (float) cab.process (m[i]) + (1.0f - g) * m[i], 0);
         float l = sOutGain.getNextValue() * y, r = l;
-        limiter.process (l, r, limitOn);
+        adv.finish (l, r, limitOn, inTap[i]);   // EQ -> limiter / clipper, analyser taps
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = l; buffer.getWritePointer (1)[i] = r; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = l;
         peak = juce::jmax (peak, std::abs (l));
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
+    adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (limiter.gainReduction());
+    limitGR.store (adv.gainReduction());
+    tunerFeed.applyMute (buffer);
 }
 
 void B400Processor::getStateInformation (juce::MemoryBlock& destData)

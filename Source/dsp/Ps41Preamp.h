@@ -69,7 +69,7 @@ public:
             c.setResistance (b, std::max (1.0, 100e3 * toA));
         };
         // rheostat: knob up = less resistance (more gain). Squared so the gain rises evenly across the travel.
-        auto rheo = [] (double k) { k = std::clamp (k, 0.0, 1.0); return std::max (1.0, 100e3 * (1.0 - k) * (1.0 - k)); };
+        auto rheo = [] (double k) { k = std::clamp (k, 0.0, 1.0); return std::max (1.0, 100e3 * (1.0 - k)); };   // linear, like the unit's DS1267 digital pots
 
         if (changed (p.preamp, applied.preamp)) { pot (s1, rPreA, rPreB, p.preamp); s1.rebuild(); }
         if (changed (p.buzz, applied.buzz))     { pot (s2, rBuzA, rBuzB, p.buzz);   s2.rebuild(); }
@@ -109,6 +109,16 @@ public:
 private:
     static constexpr double kOn = 0.1, kOff = 1.0e10;
     static constexpr double kIs = 2.52e-9, kN = 1.75;                 // 1N4148
+// Values matched against the PSA-1 plugin for Pro Tools (15 takes, 2026-12-11):
+    // 22n CRUNCH cap, Baxandall tone legs to the output, 100p feedback caps, Sallen-Key
+    // corners x1.7 without the 10k/47n shunt, and a soft clipper (10k + 4 diodes a side)
+    // across each CRUNCH/DRIVE op-amp so the breakup comes in gradually like the unit.
+#ifndef PS41_TUNE
+    static constexpr double kCrunchC = 22e-9, kHighC = 10e-9, kFbC = 100e-12, kU4bC = 100e-9, kSkF = 1.7, kDrvDR = 10e3, kDN = 4.0;
+    static constexpr bool kToneFar = true, kShunt = false, kDrvDiodes = true, kCrDiodes = true;
+#else
+    PS41_TUNE
+#endif
     static constexpr double kA = 2.0e5, kSat15 = 13.5, kSat5 = 4.85, kRo = 50.0;
 
     void buildPreamp()
@@ -186,8 +196,8 @@ private:
         // U9a: CRUNCH (treble-weighted gain)
         k.addOpAmp ("p1", "m1", "o1", kA, kSat5, kRo);
         k.addResistor ("o1", "m1", 330e3);
-        k.addCapacitor ("o1", "m1", 220e-12);
-        k.addCapacitor ("m1", "cr", 10e-9);
+        k.addCapacitor ("o1", "m1", kFbC);
+        k.addCapacitor ("m1", "cr", kCrunchC);
         k.addResistor ("cr", "cr2", 3.3e3);
         rCrunch = k.addResistor ("cr2", "0", 50e3);
         // U9b: DRIVE
@@ -195,20 +205,21 @@ private:
         k.addResistor ("p2", "0", 100e3);
         k.addOpAmp ("p2", "m2", "o2", kA, kSat5, kRo);
         k.addResistor ("o2", "m2", 330e3);
-        k.addCapacitor ("o2", "m2", 220e-12);
+        k.addCapacitor ("o2", "m2", kFbC);
+        if (kDrvDiodes) { k.addResistor ("o2", "d2", kDrvDR); k.addDiodePair ("d2", "m2", kIs, kN * kDN); }
+        if (kCrDiodes) { k.addResistor ("o1", "d1", kDrvDR); k.addDiodePair ("d1", "m1", kIs, kN * kDN); }
         k.addResistor ("m2", "dr", 3.3e3);
         rDrive = k.addResistor ("dr", "0", 50e3);
         // U10a: Sallen-Key 22k 22k / 10n 560p, with 10k + 47n from the middle node to ground
-        k.addResistor ("o2", "f1", 22e3);
-        k.addResistor ("f1", "sh", 10e3);
-        k.addCapacitor ("sh", "0", 47e-9);
-        k.addResistor ("f1", "f2", 22e3);
+        k.addResistor ("o2", "f1", 22e3 / kSkF);
+        if (kShunt) { k.addResistor ("f1", "sh", 10e3); k.addCapacitor ("sh", "0", 47e-9); }
+        k.addResistor ("f1", "f2", 22e3 / kSkF);
         k.addCapacitor ("f2", "0", 560e-12);
         k.addCapacitor ("f1", "o3", 10e-9);
         k.addOpAmp ("f2", "o3", "o3", kA, kSat5, kRo);
         // U10b: Sallen-Key 33k 33k / 2n2 1n
-        k.addResistor ("o3", "g1", 33e3);
-        k.addResistor ("g1", "g2", 33e3);
+        k.addResistor ("o3", "g1", 33e3 / kSkF);
+        k.addResistor ("g1", "g2", 33e3 / kSkF);
         k.addCapacitor ("g2", "0", 1e-9);
         k.addCapacitor ("g1", "o4", 2.2e-9);
         k.addOpAmp ("g2", "o4", "o4", kA, kSat5, kRo);
@@ -227,13 +238,13 @@ private:
         rLowB = k.addResistor ("lw", "lb", 50e3);
         k.addCapacitor ("la", "lw", 22e-9);
         k.addCapacitor ("lw", "lb", 22e-9);
-        k.addResistor ("lb", "0", 10e3);
+        k.addResistor ("lb", kToneFar ? "o" : "0", 10e3);
         k.addResistor ("lw", "m", 10e3);
         // HIGH: 10n -> pot -> 10n -> gnd, wiper -> 1k -> -in
-        k.addCapacitor ("t", "ha", 10e-9);
+        k.addCapacitor ("t", "ha", kHighC);
         rHighA = k.addResistor ("ha", "hw", 50e3);
         rHighB = k.addResistor ("hw", "hb", 50e3);
-        k.addCapacitor ("hb", "0", 10e-9);
+        k.addCapacitor ("hb", kToneFar ? "o" : "0", kHighC);
         k.addResistor ("ha", "0", 100e6);
         k.addResistor ("hb", "0", 100e6);
         k.addResistor ("hw", "m", 1e3);
@@ -273,7 +284,7 @@ private:
         // U4b
         k.addOpAmp ("s", "m", "o", kA, kSat15, kRo);
         k.addResistor ("o", "m", 10e3);
-        k.addCapacitor ("o", "m", 100e-9);
+        k.addCapacitor ("o", "m", kU4bC);
         k.addResistor ("m", "g", 10e3);
         k.addCapacitor ("g", "g2", 2.2e-6);
         k.addResistor ("g2", "0", 1e6);

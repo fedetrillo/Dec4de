@@ -4,13 +4,15 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/HoneyPreamp.h"
 #include "../dsp/Dynamics.h"
-#include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
+#include "../ui/Advanced.h"
 #include "../dsp/MiniSpeaker.h"
+#include "../dsp/PignosePreamp.h"   // PignoseSpeaker: the 5" cab
+#include "../ui/TunerKit.h"
 
 // HON3Y: a 9 V battery practice amp.
 // in -> INPUT -> gate -> 2x (TL072 OVERDRIVE -> diodes + TONE -> VOLUME -> TL072 -> TDA7052 on the battery)
-//    -> CAB (2" mini / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> CAB (2" mini / 5" pig / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
 class HoneyProcessor : public juce::AudioProcessor
 {
 public:
@@ -46,13 +48,17 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    // advanced mode (ui/Advanced.h): output filters with slopes, six-band EQ, limiter / clipper, analyser taps
+    decade::Advanced adv;
+
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, batterySag { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
-    enum Cab { cabMini = 0, cab6, cab8, cab10, cab12, cabIR };
+    enum Cab { cabMini = 0, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
 private:
     static constexpr int kOversampleOrder = 1; // 2x
@@ -63,13 +69,12 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 };
     decade::NoiseGate gate;
     decade::MiniSpeaker mini;
+    decade::PignoseSpeaker pig;
     decade::CabVoicing cab;
     decade::Room room;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;

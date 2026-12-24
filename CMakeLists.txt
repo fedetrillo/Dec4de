@@ -139,6 +139,8 @@ juce_add_plugin(City
 target_sources(City PRIVATE
     Source/city/CityProcessor.cpp
     Source/city/CityEditor.cpp
+    Source/city/CityFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- HON3Y: 9 V battery mini amp
@@ -161,6 +163,8 @@ juce_add_plugin(Honey
 target_sources(Honey PRIVATE
     Source/honey/HoneyProcessor.cpp
     Source/honey/HoneyEditor.cpp
+    Source/honey/HoneyFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- TUB3 II: three-channel desktop valve preamp
@@ -183,6 +187,8 @@ juce_add_plugin(Tube2
 target_sources(Tube2 PRIVATE
     Source/tube2/Tube2Processor.cpp
     Source/tube2/Tube2Editor.cpp
+    Source/tube2/Tube2Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- S4NS CL4SSIC: all-op-amp amp-in-a-box with its own speaker emulation
@@ -205,6 +211,8 @@ juce_add_plugin(Sans
 target_sources(Sans PRIVATE
     Source/sans/SansProcessor.cpp
     Source/sans/SansEditor.cpp
+    Source/sans/SansFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation
@@ -227,6 +235,8 @@ juce_add_plugin(Ps41
 target_sources(Ps41 PRIVATE
     Source/ps41/Ps41Processor.cpp
     Source/ps41/Ps41Editor.cpp
+    Source/ps41/Ps41Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ)
@@ -249,6 +259,8 @@ juce_add_plugin(B115
 target_sources(B115 PRIVATE
     Source/b115/B115Processor.cpp
     Source/b115/B115Editor.cpp
+    Source/b115/B115Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- P1GNO1SE: 70s battery practice amp, whole circuit, germanium and silicon versions
@@ -271,6 +283,7 @@ juce_add_plugin(Pignose
 target_sources(Pignose PRIVATE
     Source/pignose/PignoseProcessor.cpp
     Source/pignose/PignoseEditor.cpp
+    Source/pignose/PignoseFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -293,6 +306,8 @@ juce_add_plugin(RockAce
 target_sources(RockAce PRIVATE
     Source/rockace/RockAceProcessor.cpp
     Source/rockace/RockAceEditor.cpp
+    Source/rockace/RockAceFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 # ---- M4ST3RS: the late-80s German half-rack valve preamps (Crunch / Cream / Metal / Bass) with a model selector
@@ -337,6 +352,7 @@ juce_add_plugin(G257
 target_sources(G257 PRIVATE
     Source/g257/G257Processor.cpp
     Source/g257/G257Editor.cpp
+    Source/g257/G257Face.cpp
     Source/ui/Common.cpp
     Source/ui/AdvancedPanel.cpp)
 
@@ -360,6 +376,7 @@ juce_add_plugin(Mahaffay
 target_sources(Mahaffay PRIVATE
     Source/mahaffay/MahaffayProcessor.cpp
     Source/mahaffay/MahaffayEditor.cpp
+    Source/mahaffay/MahaffayFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -411,21 +428,89 @@ target_sources(Suprem PRIVATE
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
-# ---- Guitar suite: every guitar amp in one plugin (Source/suite; the list is in GuitarSuite.cpp)
-set(SUITE_SOURCES
+# ---- The suites: every guitar amp in one plugin, every bass amp in another (Source/suite; the lists are in GuitarSuite.cpp
+# and BassSuite.cpp)
+set(SUITE_SOURCES       # the plugin itself, and the amps that are in both
     Source/suite/SuiteProcessor.cpp
     Source/suite/SuiteEditor.cpp
+    Source/suite/AmpGallery.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp
+    Source/suite/Ps41Entry.cpp
+    Source/ps41/Ps41Face.cpp
+    Source/suite/CityEntry.cpp
+    Source/city/CityFace.cpp
+    Source/suite/SansEntry.cpp
+    Source/sans/SansFace.cpp)
+set(SUITE_IMAGES SuiteImg Ps41Data CityImg SansImg)
+set(GUITAR_SOURCES Source/suite/GuitarSuite.cpp ${SUITE_SOURCES}
     Source/suite/ThunderEntry.cpp
     Source/suite/SportsmanEntry.cpp
     Source/suite/SupremEntry.cpp
     Source/suite/DecadeEntry.cpp
-    Source/suite/AmpGallery.cpp
+    Source/suite/MahaffayEntry.cpp
+    Source/suite/PignoseEntry.cpp
+    Source/suite/AmperEntry.cpp
+    Source/suite/HoneyEntry.cpp
+    Source/suite/Tube2Entry.cpp
+    Source/suite/RockAceEntry.cpp
+    Source/suite/G257Entry.cpp
+    Source/g257/G257Face.cpp
+    Source/rockace/RockAceFace.cpp
+    Source/honey/HoneyFace.cpp
+    Source/tube2/Tube2Face.cpp
+    Source/mahaffay/MahaffayFace.cpp
+    Source/pignose/PignoseFace.cpp
+    Source/amper/AmperFace.cpp
     Source/decade/DecadeFace.cpp
     Source/thunder/ThunderFace.cpp
     Source/sportsman/SportsmanFace.cpp
     Source/suprem/SupremFace.cpp
-    Source/ui/AdvancedPanel.cpp
-    Source/ui/Common.cpp)
+    Source/suite/CommanderEntry.cpp
+    Source/commander/CommanderFace.cpp
+    Source/suite/CameranoEntry.cpp
+    Source/camerano/CameranoFace.cpp
+    Source/suite/Tr70Entry.cpp
+    Source/tr70/Tr70Face.cpp
+    Source/suite/MvalveEntry.cpp
+    Source/mvalve/MvalveFace.cpp
+    Source/suite/SpectraEntry.cpp
+    Source/spectra/SpectraFace.cpp
+    Source/suite/SaturnEntry.cpp
+    Source/saturn/SaturnFace.cpp
+    Source/suite/CrocoEntry.cpp
+    Source/croco/CrocoFace.cpp
+    Source/suite/MaderaEntry.cpp
+    Source/madera/MaderaFace.cpp
+    Source/suite/TriunfoEntry.cpp
+    Source/triunfo/TriunfoFace.cpp
+    Source/suite/AgudoEntry.cpp
+    Source/agudo/AgudoFace.cpp
+    Source/suite/Gold100Entry.cpp
+    Source/gold100/Gold100Face.cpp)
+set(GUITAR_IMAGES ${SUITE_IMAGES} ThunderImg SportsmanImg SupremImg DecadeImg MahaffayImg PignoseImg AmperImg HoneyImg Tube2Img RockAceImg G257Data CommanderImg CameranoImg Tr70Img MvalveImg SpectraImg SaturnImg CrocoImg MaderaImg TriunfoImg AgudoImg Gold100Img)
+set(BASS_SOURCES Source/suite/BassSuite.cpp ${SUITE_SOURCES}
+    Source/suite/B400Entry.cpp
+    Source/b400/B400Face.cpp
+    Source/suite/CenturyEntry.cpp
+    Source/century/CenturyFace.cpp
+    Source/suite/B115Entry.cpp
+    Source/b115/B115Face.cpp
+    Source/suite/BassKingEntry.cpp
+    Source/bassking/BassKingFace.cpp
+    Source/suite/SinmarcEntry.cpp
+    Source/sinmarc/SinmarcFace.cpp
+    Source/suite/SiberiaEntry.cpp
+    Source/siberia/SiberiaFace.cpp
+    Source/suite/ColiseumEntry.cpp
+    Source/coliseum/ColiseumFace.cpp
+    Source/suite/FuturamaEntry.cpp
+    Source/futurama/FuturamaFace.cpp
+    Source/suite/BarbaraEntry.cpp
+    Source/barbara/BarbaraFace.cpp
+    Source/suite/AgudoEntry.cpp
+    Source/agudo/AgudoFace.cpp)
+set(BASS_IMAGES ${SUITE_IMAGES} B400Img CenturyImg B115Img BassKingImg SinmarcImg SiberiaImg ColiseumImg FuturamaImg BarbaraImg AgudoImg)
 juce_add_plugin(GuitarSuite
     COMPANY_NAME "Zurra"
     BUNDLE_ID "com.casero.guitarsuite"
@@ -442,7 +527,25 @@ juce_add_plugin(GuitarSuite
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Distortion)
 
-target_sources(GuitarSuite PRIVATE Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+target_sources(GuitarSuite PRIVATE ${GUITAR_SOURCES})
+
+juce_add_plugin(BassSuite
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.basssuite"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Bu01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "ZURR4 B4SS"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    VST3_CATEGORIES Fx Distortion)
+
+target_sources(BassSuite PRIVATE ${BASS_SOURCES})
 
 # ---- Pedals: ZURR4 P3D4LS (five slots in series) and the single ones, the same code with one fixed slot (Source/pedals)
 set(PEDAL_SOURCES
@@ -778,17 +881,22 @@ juce_add_plugin(Amper
 target_sources(Amper PRIVATE
     Source/amper/AmperProcessor.cpp
     Source/amper/AmperEditor.cpp
+    Source/amper/AmperFace.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 target_sources(Bass400 PRIVATE
     Source/b400/B400Processor.cpp
     Source/b400/B400Editor.cpp
+    Source/b400/B400Face.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 target_sources(Century PRIVATE
     Source/century/CenturyProcessor.cpp
     Source/century/CenturyEditor.cpp
+    Source/century/CenturyFace.cpp
+    Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
 juce_add_binary_data(DecadeOctData SOURCES
@@ -798,6 +906,76 @@ juce_add_binary_data(DecadeOctData SOURCES
     Resources/fonts/Inter-Medium.ttf
     Resources/fonts/Michroma-Regular.ttf)
 set_target_properties(DecadeOctData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(HoneyImg HEADER_NAME HoneyImg.h NAMESPACE HoneyImg SOURCES
+    Resources/honey/panel.jpg
+    Resources/honey/knob.jpg)
+set_target_properties(HoneyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(Tube2Img HEADER_NAME Tube2Img.h NAMESPACE Tube2Img SOURCES
+    Resources/tube2/panel.jpg
+    Resources/tube2/knob_strip.jpg)
+set_target_properties(Tube2Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(RockAceImg HEADER_NAME RockAceImg.h NAMESPACE RockAceImg SOURCES
+    Resources/rockace/btn_down_fetman.jpg
+    Resources/rockace/btn_down_guitar.jpg
+    Resources/rockace/btn_down_metal.jpg
+    Resources/rockace/btn_down_mockman.jpg
+    Resources/rockace/btn_down_x100.jpg
+    Resources/rockace/btn_up_fetman.jpg
+    Resources/rockace/btn_up_guitar.jpg
+    Resources/rockace/btn_up_metal.jpg
+    Resources/rockace/btn_up_mockman.jpg
+    Resources/rockace/btn_up_x100.jpg
+    Resources/rockace/led_on_fetman.jpg
+    Resources/rockace/led_on_guitar.jpg
+    Resources/rockace/led_on_metal.jpg
+    Resources/rockace/led_on_mockman.jpg
+    Resources/rockace/led_on_x100.jpg
+    Resources/rockace/lid_strip_fetman.jpg
+    Resources/rockace/lid_strip_guitar.jpg
+    Resources/rockace/lid_strip_metal.jpg
+    Resources/rockace/lid_strip_mockman.jpg
+    Resources/rockace/lid_strip_x100.jpg
+    Resources/rockace/panel_fetman.jpg
+    Resources/rockace/panel_guitar.jpg
+    Resources/rockace/panel_metal.jpg
+    Resources/rockace/panel_mockman.jpg
+    Resources/rockace/panel_x100.jpg
+    Resources/rockace/volume_strip_fetman.jpg
+    Resources/rockace/volume_strip_guitar.jpg
+    Resources/rockace/volume_strip_metal.jpg
+    Resources/rockace/volume_strip_mockman.jpg
+    Resources/rockace/volume_strip_x100.jpg)
+set_target_properties(RockAceImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(Ps41Data HEADER_NAME Ps41Data.h NAMESPACE Ps41Data SOURCES
+    Resources/ps41/ps41_plate.jpg
+    Resources/ps41/ps41_knob_strip.png)
+set_target_properties(Ps41Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(CityImg HEADER_NAME CityImg.h NAMESPACE CityImg SOURCES
+    Resources/city/panel.jpg
+    Resources/city/knob.jpg)
+set_target_properties(CityImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(SansImg HEADER_NAME SansImg.h NAMESPACE SansImg SOURCES
+    Resources/sans/panel.jpg
+    Resources/sans/panel_on.jpg
+    Resources/sans/knob_level.jpg
+    Resources/sans/knob_high.jpg
+    Resources/sans/knob_presence.jpg
+    Resources/sans/knob_drive.jpg)
+set_target_properties(SansImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(G257Data HEADER_NAME G257Images.h NAMESPACE G257Images SOURCES
+    Resources/g257/plate.jpg
+    Resources/g257/reel0.jpg
+    Resources/g257/reel1.jpg
+    Resources/g257/knob.jpg
+    Resources/g257/eye.jpg
+    Resources/g257/keyred.jpg
+    Resources/g257/keyyellow.jpg
+    Resources/g257/keygreen.jpg)
+set_target_properties(G257Data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(PignoseImg HEADER_NAME PignoseImg.h NAMESPACE PignoseImg SOURCES
     Resources/pignose/panel.jpg
@@ -903,12 +1081,157 @@ juce_add_binary_data(SportsmanImg HEADER_NAME SportsmanImg.h NAMESPACE Sportsman
     Resources/sportsman/lamp.jpg)
 set_target_properties(SportsmanImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+juce_add_binary_data(CommanderImg HEADER_NAME CommanderImg.h NAMESPACE CommanderImg SOURCES
+    Resources/commander/panel.jpg
+    Resources/commander/panel_on.jpg
+    Resources/commander/knob_light.jpg
+    Resources/commander/knob_dark.jpg)
+set_target_properties(CommanderImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(CameranoImg HEADER_NAME CameranoImg.h NAMESPACE CameranoImg SOURCES
+    Resources/camerano/panel.jpg
+    Resources/camerano/panel_on.jpg
+    Resources/camerano/knob.jpg)
+set_target_properties(CameranoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(BassKingImg HEADER_NAME BassKingImg.h NAMESPACE BassKingImg SOURCES
+    Resources/bassking/panel.jpg
+    Resources/bassking/ring.jpg
+    Resources/bassking/bar.jpg
+    Resources/bassking/alu.jpg
+    Resources/bassking/red.jpg
+    Resources/bassking/black.jpg)
+set_target_properties(BassKingImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(SiberiaImg HEADER_NAME SiberiaImg.h NAMESPACE SiberiaImg SOURCES
+    Resources/siberia/panel.jpg
+    Resources/siberia/panel_on.jpg
+    Resources/siberia/knob.jpg
+    Resources/siberia/toggle.jpg
+    Resources/siberia/bright.jpg)
+set_target_properties(SiberiaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(ColiseumImg HEADER_NAME ColiseumImg.h NAMESPACE ColiseumImg SOURCES
+    Resources/coliseum/panel.jpg
+    Resources/coliseum/knob.jpg
+    Resources/coliseum/slide.jpg
+    Resources/coliseum/jack1.jpg
+    Resources/coliseum/jack2.jpg
+    Resources/coliseum/pol.jpg
+    Resources/coliseum/pow.jpg)
+set_target_properties(ColiseumImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(FuturamaImg HEADER_NAME FuturamaImg.h NAMESPACE FuturamaImg SOURCES
+    Resources/futurama/panel.jpg
+    Resources/futurama/knob.jpg
+    Resources/futurama/lamp.jpg
+    Resources/futurama/jack1.jpg
+    Resources/futurama/jack2.jpg)
+set_target_properties(FuturamaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(BarbaraImg HEADER_NAME BarbaraImg.h NAMESPACE BarbaraImg SOURCES
+    Resources/barbara/panel.jpg
+    Resources/barbara/knob.jpg
+    Resources/barbara/sw.jpg
+    Resources/barbara/led.jpg)
+set_target_properties(BarbaraImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(SinmarcImg HEADER_NAME SinmarcImg.h NAMESPACE SinmarcImg SOURCES
+    Resources/sinmarc/panel.jpg
+    Resources/sinmarc/panel_on1.jpg
+    Resources/sinmarc/panel_on2.jpg
+    Resources/sinmarc/knob.jpg)
+set_target_properties(SinmarcImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(Tr70Img HEADER_NAME Tr70Img.h NAMESPACE Tr70Img SOURCES
+    Resources/tr70/panel.jpg
+    Resources/tr70/panel_on.jpg
+    Resources/tr70/knob.jpg)
+set_target_properties(Tr70Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(MvalveImg HEADER_NAME MvalveImg.h NAMESPACE MvalveImg SOURCES
+    Resources/mvalve/panel.jpg
+    Resources/mvalve/panel_on.jpg
+    Resources/mvalve/knob.jpg)
+set_target_properties(MvalveImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(MaderaImg HEADER_NAME MaderaImg.h NAMESPACE MaderaImg SOURCES
+    Resources/madera/panel.jpg
+    Resources/madera/panel_on.jpg
+    Resources/madera/knob.png
+    Resources/madera/handle1.png
+    Resources/madera/handle2.png)
+set_target_properties(MaderaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(TriunfoImg HEADER_NAME TriunfoImg.h NAMESPACE TriunfoImg SOURCES
+    Resources/triunfo/panel.jpg
+    Resources/triunfo/panel_on.jpg
+    Resources/triunfo/knob.jpg)
+set_target_properties(TriunfoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(Gold100Img HEADER_NAME Gold100Img.h NAMESPACE Gold100Img SOURCES
+    Resources/gold100/panel.jpg
+    Resources/gold100/panel_on.jpg
+    Resources/gold100/knob.jpg)
+set_target_properties(Gold100Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(AgudoImg HEADER_NAME AgudoImg.h NAMESPACE AgudoImg SOURCES
+    Resources/agudo/panel.jpg
+    Resources/agudo/panel_on.jpg
+    Resources/agudo/knob_pointer.jpg
+    Resources/agudo/knob_leather.jpg
+    Resources/agudo/knob_metal.jpg)
+set_target_properties(AgudoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(CrocoImg HEADER_NAME CrocoImg.h NAMESPACE CrocoImg SOURCES
+    Resources/croco/panel.jpg
+    Resources/croco/panel_on.jpg
+    Resources/croco/knob.jpg)
+set_target_properties(CrocoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(SpectraImg HEADER_NAME SpectraImg.h NAMESPACE SpectraImg SOURCES
+    Resources/spectra/panel.jpg
+    Resources/spectra/panel_on.jpg
+    Resources/spectra/knob.jpg)
+set_target_properties(SpectraImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+juce_add_binary_data(SaturnImg HEADER_NAME SaturnImg.h NAMESPACE SaturnImg SOURCES
+    Resources/saturn/panel.jpg
+    Resources/saturn/panel_on.jpg
+    Resources/saturn/knob.jpg)
+set_target_properties(SaturnImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # pictures of the fronts for the gallery: RenderSuite Resources/suite thumbs
 juce_add_binary_data(SuiteImg HEADER_NAME SuiteImg.h NAMESPACE SuiteImg SOURCES
     Resources/suite/td.jpg
     Resources/suite/sp.jpg
     Resources/suite/su.jpg
-    Resources/suite/dc.jpg)
+    Resources/suite/dc.jpg
+    Resources/suite/mh.jpg
+    Resources/suite/pg.jpg
+    Resources/suite/am.jpg
+    Resources/suite/hy.jpg
+    Resources/suite/t2.jpg
+    Resources/suite/ra.jpg
+    Resources/suite/g2.jpg
+    Resources/suite/ps.jpg
+    Resources/suite/ct.jpg
+    Resources/suite/sn.jpg
+    Resources/suite/cm.jpg
+    Resources/suite/ca.jpg
+    Resources/suite/b4.jpg
+    Resources/suite/cn.jpg
+    Resources/suite/b1.jpg
+    Resources/suite/cm.jpg
+    Resources/suite/bk.jpg
+    Resources/suite/sm.jpg
+    Resources/suite/sf.jpg
+    Resources/suite/sb.jpg
+    Resources/suite/mv.jpg
+    Resources/suite/s2.jpg
+    Resources/suite/sa.jpg
+    Resources/suite/cr.jpg
+    Resources/suite/md.jpg
+    Resources/suite/tf.jpg
+    Resources/suite/cl.jpg
+    Resources/suite/fu.jpg
+    Resources/suite/br.jpg
+    Resources/suite/ag.jpg
+    Resources/suite/gd.jpg)
 set_target_properties(SuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURCES
@@ -918,7 +1241,28 @@ juce_add_binary_data(DecadeImg HEADER_NAME DecadeImg.h NAMESPACE DecadeImg SOURC
     Resources/decade/knob_eq.jpg)
 set_target_properties(DecadeImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite)
+juce_add_binary_data(B400Img HEADER_NAME B400Img.h NAMESPACE B400Img SOURCES
+    Resources/b400/panel.jpg
+    Resources/b400/knob_vol.jpg
+    Resources/b400/knob_dist.jpg
+    Resources/b400/knob_band.jpg)
+set_target_properties(B400Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(CenturyImg HEADER_NAME CenturyImg.h NAMESPACE CenturyImg SOURCES
+    Resources/century/panel.jpg
+    Resources/century/knob_small.jpg
+    Resources/century/knob_mid.jpg
+    Resources/century/knob_freq.jpg
+    Resources/century/knob_post.jpg)
+set_target_properties(CenturyImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(B115Img HEADER_NAME B115Img.h NAMESPACE B115Img SOURCES
+    Resources/b115/panel.jpg
+    Resources/b115/knob_strip.jpg
+    Resources/b115/rocker_lo_on.jpg
+    Resources/b115/rocker_hi_on.jpg
+    Resources/b115/jewel_off.jpg)
+set_target_properties(B115Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -940,6 +1284,16 @@ endforeach()
 
 target_link_libraries(DecadeOct PRIVATE DecadeImg)
 target_link_libraries(Pignose PRIVATE PignoseImg)
+target_link_libraries(Honey PRIVATE HoneyImg)
+target_link_libraries(Tube2 PRIVATE Tube2Img)
+target_link_libraries(RockAce PRIVATE RockAceImg)
+target_link_libraries(G257 PRIVATE G257Data)
+target_link_libraries(Ps41 PRIVATE Ps41Data)
+target_link_libraries(City PRIVATE CityImg)
+target_link_libraries(Century PRIVATE CenturyImg)
+target_link_libraries(Bass400 PRIVATE B400Img)
+target_link_libraries(B115 PRIVATE B115Img)
+target_link_libraries(Sans PRIVATE SansImg)
 target_link_libraries(Mahaffay PRIVATE MahaffayImg)
 target_link_libraries(Amper PRIVATE AmperImg)
 target_link_libraries(Thunder PRIVATE ThunderImg)
@@ -951,7 +1305,8 @@ target_link_libraries(VintageRoom PRIVATE Tk46Data)
 target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
-target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
+target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
+target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
 
 target_compile_definitions(Denoise PUBLIC
     JUCE_WEB_BROWSER=0
@@ -984,67 +1339,67 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(ProcessDic4de PRIVATE DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB400 PRODUCT_NAME "RenderB400")
-    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB400 PRIVATE tests/render_b400.cpp Source/b400/B400Processor.cpp Source/b400/B400Editor.cpp Source/b400/B400Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB400 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB400 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B4SS 400")
-    target_link_libraries(RenderB400 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderB400 PRIVATE B400Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(DenoiseTest PRODUCT_NAME "DenoiseTest")
     target_sources(DenoiseTest PRIVATE tests/denoise/test_plugin.cpp Source/denoise/PluginProcessor.cpp Source/denoise/PluginEditor.cpp)
     target_compile_definitions(DenoiseTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Denoise" JucePlugin_Build_Standalone=0 ZURRA_HAS_LOGO=0)
     target_link_libraries(DenoiseTest PRIVATE DenoiseData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCity PRODUCT_NAME "RenderCity")
-    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCity PRIVATE tests/render_city.cpp Source/city/CityProcessor.cpp Source/city/CityEditor.cpp Source/city/CityFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCity PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCity PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C1TY 120")
-    target_link_libraries(RenderCity PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    target_link_libraries(RenderCity PRIVATE CityImg DecadeOctData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderHoney PRODUCT_NAME "RenderHoney")
-    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderHoney PRIVATE tests/render_honey.cpp Source/honey/HoneyProcessor.cpp Source/honey/HoneyEditor.cpp Source/honey/HoneyFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderHoney PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderHoney PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="HON3Y")
-    target_link_libraries(RenderHoney PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderHoney PRIVATE HoneyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderCentury PRODUCT_NAME "RenderCentury")
-    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderCentury PRIVATE tests/render_century.cpp Source/century/CenturyProcessor.cpp Source/century/CenturyEditor.cpp Source/century/CenturyFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderCentury PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderCentury PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C3NTURY")
-    target_link_libraries(RenderCentury PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderCentury PRIVATE CenturyImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderTube2 PRODUCT_NAME "RenderTube2")
-    target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderTube2 PRIVATE tests/render_tube2.cpp Source/tube2/Tube2Processor.cpp Source/tube2/Tube2Editor.cpp Source/tube2/Tube2Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderTube2 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTube2 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TUB3 II")
-    target_link_libraries(RenderTube2 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderTube2 PRIVATE Tube2Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSans PRODUCT_NAME "RenderSans")
-    target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderSans PRIVATE tests/render_sans.cpp Source/sans/SansProcessor.cpp Source/sans/SansEditor.cpp Source/sans/SansFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderSans PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSans PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="S4NS CL4SSIC")
-    target_link_libraries(RenderSans PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSans PRIVATE SansImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPs41 PRODUCT_NAME "RenderPs41")
-    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderPs41 PRIVATE tests/render_ps41.cpp Source/ps41/Ps41Processor.cpp Source/ps41/Ps41Editor.cpp Source/ps41/Ps41Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPs41 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPs41 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="PS4-1")
-    target_link_libraries(RenderPs41 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderPs41 PRIVATE Ps41Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderB115 PRODUCT_NAME "RenderB115")
-    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/ui/Common.cpp)
+    target_sources(RenderB115 PRIVATE tests/render_b115.cpp Source/b115/B115Processor.cpp Source/b115/B115Editor.cpp Source/b115/B115Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderB115 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderB115 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="B1-15R")
-    target_link_libraries(RenderB115 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderB115 PRIVATE B115Img DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderPignose PRODUCT_NAME "RenderPignose")
-    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderPignose PRIVATE tests/render_pignose.cpp Source/pignose/PignoseProcessor.cpp Source/pignose/PignoseEditor.cpp Source/pignose/PignoseFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderPignose PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderPignose PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="P1GNO1SE")
     target_link_libraries(RenderPignose PRIVATE PignoseImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderRockAce PRODUCT_NAME "RenderRockAce")
-    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/ui/Common.cpp)
+    target_sources(RenderRockAce PRIVATE tests/render_rockace.cpp Source/rockace/RockAceProcessor.cpp Source/rockace/RockAceEditor.cpp Source/rockace/RockAceFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderRockAce PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderRockAce PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="R0CK 4CE")
-    target_link_libraries(RenderRockAce PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderRockAce PRIVATE RockAceImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMasters PRODUCT_NAME "RenderMasters")
     target_sources(RenderMasters PRIVATE tests/render_masters.cpp Source/masters/MastersProcessor.cpp Source/masters/MastersEditor.cpp Source/ui/Common.cpp)
@@ -1053,13 +1408,13 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderMasters PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderG257 PRODUCT_NAME "RenderG257")
-    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderG257 PRIVATE tests/render_g257.cpp Source/g257/G257Processor.cpp Source/g257/G257Editor.cpp Source/g257/G257Face.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderG257 PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderG257 PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="G2S7")
-    target_link_libraries(RenderG257 PRIVATE DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderG257 PRIVATE G257Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderMahaffay PRODUCT_NAME "RenderMahaffay")
-    target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderMahaffay PRIVATE tests/render_mahaffay.cpp Source/mahaffay/MahaffayProcessor.cpp Source/mahaffay/MahaffayEditor.cpp Source/mahaffay/MahaffayFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderMahaffay PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderMahaffay PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="M4H4FF4Y")
     target_link_libraries(RenderMahaffay PRIVATE MahaffayImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -1077,10 +1432,16 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSuprem PRIVATE SupremImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderSuite PRODUCT_NAME "RenderSuite")
-    target_sources(RenderSuite PRIVATE tests/render_suite.cpp Source/suite/GuitarSuite.cpp ${SUITE_SOURCES})
+    target_sources(RenderSuite PRIVATE tests/render_suite.cpp ${GUITAR_SOURCES})
     target_compile_options(RenderSuite PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderSuite PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
-    target_link_libraries(RenderSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_compile_definitions(RenderSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 GU1T4R")
+    target_link_libraries(RenderSuite PRIVATE ${GUITAR_IMAGES} DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderBassSuite PRODUCT_NAME "RenderBassSuite")
+    target_sources(RenderBassSuite PRIVATE tests/render_suite.cpp ${BASS_SOURCES})
+    target_compile_options(RenderBassSuite PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderBassSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 B4SS")
+    target_link_libraries(RenderBassSuite PRIVATE ${BASS_IMAGES} DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     foreach(p PedalBoard Gold51)
     juce_add_console_app(Render${p} PRODUCT_NAME "Render${p}")
@@ -1121,7 +1482,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderSportsman PRIVATE SportsmanImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderAmper PRODUCT_NAME "RenderAmper")
-    target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderAmper PRIVATE tests/render_amper.cpp Source/amper/AmperProcessor.cpp Source/amper/AmperEditor.cpp Source/amper/AmperFace.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderAmper PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderAmper PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="4MPER")
     target_link_libraries(RenderAmper PRIVATE AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats

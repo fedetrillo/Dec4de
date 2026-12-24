@@ -9,10 +9,13 @@
 #include "../dsp/Limiter.h"
 #include "../dsp/Room.h"
 #include "../dsp/Compressor.h"
+#include "../ui/Advanced.h"
+#include "../ui/TunerKit.h"
+#include "B115Params.h"
 
 // B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ).
 // in -> INPUT -> gate -> COMPRESSOR -> 2x (V1b -> ULTRA LO -> GAIN -> V1a + ULTRA HI -> 4-band EQ around V2b -> VOLUME -> V2a)
-//    -> BYPASS -> CAB (1x15 / 4x10 / 8x10 voicing or IR) -> LOW/HIGH CUT -> OUTPUT -> limiter
+//    -> BYPASS -> CAB (1x15 / 4x10 / 8x10 voicing or IR) -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
 class B115Processor : public juce::AudioProcessor
 {
 public:
@@ -50,14 +53,15 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
+    decade::Advanced adv;   // ADVANCED drawer: cut slopes, six-band EQ, limiter / clipper, analyser (ui/Advanced.h)
+    tuner::Feed tunerFeed;   // the tuner listens to the dry input; its big view can mute the output
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f }, drive { 0.0f }, compGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
-    static constexpr int kNumKnobs = 6;
-    static constexpr const char* kKnobIds[kNumKnobs] { "gain", "bass", "lomid", "himid", "treble", "volume" };
+    static constexpr int kNumKnobs = b115kit::kNumKnobs;
     enum Cab { cab1x15 = 0, cab4x10, cab8x10, cabIR };
 
 private:
@@ -73,11 +77,9 @@ private:
     decade::NoiseGate gate;
     decade::BassCabVoicing cab;
     decade::Compressor comp;
-    decade::OutputFilter outFilter;
-    decade::Limiter limiter;
     decade::OnePole dcBlock;
     juce::dsp::Convolution convolution;
-    juce::HeapBlock<float> irBuf;
+    juce::HeapBlock<float> irBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
     juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
