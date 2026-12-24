@@ -31,6 +31,7 @@ namespace
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
             { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
             { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
+            { {"pl_time",4.7f},{"pl_bass",0},{"pl_mix",4},{"pl_comp",1},{"pl_coils",0} },
         };
         return v[model];
     }
@@ -147,6 +148,12 @@ namespace
                 { "Burnt Springs",    slam, 0, { {"lm_dwell",8},{"lm_mix",6.5f},{"lm_sat",8.5f},{"lm_gate",0},{"decay",4} } },
                 { "Short Leash",      slam, 0, { {"lm_dwell",6},{"lm_mix",6.5f},{"lm_sat",3},{"lm_thresh",6.5f},{"lm_hold",2},{"lm_release",5},{"tension",7} } },
                 { "Next Door Neighbour", slam, 0, { {"lm_dwell",8},{"lm_mix",10},{"lm_sat",6},{"lm_hold",7},{"lm_release",3},{"dry",OFF},{"predelay",30} } },
+                { "Two Square Metres", sheet, 0, {} },
+                { "Lead Vocal 1971",  sheet, 0, { {"pl_time",6},{"pl_bass",2},{"pl_mix",3.5f},{"predelay",60} } },
+                { "Snare On Steel",   sheet, 0, { {"pl_time",2},{"pl_bass",1},{"pl_mix",4.5f} } },
+                { "Damper Closed",    sheet, 0, { {"pl_time",0},{"pl_mix",5} } },
+                { "Cellar Of The Studio", sheet, 0, { {"pl_time",10},{"pl_mix",4.5f},{"predelay",25},{"pl_coils",1},{"width",1.3f} } },
+                { "Steel On A Send",  sheet, 0, { {"pl_time",5.5f},{"pl_bass",1},{"pl_mix",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -190,6 +197,8 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("lm_dwell", "P0RT4Z0 Dwell", 6); knob ("lm_mix", "P0RT4Z0 Mix", 6); knob ("lm_sat", "P0RT4Z0 Saturation", 4); onoff ("lm_gate", "P0RT4Z0 Gate", true);
     unit ("lm_thresh", "P0RT4Z0 Gate Threshold", 5, [] (float v, int) { return String (SlamMachine::thresholdDb (v), 1) + " dB"; }); unit ("lm_hold", "P0RT4Z0 Gate Hold", 5, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::holdTime (v))) + " ms"; });
     unit ("lm_release", "P0RT4Z0 Gate Release", 2.5f, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::releaseTime (v))) + " ms"; });
+    knob ("pl_time", "PL4NCH4 Reverberation Time", 4.7f); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "pl_bass", 1 }, "PL4NCH4 Bass Cut", StringArray { "0", "-4 dB", "-10 dB", "-16 dB" }, 0));
+    knob ("pl_mix", "PL4NCH4 Mix", 4); onoff ("pl_comp", "PL4NCH4 Compressor", true); onoff ("pl_coils", "PL4NCH4 Two Coils", false);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

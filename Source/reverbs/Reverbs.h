@@ -23,6 +23,7 @@
 #include "../dsp/FogReverb.h"
 #include "../dsp/BucketReverb.h"
 #include "../dsp/SlamReverb.h"
+#include "../dsp/PlateReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -46,6 +47,7 @@ enum Model
     fog,
     well,
     slam,
+    sheet,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -66,6 +68,7 @@ inline const juce::StringArray& modelNames()
         "N13BL4",
         "P0Z0",
         "P0RT4Z0",
+        "PL4NCH4",
     };
     return n;
 }
@@ -87,6 +90,7 @@ inline const juce::StringArray& modelNotes()
         "four echo chips that feed one another",
         "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
         "two valves in brown enamel, driven springs, and a gate that slams the door on them",
+        "two square metres of steel hanging in a studio's cellar",
     };
     return n;
 }
@@ -111,6 +115,7 @@ inline Kind kindOf (int m)
         Kind::digital,
         Kind::digital,
         Kind::valves,
+        Kind::plates,
     };
     return k[m];
 }
@@ -118,6 +123,7 @@ inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m)
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
 inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
+inline bool hasPlate (int m) { return m == sheet; }                                                             // THE PLATE: the wait before the coil, the second coil, and the knock
 inline bool hasFog (int m) { return m == fog; }                                                                 // THE CHIPS: the wait before the four echo chips
 inline bool hasBuckets (int m) { return m == well; }                                                           // THE BUCKETS: what we added to the bucket-brigade unit
 inline const std::vector<int>& menuOrder()
@@ -522,6 +528,8 @@ private:
         return { reverb.want(), feedback.want(), delay.want(), c.original, size.want(), tone.want(), drift.want(), hiss.want(), c.preDelay };
     }
     Glide reverb, feedback, delay, size, tone, drift, hiss; decade::BucketReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
+};
+
 // two units side by side share the first one's gate, so the two sides are cut together
 class SlamMachine : public SpringMachine<decade::SlamReverb>
 {
@@ -548,6 +556,35 @@ private:
     static constexpr double kShort = 0.82; std::atomic<float> *dwell, *mix, *saturation, *gate, *threshold, *hold, *release;
 };
 
+// a sheet of steel: one coil takes both sides, two pickups give two. The straight sound goes round it
+class SheetMachine : public Machine
+{
+public:
+    explicit SheetMachine (State& s)
+    {
+        time.bind (s, "pl_time"); mix.bind (s, "pl_mix"); bass = s.getRawParameterValue ("pl_bass"); hold = s.getRawParameterValue ("pl_comp"); coils = s.getRawParameterValue ("pl_coils");
+    }
+    void prepare (double fs, int, const Common& c) override { glide = 1.0 - std::exp (-1.0 / (0.02 * fs)); plate.set (params (c)); plate.prepare (fs); reset (c); }
+    void reset (const Common& c) override { plate.set (params (c)); plate.reset(); mix.go (1.0); through = c.original; feed = c.send; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        plate.set (params (c));
+        for (int i = 0; i < n; ++i)
+        {
+            if (! c.stereo) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+            const double m = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * m), wet = std::min (1.0, 2.0 * m); through += glide * (c.original - through); feed += glide * (c.send - feed);      // both whole in the middle
+            double l = feed * left[i], r = feed * right[i]; plate.process (l, r); if (! c.stereo) l = r = 0.7071 * (l + r);
+            left[i] = (float) (through * dry * left[i] + wet * l); right[i] = (float) (through * dry * right[i] + wet * r);
+        }
+    }
+    int latency() const override { return 0; }
+    void kick (double strength) override { plate.knock (strength); }
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, plate.tail() / 0.3))); }      // the last 40 dB
+private:
+    decade::PlateReverb::Params params (const Common& c) const { return { time.want(), juce::roundToInt (bass->load()), c.preDelay, coils->load() > 0.5f, hold->load() > 0.5f }; }
+    Glide time, mix; std::atomic<float> *bass, *hold, *coils; decade::PlateReverb plate; double glide = 1.0, through = 1.0, feed = 1.0;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -566,6 +603,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<FogMachine> (s),
         std::make_unique<WellMachine> (s),
         std::make_unique<SlamMachine> (s),
+        std::make_unique<SheetMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
