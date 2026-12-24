@@ -145,7 +145,7 @@ void ReverbSuiteView::paint (Graphics& g)
     if (reverbs::hasTail (shown)) paintCard (g, cTail, "THE TAIL", true, false);
     if (reverbs::hasChip (shown)) 
     {
-        paintCard (g, cChip, "THE CHIP", true, false); paintCard (g, cBack, "ON THE REVERB", true, false); g.setColour (ui::text.withAlpha (0.7f)); drawTracked (g, "GR", reduceRect.toFloat().withTop ((float) reduceRect.getY() - 18.0f).withHeight (14.0f).expanded (10.0f, 0), ui::Fonts::get().interBold (10.0f), 0.1f, Justification::centred);
+        paintCard (g, cChip, "THE CHIP", true, false); paintCard (g, cBack, "FILTERS + COMPRESSOR", true, false); g.setColour (ui::text.withAlpha (0.7f)); drawTracked (g, "GR", reduceRect.toFloat().withTop ((float) reduceRect.getY() - 18.0f).withHeight (14.0f).expanded (10.0f, 0), ui::Fonts::get().interBold (10.0f), 0.1f, Justification::centred);
         const float h = (float) reduceRect.getHeight() / 10.0f; for (int i = 0; i < 10; ++i) { g.setColour (reduced > 1.5f * (float) i + 0.5f ? (i < 6 ? ui::accent : Colour (0xffe8873a)) : Colour (0xff2b2c30)); g.fillRoundedRectangle (reduceRect.toFloat().withHeight (h - 2.0f).translated (0, h * (float) i), 1.0f); }      // a light every 1.5 dB, downwards
     }
     if (reverbs::hasFog (shown)) paintCard (g, cTail, "THE CHIPS", true, false);
