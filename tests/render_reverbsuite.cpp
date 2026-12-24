@@ -79,6 +79,11 @@ int main (int argc, char** argv)
             for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 9; ++i) { run (p, Buffer (1, 0), 1600); f->tick(); }
             picture (dir.getChildFile ("gui_lizard_cut.png"), v);
         }
+        for (int r = 0; r < 4; ++r)
+        {   // each room, playing; then with the lights out
+            Proc p; start (p); p.setCurrentProgram (firstOf (p, baths)); setP (p, "az_room", (float) std::min (r, 2)); if (r == 3) setP (p, "power", 0); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400);
+            for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 40; ++i) f->tick(); picture (dir.getChildFile ("gui_baths_" + juce::String (r) + ".png"), v);
+        }
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -209,6 +214,32 @@ int main (int argc, char** argv)
                 expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "all its knobs moving: largest step " + juce::String (steepest (y, 4000, 190000), 4));
             }
         }
+        if (hasTiles (m))
+        {
+            auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "predelay", 0); setP (p, "dry", 2); setP (p, "az_mix", 10); }; const auto x = noise (0.2f, 0.5);
+            {
+                float level[3]; for (int d = 0; d < 3; ++d) { Proc p; fresh (p); setP (p, "dry", (float) d); setP (p, "az_mix", 5); setP (p, "predelay", 200); start (p); level[d] = dB (run (p, x, 48000), 0.05, 0.2); }
+                expect (std::abs (level[0] - level[1]) < 0.5f && level[2] < level[1] - 40.0f, name + "dry PREAMP / CLEAN / OFF " + juce::String (level[0], 1) + " / " + juce::String (level[1], 1) + " / " + juce::String (level[2], 1) + " dB");
+            }
+            {
+                float d[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "outmode", k > 0); setP (p, "width", k == 2 ? 0.0f : 1.0f); start (p); d[k] = difference (run (p, x, 72000)); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f && d[2] < 1.0e-5f, name + "left - right: mono " + juce::String (d[0], 6) + ", stereo " + juce::String (d[1], 3) + ", WIDTH 0 " + juce::String (d[2], 6));
+            }
+            {   // the way from the loudspeaker to the microphones, and the tape before it
+                int at[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); setP (p, "az_room", k == 3 ? 2.0f : 0.0f); setP (p, "predelay", k == 1 ? 100.0f : 0.0f); setP (p, "az_mics", k == 2 ? 10.0f : 0.0f); start (p); const auto y = run (p, noise (0.5f, 0.01), 48000); const float top = y.getMagnitude (0, 48000); at[k] = 0; while (at[k] < 47999 && std::abs (y.getSample (0, at[k])) < 0.1f * top) ++at[k]; }
+                expect (std::abs (at[1] - at[0] - 4800) < 60 && at[2] > at[0] + 150 && at[3] > at[0] + 200, name + "first sound: beside it " + juce::String (at[0] / 48.0, 1) + " ms, PRE-DELAY 100 " + juce::String (at[1] / 48.0, 1) + ", far end " + juce::String (at[2] / 48.0, 1) + ", in the pool " + juce::String (at[3] / 48.0, 1));
+            }
+            for (int r = 0; r < 3; ++r)
+            {   // how long each room lasts, against what its own formula says, and DECAY
+                float t[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "az_room", (float) r); setP (p, "decay", 5.0f * (float) k); start (p); Buffer band (1, 48000); band.clear(); for (int q = 0; q < 24; ++q) band.addFrom (0, 0, sine (830.0 + 14.3 * q, 0.04f, 1), 0, 0, 48000); const auto y = run (p, band, 48000 * 4); const double a = 1.1, b = k ? 2.6 : 1.35; t[k] = 60.0f * (float) (b - a) / (dB (y, a, a + 0.2) - dB (y, b, b + 0.2)); }
+                decade::TiledChamber::Params q; q.room = r; const double want = decade::TiledChamber::seconds (q, 1); expect (std::abs (t[1] / want - 1.0) < 0.25 && t[0] < 0.45f * t[1] && t[2] > 1.5f * t[1], name + "room " + juce::String (r) + ", DECAY 0 / 5 / 10: " + juce::String (t[0], 2) + " / " + juce::String (t[1], 2) + " / " + juce::String (t[2], 2) + " s, by the formula " + juce::String (want, 2));
+            }
+            {   // from room to room and every knob, while it plays
+                Proc c; fresh (c); start (c); const auto v = run (c, sine (110, 0.2f, 3), 144000, [&] (int s) { setP (c, "az_room", (float) ((int) (s / fs / 0.4) % 3)); }); expect (steepest (v, 4000, 143000) < 0.06f, name + "from room to room: largest step " + juce::String (steepest (v, 4000, 143000), 3));
+                Proc p; fresh (p); start (p); double cpu = 0; const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 5 + 5 * (float) std::sin (s / 9000.0); for (auto* id : { "az_send", "az_bass", "az_top", "az_mics", "az_steam", "az_tiles", "az_ripple", "decay" }) setP (p, id, a); }, &cpu);
+                expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "moving every knob: largest step " + juce::String (steepest (y, 4000, 190000), 3) + ", CPU " + juce::String (cpu, 1) + " %");
+            }
+        }
         if (hasBuckets (m))
         {
             auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); }; const auto x = noise (0.2f, 0.5);
@@ -319,6 +350,7 @@ int main (int argc, char** argv)
                                        { cathedral, 0, { { "ca_prog", 141, 377, 0 }, { "ca_prog", 240, 366, -80 }, { "ca_a", 462, 354, 60 }, { "ca_b", 626, 354, -60 }, { "ca_c", 790, 354, 60 }, { "ca_mix", 972, 354, -60 }, { "ca_effect", 1114, 339, 0 }, { "power", 1114, 438, 0 } } },
                                        { fog, 0, { { "ni_size", 150, 360, 60 }, { "ni_time", 298, 360, 60 }, { "ni_tone", 446, 360, -60 }, { "ni_speed", 604, 360, -60 }, { "ni_depth", 752, 360, -60 }, { "ni_mix", 906, 360, 60 }, { "ni_bloom", 1034, 360, 0 }, { "ni_foot", 1116, 360, 0 }, { "power", 1195, 360, 0 } } },
                                        { well, 0, { { "we_reverb", 1068, 190, 60 }, { "we_decay", 964, 412, 60 }, { "we_delay", 1172, 412, 60 }, { "power", 118, 457, 0 } } },
+                                       { baths, 0, { { "az_room", 958, 185, 0 }, { "az_room", 886, 232, 80 }, { "az_send", 1036, 230, 60 }, { "az_mix", 1186, 230, 60 }, { "az_bass", 862, 392, 60 }, { "az_top", 980, 392, 60 }, { "az_mics", 1098, 392, 60 }, { "az_steam", 1212, 392, 60 }, { "power", 838, 90, 0 } } },
                                        { slam, 0, { { "lm_dwell", 232, 390, 60 }, { "lm_mix", 392, 390, 60 }, { "lm_sat", 558, 390, -60 }, { "lm_thresh", 846, 390, -60 }, { "lm_hold", 988, 390, -60 }, { "lm_release", 1130, 390, -60 }, { "lm_gate", 714, 390, 0 }, { "power", 112, 390, 0 } } },
                                      })
     {

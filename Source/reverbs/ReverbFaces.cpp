@@ -531,6 +531,42 @@ private:
     float heat() const { return on ("power") ? 0.55f + 0.045f * value ("lm_sat") : 0.0f; }
     inline static const Rectangle<int> kWindow { 56, 42, 482, 208 }; const Image hot; float glow = 0.0f;
 };
+
+// a wall of tiles, a plate with the knobs and a window onto the room that is chosen. It mists over with STEAM, and the lamps flare with what rings
+class BathsFace : public BoxFace
+{
+public:
+    explicit BathsFace (ReverbSuiteProcessor& p) : BoxFace (p, "az_panel_jpg", { 0, 0, kStageW, kStageH })
+    {
+        const char* rooms[] { "az_bath_jpg", "az_chamber_jpg", "az_pool_jpg" }; for (int i = 0; i < 3; ++i) { view[i] = reverbPicture (rooms[i]); seen[i] = wanted (i); }
+        const char* names[] { "Bath: a tiled bathroom, 24 cubic metres", "Chamber: a studio's echo chamber, 69 cubic metres, with drain pipes standing in it", "Pool: a swimming bath of 25 metres" };
+        for (int i = 0; i < 3; ++i) press (juce::Rectangle<int> (i == 1 ? 80 : 56, 26).withCentre ({ 886 + 72 * (i - 1), i == 1 ? 156 : 185 }), names[i], [this, i] { proc.setParam ("az_room", (float) i); });
+        knob ("az_room", "az_room_jpg", 886, 232, 100, "Room: bathroom, echo chamber or swimming pool");
+        knob ("az_send", "az_dial_jpg", 1036, 230, 100, "Send: how loud the loudspeaker plays in the room. From 7 on its amplifier begins to clip");
+        knob ("az_mix", "az_dial_jpg", 1186, 230, 100, "Mix: from the straight sound to the room. In the middle, both at full");
+        struct { const char *id, *tip; float x; } k[] { { "az_bass", "Bass cut before the loudspeaker, 24 dB per octave, 30 to 800 Hz. It keeps the room from booming", 862 }, { "az_top", "Top cut before the loudspeaker, 24 dB per octave. 10 = open, 0 = from 2 kHz", 980 },
+                                                        { "az_mics", "Mics: from beside the loudspeaker to the far end of the room", 1098 }, { "az_steam", "Steam: how damp the air is. Dry air eats the treble of a long tail; damp air lets it ring", 1212 } };
+        for (const auto& q : k) knob (q.id, "az_dial_jpg", q.x, 392, 79, q.tip);
+        lamp ("az_power_on_jpg", { 808, 60, 60, 60 }, [this] { return on ("power"); }); press ({ 812, 64, 52, 66 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+    void tick() override
+    {
+        BoxFace::tick(); bool changed = false; auto go = [&changed] (float& v, float to, float k) { if (std::abs (to - v) < 0.005f) { if (! juce::exactlyEqual (v, to)) { v = to; changed = true; } } else { v += k * (to - v); changed = true; } };
+        for (int i = 0; i < 3; ++i) go (seen[i], wanted (i), 0.25f);
+        go (mist, on ("power") ? 0.1f * value ("az_steam") : 0.0f, 0.2f); go (flare, on ("power") ? proc.swing.load() : 0.0f, 0.3f); if (changed) repaint (kWindow);
+    }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); Graphics::ScopedSaveState keep (g); const auto w = kWindow.toFloat(); Path pane; pane.addRoundedRectangle (w, 21.0f); g.reduceClipRegion (pane);
+        float under = 0.0f;      // each over the last, so that they add up to one
+        for (int i = 0; i < 3; ++i) if (seen[i] > 0.004f) { under += seen[i]; g.setOpacity (jmin (1.0f, on ("power") ? seen[i] / under : seen[i])); g.drawImage (view[i], kPicture.toFloat()); }
+        if (flare > 0.01f) { g.setGradientFill (ColourGradient (Colour (0xffffe9c0).withAlpha (0.30f * flare), w.getCentreX(), w.getY() + 40.0f, Colour (0x00ffe9c0), w.getCentreX(), w.getY() + 330.0f, true)); g.fillRect (w); }
+        if (mist > 0.01f) { ColourGradient c (Colour (0xffdfe8e8).withAlpha (0.10f * mist), 0, w.getY(), Colour (0xffdfe8e8).withAlpha (0.42f * mist * mist), 0, w.getBottom(), false); g.setGradientFill (c); g.fillRect (w); }
+    }
+private:
+    float wanted (int i) const { return on ("power") && roundToInt (value ("az_room")) == i ? 1.0f : 0.0f; }
+    inline static const Rectangle<int> kPicture { 62, 58, 672, 424 }, kWindow { 77, 73, 642, 394 }; Image view[3]; float seen[3] {}, mist = 0.0f, flare = 0.0f;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -551,6 +587,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::fog:      return std::make_unique<FogFace> (p);
         case reverbs::well:     return std::make_unique<WellFace> (p);
         case reverbs::slam:     return std::make_unique<SlamFace> (p);
+        case reverbs::baths:    return std::make_unique<BathsFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }

@@ -630,6 +630,13 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/slam_power_on.jpg
     Resources/reverbs/slam_gate_on.jpg
     Resources/reverbs/slam_open.jpg
+    Resources/reverbs/az_panel.jpg
+    Resources/reverbs/az_bath.jpg
+    Resources/reverbs/az_chamber.jpg
+    Resources/reverbs/az_pool.jpg
+    Resources/reverbs/az_power_on.jpg
+    Resources/reverbs/az_dial.jpg
+    Resources/reverbs/az_room.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg

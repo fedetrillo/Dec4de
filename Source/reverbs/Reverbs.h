@@ -23,6 +23,7 @@
 #include "../dsp/FogReverb.h"
 #include "../dsp/BucketReverb.h"
 #include "../dsp/SlamReverb.h"
+#include "../dsp/TiledChamber.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -46,6 +47,7 @@ enum Model
     fog,
     well,
     slam,
+    baths,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -66,6 +68,7 @@ inline const juce::StringArray& modelNames()
         "N13BL4",
         "P0Z0",
         "P0RT4Z0",
+        "B4LN34R10",
     };
     return n;
 }
@@ -87,6 +90,7 @@ inline const juce::StringArray& modelNotes()
         "four echo chips that feed one another",
         "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
         "two valves in brown enamel, driven springs, and a gate that slams the door on them",
+        "a tiled bathroom, an echo chamber and a swimming pool, with a loudspeaker and two microphones",
     };
     return n;
 }
@@ -111,6 +115,7 @@ inline Kind kindOf (int m)
         Kind::digital,
         Kind::digital,
         Kind::valves,
+        Kind::rooms,
     };
     return k[m];
 }
@@ -120,6 +125,7 @@ inline bool hasTail (int m) { return m == lizard; }                             
 inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
 inline bool hasFog (int m) { return m == fog; }                                                                 // THE CHIPS: the wait before the four echo chips
 inline bool hasBuckets (int m) { return m == well; }                                                           // THE BUCKETS: what we added to the bucket-brigade unit
+inline bool hasTiles (int m) { return m == baths; }                                                             // THE WATER AND THE WALLS: what we added to the tiled chamber
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -550,6 +556,45 @@ private:
     static constexpr double kShort = 0.82; std::atomic<float> *dwell, *mix, *saturation, *gate, *threshold, *hold, *release;
 };
 
+// a tiled room with two loudspeakers and two microphones: stereo by itself. The straight sound goes round it
+class BathsMachine : public Machine
+{
+public:
+    explicit BathsMachine (State& s)
+    {
+        room = s.getRawParameterValue ("az_room"); const char* ids[kKnobs] { "az_send", "az_bass", "az_top", "az_mics", "az_steam", "az_tiles", "az_ripple" }; for (int i = 0; i < kKnobs; ++i) knob[i].bind (s, ids[i]); mix.bind (s, "az_mix");
+    }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing ((size_t) kChunk);
+        rate = fs * (double) os->getOversamplingFactor(); glide = 1.0 - std::exp (-1.0 / (0.02 * rate)); unit.set (params (c, 1.0)); unit.prepare (rate); mix.go (1.0); through = c.original;
+    }
+    void reset (const Common& c) override { os->reset(); unit.set (params (c, 1.0)); unit.reset(); mix.go (1.0); through = c.original; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1), l[2 * kChunk], r[2 * kChunk]; const int m = (int) up.getNumSamples();
+        unit.set (params (c, 1.0 - std::exp (-m / (0.04 * rate)))); std::copy_n (a, m, l); std::copy_n (b, m, r); unit.process (l, r, m);
+        for (int i = 0; i < m; ++i)
+        {
+            const double k = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * k), wet = std::min (1.0, 2.0 * k); through += glide * (c.original - through);      // both whole in the middle
+            const float mono = 0.5f * (l[i] + r[i]); a[i] = (float) (through * dry * a[i] + wet * (c.stereo ? l[i] : mono)); b[i] = c.stereo ? (float) (through * dry * b[i] + wet * r[i]) : a[i];
+        }
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, unit.ringing() / 0.3))); }      // the last 40 dB
+private:
+    static constexpr int kKnobs = 7;
+    decade::TiledChamber::Params params (const Common& c, double g)
+    {
+        double v[kKnobs]; for (int i = 0; i < kKnobs; ++i) { v[i] = knob[i].go (g); if (std::abs (v[i] - knob[i].want()) < 1.0e-4) v[i] = knob[i].v = knob[i].want(); }      // at rest nothing is worked out again
+        return { juce::roundToInt (room->load()), v[0], v[1], v[2], v[3], v[5], v[4], v[6], c.decay, c.preDelay };
+    }
+    std::atomic<float>* room; Glide knob[kKnobs], mix; decade::TiledChamber unit; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -568,6 +613,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<FogMachine> (s),
         std::make_unique<WellMachine> (s),
         std::make_unique<SlamMachine> (s),
+        std::make_unique<BathsMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

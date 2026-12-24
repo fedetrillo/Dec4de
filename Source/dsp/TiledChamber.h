@@ -63,7 +63,7 @@ public:
         const auto& r = kRoom[p.room]; const double V = r.x * r.y * r.z, S = 2.0 * (r.x * r.y + r.y * r.z + r.x * r.z);
         const double A = S * (tile[band] + (1.0 - p.tiles) * (board[band] - tile[band] + 0.03)) + r.clutter * thing[band];
         const double m = air (kHz[band], humidity (p.steam)) / 4.343;                     // per metre, of energy
-        return 0.161 * V / (A + 4.0 * m * V) * std::pow (4.0, 2.0 * p.decay - 1.0);
+        return 0.161 * V / (A + 4.0 * m * V) * std::pow (p.decay < 0.5 ? 4.0 : 2.0, 2.0 * p.decay - 1.0);
     }
 
     void set (const Params& n) { want = n; }
@@ -87,13 +87,16 @@ public:
         for (auto& s : side) { for (auto* b : s.all()) b->reset(); s.tube.reset(); s.dc.reset(); }
         for (int j = 0; j < kLines; ++j) low[(size_t) j] = high[(size_t) j] = air2[(size_t) j] = {};
         for (auto& o : soft) o = 0.0f;
-        at = 0; have = want; waited = want.wait * fs; tune(); images (now); images (next); mix = 1.0; level = driven(); body = bodyWanted; tail = 0.0;
+        at = 0; have = want; waited = want.wait * fs; tune(); images (now); images (next); mix = 1.0; level = driven(); body = bodyWanted; tail = 0.0; shut = 1.0; ripples = want.ripple;
         for (int i = 0; i < kLines; ++i) phase[(size_t) i] = 0.137 * i;
     }
     // full scale in, what the preamplifiers give out; the straight sound is not here. n up to kMax
     void process (float* l, float* r, int n)
     {
-        update();
+        // another room: the sound goes down in 15 ms, everything that rang in the old one is gone, and up again
+        const bool leaving = want.room != have.room; if (leaving && shut <= 0.0) { reset(); shut = 0.0; }
+        else if (! leaving) update();
+        const double door = (want.room != have.room ? -1.0 : 1.0) / (0.015 * fs); moving += (ripples - moving) * (1.0 - std::exp (-n / (0.3 * fs)));
         float* io[2] { l, r };
         const double from = level, to = driven(), step = (to - from) / n, wanted = want.wait * fs;
         // ---- down the line: tape delay, cuts, amplifier, loudspeaker
@@ -176,6 +179,7 @@ public:
                 v = -s.tube.process (kInto * v) / (kInto * std::abs (gain())); v = s.dc.highPass (v); v = s.iron[1].process (s.iron[0].process (v)); io[c][i] = (float) v;
             }
         }
+        for (int i = 0; i < n; ++i) { shut = std::clamp (shut + door, 0.0, 1.0); l[i] *= (float) shut; r[i] *= (float) shut; }
         at = (at + n) & mask;
     }
     double ringing() const { return tail * norm; }                                       // how loud the late sound is
@@ -226,9 +230,9 @@ private:
     void update()
     {
         const auto& a = want; auto& b = have;
-        if (a.bass != b.bass || a.top != b.top || a.room != b.room || a.tiles != b.tiles || a.steam != b.steam || a.decay != b.decay || a.ripple != b.ripple)
+        if (a.bass != b.bass || a.top != b.top || a.tiles != b.tiles || a.steam != b.steam || a.decay != b.decay || a.ripple != b.ripple)
         {
-            const bool other = a.room != b.room || a.tiles != b.tiles; const double mics = b.mics; b = a; b.mics = mics; tune(); if (other) moved = true;
+            const bool other = a.tiles != b.tiles; const double mics = b.mics; b = a; b.mics = mics; tune(); if (other) moved = true;
         }
         if (a.mics != b.mics) { b.mics = a.mics; moved = true; }
         if (moved && mix >= 1.0) { moved = false; now = next; images (next); mix = 0.0; }
@@ -253,7 +257,7 @@ private:
             keep[(size_t) j] = (float) std::pow (10.0, dB[1] / 20.0); Biquad q;
             q.setLowShelf (fs, 300.0, dB[0] - dB[1]); low[(size_t) j].take (q); q.setHighShelf (fs, 2500.0, dB[2] - dB[1]); high[(size_t) j].take (q); q.setHighShelf (fs, 7500.0, dB[3] - dB[2]); air2[(size_t) j].take (q);
         }
-        lateAt = std::max (0, (int) ((reach - shortest) * fs)); moving = p.ripple;
+        lateAt = std::max (0, (int) ((reach - shortest) * fs)); ripples = p.ripple;
         // images give 4 pi c / V of energy per second; so must the lines (each side feeds eight of them with 1/4)
         const double fall = std::pow (10.0, -3.0 * reach / rt[1]), flow = 4.0 * kPi * 343.0 / V / fs;
         bodyWanted = fall * std::sqrt (flow * total / (8.0 / 16.0 * kLines));
@@ -290,7 +294,7 @@ private:
         }
     }
 
-    double fs = 96000.0, slide = 0.001, waited = 0.0, level = 1.0, mix = 1.0, body = 0.0, bodyWanted = 0.0, norm = 1.0, moving = 0.0, tail = 0.0;
+    double fs = 96000.0, slide = 0.001, waited = 0.0, level = 1.0, mix = 1.0, body = 0.0, bodyWanted = 0.0, norm = 1.0, moving = 0.0, ripples = 0.0, shut = 1.0, tail = 0.0;
     int size = 8, mask = 7, at = 0, lateAt = 0; bool moved = false;
     Params want, have; std::array<Side, 2> side; Images now {}, next {};
     std::vector<float> spoken[2], tape[2], bounce[3]; std::array<std::vector<float>, kLines> line, spread;

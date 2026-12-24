@@ -8,6 +8,7 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), clock (p.apvts, "ca_clock", "CLOCK"), swirl (p.apvts, "ca_swirl", "SWIRL"), backLow (p.apvts, "ca_low", "LOW CUT"), backHigh (p.apvts, "ca_high", "HIGH CUT"), backComp (p.apvts, "ca_comp", "COMP"), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle), holdAtt (p.apvts, "ca_hold", holdToggle),
       weSize (p.apvts, "we_size", "SIZE"), weTone (p.apvts, "we_tone", "TONE"), weDrift (p.apvts, "we_drift", "DRIFT"), weHiss (p.apvts, "we_hiss", "HISS"),
+      tiles (p.apvts, "az_tiles", "TILES"), ripple (p.apvts, "az_ripple", "RIPPLE"),
       preDelay (p.apvts, "predelay", "PRE-DELAY"), tension (p.apvts, "tension", "TENSION"), decay (p.apvts, "decay", "DECAY"), kickAmt (p.apvts, "kickamt", "KICK"), width (p.apvts, "width", "WIDTH"),
       dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, "spring_window_jpg", true), advPanel (p.apvts, p.adv, p.limitGR)
 {
@@ -31,11 +32,13 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     weTone.slider.setTooltip ("How dark the reverb is, and gets on every turn. 5 = the original, 3 kHz");
     weDrift.slider.setTooltip ("Play hard and the clock slows down, then slowly comes back: the pitch of the tail wanders. 5 = the original, some 2 %; 0 = still");
     weHiss.slider.setTooltip ("The noise of the buckets. 5 = as the chip's data sheet; 0 = none");
+    tiles.slider.setTooltip ("How much of the walls is still tiled; the rest is plaster, which takes the bass and shortens everything. 10 = all of them");
+    ripple.slider.setTooltip ("Water that moves: some of the reflections come and go, and the tail with them. 0 = still");
     dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
     outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
     width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
-             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss })
+             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &tiles, &ripple })
         addAndMakeVisible (c);
     pages.setMouseCursor (MouseCursor::PointingHandCursor); pages.onPick = [this] (int n) { setRoomPage (n); };
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -91,14 +94,16 @@ void ReverbSuiteView::showMachine()
     const bool hasTail = reverbs::hasTail (m); for (Component* c : std::initializer_list<Component*> { &size, &tailTone, &wobble }) c->setVisible (hasTail);
     const bool hasFog = reverbs::hasFog (m), hasChip = reverbs::hasChip (m); for (Component* c : std::initializer_list<Component*> { &clock, &swirl, &holdToggle, &backLow, &backHigh, &backComp }) c->setVisible (hasChip);
     const bool buckets = reverbs::hasBuckets (m); for (Component* c : std::initializer_list<Component*> { &weSize, &weTone, &weDrift, &weHiss }) c->setVisible (buckets);
-    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog || buckets); decay.setVisible (hasSprings || hasTail);
+    const bool tiled = reverbs::hasTiles (m); tiles.setVisible (tiled); ripple.setVisible (tiled);
+    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog || buckets || tiled); decay.setVisible (hasSprings || hasTail || tiled);
     if (hasTail) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &size, &decay, &tailTone, &wobble }, 74, 88);
     else if (hasChip) { layoutRow (cChip.withTrimmedRight (108).reduced (8, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &clock, &swirl }, 74, 88); layoutRow (cBack.withTrimmedRight (62).reduced (8, 0).withTrimmedTop (32).withHeight (92), { &backLow, &backHigh, &backComp }, 74, 88); }
     else if (hasFog) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay }, 74, 88);
     else if (buckets) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &weSize, &weTone, &weDrift, &weHiss }, 74, 88);
+    else if (tiled) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &decay, &tiles, &ripple }, 74, 88);
     else layoutRow (cSprings.withTrimmedRight (82).reduced (10, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &tension, &decay }, 74, 88);
-    preDelay.slider.setTooltip (hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
-    decay.slider.setTooltip (hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
+    preDelay.slider.setTooltip (tiled ? "A tape before the loudspeaker: time before the room hears you, up to 200 ms" : hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
+    decay.slider.setTooltip (tiled ? "How long the room rings, from a quarter to twice. 5 = what a room of that size with those walls does" : hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
     pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).withTrimmedTop (hasOutput ? 10 : 47).withTrimmedBottom (hasOutput ? 10 : 4)); f->tick(); repaint();
 }
@@ -157,6 +162,7 @@ void ReverbSuiteView::paint (Graphics& g)
     }
     if (reverbs::hasFog (shown)) paintCard (g, cTail, "THE CHIPS", true, false);
     if (reverbs::hasBuckets (shown)) paintCard (g, cTail, "THE BUCKETS", true, false);
+    if (reverbs::hasTiles (shown)) paintCard (g, cTail, "THE WALLS AND THE WATER", true, false);
     if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
 }
 
