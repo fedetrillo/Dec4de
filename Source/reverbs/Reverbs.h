@@ -400,7 +400,7 @@ public:
         os->processSamplesDown (block);
     }
     int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
-    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, unit[0].tail() / 0.12))); }      // the last 40 dB
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, unit[0].tail() / 0.35))); }      // the last 40 dB
 private:
     decade::TailReverb::Params params (const Common& c) const
     {

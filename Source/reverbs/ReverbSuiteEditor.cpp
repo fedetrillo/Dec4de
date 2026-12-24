@@ -103,7 +103,7 @@ void ReverbSuiteView::showMachine()
     sendToggle.setTooltip (plate ? "What goes to the plate. Off = nothing more goes in and the tail rings out" : "What goes into the springs. Off = nothing more goes in and the tail rings out");
     kickAmt.slider.setTooltip (plate ? "How hard the steel is hit when you press it" : "How hard the springs are hit when you press their window");
     preDelay.slider.setTooltip (tiled ? "A tape before the loudspeaker: time before the room hears you, up to 200 ms" : plate ? "Time before the plate hears you, up to 200 ms. 0 = the original" : hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasModule ? "Time before the module hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
-    decay.slider.setTooltip (tiled ? "How long the room rings, from a quarter to twice. 5 = what a room of that size with those walls does" : hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
+    decay.slider.setTooltip (tiled ? "How long the room rings, from a quarter to twice. 5 = what a room of that size with those walls does" : hasTail ? "How much of the echoes goes back in: how long the tail is. 3 = the original; at 10 it goes on for seconds" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
     advButton.setVisible (hasOutput);      // the room has its own
     f->tick(); repaint();

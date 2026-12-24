@@ -26,7 +26,7 @@ namespace
             { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
             { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
-            { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
+            { {"lt_mix",7.5f},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0},{"ca_low",20},{"ca_high",20000},{"ca_comp",0} },
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
             { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
@@ -113,12 +113,12 @@ namespace
                 { "Open Fan",         fan, -3, { {"pi_time",9},{"tension",3},{"decay",8},{"predelay",15},{"width",1.6f} } },
                 { "Tape Return",      fan, -2.5f, { {"pi_time",10},{"dry",OFF} } },
 
-                { "Siesta",           lizard, 1.5f, {} },
-                { "White Wall",       lizard, 1, { {"lt_mix",8.5f},{"lt_size",1.5f},{"lt_tone",7},{"decay",4} } },
-                { "Hot Stones",       lizard, 1.5f, { {"lt_mix",10},{"lt_tone",2.5f},{"decay",7},{"predelay",15} } },
-                { "Lizard Tremble",   lizard, 1, { {"lt_mix",9},{"lt_tone",7},{"lt_wobble",6},{"decay",7},{"width",1.3f} } },
-                { "Dry Well",         lizard, 1, { {"lt_mix",9},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
-                { "Only The Tail",    lizard, 8, { {"lt_mix",10},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
+                { "Siesta",           lizard, -0.5f, { {"lt_tone",6},{"decay",7} } },
+                { "White Wall",       lizard, -2, { {"lt_mix",7},{"lt_size",1.5f},{"lt_tone",7.5f},{"decay",6} } },
+                { "Hot Stones",       lizard, -1, { {"lt_mix",8.5f},{"lt_tone",3.5f},{"decay",9},{"predelay",15} } },
+                { "Lizard Tremble",   lizard, -2.5f, { {"lt_mix",7.5f},{"lt_size",6},{"lt_tone",7},{"lt_wobble",6},{"decay",8.5f},{"width",1.3f} } },
+                { "Dry Well",         lizard, -1.5f, { {"lt_mix",7.5f},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
+                { "Only The Tail",    lizard, -4, { {"lt_mix",9},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
 
                 { "Nave",             cathedral, -2.5f, { {"predelay",25} } },
                 { "Side Chapel",      cathedral, -2, { {"ca_prog",1},{"ca_a",5},{"ca_b",7},{"ca_c",5},{"ca_mix",4} } },
@@ -200,7 +200,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ri_time", "1R1S Reverberation Time", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_mode", 1 }, "1R1S Reverberation", StringArray { "On", "Off", "Record" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
     knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
-    knob ("lt_mix", "L4G4RT1J4 Mix", 8); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
+    knob ("lt_mix", "L4G4RT1J4 Mix", 7.5f); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ca_prog", 1 }, "C4T3DR4L Program", StringArray { "Hall", "Plate", "Chorus", "Flange", "Tremolo", "Pitch Echo", "Shimmer", "Reverse" }, 0));
     knob ("ca_a", "C4T3DR4L Knob A", 7); knob ("ca_b", "C4T3DR4L Knob B", 4); knob ("ca_c", "C4T3DR4L Knob C", 7); knob ("ca_mix", "C4T3DR4L Mix", 4.5f); onoff ("ca_effect", "C4T3DR4L Effect", true);
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);

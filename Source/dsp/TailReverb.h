@@ -13,6 +13,9 @@
 //
 // Added, all at rest in the middle or at 0: SIZE (both pin 6 resistors), DECAY (the 22k), TONE (the 47n), WOBBLE (the long chip's clock, as
 // in the three-chip modules) and a wait before the chips.
+// Stronger than the drawing, because there its tail hardly shows under the straight sound: 33n instead of 15n into A (more body), the chips
+// driven twice as hard, 13 dB more of them at the output, a MIX that does not load the loop (it would last less the more it is turned up), a quieter comparator, and a DECAY that is the original's 22k at 3 and goes on to 14k5,
+// just short of ringing for ever.
 // Not on the drawing: how fast the integrators may move and the noise of the comparator, set for what the Valve Wizard measured on real chips
 // (1 % of distortion with 100 mV at 1 kHz at the shortest delay, headroom 3.5 Vpp up to about 1 kHz), and that a chip does not turn the sound over.
 #pragma once
@@ -65,13 +68,13 @@ public:
     void twin() { shortBy = 1.047; longBy = 0.965; seed = 40503u; wobbleAt = 0.37; }
     void prepare (double rate)
     {
-        fs = rate; chip[0].prepare (fs, seed); chip[1].prepare (fs, seed * 7u + 11u); early.assign ((size_t) (0.21 * fs) + 8, 0.0f); soft = 1.0 - std::exp (-kEvery / (0.02 * fs));
+        fs = rate; chip[0].prepare (fs, seed); chip[1].prepare (fs, seed * 7u + 11u); early.assign ((size_t) (0.21 * fs) + 8, 0.0f); edge = 1.0 / (1.0 + 2.0 * fs * 10e3 * 1e-9); soft = 1.0 - std::exp (-kEvery / (0.02 * fs));
         gate = 1.0 - std::exp (-kEvery / (0.004 * fs)); slide = 1.0 - std::exp (-kEvery / (0.12 * fs)); fall = std::exp (-1.0 / (0.06 * fs)); reset();
     }
     void reset()
     {
         p = want; open = want.on ? 0.0 : 1.0; j.fill (0.0); from.fill (0.0); for (auto& c : chip) c.reset();
-        std::fill (early.begin(), early.end(), 0.0f); head = 0; tick = 0; turn = wobbleAt; heard = 0.0; waited = want.wait * fs; tune (true);
+        std::fill (early.begin(), early.end(), 0.0f); head = 0; tick = 0; turn = wobbleAt; heard = straight = 0.0; waited = want.wait * fs; tune (true);
     }
     void set (const Params& n) { want = n; }
 
@@ -82,37 +85,38 @@ public:
         early[(size_t) head] = (float) x; double r = (double) head - waited; if (r < 0) r += (double) early.size();
         const int a = (int) r, size = (int) early.size(); const double f = r - a, u = early[(size_t) a] + f * (early[(size_t) ((a + 1) % size)] - early[(size_t) a]);
         const double go = waited < 1.0 ? x : u; if (++head == size) head = 0;
-        const std::array<double, kSources> in { go, from[0], from[1], p.dry * x };
+        const std::array<double, kSources> in { kDrive * go, from[0], from[1] };
         std::array<double, kCaps> v; std::array<double, kOuts> o;
         for (int i = 0; i < kCaps; ++i) { double s = 0; for (int k = 0; k < kSources; ++k) s += T[i][k] * in[(size_t) k]; for (int k = 0; k < kCaps; ++k) s += T[i][kSources + k] * j[(size_t) k]; v[(size_t) i] = s; }
         for (int i = 0; i < kOuts; ++i) { double s = 0; for (int k = 0; k < kSources; ++k) s += T[kCaps + i][k] * in[(size_t) k]; for (int k = 0; k < kCaps; ++k) s += T[kCaps + i][kSources + k] * j[(size_t) k]; o[(size_t) i] = s; }
         for (int i = 0; i < kCaps; ++i) j[(size_t) i] = 2.0 * capG[(size_t) i] * v[(size_t) i] - j[(size_t) i];
-        from[0] = chip[0].process (o[0]); from[1] = chip[1].process (o[1]);
+        for (int k = 0; k < 2; ++k) from[(size_t) k] = chip[k].process (o[(size_t) k] / std::sqrt (1.0 + o[(size_t) k] * o[(size_t) k] / (kSoft * kSoft)));      // the louder, the less goes round: a hard edge alone lets a loud tail hold itself up for ever
         heard = std::max (std::abs (o[3]), heard * fall);
-        return std::clamp (-o[2], -3.8, 3.8);
+        const double step = edge * (p.dry * x - straight), through = straight + step; straight = through + step;      // the mixer's 10k + 1n
+        return std::clamp (through - kReturn * turned * o[2], -3.8, 3.8);
     }
     double tail() const { return heard; }                           // volts, as they come out of the chips: for the picture
     double seconds (int k) const { return time[k]; }
 
 private:
     enum { g_, A, f_, O, P, M1, q_, M2, Q, s_, N, M3, W, T_, w_, y_, M4, E, kNodes };
-    static constexpr int kSources = 4, kCaps = 13, kOuts = 4, kAll = kNodes + 4, kEvery = 32;
+    static constexpr int kSources = 3, kCaps = 13, kOuts = 4, kAll = kNodes + 4, kEvery = 32;
     struct Cap { int a, b; double farads; };
     std::array<Cap, kCaps> caps() const
     {
         const double c47 = 47e-9 * std::pow (10.0, 1.2 * (1.0 - 2.0 * p.tone) * (p.tone < 0.5 ? 0.45 : 1.0));      // 163n .. 47n .. 3n
-        return { { { g_, A, 15e-9 }, { O, f_, 100e-9 }, { A, -1, 10e-9 }, { M1, P, 2.2e-9 }, { q_, M2, 1e-6 }, { M2, Q, 1e-9 }, { s_, N, 1e-6 }, { N, -1, 10e-9 },
+        return { { { g_, A, 33e-9 }, { O, f_, 100e-9 }, { A, -1, 10e-9 }, { M1, P, 2.2e-9 }, { q_, M2, 1e-6 }, { M2, Q, 1e-9 }, { s_, N, 1e-6 }, { N, -1, 10e-9 },
                    { M3, W, 2.2e-9 }, { O, T_, 10e-6 }, { T_, -1, c47 }, { w_, y_, 10e-6 }, { M4, E, 1e-9 } } };
     }
     void tune (bool jump)
     {
         const double c = jump ? 1.0 : soft; bool moved = jump; auto go = [&] (double& a, double to, double k) { if (std::abs (to - a) < 1.0e-6) { a = to; return; } a += k * (to - a); moved = true; };
-        go (p.mix, want.mix, c); go (p.decay, want.decay, c); go (p.tone, want.tone, c); go (open, want.on ? 0.0 : 1.0, jump ? 1.0 : gate);
+        p.mix += c * (want.mix - p.mix); turned = std::clamp ((std::exp (3.47 * p.mix) - 1.0) / (std::exp (3.47) - 1.0), 0.0, 1.0); go (p.decay, want.decay, c); go (p.tone, want.tone, c); go (open, want.on ? 0.0 : 1.0, jump ? 1.0 : gate);
         p.dry += c * (want.dry - p.dry); p.size += (jump ? 1.0 : slide) * (want.size - p.size); p.wobble += c * (want.wobble - p.wobble); waited += (jump ? 1.0 : slide) * (want.wait * fs - waited);
         turn += kEvery * 0.55 / fs; if (turn >= 1.0) turn -= 1.0;
         const double big = std::pow (1.9, 2.0 * p.size - 1.0), way = 1.0 + 0.012 * p.wobble * (std::sin (6.283185307 * turn) + 0.35 * std::sin (6.283185307 * std::fmod (turn * 1.0 + 0.3, 1.0) * 2.0));
         time[0] = shortBy * big * EchoChip::secondsAt (kShort); time[1] = longBy * big * way * EchoChip::secondsAt (kLong);
-        chip[0].clock (time[0]); chip[1].clock (time[1]);
+        for (int k = 0; k < 2; ++k) { chip[k].clock (time[k]); chip[k].quiet (kCalm * time[k]); }      // a step of the integrator grows with the time: much less noise than a quarter of it, and a tail ends as if cut
         if (moved) solve();
     }
     // every resistor, capacitor and op-amp at once: what each source and each capacitor puts on every capacitor and output
@@ -123,12 +127,11 @@ private:
         auto con = [&] (int a, int b, double gg) { if (a >= 0) m[(size_t) a][(size_t) a] += gg; if (b >= 0) m[(size_t) b][(size_t) b] += gg; if (a >= 0 && b >= 0) { m[(size_t) a][(size_t) b] -= gg; m[(size_t) b][(size_t) a] -= gg; } };
         auto res = [&] (int a, int b, double ohms) { con (a, b, 1.0 / ohms); };
         auto src = [&] (int k, int a, double ohms) { m[(size_t) a][(size_t) a] += 1.0 / ohms; m[(size_t) a][(size_t) (kAll + k)] += 1.0 / ohms; };
-        const double fet = 50.0 * std::pow (10.0, 6.0 * open), back = p.decay < 0.5 ? kBack * std::pow (6.0, 1.0 - 2.0 * p.decay) : kBack * std::pow (kTop / kBack, 2.0 * p.decay - 1.0);
-        const double turned = std::clamp ((std::exp (3.47 * p.mix) - 1.0) / (std::exp (3.47) - 1.0), 0.0, 1.0);
+        const double fet = 50.0 * std::pow (10.0, 6.0 * open), back = p.decay < 0.3 ? kBack * std::pow (6.0, 1.0 - p.decay / 0.3) : p.decay < 0.5 ? kBack * std::pow (kMiddle / kBack, (p.decay - 0.3) / 0.2) : kMiddle * std::pow (kTop / kMiddle, 2.0 * p.decay - 1.0);
         src (0, g_, 10e3 + fet); res (f_, A, back); res (A, P, 15e3); res (A, M1, 10e3);
         res (P, q_, 10e3); res (M2, Q, 10e3);
         src (1, s_, 10e3); src (2, s_, 10e3); res (N, M3, 10e3); res (N, W, 10e3);
-        res (W, O, 4.7e3); res (T_, w_, 10e3 * (1.0 - turned) + 1.0); res (w_, -1, 10e3 * turned + 1.0); res (y_, M4, 10e3); src (3, M4, 10e3); res (M4, E, 10e3);
+        res (W, O, 4.7e3); res (T_, w_, 1.0); res (w_, -1, 10e3); res (y_, M4, 10e3); res (M4, E, 10e3);
         for (int k = 0; k < kCaps; ++k)
         {
             const double gg = capG[(size_t) k] = 2.0 * fs * cc[(size_t) k].farads; con (cc[(size_t) k].a, cc[(size_t) k].b, gg);
@@ -150,9 +153,9 @@ private:
             for (int i = 0; i < kOuts; ++i) T[kCaps + i][k] = volt (outs[i], k);
         }
     }
-    static constexpr double kBack = 22e3, kTop = 19e3;
+    static constexpr double kBack = 22e3, kMiddle = 17.5e3, kTop = 14.5e3, kDrive = 2.0, kSoft = 1.7, kReturn = 2.25, kCalm = 0.0265;      // ohms, ohms, ohms, times, V, times, V per second
     double T[kCaps + kOuts][kSources + kCaps] {}; std::array<double, kCaps> capG {}, j {}; std::array<double, 2> from {};
     EchoChip chip[2]; Params p, want; std::vector<float> early; int head = 0, tick = 0;
-    double fs = 96000, soft = 1, gate = 1, slide = 1, fall = 0, open = 0, waited = 0, turn = 0, wobbleAt = 0, heard = 0, shortBy = 1, longBy = 1, time[2] {}; std::uint32_t seed = 2463534242u;
+    double fs = 96000, straight = 0, edge = 1, turned = 0, soft = 1, gate = 1, slide = 1, fall = 0, open = 0, waited = 0, turn = 0, wobbleAt = 0, heard = 0, shortBy = 1, longBy = 1, time[2] {}; std::uint32_t seed = 2463534242u;
 };
 } // namespace decade
