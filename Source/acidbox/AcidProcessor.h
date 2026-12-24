@@ -4,16 +4,16 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/AcidBox.h"
-#include "../dsp/SynthFx.h"
+#include "../dsp/AcidDrive.h"
 #include "../synthfx/PedalRow.h"
 #include "../ui/Advanced.h"
 #include "../ui/Compare.h"
 #include "Sequencer.h"
 
-class AcidProcessor : public juce::AudioProcessor
+class AcidProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
-    AcidProcessor();
+    AcidProcessor(); ~AcidProcessor() override { cancelPendingUpdate(); }
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -49,14 +49,19 @@ public:
     std::atomic<int> bankVersion { 0 };
     juce::File exportMidi (int i) const;                         // the pattern as a .mid in the temporary folder, to drag out
 
+    void flushAsync() { handleUpdateNowIfNeeded(); }             // for the test, which has no message loop
+
     fx::PedalRow row;                                            // the pedals, and the order they go in
 
     // ---- for the window
+    void audition (int pitch, bool accent) { heard.store (juce::jlimit (0, 127, 36 + pitch) + (accent ? 128 : 0)); }      // a note just written, while nothing runs
     std::atomic<int> nowStep { -1 }, nowPattern { 0 };
     std::atomic<float> envMeter { 0.0f }, cutMeter { 500.0f }, outLevel { 0.0f }, limitGR { 0.0f };
     std::atomic<bool> running { false };
 
 private:
+    static constexpr int kPatternKeys = 12;                      // 16 MIDI notes from here (C-1) choose the pattern
+    void handleAsyncUpdate() override; std::atomic<int> askedByKey { -1 }; std::atomic<bool> stopRun { false }; int wanted = 0, lastPattern = -1; bool hostWas = false; std::atomic<bool> runHeld { false }; double lfoBeat = 0.0;
     static constexpr int kChunk = 32, kOrder = 1;               // 2x
     void handle (const juce::MidiMessage&);
     void keyOn (int note, float vel); void keyOff (int note);
@@ -64,8 +69,9 @@ private:
     void drivePart (float*, int n);
     juce::String bankText() const; void bankFrom (const juce::String&);
 
-    decade::AcidBox box; decade::AcidBox::Params smooth = [] { decade::AcidBox::Params q; for (double* v : { &q.tune, &q.cutoff, &q.reso, &q.envMod, &q.accent, &q.sub, &q.push, &q.scream, &q.range, &q.fm }) *v = -1000.0; return q; }();     // knobs on their way
-    decade::SynthDrive own; float driveGain = 0.0f;
+    struct Smooth : decade::AcidBox::Params { double lfo = 0.0; };
+    decade::AcidBox box; Smooth smooth = [] { Smooth q; for (double* v : { &q.tune, &q.cutoff, &q.reso, &q.envMod, &q.accent, &q.sub, &q.push, &q.scream, &q.range, &q.fm, &q.lfo }) *v = -1000.0; return q; }();     // knobs on their way
+    decade::AcidDrive own; int ownType = 0; float driveGain = 0.0f; std::atomic<int> heard { -1 };
     std::unique_ptr<juce::dsp::Oversampling<float>> os; double osRate = 192000.0;
     juce::AudioBuffer<float> mono; juce::SmoothedValue<float> sVol;
     double sr = 48000.0; int program = 0;
@@ -76,7 +82,7 @@ private:
     juce::int64 cycleStart = 0; juce::Random rng;
 
     std::atomic<float>* P (const char* id) { auto* v = apvts.getRawParameterValue (id); jassert (v != nullptr); return v; }
-    std::atomic<float> *pWave, *pTune, *pCut, *pRes, *pEnv, *pDec, *pAcc, *pVol, *pSub, *pSubOct, *pPush, *pScream, *pRange, *pFm, *pAtt, *pTrack, *pAccDec, *pSlide,
-        *pMode, *pRun, *pTempo, *pRate, *pSwing, *pGate, *pPattern, *pChain, *pSync, *pDrive, *pDrvTone, *pLimit;
+    std::atomic<float> *pWave, *pTune, *pCut, *pRes, *pEnv, *pDec, *pAcc, *pVol, *pSub, *pSubOct, *pPush, *pScream, *pRange, *pFm, *pLfo, *pLfoRate, *pUnit, *pAtt, *pTrack, *pAccDec, *pSlide,
+        *pMode, *pRun, *pTempo, *pRate, *pSwing, *pGate, *pPattern, *pChain, *pSync, *pDrvType, *pDrive, *pDrvTone, *pLimit;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AcidProcessor)
 };

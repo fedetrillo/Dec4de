@@ -14,6 +14,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include "Filters.h"
 
 namespace decade
@@ -39,13 +40,30 @@ public:
         double slideMs = 22.0;                  // R x C35 of the box
     };
 
+    // one machine is not like the next: what its parts are off by. At rest, the one of the service notes
+    struct Unit
+    {
+        double cut = 0.0, reso = 1.0, env = 1.0, decay = 1.0, accent = 1.0, c18 = 1.0, slide = 1.0, click = 1.0;      // cut: octaves; the rest, times
+        double cents = 0.0, stretch = 0.0, square = 0.0, drift = 0.0;                                                 // stretch: of the volts per octave; square: volts on Q8's base
+        static Unit number (int n)       // the same number, the same machine
+        {
+            Unit u; if (n <= 0) return u;
+            std::uint32_t s = 2166136261u ^ (std::uint32_t) n; for (int i = 0; i < 8; ++i) s = s * 1664525u + 1013904223u;
+            auto one = [&s] { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.0; }; auto off = [&one] { return (one() + one() - 1.0); };      // -1..1, mostly near 0
+            u.cut = 0.38 * off(); u.reso = 1.0 + 0.09 * off(); u.env = 1.0 + 0.22 * off(); u.decay = std::exp2 (0.55 * off()); u.accent = 1.0 + 0.25 * off(); u.c18 = 1.0 + 0.20 * off(); u.slide = std::exp2 (0.7 * off()); u.click = std::exp2 (0.9 * off());
+            u.cents = 9.0 * off(); u.stretch = 0.004 * off(); u.square = 0.35 * off(); u.drift = 0.4 + one(); return u;
+        }
+    };
+    void setUnit (int n) { if (n == serial) return; serial = n; unit = Unit::number (n); attK = coef (0.0008 * unit.click); }
+    void setLfo (double octaves) { lfo = octaves; }         // on the filter
+
     void prepare (double rate)
     {
         fs = rate; T = 1.0 / fs;
         cAmp.set (fs, 69.0); cOut.set (fs, 4.0); cPot.set (fs, 2.0); cBack.set (fs, 13.0); cIn.set (fs, 0.72);
         cVcaA.set (fs, 72.0); cVcaB.set (fs, 156.0); cVol.set (fs, 3.2);
         subLp.setLowPass (fs, 300.0, 0.707);
-        attK = coef (0.0008); relK = coef (0.0035);
+        attK = coef (0.0008 * unit.click); relK = coef (0.0035);
         reset();
     }
     void reset()
@@ -55,7 +73,7 @@ public:
         cAmp.s = cOut.s = cPot.s = cBack.s = cIn.s = cVcaA.s = cVcaB.s = cVol.s = 0.0;
         env = kEnvRest; vC13 = kRef; vC42 = 12.0; vC36 = 0.0; ctl = 0.0; att = 1.0; bend = 0.0; subLp.reset();
     }
-    void set (const Params& q) { p = q; slideK = coef (0.001 * std::max (0.5, p.slideMs)); attackK = p.attackMs > 0.05 ? coef (0.001 * p.attackMs / 2.2) : 1.0; }
+    void set (const Params& q) { p = q; slideK = coef (0.001 * std::max (0.5, p.slideMs * unit.slide)); attackK = p.attackMs > 0.05 ? coef (0.001 * p.attackMs / 2.2) : 1.0; }
 
     // slide: the pitch glides here and nothing is triggered again
     void noteOn (double n, bool acc, bool slide)
@@ -74,18 +92,24 @@ public:
     {
         // ---------------------------------------------------------------- pitch and VCO
         if (sliding) { note += slideK * (target - note); if (std::abs (target - note) < 1.0e-5) { note = target; sliding = false; } }
-        const double f = std::min (440.0 * std::exp2 ((note + p.tune + bend - 69.0) / 12.0), 0.2 * fs), dt = f * T;
+        double off = 0.0, wander = 0.0;
+        if (serial > 0)
+        {
+            slow += T; if (slow > 10000.0) slow = 0.0;
+            wander = unit.drift * (std::sin (0.41 * slow + serial) + 0.6 * std::sin (1.13 * slow)); off = 0.01 * (unit.cents + 1.8 * wander) + unit.stretch * (note - 36.0);
+        }
+        const double f = std::min (440.0 * std::exp2 ((note + p.tune + bend + off - 69.0) / 12.0), 0.2 * fs), dt = f * T;
         ph += dt; if (ph >= 1.0) { ph -= 1.0; ++subCount; }
         const double fall = 1.0 - 2.0 * ph + blep (ph, dt);                 // +1 falling to -1
         const double ramp = 8.75 + 3.25 * fall;                             // 12 V .. 5.5 V, at Q28
-        const double osc = p.square ? shaper (ramp) - 6.6 : ramp - 8.75;
+        const double osc = p.square ? shaper (ramp + unit.square) - 6.6 : ramp - 8.75;
 
         // ---------------------------------------------------------------- envelopes
-        const double tau = accented ? (p.accDecay > 0.001 ? 0.03 * std::pow (33.0, p.accDecay) : 0.068) : 0.068 + 1.0 * audio (p.decay);
+        const double tau = accented ? (p.accDecay > 0.001 ? 0.03 * std::pow (33.0, p.accDecay) : 0.068) : 0.068 + unit.decay * audio (p.decay);
         env += (kEnvRest - env) * T / tau;
         att += attackK * (1.0 - att);
         const double e = kEnvRest + (env - kEnvRest) * att - 0.6;            // after Q41, Q40
-        const double accV = accented ? e * p.accent : 0.0;                   // VR7's wiper: off, the switch leaves it at ground
+        const double accV = accented ? e * p.accent * unit.accent : 0.0;                   // VR7's wiper: off, the switch leaves it at ground
 
         // C13 behind D24, R46 and the RESONANCE pot's other half; the wiper feeds R72
         const double rTop = 50.0 * (1.0 - p.reso) + 0.05, rBot = 50.0 * p.reso + 0.05;       // wiper to C13, wiper to D24's side (k)
@@ -99,13 +123,15 @@ public:
         }
 
         // ---------------------------------------------------------------- the ladder's current
-        const double envW = (e - kRef) * (10.0 + 50.0 * audio (p.envMod)) / 60.0 * (1.0 + 0.6 * p.range);
+        const double envW = (e - kRef) * (10.0 + 50.0 * audio (p.envMod)) / 60.0 * (1.0 + 0.6 * p.range) * unit.env;
         const double vb = 0.00969 * envW + 0.02132 * (wiper - kRef);
         const double knob = 0.90 + 7.28 * audio (p.cutoff);                  // volts across R73 + TM3
         double hz = kHzPerVolt * std::max (0.05, knob - vb) * std::exp (vb / kVt);
         if (p.range > 0.0) hz *= std::exp2 (2.2 * p.range * p.cutoff);
         if (p.track > 0.0) hz *= std::exp2 (p.track * (note + p.tune - 36.0) / 12.0);
         if (p.fm > 0.0) hz *= std::exp2 (2.5 * p.fm * p.fm * fall);
+        if (serial > 0) hz *= std::exp2 (unit.cut + 0.012 * wander);
+        if (lfo != 0.0) hz *= std::exp2 (lfo);
         hz = std::clamp (hz, 20.0, std::min (18000.0, 0.22 * fs)); lastHz = hz;
 
         // ---------------------------------------------------------------- VCF
@@ -174,8 +200,8 @@ private:
     // four junction rows between capacitors, Q21 and the way back, trapezoidal, all solved together (x in units of 2 Vt)
     double ladder (double vin, double w)
     {
-        const double h = std::tan (std::min (0.5 * w * T, 1.2)), r = 33.0 / 18.0;
-        const double k = kBack * p.reso * (1.0 + 1.1 * p.scream) / (2.0 * kVt), amp = kAmp;
+        const double h = std::tan (std::min (0.5 * w * T, 1.2)), r = 33.0 / 18.0 * unit.c18;
+        const double k = kBack * p.reso * unit.reso * (1.0 + 1.1 * p.scream) / (2.0 * kVt), amp = kAmp;
         const double chain = cOut.g * cPot.g * cBack.g;
         // what the way back gives for an output y of Q19: base = k (chain y - rest)
         const double rest = chain * cOut.s + cPot.g * cBack.g * cPot.s + cBack.g * cBack.s;
@@ -206,7 +232,7 @@ private:
         return y;
     }
 
-    Params p;
+    Params p; Unit unit; int serial = 0; double slow = 0.0, lfo = 0.0;
     double fs = 192000.0, T = 1.0 / 192000.0;
     double ph = 0, note = 36, target = 36, bend = 0; int subCount = 0; bool gate = false, accented = false, sliding = false;
     double vC10 = 0, vEm = 8, x[4] {}, z[4] {}, env = kEnvRest, vC13 = kRef, vC42 = 12, vC36 = 0, ctl = 0, att = 1, lastHz = 500;

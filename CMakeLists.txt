@@ -1082,8 +1082,8 @@ file(GLOB SYNTH_FX_OWN CONFIGURE_DEPENDS Resources/synthfx/*.jpg)      # Z4P4T34
 juce_add_binary_data(SynthFxImg HEADER_NAME PedalImg.h NAMESPACE PedalImg SOURCES ${SYNTH_FX_IMAGES} ${SYNTH_FX_OWN})
 set_target_properties(SynthFxImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(AcidImg HEADER_NAME AcidImg.h NAMESPACE AcidImg SOURCES
-    Resources/acidbox/face.jpg Resources/acidbox/lit.jpg Resources/acidbox/square.jpg Resources/acidbox/neg2.jpg
-    Resources/acidbox/mid.jpg Resources/acidbox/big.jpg Resources/acidbox/small.jpg)
+    Resources/acidbox/face.jpg Resources/acidbox/screen.jpg Resources/acidbox/square.jpg Resources/acidbox/neg2.jpg Resources/acidbox/hostoff.jpg
+    Resources/acidbox/mid.jpg Resources/acidbox/big.jpg Resources/acidbox/pair.jpg Resources/acidbox/small.jpg Resources/acidbox/dist.jpg Resources/acidbox/mode.jpg)
 set_target_properties(AcidImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(SixImg HEADER_NAME SixImg.h NAMESPACE SixImg SOURCES
     Resources/six/panel.jpg Resources/six/lit.jpg Resources/six/main.jpg Resources/six/band.jpg)

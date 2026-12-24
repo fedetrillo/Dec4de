@@ -18,6 +18,9 @@ public:
     // what the keys around the screen do to the pattern in it. All of it can be undone
     void change (const std::function<void (acid::Pattern&)>&); void undo() { back (past, future); } void redo() { back (future, past); } void shift (int steps, int semitones); void reverse(); void copy() { board = proc.pattern (proc.chosen()); hasCopy = true; } void paste(); void clear(); void twice(); void setLength (int); void remember();
     int length() const { return shown.length; }
+    // WRITE: a step at a time from the keys of the front. The outlined step is the one just written, and the next note goes after it
+    bool isWriting() const { return cursor >= 0; } void setWriting (bool); void go (int by); acid::Step atCursor() const; bool slides() const;
+    void key (int note); void tie(); void rest(); void octaveBy (int); void flipAccent(); void flipSlide();
 
     enum Row { ruler, octave, notes, slide, accent, chance, hits, outside };
     juce::Rectangle<float> area (Row) const; juce::Rectangle<float> cell (int step, Row) const; juce::Rectangle<float> noteCell (int step, int note) const;
@@ -29,7 +32,7 @@ private:
     static int owner (const acid::Pattern&, int step); static int endOf (const acid::Pattern&, int start);      // the note that sounds in a step (or -1), and the step after its last one
     static void put (acid::Pattern&, int step, int note); static void take (acid::Pattern&, int start);
     void menu (int step); void lane (int step); void paintNotes (juce::Graphics&) const; void paintLanes (juce::Graphics&) const;
-    AcidProcessor& proc; acid::Pattern shown, before, board; bool hasCopy = false; int shownIndex = -1, shownVersion = -1, playing = -1;
+    AcidProcessor& proc; acid::Pattern shown, before, board; bool hasCopy = false; int shownIndex = -1, shownVersion = -1, playing = -1, cursor = -1; bool written = false; void nextPlace(); void sound() const;
     std::vector<std::pair<int, acid::Pattern>> past, future; void back (std::vector<std::pair<int, acid::Pattern>>& from, std::vector<std::pair<int, acid::Pattern>>& to);
     enum Drag { none, draws, moves, stretches, lanes, lengths } drag = none; Place down, over; int grabbed = 0; bool moved = false; acid::Step laneValue;
 };

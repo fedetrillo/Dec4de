@@ -11,9 +11,9 @@ void ScreenField::refresh() { auto t = param != nullptr ? param->getCurrentValue
 void ScreenField::paint (Graphics& g)
 {
     const auto r = getLocalBounds().toFloat().reduced (1.5f, 2.0f); g.setColour (isMouseOverOrDragging() ? ui::accentFor (this).withMultipliedBrightness (0.45f) : Colour (0xff1c161a)); g.fillRoundedRectangle (r, 4.0f);
-    auto in = r.reduced (7.0f, 0.0f); g.setFont (bold (10.0f)); g.setColour (Colour (0xffbcaab3)); g.drawText (name, in, Justification::centredLeft);
-    g.setFont (bold (13.0f)); g.setColour (Colours::white); auto t = shown.toUpperCase(); if (t == "SEQUENCER") t = "SEQ";
-    g.drawText (t, in.withTrimmedLeft (GlyphArrangement::getStringWidth (bold (10.0f), name) + 5.0f), Justification::centredRight);
+    const bool small = getWidth() < 90; const float h = small ? 8.5f : 10.0f; auto in = r.reduced (small ? 4.0f : 6.0f, 0.0f); g.setFont (bold (h)); g.setColour (Colour (0xffbcaab3)); g.drawText (name, in, Justification::centredLeft);
+    g.setFont (bold (small ? 11.5f : 13.0f)); g.setColour (Colours::white); auto t = shown.toUpperCase(); if (small) t = t.replace (" BARS", " BAR");
+    g.drawText (t, in.withTrimmedLeft (GlyphArrangement::getStringWidth (bold (h), name) + (small ? 3.0f : 5.0f)), Justification::centredRight);
 }
 void ScreenField::mouseDown (const MouseEvent&)
 {
