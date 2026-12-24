@@ -2,6 +2,7 @@
 #include "Reverbs.h"
 #include "../dsp/Filters.h"
 #include "../ui/Advanced.h"
+#include "../ui/Compare.h"
 
 // ZURR4 R3V3RB: the reverbs in one plugin.
 // in -> INPUT -> the machine chosen (the others rest and use no CPU) -> WIDTH -> DRY -> POWER -> ADVANCED -> OUTPUT
@@ -40,6 +41,16 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     decade::Advanced adv;
+    // OUTPUT makes up for the machine. The tail takes a while to build up: it listens later and longer than with the amps
+    suite::LevelMatch match { *this, apvts, { [] { return juce::String ("output"); }, [this] { return juce::String (model()); }, 5, 8, 50 } };
+    suite::Compare compare { apvts };
+    // the user's hand on the picker or on the preset box: a different machine finds ADVANCED at rest and sounds as loud as the last
+    void chooseModel (int m) { if (m != model()) match.change ([this, m] { decade::Advanced::toRest (apvts); setParam ("model", (float) m); }); }
+    void choosePreset (int i)
+    {
+        if (programModel (i) == model()) { match.forget(); setCurrentProgram (i); }
+        else match.change ([this, i] { decade::Advanced::toRest (apvts); setCurrentProgram (i); });
+    }
     std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 }, squeeze { 0 }, gateOpen { 1 };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

@@ -140,7 +140,7 @@ void PedalView::paint (Graphics& g)
 // ---------------------------------------------------------------- one slot of the board
 PedalWindow::SlotView::SlotView (PedalWindow& e, int i) : ed (e), index (i)
 {
-    remove.getProperties().set ("flat", true); remove.setTooltip ("Take this pedal off the board"); remove.onClick = [this] { ed.proc.putPedal (index, 0); }; addChildComponent (remove);
+    remove.getProperties().set ("flat", true); remove.setTooltip ("Take this pedal off the board"); remove.onClick = [this] { ed.proc.choosePedal (index, 0); }; addChildComponent (remove);
     presets.setSmall(); addChildComponent (presets); presets.onOpen = [this] { presetMenu(); };
     presets.onStep = [this] (int d) { const int n = (int) pedalPresets (type).list.size(), now = ed.proc.slotPreset (index); if (n > 0) ed.proc.setSlotPreset (index, now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n); showPreset(); };
 }
@@ -217,7 +217,7 @@ void PedalWindow::SlotView::menu()
         for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == kind) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
     }
     m.setLookAndFeel (&ed.lnf);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.putPedal (safe->index, r); } });
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.choosePedal (safe->index, r); } });
 }
 
 // ---------------------------------------------------------------- the window
@@ -225,7 +225,7 @@ PedalWindow::PedalWindow (PedalProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"), gateAtt (p.apvts, "gateon", gateToggle), title (p.config.name)
 {
     setLookAndFeel (&lnf); gateToggle.setButtonText ("GATE");
-    for (Component* c : std::initializer_list<Component*> { &inKnob, &thrKnob, &outKnob, &gateToggle, &autoBtn, &presets, &sizeBtn }) addAndMakeVisible (c);
+    for (Component* c : std::initializer_list<Component*> { &inKnob, &thrKnob, &outKnob, &gateToggle, &autoBtn, &presets, &compare, &sizeBtn }) addAndMakeVisible (c);
     presets.onStep = [this] (int d) { const int n = proc.getNumPrograms(); proc.setCurrentProgram ((proc.getCurrentProgram() + d + n) % n); showPreset(); };
     presets.onOpen = [this] { presetMenu(); };
     showPreset();
@@ -296,6 +296,7 @@ void PedalWindow::resized()
     inKnob.setBounds (b.removeFromLeft (64).withSizeKeepingCentre (64, 76)); b.removeFromLeft (4); autoBtn.setBounds (b.removeFromLeft (52).withSizeKeepingCentre (52, 22));
     sizeBtn.setBounds (b.removeFromRight (20).withSizeKeepingCentre (18, 18)); b.removeFromRight (18); outMeter = b.removeFromRight (4).withSizeKeepingCentre (4, 56); b.removeFromRight (8);
     outKnob.setBounds (b.removeFromRight (64).withSizeKeepingCentre (64, 76));
+    compare.setBounds (bottomBar.withSizeKeepingCentre (compare.width(), compare.kHeight));
     if (single) single->setBounds (stage);
     else board.setBounds (stage);
 }

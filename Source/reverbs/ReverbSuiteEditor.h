@@ -32,6 +32,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt, coilsAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
     juce::ComboBox presetBox; std::vector<int> presetOrder;
+    suite::CompareBar compare { proc.compare, &proc.match };
     suite::Title title { "R3V3RB" };
     suite::Picker machineBar { "Previous machine", "Next machine", "Click for every machine" };
     std::array<std::unique_ptr<ReverbFace>, reverbs::kModels> faces;       // made when first shown

@@ -88,16 +88,16 @@ SuiteView::SuiteView (SuiteProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &ampBar, &title, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &ampBar, &title, &compare, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
     advPanel.setWaveView (true);
-    ampBar.onStep = [this] (int d) { const int n = (int) proc.config.amps.size(); proc.selectAmp ((shown + d + n) % n); showAmp(); };
+    ampBar.onStep = [this] (int d) { const int n = (int) proc.config.amps.size(); proc.chooseAmp ((shown + d + n) % n); showAmp(); };
     ampBar.onOpen = [this] { setGallery (! gallery.isVisible()); };
-    gallery.onPick = [this] (int i) { proc.selectAmp (i); showAmp(); setGallery (false); };
+    gallery.onPick = [this] (int i) { proc.chooseAmp (i); showAmp(); setGallery (false); };
     gallery.onClose = [this] { setGallery (false); };
     addChildComponent (gallery);
 
@@ -255,6 +255,7 @@ void SuiteView::resized()
     stage = r.removeFromTop (stageHeight());
     const int closedH = stage.getBottom() + kStripH;
     ampBar.setBounds (ampRow.withSizeKeepingCentre (440, 40));
+    compare.setBounds (ampRow.withTrimmedRight (20).removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight));
     title.setBounds (Rectangle<int> (18, ampRow.getY(), 132, ampRow.getHeight()));     // right under the ZURR4 of the top bar: the two read as one
     gallery.setBounds (0, ampRow.getBottom(), getWidth(), closedH - ampRow.getBottom());
 

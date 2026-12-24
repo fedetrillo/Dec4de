@@ -40,6 +40,8 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
     return { p.begin(), p.end() };
 }
 
+static int lastingSwitches (int type) { return (int) allPedals()[(size_t) type - 1].look.switches.size(); }      // the ones after them are pads: they act, they are not set
+
 PedalProcessor::PedalProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true).withOutput ("Output", AudioChannelSet::stereo(), true)),
       config (pedalConfig()), apvts (*this, nullptr, "PARAMS", createLayout()), slots ((size_t) config.slots)
@@ -52,6 +54,15 @@ PedalProcessor::PedalProcessor()
         sl.type = P (id (s, "type")); sl.on = P (id (s, "on")); for (int k = 0; k < kSwitches; ++k) sl.sw[k] = P (id (s, sw (k)));
         for (int k = 0; k < kKnobs; ++k) sl.knob[k] = P (id (s, "k" + String (k + 1)));
     }
+    compare.before = [this] { match.forget(); };
+    compare.save = [this] (ValueTree& t) { t.setProperty ("program", program, nullptr); };
+    compare.load = [this] (const ValueTree& t) { program = jlimit (0, getNumPrograms() - 1, (int) t["program"]); };
+    compare.leave = [this] (const String& pid)       // the pads of the pedals act, they are not set (but the one that says which of two sounds has its turn is)
+    {
+        for (int s = 0; s < config.slots; ++s) for (int k = 0; k < kSwitches; ++k) if (pid == id (s, sw (k)))
+        { const int t = typeOf (s); return t > 0 && k >= lastingSwitches (t) && k != allPedals()[(size_t) t - 1].look.turns.second; }
+        return false;
+    };
 }
 
 bool PedalProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -78,11 +89,20 @@ void PedalProcessor::putPedal (int s, int type)
     SlotSetting v; v.type = type; if (type > 0) v.controls = allPedals()[(size_t) type - 1].defaults;
     setSlot (s, v);
 }
-static int lastingSwitches (int type) { return (int) allPedals()[(size_t) type - 1].look.switches.size(); }      // the ones after them are pads: they act, they are not set
+String PedalProcessor::boardName() const
+{
+    String n; for (int s = 0; s < config.slots; ++s) n << (slots[(size_t) s].on->load() > 0.5f ? typeOf (s) : 0) << " ";
+    return n;
+}
+void PedalProcessor::choosePedal (int s, int type)
+{
+    if (type > 0 && typeOf (s) > 0 && slots[(size_t) s].on->load() > 0.5f) match.change ([=, this] { putPedal (s, type); });
+    else { match.forget(); putPedal (s, type); }      // one more, or one less, on the board: that is meant to be heard
+}
 void PedalProcessor::setSlotPreset (int s, int i)
 {
     auto v = slot (s); const auto& p = pedalPresets (v.type); if (! isPositiveAndBelow (i, (int) p.list.size())) return;
-    const auto was = v.controls; v.controls = p.list[(size_t) i].controls;
+    match.forget(); const auto was = v.controls; v.controls = p.list[(size_t) i].controls;
     for (int k = lastingSwitches (v.type); k < kSwitches; ++k) v.controls.sw[k] = was.sw[k];
     setSlot (s, v);
 }
@@ -108,7 +128,7 @@ void PedalProcessor::movePedal (int from, int to)
 void PedalProcessor::setCurrentProgram (int i)
 {
     if (! isPositiveAndBelow (i, getNumPrograms())) return;
-    program = i; const auto& v = config.presets[(size_t) i].slots;
+    match.forget(); program = i; const auto& v = config.presets[(size_t) i].slots;
     for (int s = 0; s < config.slots; ++s) setSlot (s, s < (int) v.size() ? v[(size_t) s] : SlotSetting {});
     moveTo (apvts, "output", config.presets[(size_t) i].output);
 }
@@ -153,7 +173,7 @@ void PedalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto* v : { &sIn, &sOut, &sWet }) v->reset (sampleRate, 0.02);
     sIn.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load())); sOut.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
     bool any = false; for (auto& s : slots) any = any || (s.loaded > 0 && s.on->load() > 0.5f); sWet.setCurrentAndTargetValue (any ? 1.0f : 0.0f);
-    gate.prepare (sampleRate); dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
+    match.prepare (sampleRate); gate.prepare (sampleRate); dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock); dry.setSize (1, maxBlock);
     setLatencySamples (total);
 }
@@ -214,13 +234,13 @@ void PedalProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         for (int i = 0; i < n; ++i) { padDelay.pushSample (0, x[i]); x[i] = padDelay.popSample (0); }
     }
     bool wanted = false; for (int s = 0; s < config.slots; ++s) wanted = wanted || (typeOf (s) > 0 && slots[(size_t) s].on->load() > 0.5f);
-    sWet.setTargetValue (wanted || any ? 1.0f : 0.0f);
+    sWet.setTargetValue (wanted || any ? 1.0f : 0.0f); match.begin (pOut->load(), wanted);
     float peak = 0.0f;
     for (int i = 0; i < num; ++i)
     {
         const float w = sWet.getNextValue(), y = (float) dcBlock.highPass (m[i]) * sOut.getNextValue(), o = w * y + (1.0f - w) * d[i];
         for (int c = 0; c < jmin (2, numOut); ++c) buffer.getWritePointer (c)[i] = o;
-        peak = jmax (peak, std::abs (o));
+        peak = jmax (peak, std::abs (o)); match.push (d[i], o, o);
     }
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, num);
     inLevel.store (inPeak); outLevel.store (peak);
@@ -236,7 +256,7 @@ void PedalProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
         {
-            auto state = ValueTree::fromXml (*xml); apvts.replaceState (state); 
+            auto state = ValueTree::fromXml (*xml); apvts.replaceState (state); match.forget();
             program = jlimit (0, getNumPrograms() - 1, (int) state.getProperty ("program", 0));
             if (state.hasProperty ("programName")) { for (int i = 0; i < getNumPrograms(); ++i) if (getProgramName (i) == state.getProperty ("programName").toString()) { program = i; break; } }
             else if (config.fixed == 0 && program <= 6) program = program == 6 ? 0 : program + 1;      // saved when the empty board was the seventh

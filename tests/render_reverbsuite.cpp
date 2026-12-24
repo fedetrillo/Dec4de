@@ -2,6 +2,7 @@
 // RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one (FALL=1: 4B1SM0 falls at the end)   CHECK=1 for the checks only, all of them, or with MACHINE=<n> those of one and with MACHINE=-1 what is common, to run them side by side
 #include "../Source/reverbs/ReverbSuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "suite_checks.h"
 #include <iostream>
 
 using Proc = ReverbSuiteProcessor; using Buffer = juce::AudioBuffer<float>;
@@ -44,6 +45,12 @@ static void shot (const juce::File& f, std::function<void (Proc&)> prep)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory();
+    if (std::getenv ("MATCH"))      // M0=, M1=: from this machine to that one
+    {
+        SuiteChecks<Proc> c; c.choose = [] (Proc& p, int m) { p.chooseModel (m); }; c.model = [] (Proc& p) { return p.model(); }; c.volume = [] (Proc&) { return juce::String ("output"); }; c.knob = "input"; c.acts = { "kick" };
+        for (int m = std::getenv ("M0") ? std::atoi (std::getenv ("M0")) : 0; m <= (std::getenv ("M1") ? std::atoi (std::getenv ("M1")) : (int) reverbs::kModels - 1); ++m) c.models.push_back (m);
+        return c.run();
+    }
     const bool check = std::getenv ("CHECK") != nullptr; const char* one = std::getenv ("PRESET");
     using namespace reverbs;
     if (! check && ! one)

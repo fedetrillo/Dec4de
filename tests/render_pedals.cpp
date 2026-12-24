@@ -2,6 +2,7 @@
 // RenderPedalBoard <out dir>   DI=<mono wav>   GUI=1 pictures only
 #include "../Source/pedals/PedalEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "suite_checks.h"
 #include <chrono>
 
 static juce::AudioBuffer<float> load (const juce::String& path)
@@ -40,6 +41,13 @@ static void fresh (PedalProcessor& p, int preset) { p.setPlayConfigDetails (2, 2
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; const juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory(); const bool gui = std::getenv ("GUI") != nullptr;
+    if (std::getenv ("MATCH"))      // M0=, M1=: from this pedal to that one, alone on the board
+    {
+        SuiteChecks<PedalProcessor> c; c.model = [] (PedalProcessor& p) { return p.typeOf (0); }; c.volume = [] (PedalProcessor&) { return juce::String ("output"); }; c.knob = "input"; c.advanced = false;
+        c.choose = [] (PedalProcessor& p, int t) { for (int s = 1; s < p.config.slots; ++s) if (p.typeOf (s) > 0) p.putPedal (s, 0); if (p.typeOf (0) != t) p.choosePedal (0, t); };
+        for (int m = std::getenv ("M0") ? std::atoi (std::getenv ("M0")) : 1; m <= (std::getenv ("M1") ? std::atoi (std::getenv ("M1")) : (int) allPedals().size()); ++m) c.models.push_back (m);
+        return c.run();
+    }
     const auto di = load (std::getenv ("DI") ? std::getenv ("DI") : ""); const double secs = di.getNumSamples() / 48000.0; const int programs = PedalProcessor().getNumPrograms();
     if (const char* board = std::getenv ("BOARD"))      // a picture of these pedals as they come: BOARD="7 8 9", sounding if there is a DI, MODE=1 or 2 for the coil in slot 1, AT=pixels to scroll
     {

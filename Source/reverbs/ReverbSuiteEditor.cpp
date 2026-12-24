@@ -42,12 +42,12 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
     outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
     width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
-    for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
+    for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar, &compare,
              &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &coilsToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &modSize, &drift, &lows, &tiles, &ripple })
         addAndMakeVisible (c);
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
 
-    machineBar.onStep = [this] (int d) { const auto& o = reverbs::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.setParam ("model", (float) o[(size_t) ((at + d + reverbs::kModels) % reverbs::kModels)]); showMachine(); };
+    machineBar.onStep = [this] (int d) { const auto& o = reverbs::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.chooseModel (o[(size_t) ((at + d + reverbs::kModels) % reverbs::kModels)]); showMachine(); };
     machineBar.onOpen = [this] { machineMenu(); };
     prevBtn.getProperties().set ("flat", true); nextBtn.getProperties().set ("flat", true);
     for (int m : reverbs::menuOrder())      // machine by machine, in the order of their menu
@@ -56,8 +56,8 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
         for (int i = 0; i < proc.getNumPrograms(); ++i) if (proc.programModel (i) == m) { presetBox.addItem (proc.getProgramName (i), i + 1); presetOrder.push_back (i); }
     }
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
-    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.setCurrentProgram (i); showMachine(); } };
-    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.setCurrentProgram (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.choosePreset (i); showMachine(); } };
+    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.choosePreset (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
     prevBtn.onClick = [step] { step (-1); }; nextBtn.onClick = [step] { step (1); };
     autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit about -10 dBFS"); autoBtn.onClick = [this] { proc.startAutoInput(); };
     setAdvanced ((bool) proc.apvts.state.getProperty ("advOpen", false));
@@ -118,7 +118,7 @@ void ReverbSuiteView::machineMenu()
     }
     menu.setLookAndFeel (&lnf); machineBar.show (reverbs::modelNames()[shown], true);
     menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&machineBar).withParentComponent (this), [safe = SafePointer<ReverbSuiteView> (this)] (int r)
-    { if (! safe) return; if (r > 0) safe->proc.setParam ("model", (float) (r - 1)); safe->machineBar.show (reverbs::modelNames()[safe->shown], false); safe->showMachine(); });
+    { if (! safe) return; if (r > 0) safe->proc.chooseModel (r - 1); safe->machineBar.show (reverbs::modelNames()[safe->shown], false); safe->showMachine(); });
 }
 void ReverbSuiteView::setAdvanced (bool open)
 {
@@ -187,7 +187,7 @@ void ReverbSuiteView::resized()
     auto lim = t.removeFromRight (84); limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6)); grRect = { lim.getX(), lim.getCentreY() + 12, 84, 3 }; t.removeFromRight (12);
     highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76)); lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
     auto pa = Rectangle<int> (300, 32).withCentre ({ kW / 2, topBar.getCentreY() }); prevBtn.setBounds (pa.removeFromLeft (32)); nextBtn.setBounds (pa.removeFromRight (32)); presetBox.setBounds (pa.reduced (4, 0));
-    title.setBounds (18, row.getY(), 170, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40)); powerToggle.setBounds (kW - 20 - 92, row.getY() + 16, 92, 24);
+    title.setBounds (18, row.getY(), 170, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40)); compare.setBounds (row.withTrimmedRight (128).removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight)); powerToggle.setBounds (kW - 20 - 92, row.getY() + 16, 92, 24);
 
     // ---- strip: SPRINGS | HIT THE SPRINGS | DRY | STEREO | ADVANCED tab, the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), kW, kStripH).reduced (14, 10); advButton.setBounds (s.removeFromRight (40)); s.removeFromRight (10);

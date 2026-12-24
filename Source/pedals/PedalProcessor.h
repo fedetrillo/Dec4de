@@ -4,6 +4,7 @@
 #include "PedalDef.h"
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
+#include "../ui/Compare.h"
 
 // ZURR4 P3D4LS and the single pedals (PedalConfig says which): slots in series, each one holding any pedal of allPedals().
 // in -> INPUT -> gate -> 2x / 4x (slot 1 -> ... -> slot 5) -> OUTPUT; with every pedal off, the untouched input.
@@ -40,6 +41,7 @@ public:
     SlotSetting slot (int) const;
     void setSlot (int, const SlotSetting&);
     void putPedal (int slot, int type);          // with its default settings, switched on
+    void choosePedal (int slot, int type);       // the user's hand on the menu: in place of another pedal, it sounds as loud as that one
     void setSlotPreset (int slot, int preset);   // of the pedal that is there; the rest of the board stays as it is
     int slotPreset (int slot) const;             // the one its knobs and switches are at, or -1
     void movePedal (int from, int to);           // the ones in between shift along
@@ -51,6 +53,8 @@ public:
 
     const PedalConfig& config;
     juce::AudioProcessorValueTreeState apvts;
+    suite::LevelMatch match { *this, apvts, { [] { return juce::String ("output"); }, [this] { return boardName(); } } };      // OUTPUT makes up for the pedal: the ones after it hear what they would
+    suite::Compare compare { apvts };
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f };
     std::array<std::atomic<float>, 5> turn {};     // of each slot's pedal (PedalVoice::turn)
 
@@ -65,6 +69,7 @@ private:
     };
     PedalVoice::Controls target (const Slot&) const;
     void runSlot (Slot&, int index, int quality, float*, int n, double rate, float glide);
+    juce::String boardName() const;             // which pedals are on
     int order (int quality) const { return quality + (sr < 80000.0 ? 1 : 0); }
 
     std::vector<Slot> slots;

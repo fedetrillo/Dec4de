@@ -225,6 +225,10 @@ EchoSuiteProcessor::EchoSuiteProcessor()
     gWow.bind (apvts, "wow"); gWear.bind (apvts, "wear"); gHiss.bind (apvts, "hiss");
     adv.bind (apvts);
     setCurrentProgram (0);
+    compare.before = [this] { match.forget(); };
+    compare.leave = [] (const juce::String& id) { return id.endsWith ("_finger"); };      // it acts, it is not a setting
+    compare.save = [this] (juce::ValueTree& t) { t.setProperty ("program", program, nullptr); };
+    compare.load = [this] (const juce::ValueTree& t) { program = juce::jlimit (0, getNumPrograms() - 1, (int) t["program"]); };
 }
 
 void EchoSuiteProcessor::setParam (const juce::String& id, float value)
@@ -284,7 +288,7 @@ void EchoSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     preamp = dry == 0 ? 1.0 : 0.0; fade = 1.0f;
     playing = juce::jlimit (0, (int) echoes::kModels - 1, model()); output = wantedOutput (playing);
     for (auto& m : machines) m->prepare (sampleRate * (double) upsampler->getOversamplingFactor(), readCommon());
-    adv.prepare (sampleRate);
+    adv.prepare (sampleRate); match.prepare (sampleRate);
     for (auto& d : dcBlock) { d.setLowPass (sampleRate, 8.0); d.reset(); }
     work.setSize (4, maxBlock); clean.setSize (2, maxBlock);
     setLatencySamples (latency + adv.latency());
@@ -367,7 +371,7 @@ void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     for (int k = 0; k < 6; ++k) headMs[k].store ((float) machines[(size_t) playing]->times[k]);
 
     const int numOut = getMainBusNumOutputChannels(); const bool limitOn = pLimit->load() > 0.5f;
-    adv.update();
+    adv.update(); match.begin (pOut->load(), true);
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -378,13 +382,13 @@ void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             const float w = (float) dcBlock[k].highPass (work.getSample (k, i)) + cl * d;
             v[k] = (float) (g * adv.cut (pw * w + (1.0f - pw) * d, k));     // POWER off: the untouched input
         }
-        adv.finish (v[0], v[1], limitOn, in);
+        adv.finish (v[0], v[1], limitOn, in); match.push (in, v[0], v[1]);
         if (numOut >= 2) { buffer.setSample (0, i, v[0]); buffer.setSample (1, i, v[1]); }
         else if (numOut == 1) buffer.setSample (0, i, 0.5f * (v[0] + v[1]));
         peak = juce::jmax (peak, std::abs (v[0]), std::abs (v[1]));
     }
     for (int k = numOut; k < buffer.getNumChannels(); ++k) buffer.clear (k, 0, numSamples);
-    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
+    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction()); match.end (adv.gainReduction());
 }
 
 void EchoSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
@@ -395,7 +399,7 @@ void EchoSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
 void EchoSuiteProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size); if (! xml || ! xml->hasTagName (apvts.state.getType())) return;
-    auto state = juce::ValueTree::fromXml (*xml); apvts.replaceState (state);
+    auto state = juce::ValueTree::fromXml (*xml); apvts.replaceState (state); match.forget();
     for (auto* prm : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
             if (auto child = state.getChildWithProperty ("id", rp->paramID); child.isValid())

@@ -6,6 +6,7 @@
 #include "../Source/suite/SuiteProcessor.h"
 #include "../Source/suite/SuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "suite_checks.h"
 #include <cstdio>
 #include <cstring>
 #include "limiter_shot.h"
@@ -48,6 +49,13 @@ int main (int argc, char** argv)
     juce::File outDir (argc > 1 ? argv[1] : "."); outDir.createDirectory();
     juce::WavAudioFormat wav;
     if (std::getenv ("LIMITER")) return limiterShots<SuiteProcessor> (outDir, 1);
+    if (std::getenv ("MATCH"))      // M0=, M1=: from this amp to that one
+    {
+        SuiteChecks<SuiteProcessor> c; c.choose = [] (SuiteProcessor& p, int i) { p.chooseAmp (i); }; c.model = [] (SuiteProcessor& p) { return p.ampIndex(); }; c.knob = "boost";
+        c.volume = [] (SuiteProcessor& p) { return juce::String (p.config.amps[(size_t) p.ampIndex()].prefix) + "level"; };
+        for (int m = std::getenv ("M0") ? std::atoi (std::getenv ("M0")) : 0; m <= (std::getenv ("M1") ? std::atoi (std::getenv ("M1")) : (int) suiteConfig().amps.size() - 1); ++m) c.models.push_back (m);
+        return c.run();
+    }
 
     if (argc > 2 && juce::String (argv[2]) == "thumbs")
     {

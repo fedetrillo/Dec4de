@@ -23,12 +23,12 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     wow.slider.setTooltip ("Speed drift of the motor, the roller and the loop. 0 = a perfect transport");
     wear.slider.setTooltip ("Age of the tape: duller, dirtier, with drop-outs and the bump of the splice each time the loop comes round");
     hiss.slider.setTooltip ("Tape hiss. 0 = none");
-    for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
+    for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar, &compare,
              &syncToggle, &sendToggle, &motorToggle, &division, &length, &dry, &outMini, &outMode, &in2, &wow, &wear, &hiss, &advButton })
         addAndMakeVisible (c);
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
 
-    machineBar.onStep = [this] (int d) { const auto& o = echoes::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.setParam ("model", (float) o[(size_t) ((at + d + echoes::kModels) % echoes::kModels)]); showMachine(); };
+    machineBar.onStep = [this] (int d) { const auto& o = echoes::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.chooseModel (o[(size_t) ((at + d + echoes::kModels) % echoes::kModels)]); showMachine(); };
     machineBar.onOpen = [this] { machineMenu(); };
     prevBtn.getProperties().set ("flat", true); nextBtn.getProperties().set ("flat", true);
     for (int m : echoes::menuOrder())      // machine by machine, in the order of their menu
@@ -37,8 +37,8 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
         for (int i = 0; i < proc.getNumPrograms(); ++i) if (proc.programModel (i) == m) { presetBox.addItem (proc.getProgramName (i), i + 1); presetOrder.push_back (i); }
     }
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
-    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.setCurrentProgram (i); showMachine(); } };
-    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.setCurrentProgram (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.getCurrentProgram()) { proc.choosePreset (i); showMachine(); } };
+    auto step = [this] (int d) { const int n = (int) presetOrder.size(), at = (int) (std::find (presetOrder.begin(), presetOrder.end(), proc.getCurrentProgram()) - presetOrder.begin()); proc.choosePreset (presetOrder[(size_t) ((at + d + n) % n)]); presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification); showMachine(); };
     prevBtn.onClick = [step] { step (-1); }; nextBtn.onClick = [step] { step (1); };
     autoBtn.setTooltip ("Play your loudest part for 4 seconds: sets INPUT so peaks hit about -10 dBFS"); autoBtn.onClick = [this] { proc.startAutoInput(); };
     setAdvanced ((bool) proc.apvts.state.getProperty ("advOpen", false));
@@ -66,7 +66,7 @@ void EchoSuiteView::machineMenu()
     }
     menu.setLookAndFeel (&lnf); machineBar.show (echoes::modelNames()[shown], true);
     menu.showMenuAsync (PopupMenu::Options().withTargetComponent (&machineBar).withParentComponent (this), [safe = SafePointer<EchoSuiteView> (this)] (int r)
-    { if (! safe) return; if (r > 0) safe->proc.setParam ("model", (float) (r - 1)); safe->machineBar.show (echoes::modelNames()[safe->shown], false); safe->showMachine(); });
+    { if (! safe) return; if (r > 0) safe->proc.chooseModel (r - 1); safe->machineBar.show (echoes::modelNames()[safe->shown], false); safe->showMachine(); });
 }
 void EchoSuiteView::setAdvanced (bool open)
 {
@@ -123,7 +123,7 @@ void EchoSuiteView::resized()
     auto lim = t.removeFromRight (84); limitToggle.setBounds (lim.withSizeKeepingCentre (84, 24).translated (0, -6)); grRect = { lim.getX(), lim.getCentreY() + 12, 84, 3 }; t.removeFromRight (12);
     highCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76)); lowCut.setBounds (t.removeFromRight (66).withSizeKeepingCentre (66, 76));
     auto pa = Rectangle<int> (300, 32).withCentre ({ kW / 2, topBar.getCentreY() }); prevBtn.setBounds (pa.removeFromLeft (32)); nextBtn.setBounds (pa.removeFromRight (32)); presetBox.setBounds (pa.reduced (4, 0));
-    title.setBounds (18, row.getY(), 132, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40));
+    title.setBounds (18, row.getY(), 132, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40)); compare.setBounds (row.withTrimmedRight (20).removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight));
 
     // ---- strip: TIME | TAPE | DRY + ECHO | INPUT II | ADVANCED tab, the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), kW, kStripH).reduced (14, 10);

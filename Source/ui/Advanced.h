@@ -81,6 +81,25 @@ public:
         }
     }
 
+    // everything in the drawer, and what of it is also on the top bar (cuts, limiter)
+    static const juce::StringArray& ids()
+    {
+        static const juce::StringArray all = []
+        {
+            juce::StringArray v { "lowcut", "highcut", "limiton" }; Layout own; addParameters (own);
+            for (auto& p : own) v.add (p->paramID);
+            return v;
+        }();
+        return all;
+    }
+    // back to flat and at rest (message thread): another amp or machine starts without the corrections made for the last one
+    static void toRest (juce::AudioProcessorValueTreeState& s)
+    {
+        for (auto& id : ids())
+            if (auto* p = s.getParameter (id); p != nullptr && std::abs (p->getValue() - p->getDefaultValue()) > 1.0e-6f)
+            { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+    }
+
     void bind (juce::AudioProcessorValueTreeState& s)
     {
         apvts = &s;

@@ -2,6 +2,7 @@
 // RenderEchoSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only
 #include "../Source/echoes/EchoSuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "suite_checks.h"
 
 using Proc = EchoSuiteProcessor;
 static constexpr double fs = 48000; static constexpr int block = 256;
@@ -35,6 +36,12 @@ static void shot (const juce::File& f, std::function<void (Proc&)> prep, float l
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory();
+    if (std::getenv ("MATCH"))      // M0=, M1=: from this machine to that one
+    {
+        SuiteChecks<Proc> c; c.choose = [] (Proc& p, int m) { p.chooseModel (m); }; c.model = [] (Proc& p) { return p.model(); }; c.volume = [] (Proc&) { return juce::String ("output"); }; c.knob = "input"; c.acts = { "di_finger", "oc_finger", "du_finger" };
+        for (int m = std::getenv ("M0") ? std::atoi (std::getenv ("M0")) : 0; m <= (std::getenv ("M1") ? std::atoi (std::getenv ("M1")) : (int) echoes::kModels - 1); ++m) c.models.push_back (m);
+        return c.run();
+    }
     const bool check = std::getenv ("CHECK") != nullptr; const char* one = std::getenv ("PRESET");
     if (! check && ! one)
     {

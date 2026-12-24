@@ -267,6 +267,10 @@ ReverbSuiteProcessor::ReverbSuiteProcessor()
     gTension.bind (apvts, "tension"); gDecay.bind (apvts, "decay");
     adv.bind (apvts);
     setCurrentProgram (0);
+    compare.before = [this] { match.forget(); };
+    compare.leave = [] (const juce::String& id) { return id == "kick"; };      // it acts, it is not a setting
+    compare.save = [this] (juce::ValueTree& t) { t.setProperty ("program", program, nullptr); };
+    compare.load = [this] (const juce::ValueTree& t) { program = juce::jlimit (0, getNumPrograms() - 1, (int) t["program"]); };
 }
 
 void ReverbSuiteProcessor::setParam (const juce::String& id, float value)
@@ -314,7 +318,7 @@ void ReverbSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     for (auto [s, v] : { std::pair { &sInGain, juce::Decibels::decibelsToGain (pIn->load()) }, std::pair { &sOutGain, juce::Decibels::decibelsToGain (pOut->load()) }, std::pair { &sPower, pPower->load() > 0.5f ? 1.0f : 0.0f },
                          std::pair { &sClean, dry == 1 && reverbs::hasOutput (playing) ? 1.0f : 0.0f }, std::pair { &sWidth, reverbs::hasOutput (playing) ? pWidth->load() : 1.0f } })
     { s->reset (sampleRate, 0.03); s->setCurrentAndTargetValue (v); }
-    adv.prepare (sampleRate);
+    adv.prepare (sampleRate); match.prepare (sampleRate);
     for (auto& d : dcBlock) { d.setLowPass (sampleRate, 8.0); d.reset(); }
     work.setSize (2, maxBlock); clean.setSize (2, maxBlock);
     setLatencySamples (late + adv.latency());
@@ -367,7 +371,7 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging()); squeeze.store ((float) machines[(size_t) playing]->reduction()); gateOpen.store ((float) machines[(size_t) playing]->open());
 
-    const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update();
+    const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update(); match.begin (pOut->load(), true);
     for (int i = 0; i < numSamples; ++i)
     {
         const float pw = sPower.getNextValue(), cl = sClean.getNextValue(), g = sOutGain.getNextValue(), wide = sWidth.getNextValue(); float v[2], w[2], in = 0.0f;
@@ -378,13 +382,13 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             dryDelay.pushSample (k, clean.getSample (k, i)); const float d = dryDelay.popSample (k); in += 0.5f * d;
             v[k] = (float) (g * adv.cut (pw * (w[k] + cl * d) + (1.0f - pw) * d, k));     // POWER off: the untouched input
         }
-        adv.finish (v[0], v[1], limitOn, in);
+        adv.finish (v[0], v[1], limitOn, in); match.push (in, v[0], v[1]);
         if (numOut >= 2) { buffer.setSample (0, i, v[0]); buffer.setSample (1, i, v[1]); }
         else if (numOut == 1) buffer.setSample (0, i, 0.5f * (v[0] + v[1]));
         peak = juce::jmax (peak, std::abs (v[0]), std::abs (v[1]));
     }
     for (int k = numOut; k < buffer.getNumChannels(); ++k) buffer.clear (k, 0, numSamples);
-    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
+    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction()); match.end (adv.gainReduction());
 }
 
 void ReverbSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
@@ -395,7 +399,7 @@ void ReverbSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
 void ReverbSuiteProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size); if (! xml || ! xml->hasTagName (apvts.state.getType())) return;
-    auto state = juce::ValueTree::fromXml (*xml); apvts.replaceState (state);
+    auto state = juce::ValueTree::fromXml (*xml); apvts.replaceState (state); match.forget();
     for (auto* prm : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
             if (auto child = state.getChildWithProperty ("id", rp->paramID); child.isValid())

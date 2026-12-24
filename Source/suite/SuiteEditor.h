@@ -59,6 +59,7 @@ private:
 
     suite::Picker ampBar { "Previous amp", "Next amp", "Click for every amp" };
     suite::Title title;
+    suite::CompareBar compare { proc.compare, &proc.match };
     AmpGallery gallery;
     int shown = -1;                                  // the amp on screen
     std::unique_ptr<AmpFace> face;                   // only the one on screen exists

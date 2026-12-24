@@ -51,7 +51,7 @@ private:
     PedalProcessor& proc; DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 600 };
     MiniKnob inKnob, thrKnob, outKnob; juce::ToggleButton gateToggle; juce::AudioProcessorValueTreeState::ButtonAttachment gateAtt;
-    juce::TextButton autoBtn { "AUTO" }; suite::Title title; suite::Picker presets { "Previous preset", "Next preset", "Click for every preset" }; int shownPreset = -1;
+    juce::TextButton autoBtn { "AUTO" }; suite::Title title; suite::CompareBar compare { proc.compare, proc.config.fixed > 0 ? nullptr : &proc.match }; suite::Picker presets { "Previous preset", "Next preset", "Click for every preset" }; int shownPreset = -1;
     juce::Viewport board; juce::Component rail; juce::OwnedArray<SlotView> slots; int reveal = -1; std::unique_ptr<PedalView> single;
     juce::Rectangle<int> topBar, stage, bottomBar, inMeter, outMeter; float inLv = 0, outLv = 0; int dropAt = -1;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalWindow)

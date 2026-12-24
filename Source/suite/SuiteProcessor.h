@@ -7,12 +7,14 @@
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
+#include "../ui/Compare.h"
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
 // in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB ([SPEAKER DRIVE] -> SpeakerBank, + LID)
 //       (twice, left and right, for the amps with a stereo output) -> [effect of the amp]
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
-// Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes.
+// Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes, except that
+// choosing one by hand (chooseAmp) puts ADVANCED back to rest and moves its level to sound as loud as the last (LevelMatch).
 class SuiteProcessor : public juce::AudioProcessor
 {
 public:
@@ -53,6 +55,7 @@ public:
 
     int ampIndex() const { return juce::jlimit (0, (int) config.amps.size() - 1, (int) pAmp->load()); }
     void selectAmp (int i) { set ("amp", (float) i); }
+    void chooseAmp (int i);          // the user's hand on the picker
     int presetIndex() const { return presetOf[(size_t) ampIndex()].load(); }
     void loadPreset (int amp, int preset);
     void set (const juce::String& id, float value) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (value)); }
@@ -63,6 +66,8 @@ public:
     static constexpr int kAmpSlots = 32, kCabSlots = 64;   // room for the future without shifting old automation
 
     tuner::Feed tunerFeed;
+    suite::LevelMatch match { *this, apvts, { [this] { return juce::String (config.amps[(size_t) ampIndex()].prefix) + "level"; }, [this] { return juce::String (ampIndex()); } } };
+    suite::Compare compare { apvts };
     std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, limitGR { 0.0f };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }

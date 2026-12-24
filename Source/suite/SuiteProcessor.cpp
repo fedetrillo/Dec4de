@@ -87,6 +87,31 @@ SuiteProcessor::SuiteProcessor()
         pLevel.push_back (apvts.getRawParameterValue (juce::String (a.prefix) + "level"));
     }
     adv.bind (apvts);
+    compare.before = [this] { match.forget(); };
+    compare.save = [this] (juce::ValueTree& t)
+    {
+        for (size_t a = 0; a < config.amps.size(); ++a) t.setProperty (juce::String (config.amps[a].prefix) + "preset", presetOf[a].load(), nullptr);
+        t.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    };
+    compare.load = [this] (const juce::ValueTree& t)
+    {
+        for (size_t a = 0; a < config.amps.size(); ++a)
+            presetOf[a].store (juce::jlimit (0, (int) config.amps[a].presets().size() - 1, (int) t.getProperty (juce::String (config.amps[a].prefix) + "preset", 0)));
+        if (const auto path = t["irPath"].toString(); path.isNotEmpty() && path != irFile.getFullPathName()) loadImpulseResponse (juce::File (path));
+    };
+}
+
+void SuiteProcessor::chooseAmp (int i)
+{
+    if (i == ampIndex()) return;
+    match.change ([this, i]
+    {
+        decade::Advanced::toRest (apvts);
+        const auto& def = config.amps[(size_t) i];       // a few presets come with an EQ: it belongs to their sound
+        for (auto& [id, value] : def.presets()[(size_t) presetOf[(size_t) i].load()].values)
+            if (decade::Advanced::ids().contains (id) && apvts.getParameter (def.prefix + juce::String (id)) == nullptr) set (id, value);
+        selectAmp (i);
+    });
 }
 
 int SuiteProcessor::getNumPrograms() { return firstProgram ((int) config.amps.size()); }
@@ -118,7 +143,7 @@ void SuiteProcessor::loadPreset (int amp, int preset)
     if (! juce::isPositiveAndBelow (amp, (int) config.amps.size())) return;
     const auto& def = config.amps[(size_t) amp];
     if (! juce::isPositiveAndBelow (preset, (int) def.presets().size())) return;
-    presetOf[(size_t) amp].store (preset);
+    presetOf[(size_t) amp].store (preset); match.forget();
     for (const auto& [id, value] : { std::pair<const char*, float> { "boost", 0.0f }, { "lid", 10.0f }, { "cabon", 1.0f }, { "cabmodel", 0.0f } })
     {   // what a preset does not mention goes back to rest, instead of staying as the last amp left it
         const auto& v = def.presets()[(size_t) preset].values;
@@ -209,7 +234,7 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     gate.prepare (sampleRate);
     room.prepare (sampleRate);
     roomTail = 0;
-    adv.prepare (sampleRate);
+    adv.prepare (sampleRate); match.prepare (sampleRate);
     dcBlock.setLowPass (sampleRate, 10.0); dcBlock.reset();
     mono.setSize (1, maxBlock);
 
@@ -416,7 +441,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     const bool limitOn = pLimit->load() > 0.5f;
-    adv.update();
+    adv.update(); match.begin (pLevel[(size_t) active]->load(), pPower->load() > 0.5f);
     float peak = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
@@ -427,7 +452,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         const double dry = 1.0 - 0.35 * mix;
         float outL = (float) (g * adv.cut (m[i] * dry + 1.1 * mix * wl, 0));
         float outR = (float) (g * adv.cut (r[i] * dry + 1.1 * mix * wr, 1));
-        adv.finish (outL, outR, limitOn, inTap[i]);
+        adv.finish (outL, outR, limitOn, inTap[i]); match.push (inTap[i], outL, outR);
         if (numOut >= 2) { buffer.getWritePointer (0)[i] = outL; buffer.getWritePointer (1)[i] = outR; }
         else if (numOut == 1) buffer.getWritePointer (0)[i] = 0.5f * (outL + outR);
         peak = juce::jmax (peak, std::abs (outL), std::abs (outR));
@@ -435,7 +460,7 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int c = 2; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     adv.endBlock();
     outLevel.store (peak);
-    limitGR.store (adv.gainReduction());
+    limitGR.store (adv.gainReduction()); match.end (adv.gainReduction());
     tunerFeed.applyMute (buffer);
 }
 
@@ -454,7 +479,7 @@ void SuiteProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
         {
-            auto state = juce::ValueTree::fromXml (*xml);
+            auto state = juce::ValueTree::fromXml (*xml); match.forget();
             apvts.replaceState (state);
             for (auto* prm : getParameters())
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
