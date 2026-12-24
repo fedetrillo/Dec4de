@@ -596,12 +596,30 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/pedals/spring_1976.jpg
     Resources/pedals/spring_kill.jpg
     Resources/pedals/spring_window.jpg
+    Resources/reverbs/far_panel.jpg
+    Resources/reverbs/far_knob.jpg
+    Resources/reverbs/far_led.jpg
+    Resources/reverbs/far_on.jpg
+    Resources/reverbs/far_locked.jpg
+    Resources/pedals/nep_panel.jpg
+    Resources/pedals/nep_knob.jpg
+    Resources/pedals/nep_led_on.jpg
+    Resources/pedals/nep_wet_on.jpg
+    Resources/pedals/nep_power_on.jpg
+    Resources/pedals/nep_strong.jpg
+    Resources/reverbs/surf_panel.jpg
+    Resources/reverbs/surf_knob_dwell.jpg
+    Resources/reverbs/surf_knob_mixer.jpg
+    Resources/reverbs/surf_knob_tone.jpg
+    Resources/reverbs/surf_led_on.jpg
+    Resources/reverbs/surf_reverb_on.jpg
     Resources/pedals/jolt_panel.jpg
     Resources/pedals/jolt_knob_intensity.jpg
     Resources/pedals/jolt_knob_range.jpg
     Resources/pedals/jolt_led_on.jpg
     Resources/pedals/jolt_power_on.jpg
-    Resources/pedals/jolt_wet_on.jpg)
+    Resources/pedals/jolt_wet_on.jpg
+    )
 set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(REVERB_SOURCES

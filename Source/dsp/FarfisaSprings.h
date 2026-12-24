@@ -12,7 +12,7 @@
 // The lever on the front holds the springs still to carry the box: LOCKED, no reverb. The organs had a tab that grounded it as well.
 // Not on the drawing, chosen so that its printed voltages come out: the transistors (TR3 beta 150, which gives its 25 mVpp at the base), the
 // transformer (2 : 1 + 1, 2 H, 45 ohms in each secondary) and the tank (Accutronics, by what its repairers say; 8 ohm coil, 2250 ohm pick-up).
-// How much the springs lose is an estimate. Addition: DIRECT, which opens the 22k of the straight sound.
+// How much the springs lose is an estimate. Addition: dry, which opens the 22k of the straight sound.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -25,7 +25,7 @@ namespace decade
 class FarfisaSprings
 {
 public:
-    struct Params { double volume = 0.5, bass = 0.5, treble = 0.5, reverb = 0.5, direct = 1.0; bool locked = false; };      // 0..1
+    struct Params { double volume = 0.5, bass = 0.5, treble = 0.5, reverb = 0.5, dry = 1.0; bool locked = false; double pad = 1.0; };      // 0..1; dry = 0: the springs alone; pad: before the input
 
     void prepare (double sampleRate)
     {
@@ -44,24 +44,25 @@ public:
     double process (double x)
     {
         if ((++tick & 31) == 0) glide();
-        const double a = front.process (-x, o1), forSprings = fold.process (a);
-        if (++count >= div) { count = 0; y0 = y1; y1 = springs (forSprings); }
+        const double a = front.process (-x * p.pad, o1), forSprings = fold.process (a);
+        if (++count >= div) { count = 0; y0 = y1; y1 = throughTank (forSprings); }
         const double wet = div == 1 ? y1 : y0 + (y1 - y0) * (double) count / (double) div;
         return -mix.process (a, out, wet);
     }
 
+    SpringTank& springs() { return tank; }
     double coil() const { return amps; }            // the current in the tank
     CircuitStage& stage (int i) { return i == 0 ? front : i == 1 ? drive : mix; }      // for the test
 
 private:
     static constexpr double kSupply = 11.0, kIs = 2e-5, kL = 1.25e-3, kR = 0.8, kCore = 0.3, kLoss = 0.012;
 
-    double springs (double a)
+    double throughTank (double a)
     {
         drive.process (a, coilTop); const double i = drive.nodeVoltage (coilLow) / 0.01;     // 10 milliohms under the coil read its current
         amps = i;
         const double c = i / std::sqrt (1.0 + (i / kCore) * (i / kCore)), u = kR * c + kL * fs * (c - core); core = c;      // the core fills up; the springs feel the coil's voltage
-        free += hold * ((want.locked ? 0.0 : 1.0) - free); tank.ring (0.3 + 0.7 * free);
+        free += hold * ((want.locked ? 0.0 : 1.0) - free);
         return free * tank.process (free * kLoss * u);
     }
 
@@ -72,13 +73,13 @@ private:
         mix.setResistance (rVolHi, 50e3 * (1 - vol) + 1); mix.setResistance (rVolLo, 50e3 * vol + 0.1);
         mix.setResistance (rRevHi, 10e3 * (1 - rev) + 1); mix.setResistance (rRevLo, 10e3 * rev + 0.1);
         mix.setResistance (rBass, 250e3 * audio (1 - p.bass) + 1); mix.setResistance (rTreble, 500e3 * audio (p.treble) + 1);
-        mix.setResistance (rDirect, 22e3 / std::max (p.direct, 1e-5));
+        mix.setResistance (rDirect, 22e3 / std::max (p.dry, 1e-5));
     }
     void glide()
     {
         bool moved = false;
         auto go = [&] (double& a, double b) { if (a == b) return; moved = true; a = std::abs (b - a) < 1e-4 ? b : a + slew * (b - a); };
-        go (p.volume, want.volume); go (p.bass, want.bass); go (p.treble, want.treble); go (p.reverb, want.reverb); go (p.direct, want.direct); p.locked = want.locked;
+        go (p.volume, want.volume); go (p.bass, want.bass); go (p.treble, want.treble); go (p.reverb, want.reverb); go (p.dry, want.dry); p.locked = want.locked; p.pad = want.pad;
         if (moved) { pots(); mix.rebuild(); }
     }
 

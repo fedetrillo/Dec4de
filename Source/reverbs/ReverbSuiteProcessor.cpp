@@ -20,7 +20,11 @@ namespace
             { {"sf_gain",6},{"sf_blend",5},{"sf_tone",6},{"sf_reverb",1} },
             { {"ma_intensity",6},{"ma_normal",5},{"ma_dwell",10},{"ma_reverb",1},{"ma_mike",0} },
             { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
-            { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} } };
+            { {"fa_volume",7},{"fa_bass",5},{"fa_treble",6},{"fa_reverb",7},{"fa_lock",0} },
+            { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
+            { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
+            { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
+        };
         return v[model];
     }
     const std::vector<Preset>& presets()
@@ -57,12 +61,34 @@ namespace
                 { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1} } },
                 { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } },
 
+                { "Grey Box",         faro, 0, {} },
+                { "Camerano 67",      faro, 0, { {"fa_bass",4},{"fa_treble",8},{"fa_reverb",8.5f} } },
+                { "Combo Organ",      faro, 0, { {"input",6},{"fa_volume",5.5f},{"fa_bass",6},{"fa_treble",7},{"fa_reverb",7.5f} } },
+                { "Hot Germanium",    faro, 0, { {"input",14},{"fa_volume",4},{"fa_bass",3.5f},{"fa_treble",4.5f},{"fa_reverb",8} } },
+                { "Two Lighthouses",  faro, 0, { {"fa_treble",7},{"fa_reverb",9},{"predelay",22},{"width",1.4f} } },
+                { "Night Beam",       faro, 0, { {"fa_bass",7},{"fa_treble",3},{"fa_reverb",10},{"dry",OFF},{"decay",9},{"tension",2} } },
+
+                { "Neptune City",     neptune, 0, {} },
+                { "One Knob Wash",    neptune, 0, { {"ne_reverb",8.5f} } },
+                { "Strong Input",     neptune, 0, { {"ne_reverb",3},{"ne_strong",1} } },
+                { "Dirty Trident",    neptune, 0, { {"ne_reverb",5.5f},{"input",9},{"decay",3} } },
+                { "Two Grey Boxes",   neptune, 0, { {"ne_reverb",5},{"dry",CLEAN},{"width",1.3f},{"predelay",22} } },
+                { "Sea Floor",        neptune, 0, { {"ne_reverb",10},{"dry",OFF},{"decay",9},{"tension",2},{"predelay",35} } },
+
+                { "Break Water",      breaker, 0, {} },
+                { "Low Tide",         breaker, 0, { {"fu_dwell",3},{"fu_mixer",3},{"fu_tone",4} } },
+                { "Dripping Wet",     breaker, 0, { {"fu_dwell",9},{"fu_mixer",6.5f},{"fu_tone",8} } },
+                { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
+                { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
+                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} } },
+
                 { "Sixty One",        jolt, 0, {} },
                 { "Grey Cloth",       jolt, 0, { {"sr_intensity",3},{"sr_range",0} } },
                 { "Bright Spark",     jolt, 0, { {"sr_intensity",5.5f},{"sr_range",2} } },
                 { "Concert Hall Magic", jolt, 0, { {"sr_intensity",8},{"decay",7},{"predelay",20},{"width",1.3f} } },
                 { "Storm Far Away",   jolt, 0, { {"sr_intensity",10},{"sr_range",0},{"dry",CLEAN},{"decay",9},{"tension",2},{"predelay",60} } },
-                { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } } })
+                { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } },
+            })
                 v.push_back (p);
             return v;
         }();
@@ -83,6 +109,9 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("sf_gain", "SURF Gain", 6); knob ("sf_blend", "SURF Blend", 5); knob ("sf_tone", "SURF Tone", 6); onoff ("sf_reverb", "SURF Reverb (footswitch)", true);
     knob ("ma_intensity", "M4L3T4 Reverb Intensity", 6); knob ("ma_normal", "M4L3T4 Norm Volume", 5); knob ("ma_dwell", "M4L3T4 Dwell", 10); onoff ("ma_reverb", "M4L3T4 Reverb (footswitch)", true); onoff ("ma_mike", "M4L3T4 Mike Jack", false);
     knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
+    knob ("fa_volume", "F4R0 Volume", 7); knob ("fa_bass", "F4R0 Bass", 5); knob ("fa_treble", "F4R0 Treble", 6); knob ("fa_reverb", "F4R0 Reverb", 7); onoff ("fa_lock", "F4R0 Springs Locked", false);
+    knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
+    knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
     knob ("sr_intensity", "CH1SP4 Intensity", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
