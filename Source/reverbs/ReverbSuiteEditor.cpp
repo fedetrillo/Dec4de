@@ -82,12 +82,13 @@ void ReverbSuiteView::showMachine()
     for (auto& o : faces) if (o) o->setVisible (o == f);
     for (Component* c : std::initializer_list<Component*> { &sendToggle, &tension, &kickAmt, &springs }) c->setVisible (hasSprings);
     const bool hasTail = reverbs::hasTail (m); for (Component* c : std::initializer_list<Component*> { &size, &tailTone, &wobble }) c->setVisible (hasTail);
-    const bool hasChip = reverbs::hasChip (m); for (Component* c : std::initializer_list<Component*> { &clock, &swirl, &holdToggle }) c->setVisible (hasChip);
-    preDelay.setVisible (hasSprings || hasTail || hasChip); decay.setVisible (hasSprings || hasTail);
+    const bool hasFog = reverbs::hasFog (m), hasChip = reverbs::hasChip (m); for (Component* c : std::initializer_list<Component*> { &clock, &swirl, &holdToggle }) c->setVisible (hasChip);
+    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog); decay.setVisible (hasSprings || hasTail);
     if (hasTail) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &size, &decay, &tailTone, &wobble }, 74, 88);
     else if (hasChip) layoutRow (cTail.withTrimmedRight (130).reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &clock, &swirl }, 74, 88);
+    else if (hasFog) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay }, 74, 88);
     else layoutRow (cSprings.withTrimmedRight (82).reduced (10, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &tension, &decay }, 74, 88);
-    preDelay.slider.setTooltip (hasChip ? "Time before the chip hears you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
+    preDelay.slider.setTooltip (hasChip ? "Time before the chip hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
     decay.slider.setTooltip (hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
     pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).withTrimmedTop (hasOutput ? 10 : 47).withTrimmedBottom (hasOutput ? 10 : 4)); f->tick(); repaint();
@@ -140,6 +141,7 @@ void ReverbSuiteView::paint (Graphics& g)
     if (reverbs::hasSprings (shown)) { paintCard (g, cSprings, "SPRINGS", true, false); paintCard (g, cKick, "HIT THE SPRINGS", true, false); }
     if (reverbs::hasTail (shown)) paintCard (g, cTail, "THE TAIL", true, false);
     if (reverbs::hasChip (shown)) paintCard (g, cTail, "THE CHIP", true, false);
+    if (reverbs::hasFog (shown)) paintCard (g, cTail, "THE CHIPS", true, false);
     if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
 }
 

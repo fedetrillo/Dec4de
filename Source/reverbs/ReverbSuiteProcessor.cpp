@@ -28,6 +28,7 @@ namespace
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0} },
+            { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
         };
         return v[model];
     }
@@ -124,6 +125,12 @@ namespace
                 { "Jet Over The Dome", cathedral, -1.5f, { {"ca_prog",3},{"ca_a",6},{"ca_b",1.5f},{"ca_c",8},{"ca_mix",7} } },
                 { "Crypt",            cathedral, -1.5f, { {"ca_a",8},{"ca_b",2},{"ca_c",9},{"ca_clock",0},{"predelay",40} } },
                 { "Rose Window On A Send", cathedral, -1, { {"ca_a",7},{"ca_b",8},{"ca_c",3},{"ca_mix",10},{"dry",OFF} } },
+                { "First Fog",        fog, -5.5f, {} },
+                { "Breath On Glass",  fog, -4, { {"ni_size",1.5f},{"ni_time",2.5f},{"ni_tone",7},{"ni_depth",2.5f},{"ni_mix",4.5f} } },
+                { "Harbour At Six",   fog, -1, { {"ni_size",7},{"ni_time",7},{"ni_tone",4},{"ni_speed",1.5f},{"ni_depth",5},{"ni_bloom",1},{"ni_mix",6} } },
+                { "Low Cloud",        fog, -4, { {"ni_size",6},{"ni_time",6},{"ni_tone",1.5f},{"ni_depth",3},{"predelay",25} } },
+                { "Seasick",          fog, -5, { {"ni_size",6},{"ni_time",5},{"ni_tone",6},{"ni_speed",6.5f},{"ni_depth",7},{"ni_mix",5.5f} } },
+                { "Lost Ship",        fog, -0.5f, { {"ni_size",8},{"ni_time",9},{"ni_tone",3.5f},{"ni_speed",2},{"ni_depth",7.5f},{"ni_bloom",1},{"ni_mix",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -153,9 +160,11 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
     knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
     knob ("lt_mix", "L4G4RT1J4 Mix", 8); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ca_prog", 1 }, "C4T3DR4L Program", StringArray { "Reverb 1", "Reverb 2", "Chorus", "Flange", "Tremolo", "Pitch Echo", "Shimmer", "Reverse" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ca_prog", 1 }, "C4T3DR4L Program", StringArray { "Hall", "Plate", "Chorus", "Flange", "Tremolo", "Pitch Echo", "Shimmer", "Reverse" }, 0));
     knob ("ca_a", "C4T3DR4L Knob A", 7); knob ("ca_b", "C4T3DR4L Knob B", 4); knob ("ca_c", "C4T3DR4L Knob C", 7); knob ("ca_mix", "C4T3DR4L Mix", 4.5f); onoff ("ca_effect", "C4T3DR4L Effect", true);
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
+    knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
+    onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
