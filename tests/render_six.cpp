@@ -1,4 +1,4 @@
-// Offline render (SIX): every preset with a phrase of its own kind, and checks of keys, arpeggiator and state.
+// Offline render (2SIX): every preset with a phrase of its own kind, and checks of keys, arpeggiator and state.
 // RenderSix outDir            ONLY=text  CHECK=1 checks only
 #include "../Source/six/SixProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -54,15 +54,16 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui; const double fs = 48000.0; const juce::File dir (argc > 1 ? juce::String (argv[1]) : juce::String ("/tmp/six")); dir.createDirectory();
     int bad = 0; auto check = [&bad] (bool ok, const char* what) { printf ("%s  %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     {
-        SixProcessor p; Host h; h.on = false; p.setPlayHead (&h); p.prepareToPlay (fs, 256); auto quiet = [&] { return play (p, h, {}, 6.0, fs); };
+        SixProcessor p; Host h; h.on = false; p.setPlayHead (&h); p.prepareToPlay (fs, 256); put (p, "voices", 0); auto quiet = [&] { return play (p, h, {}, 6.0, fs); };
         auto a = play (p, h, { { 0, 1, 69, 1.0f } }, 2.0, fs); check (rms (a, fs) > 0.01, "a key sounds"); check (quiet().getMagnitude (0, (int) (3 * fs), (int) (0.2 * fs)) < 1.0e-5f, "and ends in silence");
         play (p, h, { { 0, 9, 40, 1 }, { 0, 9, 45, 1 }, { 0, 9, 50, 1 }, { 0, 9, 55, 1 }, { 0, 9, 59, 1 }, { 0, 9, 64, 1 }, { 0.5, 9, 69, 1 } }, 1.0, fs); int on = 0; for (auto& l : p.lamps) on += l.load() > 0.05f; check (on == 6, "seven keys, six voices");
         p.reset(); p.prepareToPlay (fs, 256); put (p, "unison", 3); play (p, h, { { 0, 9, 57, 1 } }, 1.0, fs); on = 0; for (auto& l : p.lamps) on += l.load() > 0.05f; check (on == 6, "unison takes all six"); put (p, "unison", 0);
+        p.prepareToPlay (fs, 256); put (p, "voices", 1); { Phrase n; for (int k = 0; k < 14; ++k) n.push_back ({ 0.05 * k, 9, 40 + 3 * k, 1 }); play (p, h, n, 2.0, fs); on = 0; for (auto& l : p.lamps) on += l.load() > 0.05f; check (on == 12, "and twelve with both sixes"); put (p, "voices", 0); play (p, h, {}, 4.0, fs); on = 0; for (auto& l : p.lamps) on += l.load() > 0.05f; check (on <= 6, "back to six"); }
         p.prepareToPlay (fs, 256); put (p, "arp", 1); put (p, "hold", 1); auto r = play (p, h, { { 0, 0.5, 57, 1 }, { 0, 0.5, 64, 1 } }, 8.0, fs); check (r.getMagnitude (0, r.getNumSamples() - (int) fs, (int) fs) > 0.01f, "HOLD keeps the arpeggio"); put (p, "hold", 0); quiet(); check (quiet().getMagnitude (0, 0, (int) fs) < 1.0e-4f, "and lets it go");
         put (p, "arp", 0); put (p, "cutoff", 3.3f); juce::MemoryBlock mb; p.row.move (0, 5); const auto order = p.row.orderText(); p.getStateInformation (mb); p.setCurrentProgram (5); p.setStateInformation (mb.getData(), (int) mb.getSize());
         check (std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 3.3f) < 0.02f && p.row.orderText() == order, "the session keeps knobs and order");
         p.compare.go (1); put (p, "cutoff", 9); p.compare.go (0); check (std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 3.3f) < 0.02f, "A / B");
-        for (double rate : { 44100.0, 96000.0 }) for (int block : { 1, 64, 1024 }) { SixProcessor q; Host g; q.setPlayHead (&g); q.prepareToPlay (rate, block); q.setCurrentProgram (14); const auto x = play (q, g, chords (1, 0.9, 1, true), 4.0, rate, block); check (finite (x) && rms (x, rate) > 0.01, "other rates and blocks"); }
+        for (double rate : { 44100.0, 96000.0 }) for (int block : { 1, 64, 1024 }) { SixProcessor q; Host g; q.setPlayHead (&g); q.prepareToPlay (rate, block); q.setCurrentProgram (15); const auto x = play (q, g, chords (1, 0.9, 1, true), 4.0, rate, block); check (finite (x) && rms (x, rate) > 0.01, "other rates and blocks"); }
     }
     if (juce::SystemStats::getEnvironmentVariable ("CHECK", "").isNotEmpty()) return bad;
     const auto only = juce::SystemStats::getEnvironmentVariable ("ONLY", ""); SixProcessor names;
@@ -70,10 +71,11 @@ int main (int argc, char** argv)
     {
         const auto name = names.getProgramName (i); if (only.isNotEmpty() && ! name.containsIgnoreCase (only)) continue;
         SixProcessor p; Host h; p.setPlayHead (&h); p.setCurrentProgram (i); p.prepareToPlay (fs, 256);
-        Phrase n = i == 9 ? funk() : i == 10 ? bass() : i == 11 || i == 13 ? tune() : i == 8 || i == 12 ? chords (2, 0.3, 0.9f, true) : i == 18 ? chords (2, 0.8, 0.9f, false) : chords (i == 16 || i == 4 ? 4 : 2, 0.97, 0.9f, true);
-        if (i == 17) for (size_t k = 0; k < n.size(); ++k) n[k].vel = k < 5 || (k >= 10 && k < 15) ? 0.35f : 1.0f;
-        if (i == 19) n = { { 0, 7, 33, 0.9f }, { 0, 7, 40, 0.8f } };
-        const auto t = std::chrono::steady_clock::now(); const auto b = play (p, h, n, i == 16 || i == 4 ? 20.0 : 10.0, fs); const double took = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count();
+        auto is = [&name] (std::initializer_list<const char*> l) { for (auto* q : l) if (name == q) return true; return false; }; const bool slow = is ({ "Slow Applause", "Second Balcony" });
+        Phrase n = is ({ "Tight Shoes Funk" }) ? funk() : is ({ "Orchestra Pit Bass" }) ? bass() : is ({ "Fat Lady Sings", "Whistling Is Bad Luck" }) ? tune() : is ({ "Cloakroom Keys", "Glass Slipper" }) ? chords (2, 0.3, 0.9f, true) : is ({ "Stage Door Riot" }) ? chords (2, 0.8, 0.9f, false) : chords (slow ? 4 : 2, 0.97, 0.9f, true);
+        if (is ({ "Harder You Hit" })) for (size_t k = 0; k < n.size(); ++k) n[k].vel = k < 5 || (k >= 10 && k < 15) ? 0.35f : 1.0f;
+        if (is ({ "Nobody Home" })) n = { { 0, 7, 33, 0.9f }, { 0, 7, 40, 0.8f } };
+        const auto t = std::chrono::steady_clock::now(); const auto b = play (p, h, n, slow ? 20.0 : 10.0, fs); const double took = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count();
         const double level = rms (b, fs); printf ("%2d %-24s rms %6.1f dB  peak %6.1f  limiter %5.1f  cpu %4.1f %%%s\n", i, name.toRawUTF8(), juce::Decibels::gainToDecibels (level), juce::Decibels::gainToDecibels (b.getMagnitude (0, b.getNumSamples())), p.limitGR.load(), 100.0 * took * fs / b.getNumSamples(), finite (b) ? "" : "  NOT FINITE");
         save (dir.getChildFile (juce::String (i).paddedLeft ('0', 2) + "_" + name.toLowerCase().replaceCharacter (' ', '_').removeCharacters ("'") + ".wav"), b, fs);
     }

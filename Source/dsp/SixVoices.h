@@ -1,4 +1,4 @@
-// SixVoices.h - SIX's voices: the 1983 Italian six voice polysynth, from its schematics of October 1983 (part numbers are theirs).
+// SixVoices.h - 2SIX's voices: the 1983 Italian six voice polysynth, from its schematics of October 1983 (part numbers are theirs).
 //
 //   HFO  two high frequency oscillators, A and B, for the whole instrument; a divider gives every voice its clock. So the voices
 //        of one side never beat with each other and octaves are locked: what moves is A against B, and each has its own slow
@@ -10,6 +10,7 @@
 //   ADSR SSM2056: exponential, towards 6.5 V up to 5, then to the sustain, then to ground. One, for the filter, the amplifier or both
 //   VCA  SSM2024 through R66 and D6: what is left of the envelope under a diode's drop is silence, so tails end sooner than the envelope
 //
+// There are two of them, as with its expander: voices 1 to 6 and 7 to 12, each six with its own oscillators, divider and LFOs. The knobs are one.
 // What the instrument never had (levels that move, a second envelope, unison, spread...) adds nothing at its default.
 #pragma once
 #include <algorithm>
@@ -23,7 +24,7 @@ namespace decade
 class SixVoices
 {
 public:
-    static constexpr int kVoices = 6;
+    static constexpr int kSix = 6, kUnits = 2, kVoices = kSix * kUnits;
     struct Env { double a = 0.0, d = 0.5, s = 0.7, r = 0.3; };              // 0..1
     struct Params
     {
@@ -35,7 +36,7 @@ public:
         Env env; int envTo = 2;                                             // 0 VCA, 1 VCF, 2 both
         bool velLevel = true, velAttack = false; double bendRange = 2.0;
         // never on the instrument
-        bool second = false; Env env2; int unison = 1; double detune = 0.3, spread = 0.0, vintage = 0.2;
+        bool second = false; Env env2; int voices = kVoices, unison = 1; double detune = 0.3, spread = 0.0, vintage = 0.2;
     };
 
     void prepare (double rate)
@@ -45,11 +46,11 @@ public:
     void reset()
     {
         for (int i = 0; i < kVoices; ++i) { v[(size_t) i] = {}; v[(size_t) i].ph[0] = 0.137 * i; v[(size_t) i].ph[1] = std::fmod (0.41 + 0.219 * i, 1.0); }
-        lfo[0] = 0.0; lfo[1] = 0.37; lfo[2] = 0.0; next = 0; clock = 0; nz = 0.0; tick = 0; held = false; bend = wheel = 0.0; seed = 0x2545f491u; set (p); control();
+        for (int u = 0; u < kUnits; ++u) units[(size_t) u] = { { 0.31 * u, 0.37 + 0.29 * u, 0.0 }, { 0.1 + 0.43 * u, 0.6 + 0.27 * u } }; next = 0; clock = 0; nz = 0.0; tick = 0; held = false; bend = wheel = 0.0; seed = 0x2545f491u; set (p); control();
     }
     void set (const Params& q)
     {
-        p = q;
+        p = q; for (int i = live(); i < kVoices; ++i) v[(size_t) i].key = v[(size_t) i].gate = false;
         auto times = [this] (const Env& e, Rates& r) { r.k = e; r.s = 5.0 * e.s; };
         times (p.env, rates[0]); times (p.env2, rates[1]);
     }
@@ -58,11 +59,11 @@ public:
 
     void noteOn (int note, double vel)
     {
-        const int want = std::clamp (p.unison, 1, kVoices); std::array<bool, kVoices> used {};
+        const int want = std::clamp (p.unison, 1, live()); std::array<bool, kVoices> used {};
         for (int u = 0; u < want; ++u)
         {
             int at = -1;
-            for (int i = 0; i < kVoices; ++i) if (! used[(size_t) i] && v[(size_t) i].note == note && v[(size_t) i].sounding()) { at = i; break; }      // the same key takes its own voice again
+            for (int i = 0; i < live(); ++i) if (! used[(size_t) i] && v[(size_t) i].note == note && v[(size_t) i].sounding()) { at = i; break; }      // the same key takes its own voice again
             if (at < 0) at = pick (used);
             used[(size_t) at] = true; start (at, note, vel, want > 1 ? 2.0 * u / (want - 1) - 1.0 : 0.0, want > 1);
         }
@@ -74,7 +75,7 @@ public:
     float level (int i) const { return (float) (v[(size_t) i].amp / kFull); }               // for the six lamps
     int lastVoice() const { return newest; }
     double cutoffHz() const { return v[(size_t) newest].hz; }
-    double lfoValue (int i) const { return tri (lfo[i]); }
+    double lfoValue (int i) const { return tri (units[0].lfo[i]); }
 
     void process (double& left, double& right)
     {
@@ -103,6 +104,7 @@ private:
     static constexpr double kPi = 3.14159265358979323846, kPair = 0.052, kFull = 0.352;
     static constexpr int kControl = 8;
     struct Rates { Env k; double s = 0.0; };
+    struct Unit { double lfo[3], walk[2]; double ma = 0.0, mb = 0.0, width[2] { 0.5, 0.5 }, l3 = 0.0; };       // what each six shares
     struct Voice
     {
         int note = 60; bool key = false, gate = false, awake = false; double vel = 1.0; std::int64_t born = 0;
@@ -124,22 +126,26 @@ private:
     // how far each voice is from its trimmers' ideal, fixed for ever: cutoff, time, width, level
     static double off (int voice, int what)
     {
-        static constexpr double t[kVoices][4] { { 0.3, -0.5, 0.2, 0.1 }, { -0.8, 0.4, -0.7, -0.4 }, { 0.6, 0.9, 0.5, 0.6 }, { -0.2, -0.8, 0.9, -0.9 }, { 1.0, 0.2, -0.3, 0.8 }, { -0.6, -0.3, -1.0, -0.2 } };
+        static constexpr double t[kVoices][4] { { 0.3, -0.5, 0.2, 0.1 }, { -0.8, 0.4, -0.7, -0.4 }, { 0.6, 0.9, 0.5, 0.6 }, { -0.2, -0.8, 0.9, -0.9 }, { 1.0, 0.2, -0.3, 0.8 }, { -0.6, -0.3, -1.0, -0.2 },
+                                                  { -0.4, 0.7, -0.1, 0.5 }, { 0.8, -0.6, 0.6, -0.7 }, { -1.0, 0.1, -0.5, 0.3 }, { 0.1, 1.0, 0.8, -0.1 }, { 0.5, -0.9, -0.8, 0.9 }, { -0.3, 0.3, 0.4, -0.6 } };
         return t[voice][what];
     }
 
+    int live() const { return std::clamp (p.voices, 1, kVoices); }
+    // the two sixes take the keys in turns: 1, 7, 2, 8...
+    int seatOf (int n) const { return live() <= kSix ? n : (n % kUnits) * kSix + n / kUnits; }
     int pick (const std::array<bool, kVoices>& used)
     {
-        for (int n = 0; n < kVoices; ++n) { const int i = (next + n) % kVoices; if (! used[(size_t) i] && ! v[(size_t) i].sounding()) { next = (i + 1) % kVoices; return i; } }
+        for (int n = 0; n < live(); ++n) { const int place = (next + n) % live(), i = seatOf (place); if (! used[(size_t) i] && ! v[(size_t) i].sounding()) { next = (place + 1) % live(); return i; } }
         int best = -1;                                                      // let go of already, else the oldest
         for (int pass = 0; pass < 2 && best < 0; ++pass)
-            for (int i = 0; i < kVoices; ++i) { const auto& x = v[(size_t) i]; if (used[(size_t) i] || (pass == 0 && x.gate)) continue; if (best < 0 || x.born < v[(size_t) best].born) best = i; }
-        next = (best + 1) % kVoices; return best;
+            for (int i = 0; i < live(); ++i) { const auto& x = v[(size_t) i]; if (used[(size_t) i] || (pass == 0 && x.gate)) continue; if (best < 0 || x.born < v[(size_t) best].born) best = i; }
+        return best;
     }
     void start (int i, int note, double vel, double place, bool uni)
     {
         auto& x = v[(size_t) i]; x.note = note; x.vel = vel; x.key = x.gate = true; x.born = ++clock; x.stage[0] = x.stage[1] = 0; x.awake = true; newest = i;
-        x.offset = place; x.uni = uni; static constexpr double seat[kVoices] { -0.35, 0.35, -0.75, 0.75, -1.0, 1.0 }; x.side = uni ? place : seat[i];
+        x.offset = place; x.uni = uni; static constexpr double seat[kSix] { -0.35, 0.35, -0.75, 0.75, -1.0, 1.0 }; x.side = uni ? place : i < kSix ? seat[i] : -seat[i - kSix];
     }
     // the divider's numbers, C to B: a note is a whole count of the clock, a cent or so from equal temperament
     static double divided (int note)
@@ -150,12 +156,12 @@ private:
 
     double wave (const Voice& x, int o) const
     {
-        const auto& q = o == 0 ? p.a : p.b; if (q.level <= 0.0 || ! (q.saw || q.pulse)) return 0.0;
+        const auto& q = o == 0 ? p.a : p.b; const int me = (int) (&x - v.data()); if (q.level <= 0.0 || ! (q.saw || q.pulse)) return 0.0;
         const double ph = x.ph[o], d = x.dt[o]; double saw = 0.0, pulse = 0.0;
         if (q.saw) saw = 4.8 * (ph - 0.5 * blep (ph, d));
         if (q.pulse)
         {
-            const double t = width[o] + 0.04 * p.vintage * off ((int) (&x - v.data()), 2);
+            const double t = units[(size_t) (me / kSix)].width[o] + 0.04 * p.vintage * off (me, 2);
             if (t <= 0.002) pulse = 5.0;
             else if (t < 0.998)
             {
@@ -203,24 +209,28 @@ private:
         const double step = kControl / fs;
         auto rate = [] (double k, double top) { return 0.05 + top * k * k * k; };
         const double f12 = rate (p.speed12, 47.0), f3 = rate (p.speed3, 13.0);                   // C95, C96 33 n; C107 120 n
-        const double f[3] { f12, 1.07 * f12, f3 }; for (int i = 0; i < 3; ++i) { lfo[i] += f[i] * step; if (lfo[i] >= 1.0) lfo[i] -= std::floor (lfo[i]); }
         auto deep = [] (double k) { return k * k; };
         const double d12 = std::min (1.0, deep (p.depth12) + (p.wheel12 ? deep (wheel) * 0.3 : 0.0)), d3 = std::min (1.0, deep (p.depth3) + (p.wheel3 ? deep (wheel) : 0.0));
-        const double l3 = 2.5 * d3 * (p.square3 ? (lfo[2] < 0.5 ? 1.0 : -1.0) : tri (lfo[2]));
-        for (int i = 0; i < 2; ++i) { walk[i] += (i == 0 ? 0.071 : 0.113) * step; if (walk[i] >= 1.0) walk[i] -= 1.0; }
         const double b = bend * p.bendRange, warm = 0.006 + 0.05 * p.vintage;                    // nobody trims P3 so well that A and B stand still
-        const double wa = warm * std::sin (2.0 * kPi * walk[0]), wb = warm * (0.4 + std::sin (2.0 * kPi * walk[1]));
-        const double sa = p.tune + wa + (p.a.bend ? b : 0.0) + (p.a.lfo ? 7.0 * d12 * tri (lfo[0]) : 0.0) + 12.0 * (p.a.foot - 1);
-        const double sb = p.tune + wb + p.coarse + p.fine + (p.b.bend ? b : 0.0) + (p.b.lfo ? 7.0 * d12 * tri (lfo[1]) : 0.0) + 12.0 * (p.b.foot - 1);
-        const double ma = std::exp2 (sa / 12.0) / fs, mb = std::exp2 (sb / 12.0) / fs;
         auto knob = [] (double k) { return 0.5 + 0.46 * k; };                                    // the ramp's height the comparator waits for
-        width[0] = knob (p.a.width) + (p.a.pwm ? l3 * 0.847 / 4.8 : 0.0); width[1] = knob (p.b.width) + (p.b.pwm ? l3 * 0.847 / 4.8 : 0.0);
+        for (int n = 0; n < kUnits; ++n)
+        {
+            auto& u = units[(size_t) n]; const double own = n == 0 ? 1.0 : 0.93;
+            const double f[3] { f12 * own, 1.07 * f12 * own, f3 * own }; for (int i = 0; i < 3; ++i) { u.lfo[i] += f[i] * step; if (u.lfo[i] >= 1.0) u.lfo[i] -= std::floor (u.lfo[i]); }
+            for (int i = 0; i < 2; ++i) { u.walk[i] += (i == 0 ? 0.071 : 0.113) * own * step; if (u.walk[i] >= 1.0) u.walk[i] -= 1.0; }
+            u.l3 = 2.5 * d3 * (p.square3 ? (u.lfo[2] < 0.5 ? 1.0 : -1.0) : tri (u.lfo[2]));
+            const double wa = warm * (std::sin (2.0 * kPi * u.walk[0]) - 0.5 * n), wb = warm * (0.4 + std::sin (2.0 * kPi * u.walk[1]) + 0.4 * n);
+            const double sa = p.tune + wa + (p.a.bend ? b : 0.0) + (p.a.lfo ? 7.0 * d12 * tri (u.lfo[0]) : 0.0) + 12.0 * (p.a.foot - 1);
+            const double sb = p.tune + wb + p.coarse + p.fine + (p.b.bend ? b : 0.0) + (p.b.lfo ? 7.0 * d12 * tri (u.lfo[1]) : 0.0) + 12.0 * (p.b.foot - 1);
+            u.ma = std::exp2 (sa / 12.0) / fs; u.mb = std::exp2 (sb / 12.0) / fs;
+            u.width[0] = knob (p.a.width) + (p.a.pwm ? u.l3 * 0.847 / 4.8 : 0.0); u.width[1] = knob (p.b.width) + (p.b.pwm ? u.l3 * 0.847 / 4.8 : 0.0);
+        }
         lastK = 5.6 * std::max (0.0, p.reso * 1.04 - 0.04);
 
         for (int i = 0; i < kVoices; ++i)
         {
-            auto& x = v[(size_t) i]; const double hz = divided (x.note) * (x.uni ? std::exp2 (p.detune * p.detune * 0.5 * x.offset / 12.0) : 1.0);
-            x.dt[0] = std::min (0.45, hz * ma); x.dt[1] = std::min (0.45, hz * mb * (x.uni ? std::exp2 (0.004 * x.offset * p.detune) : 1.0));
+            auto& x = v[(size_t) i]; const auto& u = units[(size_t) (i / kSix)]; const double hz = divided (x.note) * (x.uni ? std::exp2 (p.detune * p.detune * 0.5 * x.offset / 12.0) : 1.0);
+            x.dt[0] = std::min (0.45, hz * u.ma); x.dt[1] = std::min (0.45, hz * u.mb * (x.uni ? std::exp2 (0.004 * x.offset * p.detune) : 1.0));
             x.c0 = x.c1; x.h0 = x.h1; if (! x.awake) { x.amp = 0.0; x.c0 = x.c1 = 0.0; continue; }
 
             const double times = std::exp2 (0.45 * p.vintage * off (i, 1));
@@ -234,7 +244,7 @@ private:
             x.c1 *= std::exp2 (0.33 * p.vintage * off (i, 3)); x.amp = x.c1;
 
             double oct = 11.6 * (p.cutoff - 1.0) + 2.32 * 0.862 * p.envAmt * ef + 0.35 * p.vintage * off (i, 0);
-            oct += p.track * (x.note - 60) / 12.0 + (p.lfo3Vcf ? 1.79 * l3 : 0.0);
+            oct += p.track * (x.note - 60) / 12.0 + (p.lfo3Vcf ? 1.79 * u.l3 : 0.0);
             x.hz = std::clamp (14000.0 * std::exp2 (oct), 16.0, std::min (20000.0, 0.45 * fs));
             x.h1 = std::tan (kPi * x.hz / fs); if (x.h0 <= 0.0) x.h0 = x.h1;
             const double pan = p.spread * x.side, level = p.unison > 1 && x.uni ? 1.0 / std::sqrt ((double) p.unison) : 1.0;
@@ -243,7 +253,7 @@ private:
         }
     }
 
-    Params p; std::array<Voice, kVoices> v; std::array<Rates, 2> rates {}; double width[2] { 0.5, 0.5 }, lfo[3] {}, walk[2] { 0.1, 0.6 }, lastK = 0.0;
+    Params p; std::array<Voice, kVoices> v; std::array<Rates, 2> rates {}; std::array<Unit, kUnits> units {}; double lastK = 0.0;
     double fs = 96000.0, hpK = 0, nzK = 1, nz = 0, bend = 0, wheel = 0; std::uint32_t seed = 1; std::int64_t clock = 0; int next = 0, tick = 0, newest = 0; bool held = false;
 };
 

@@ -1,5 +1,5 @@
 #pragma once
-// SIX: the Italian six voice polysynth of 1983, an instrument (MIDI in, stereo out).
+// 2SIX: two of the Italian six voice polysynth of 1983, an instrument (MIDI in, stereo out).
 //   keys -> arpeggiator -> SixVoices -> the row of pedals (all of it oversampled) -> ADVANCED -> VOLUME
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -19,7 +19,7 @@ public:
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "SIX"; }
+    const juce::String getName() const override { return "2SIX"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -42,9 +42,12 @@ public:
     // ---- for the window
     std::array<std::atomic<float>, decade::SixVoices::kVoices> lamps {};
     std::array<std::atomic<float>, 3> lfoLamps {};
+    void handWheels (float bend, float mod) { handBend.store (bend); handMod.store (mod); handMoved.store (true); }      // the two wheels of the window
+    float bendNow() const { return shownBend.load(); } float modNow() const { return shownMod.load(); }
     std::atomic<float> outLevel { 0.0f }, limitGR { 0.0f };
 
 private:
+    std::atomic<float> handBend { 0.0f }, handMod { 0.0f }, shownBend { 0.0f }, shownMod { 0.0f }; std::atomic<bool> handMoved { false };
     static constexpr int kChunk = 32, kOrder = 1;               // 2x
     struct Held { int note; float vel; };
     void handle (const juce::MidiMessage&);
@@ -64,6 +67,6 @@ private:
     struct OscP { std::atomic<float> *wave, *foot, *width, *level, *pwm, *lfo, *bend; } pA, pB;
     struct EnvP { std::atomic<float> *a, *d, *s, *r; } pE1, pE2;
     std::atomic<float> *pTune, *pCoarse, *pFine, *pNoise, *pCut, *pRes, *pTrack, *pAmt, *pLfo3Vcf, *pSpeed12, *pDepth12, *pSpeed3, *pDepth3, *pShape3, *pWheel12, *pWheel3,
-        *pEnvTo, *pVelLev, *pVelAtt, *pBendRange, *pSecond, *pUnison, *pDetune, *pSpread, *pVintage, *pArp, *pArpRate, *pArpOct, *pArpGate, *pHold, *pTempo, *pSync, *pVol, *pLimit;
+        *pEnvTo, *pVelLev, *pVelAtt, *pBendRange, *pSecond, *pUnison, *pVoices, *pDetune, *pSpread, *pVintage, *pArp, *pArpRate, *pArpOct, *pArpGate, *pHold, *pTempo, *pSync, *pVol, *pLimit;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SixProcessor)
 };

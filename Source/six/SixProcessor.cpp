@@ -19,7 +19,7 @@ const Values& rest()        // FREE with everything the instrument never had asl
         { "tune", 0 }, { "coarse", 0 }, { "fine", 6 }, { "noise", 0 }, { "cutoff", 7 }, { "reso", 0 }, { "track", 5 }, { "envamt", 3 }, { "lfo3vcf", 0 },
         { "speed12", 5 }, { "depth12", 0 }, { "speed3", 4 }, { "depth3", 0 }, { "shape3", 0 }, { "wheel12", 1 }, { "wheel3", 0 },
         { "attack", 1 }, { "decay", 6 }, { "sustain", 7 }, { "release", 4 }, { "envto", 2 }, { "vellevel", 1 }, { "velattack", 0 }, { "bendrange", 2 },
-        { "second", 0 }, { "attack2", 1 }, { "decay2", 6 }, { "sustain2", 3 }, { "release2", 4 }, { "unison", 0 }, { "detune", 3 }, { "spread", 0 }, { "vintage", 2 },
+        { "second", 0 }, { "attack2", 1 }, { "decay2", 6 }, { "sustain2", 3 }, { "release2", 4 }, { "voices", 1 }, { "unison", 0 }, { "detune", 3 }, { "spread", 0 }, { "vintage", 2 },
         { "arp", 0 }, { "arprate", 3 }, { "arpoct", 0 }, { "arpgate", 50 }, { "hold", 0 }, { "volume", 0 }, { "echosync", 3 } };
     return v;
 }
@@ -28,7 +28,8 @@ const std::vector<Preset>& presets()
     using namespace fx;
     static const std::vector<Preset> p {
         { "Free", { { "volume", -2 } } },
-        { "Six Of One", { { "volume", -2.5f }, { "bfoot", 1 }, { "fine", 9 }, { "cutoff", 5.6f }, { "envamt", 4 }, { "attack", 5 }, { "decay", 7.5f }, { "sustain", 6 }, { "release", 7 }, { "spread", 6 } } },
+        { "Six Of One", { { "voices", 0 }, { "volume", -2.5f }, { "bfoot", 1 }, { "fine", 9 }, { "cutoff", 5.6f }, { "envamt", 4 }, { "attack", 5 }, { "decay", 7.5f }, { "sustain", 6 }, { "release", 7 }, { "spread", 6 } } },
+        { "Half A Dozen Of The Other", { { "volume", -4 }, { "unison", 1 }, { "detune", 5 }, { "fine", 9 }, { "cutoff", 5.6f }, { "envamt", 4 }, { "attack", 5 }, { "decay", 7.5f }, { "sustain", 6 }, { "release", 7 }, { "spread", 9 } } },
         { "Adriatic Brass", { { "fine", 7 }, { "cutoff", 4.4f }, { "envamt", 5.5f }, { "attack", 4.6f }, { "decay", 7 }, { "sustain", 6 }, { "release", 4.5f }, { "reso", 1 } } },
         { "Opening Night", { { "volume", -4 }, { "awave", both }, { "bwave", saw }, { "bfoot", 0 }, { "fine", 8 }, { "cutoff", 3.8f }, { "envamt", 6 }, { "attack", 5.4f }, { "decay", 8 }, { "sustain", 7 }, { "release", 6 }, { "spread", 5 } }, { { surf, { 5, 4, 5 }, { 0 } } } },
         { "Second Balcony", { { "volume", -5 }, { "awave", pulse }, { "bwave", pulse }, { "awidth", 2 }, { "bwidth", 3 }, { "apwm", 1 }, { "bpwm", 1 }, { "depth3", 5.5f }, { "speed3", 3.6f }, { "fine", 10 }, { "cutoff", 5.8f }, { "envamt", 2 }, { "attack", 7.6f }, { "decay", 8 }, { "sustain", 8 }, { "release", 8.4f }, { "spread", 8 } }, { { surf, { 6, 5, 5 }, { 0 } } } },
@@ -38,7 +39,7 @@ const std::vector<Preset>& presets()
         { "Cloakroom Keys", { { "volume", -1 }, { "awave", pulse }, { "awidth", 5 }, { "bwave", saw }, { "blevel", 5 }, { "cutoff", 5 }, { "envamt", 5 }, { "attack", 0 }, { "decay", 7.4f }, { "sustain", 1.5f }, { "release", 5 }, { "track", 8 } } },
         { "Tight Shoes Funk", { { "volume", 8 }, { "awave", both }, { "awidth", 4 }, { "bwave", off }, { "cutoff", 3.8f }, { "reso", 5.5f }, { "envamt", 6 }, { "attack", 0 }, { "decay", 5.4f }, { "sustain", 1 }, { "release", 3 } } },
         { "Orchestra Pit Bass", { { "volume", 6 }, { "afoot", 0 }, { "bfoot", 0 }, { "bwave", pulse }, { "fine", 5 }, { "cutoff", 3 }, { "reso", 3 }, { "envamt", 5 }, { "attack", 0 }, { "decay", 6 }, { "sustain", 3 }, { "release", 3 }, { "unison", 1 }, { "detune", 2 } } },
-        { "Fat Lady Sings", { { "volume", 7 }, { "unison", 3 }, { "detune", 6 }, { "bfoot", 0 }, { "cutoff", 5.6f }, { "reso", 2 }, { "envamt", 4 }, { "decay", 7 }, { "spread", 8 }, { "depth12", 1.2f } }, { { champ, { 5, 4, 5 } } } },
+        { "Fat Lady Sings", { { "volume", 7 }, { "unison", 4 }, { "detune", 6 }, { "bfoot", 0 }, { "cutoff", 5.6f }, { "reso", 2 }, { "envamt", 4 }, { "decay", 7 }, { "spread", 8 }, { "depth12", 1.2f } }, { { champ, { 5, 4, 5 } } } },
         { "Glass Slipper", { { "volume", 3 }, { "awave", pulse }, { "awidth", 7 }, { "afoot", 2 }, { "bwave", saw }, { "bfoot", 1 }, { "coarse", 7 }, { "blevel", 4 }, { "cutoff", 5 }, { "envamt", 5.5f }, { "attack", 0 }, { "decay", 7 }, { "sustain", 0 }, { "release", 7 }, { "track", 10 }, { "spread", 9 } }, { { champ, { 6, 4, 5 } }, { surf, { 5, 5, 6 }, { 0 } } } },
         { "Whistling Is Bad Luck", { { "volume", 5 }, { "awave", off }, { "bwave", off }, { "noise", 2.5f }, { "cutoff", 5 }, { "reso", 8.6f }, { "track", 10 }, { "envamt", 0 }, { "attack", 5 }, { "sustain", 10 }, { "release", 6 }, { "spread", 6 } }, { { champ, { 6, 5, 6 } } } },
         { "Six Little Steps", { { "volume", 8 }, { "arp", 1 }, { "arpoct", 1 }, { "awave", both }, { "bfoot", 0 }, { "cutoff", 4 }, { "reso", 4 }, { "envamt", 5 }, { "attack", 0 }, { "decay", 5.6f }, { "sustain", 2 }, { "release", 4.5f }, { "spread", 9 } }, { { champ, { 6, 5, 5 } } } },
@@ -88,7 +89,7 @@ AudioProcessorValueTreeState::ParameterLayout SixProcessor::createLayout()
     unit ("volume", "Volume", -40.0f, 12.0f, 0, 0.0f, "dB", 1);
     // ---- what it never had
     onoff ("second", "Filter Envelope", false); time ("attack2", "Filter Attack", 1); time ("decay2", "Filter Decay", 6); knob ("sustain2", "Filter Sustain", 3); time ("release2", "Filter Release", 4);
-    choice ("unison", "Unison", { "Off", "2", "3", "6" }, 0); knob ("detune", "Unison Detune", 3); knob ("spread", "Spread", 0); knob ("vintage", "Vintage", 2);
+    choice ("unison", "Unison", { "Off", "2", "3", "6", "12" }, 0); choice ("voices", "Voices", { "6", "12" }, 1); knob ("detune", "Unison Detune", 3); knob ("spread", "Spread", 0); knob ("vintage", "Vintage", 2);
     choice ("arp", "Arpeggiator", { "Off", "Up", "Down", "Up Down", "Random", "As Played" }, 0); choice ("arprate", "Arp Step", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3);
     choice ("arpoct", "Arp Octaves", { "1", "2", "3", "4" }, 0); unit ("arpgate", "Arp Gate", 10.0f, 100.0f, 0, 50.0f, "%", 0); onoff ("hold", "Arp Hold", false);
     onoff ("sync", "Host Sync", true); unit ("tempo", "Tempo", 40.0f, 300.0f, 0, 120.0f, "bpm", 1);
@@ -112,7 +113,7 @@ SixProcessor::SixProcessor()
     pE1 = { P ("attack"), P ("decay"), P ("sustain"), P ("release") }; pE2 = { P ("attack2"), P ("decay2"), P ("sustain2"), P ("release2") };
     pTune = P ("tune"); pCoarse = P ("coarse"); pFine = P ("fine"); pNoise = P ("noise"); pCut = P ("cutoff"); pRes = P ("reso"); pTrack = P ("track"); pAmt = P ("envamt"); pLfo3Vcf = P ("lfo3vcf");
     pSpeed12 = P ("speed12"); pDepth12 = P ("depth12"); pSpeed3 = P ("speed3"); pDepth3 = P ("depth3"); pShape3 = P ("shape3"); pWheel12 = P ("wheel12"); pWheel3 = P ("wheel3");
-    pEnvTo = P ("envto"); pVelLev = P ("vellevel"); pVelAtt = P ("velattack"); pBendRange = P ("bendrange"); pSecond = P ("second"); pUnison = P ("unison"); pDetune = P ("detune"); pSpread = P ("spread"); pVintage = P ("vintage");
+    pEnvTo = P ("envto"); pVelLev = P ("vellevel"); pVelAtt = P ("velattack"); pBendRange = P ("bendrange"); pSecond = P ("second"); pUnison = P ("unison"); pVoices = P ("voices"); pDetune = P ("detune"); pSpread = P ("spread"); pVintage = P ("vintage");
     pArp = P ("arp"); pArpRate = P ("arprate"); pArpOct = P ("arpoct"); pArpGate = P ("arpgate"); pHold = P ("hold"); pTempo = P ("tempo"); pSync = P ("sync"); pVol = P ("volume"); pLimit = P ("limiton");
     adv.bind (apvts); keys.reserve (128); latched.reserve (128);
     row.bind (apvts, *this); right.bind (apvts, *this);
@@ -209,13 +210,15 @@ void SixProcessor::readKnobs()
     want.tune = pTune->load(); want.coarse = pCoarse->load(); want.fine = 0.01 * pFine->load(); want.noise = k (pNoise); want.cutoff = k (pCut); want.reso = k (pRes); want.track = k (pTrack); want.envAmt = k (pAmt);
     want.lfo3Vcf = on (pLfo3Vcf); want.speed12 = k (pSpeed12); want.depth12 = k (pDepth12); want.speed3 = k (pSpeed3); want.depth3 = k (pDepth3); want.square3 = on (pShape3); want.wheel12 = on (pWheel12); want.wheel3 = on (pWheel3);
     want.envTo = (int) pEnvTo->load(); want.velLevel = on (pVelLev); want.velAttack = on (pVelAtt); want.bendRange = pBendRange->load(); want.second = on (pSecond);
-    static constexpr int voices[] { 1, 2, 3, 6 }; want.unison = voices[jlimit (0, 3, (int) pUnison->load())]; want.detune = k (pDetune); want.spread = k (pSpread); want.vintage = k (pVintage);
+    static constexpr int voices[] { 1, 2, 3, 6, 12 }; want.voices = pVoices->load() > 0.5f ? 12 : 6; want.unison = voices[jlimit (0, 4, (int) pUnison->load())]; want.detune = k (pDetune); want.spread = k (pSpread); want.vintage = k (pVintage);
 }
 
 void SixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals nd; const int total = buffer.getNumSamples(), outs = getTotalNumOutputChannels();
     keyboard.processNextMidiBuffer (midi, 0, total, true);
+
+    if (handMoved.exchange (false)) { sBend.setTargetValue (handBend.load()); sWheel.setTargetValue (handMod.load()); }
 
     // ---- the clock of the arpeggiator
     const bool sync = pSync->load() > 0.5f, arp = pArp->load() > 0.5f; double bpm = pTempo->load(), ppq = 0.0; bool host = false;
@@ -268,7 +271,7 @@ void SixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         }
     }
     for (; it != midi.cend(); ++it) handle ((*it).getMessage());
-    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
+    shownBend.store (sBend.getTargetValue()); shownMod.store (sWheel.getTargetValue()); adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
     for (int i = 0; i < decade::SixVoices::kVoices; ++i) lamps[(size_t) i].store (synth.level (i)); for (int i = 0; i < 3; ++i) lfoLamps[(size_t) i].store ((float) synth.lfoValue (i));
 }
 

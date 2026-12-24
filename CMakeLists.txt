@@ -608,7 +608,7 @@ juce_add_plugin(AcidBox
     VST3_CATEGORIES Instrument Synth)
 target_sources(AcidBox PRIVATE ${ACID_SOURCES})
 
-# ---- SIX: the Italian six voice polysynth of 1983 (an instrument: MIDI in)
+# ---- 2SIX: two of the Italian six voice polysynth of 1983 (an instrument: MIDI in)
 set(SIX_SOURCES
     ${SYNTH_FX_SOURCES}
     Source/six/SixProcessor.cpp
@@ -616,11 +616,11 @@ set(SIX_SOURCES
     Source/ui/Common.cpp)
 juce_add_plugin(Six
     COMPANY_NAME "Zurra"
-    BUNDLE_ID "com.casero.six"
+    BUNDLE_ID "com.casero.2six"
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Sx06
     FORMATS ${FORMATS}
-    PRODUCT_NAME "SIX"
+    PRODUCT_NAME "2SIX"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -1529,7 +1529,7 @@ if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderSix PRODUCT_NAME "RenderSix")
     target_sources(RenderSix PRIVATE tests/render_six.cpp ${SIX_SOURCES})
     target_compile_options(RenderSix PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderSix PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="SIX")
+    target_compile_definitions(RenderSix PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="2SIX")
     target_link_libraries(RenderSix PRIVATE SynthFxImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
