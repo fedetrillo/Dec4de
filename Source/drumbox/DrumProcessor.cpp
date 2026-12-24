@@ -12,7 +12,7 @@ const double kRateBeats[] { 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };      // 1/
 const double kConvRate[] { 0, 32000, 22050, 26040, 11025 }, kConvBits[] { 16, 16, 14, 12, 8 };
 const char* const kPartIds[] { "level", "pan", "tune", "decay", "filter", "cutoff", "reso", "env", "rate", "reverse" };
 const char* const kPadIds[] { "level", "penv", "prate", "slev", "stune", "sdec", "scut", "poly", "group", "out" };      // what a kit says of a pad, besides its waves. Which ones go through the pedals stays, as the pedals do
-String ownText (const char* t) { return *t == 0 ? String() : "@" + String (t); }
+String ownText (const char* t) { if (*t == '~') { const String n (t + 1); for (auto& m : drum::models()) if (n == m.name) return drum::synthKey (n, m.recipe); } return *t == 0 ? String() : "@" + String (t); }      // "~": one of SYNTH
 }
 
 AudioProcessorValueTreeState::ParameterLayout DrumProcessor::createLayout()
@@ -159,7 +159,7 @@ String DrumProcessor::bankText() const { StringArray t; for (int i = 0; i < drum
 void DrumProcessor::bankFrom (const String& text)
 {
     auto t = StringArray::fromTokens (text, "|", ""); if (t.size() != drum::kPatterns) return; std::array<drum::Pattern, drum::kPatterns> b; for (int i = 0; i < drum::kPatterns; ++i) b[(size_t) i] = drum::Pattern::fromText (t[i]);
-    { const SpinLock::ScopedLockType l (bankLock); bank = b; } ++bankVersion;
+    { const SpinLock::ScopedLockType l (bankLock); std::copy (b.begin(), b.end(), bank.begin()); } ++bankVersion;
 }
 void DrumProcessor::getStateInformation (MemoryBlock& mb)
 {
@@ -174,13 +174,19 @@ void DrumProcessor::setStateInformation (const void* data, int size)
         bankFrom (s["bank"].toString()); row.orderFrom (s["order"].toString()); keysFrom (s["waves"].toString()); put ("rec", 0); put ("wheel", 0);
     }
 }
-File DrumProcessor::exportMidi (int i) const
+std::vector<drum::Pattern> DrumProcessor::patternsOf (const drum::Clip& c, double speed, int most) const { return drum::patternsOf (c, speed, kRateBeats[(int) pRate->load()], 0.005 * pSwing->load(), most); }
+void DrumProcessor::audition (const std::vector<drum::Pattern>& p)
 {
-    const auto p = pattern (i); MidiMessageSequence seq; const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
+    if (p.empty() && trialCount.load() == 0) return; { const SpinLock::ScopedLockType l (bankLock); const int n = jmin (kTrials, (int) p.size()); for (int i = 0; i < n; ++i) bank[(size_t) (drum::kPatterns + i)] = p[(size_t) i]; trialCount = n; ++trialVersion; } ++bankVersion;
+}
+File DrumProcessor::exportMidi (int i) const { auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("TR31NT4 " + String (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"); writeMidi (i, f); return f; }
+bool DrumProcessor::writeMidi (int i, const File& file) const
+{
+    const auto p = pattern (i); MidiMessageSequence seq; seq.addEvent (MidiMessage::textMetaEvent (3, drum::kMidiMark), 0); const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
     for (int k = 0; k < drum::kPads; ++k) for (int n = 0; n < p.length; ++n) if (const auto& s = p.tracks[(size_t) k][(size_t) n]; s.on) for (int h = 0; h < s.hits; ++h)
     { const double on = jmax (0.0, step * (n + (n & 1 ? swing : 0.0) + 0.01 * s.shift + (double) h / s.hits)); seq.addEvent (MidiMessage::noteOn (10, drum::kFirstKey + k, (uint8) s.vel), on); seq.addEvent (MidiMessage::noteOff (10, drum::kFirstKey + k), on + 0.4 * step / s.hits); }
     seq.sort(); seq.updateMatchedPairs(); seq.addEvent (MidiMessage::endOfTrack(), jmax (p.length * step, seq.getEndTime())); MidiFile f; f.setTicksPerQuarterNote (480); f.addTrack (seq);
-    auto file = File::getSpecialLocation (File::tempDirectory).getChildFile ("TR31NT4 " + String (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"); file.deleteFile(); if (FileOutputStream o (file); o.openedOk()) f.writeTo (o); return file;
+    file.getParentDirectory().createDirectory(); file.deleteFile(); FileOutputStream o (file); return o.openedOk() && f.writeTo (o);
 }
 void DrumProcessor::handleAsyncUpdate()      // what the audio thread asked for
 {
@@ -224,13 +230,13 @@ void DrumProcessor::handle (const MidiMessage& m, int at)
     else if (m.isPitchWheel()) midiWheel = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
     else if (m.isAllSoundOff() || m.isAllNotesOff()) for (auto& v : voices) v.v.stop();
 }
-int DrumProcessor::chainLength (int first) const { int n = 0; for (int i = 0, c = (int) pChain->load(); i < c; ++i) n += liveBank[(size_t) ((first + i) % drum::kPatterns)].length; return jmax (1, n); }
+int DrumProcessor::chainLength (int first) const { int n = 0; if (first >= drum::kPatterns) { for (int i = 0; i < jmax (1, liveTrial); ++i) n += liveBank[(size_t) (drum::kPatterns + i)].length; return jmax (1, n); } for (int i = 0, c = (int) pChain->load(); i < c; ++i) n += liveBank[(size_t) ((first + i) % drum::kPatterns)].length; return jmax (1, n); }
 // which pattern and which of its steps a step of the song is. The chosen one waits for the end of the one that sounds
 void DrumProcessor::locate (int64 count, int& pat, int& index)
 {
     int first = playing; int total = chainLength (first); int64 at = count - cycleStart;
-    if (at < 0) { at %= total; if (at < 0) at += total; } else if (at >= total) { if (latched < 0) latched = wanted; first = latched; at -= total; total = chainLength (first); at %= total; }
-    pat = first; while (at >= liveBank[(size_t) pat].length) { at -= liveBank[(size_t) pat].length; pat = (pat + 1) % drum::kPatterns; } index = (int) at;
+    if (at < 0) { at %= total; if (at < 0) at += total; } else if (at >= total) { if (first < drum::kPatterns) { if (latched < 0) latched = wanted; first = latched; } at -= total; total = chainLength (first); at %= total; }
+    pat = first; while (at >= liveBank[(size_t) pat].length) { at -= liveBank[(size_t) pat].length; pat = first >= drum::kPatterns ? drum::kPatterns + (pat + 1 - drum::kPatterns) % jmax (1, liveTrial) : (pat + 1) % drum::kPatterns; } index = (int) at;
 }
 // the hits between two places of the song, in steps
 void DrumProcessor::gather (double from, double to, int at, int n)
@@ -250,7 +256,7 @@ void DrumProcessor::gather (double from, double to, int at, int n)
                 const float v = jlimit (0.02f, 1.0f, (float) s.vel / 127.0f * (feel > 0 ? (float) (1.0 + feel * 0.35 * (dice (11 + (uint32) h) - 0.5)) : 1.0f));
                 events.push_back ({ at + jlimit (0, n - 1, (int) ((when - from) * odds)), k, v, s, false });
                 // the wheel, held while it records, goes into what plays
-                if (pRec->load() > 0.5f && (wheelHeld.load() || std::abs (midiWheel) > 0.01f) && wheelTouches (k))
+                if (pRec->load() > 0.5f && liveTrial <= 0 && (wheelHeld.load() || std::abs (midiWheel) > 0.01f) && wheelTouches (k))
                 { auto w = s; const auto t = (size_t) pTarget->load(); w.bend[t] = (int8) jlimit (-100, 100, roundToInt (100.0 * wheelNow[t])); events.back().hit = w; write (pat, index, k, w); }
             }
         }
@@ -263,7 +269,7 @@ void DrumProcessor::write (int pat, int step, int k, const drum::Hit& h)
 void DrumProcessor::strike (const Event& e, double step)
 {
     const auto k = (size_t) e.pad; auto hit = e.hit;
-    if (e.byHand && pRec->load() > 0.5f && running.load())      // where it falls in the pattern
+    if (e.byHand && pRec->load() > 0.5f && running.load() && liveTrial <= 0)      // where it falls in the pattern
     {
         const double swing = 0.005 * pSwing->load(); int64 count = (int64) std::floor (step + 0.5); double off = step - (double) count - ((count & 1) ? swing : 0.0); if (off < -0.5) { --count; off = step - (double) count - ((count & 1) ? swing : 0.0); }
         if (count >= 0) { int pat = 0, index = 0; locate (count, pat, index); hit.shift = pQuant->load() > 0.5f ? (int8) 0 : (int8) jlimit (-50, 50, roundToInt (100.0 * off)); if (std::abs (wheelNow[(size_t) pTarget->load()]) > 0.01 && wheelTouches (e.pad)) hit.bend[(size_t) pTarget->load()] = (int8) jlimit (-100, 100, roundToInt (100.0 * wheelNow[(size_t) pTarget->load()])); write (pat, index, e.pad, hit); skip[k] = count; }
@@ -271,7 +277,7 @@ void DrumProcessor::strike (const Event& e, double step)
     ++strikes[k]; if (now[k].silent) return; const auto& w = live[k]; if (w[0] == nullptr && w[1] == nullptr) return;
     for (auto& v : voices) if (v.v.isLive() && ((v.pad == e.pad && ! now[k].poly) || (now[k].group > 0 && v.pad >= 0 && now[(size_t) v.pad].group == now[k].group))) v.v.stop();
     Voice* to = nullptr; for (auto& v : voices) { if (! v.v.isLive()) { to = &v; break; } if (to == nullptr || v.v.age > to->v.age) to = &v; }
-    auto view = [] (const drum::Wave::Ptr& p) { decade::DrumWave d; if (p == nullptr) return d; d.channels = p->channels(); d.length = p->length(); d.rate = p->rate; d.loops = p->loops; for (int c = 0; c < d.channels; ++c) d.data[c] = p->data.getReadPointer (c); return d; };
+    auto view = [] (const drum::Wave::Ptr& p) { decade::DrumWave d; if (p == nullptr) return d; d.channels = p->channels(); d.length = p->length(); d.rate = p->rate; d.loops = p->loops; if (p->synth) { d.synth = &p->recipe; return d; } for (int c = 0; c < d.channels; ++c) d.data[c] = p->data.getReadPointer (c); return d; };
     to->pad = e.pad; to->hit = e.byHand ? drum::Hit() : hit; to->w = w; to->v.start (view (w[0]), view (w[1]), e.vel, sr);
 }
 void DrumProcessor::readPads()
@@ -287,8 +293,8 @@ void DrumProcessor::readPads()
 
 void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
-    ScopedNoDenormals nd; const int total = buffer.getNumSamples(); buffer.clear();
-    if (bankVersion.load() != liveVersion) { const SpinLock::ScopedTryLockType l (bankLock); if (l.isLocked()) { liveVersion = bankVersion.load(); liveBank = bank; } }
+    bool turned = false; ScopedNoDenormals nd; const int total = buffer.getNumSamples(); buffer.clear();
+    if (bankVersion.load() != liveVersion) { const SpinLock::ScopedTryLockType l (bankLock); if (l.isLocked()) { liveVersion = bankVersion.load(); liveBank = bank; liveTrial = trialCount.load(); if (trialVersion != liveTrialVersion) { liveTrialVersion = trialVersion; turned = true; } } }
     if (waveVersion.load() != liveWaves) { const SpinLock::ScopedTryLockType l (waveLock); if (l.isLocked()) { liveWaves = waveVersion.load(); live = shared; } }
     if (const int p = (int) pPattern->load(); p != lastPattern) { lastPattern = p; if (askedByKey.load() < 0) wanted = p; }
     readPads();
@@ -305,12 +311,14 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         hostWas = plays; if (sync) { if (auto b = pos->getBpm()) bpm = jlimit (20.0, 400.0, *b); if (auto q = pos->getPpqPosition()) { ppq = *q; host = plays; } }
     }
     if (pRun->load() <= 0.5f) runHeld = false;
-    const double beats = kRateBeats[(int) pRate->load()], perSample = bpm / 60.0 / sr / beats; const bool runs = host || (pRun->load() > 0.5f && ! runHeld);      // perSample: steps
+    const double beats = kRateBeats[(int) pRate->load()], perSample = bpm / 60.0 / sr / beats; const bool plays = host || (pRun->load() > 0.5f && ! runHeld), runs = plays || liveTrial > 0;      // perSample: steps
+    if (turned && ! plays) wasRunning = false;      // heard by itself, a clip starts at its start
     if (runs && ! wasRunning) freeBeat = 0.0;
     const double begin = host ? ppq / beats : freeBeat;
-    if (runs && (! wasRunning || std::abs (begin - doneTo) > 0.05)) { doneTo = begin; playing = wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (begin + 1.0e-6) / len) * len; skip.fill (std::numeric_limits<int64>::min()); }      // it starts, or the song jumped
-    if (! runs && wasRunning) nowStep.store (-1);
-    wasRunning = runs; running.store (runs);
+    if (runs && (! wasRunning || std::abs (begin - doneTo) > 0.05)) { doneTo = begin; playing = liveTrial > 0 ? drum::kPatterns : wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (begin + 1.0e-6) / len) * len; skip.fill (std::numeric_limits<int64>::min()); }      // it starts, or the song jumped
+    else if (runs && turned) { playing = liveTrial > 0 ? drum::kPatterns : wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (doneTo + 1.0e-6) / len) * len; skip.fill (std::numeric_limits<int64>::min()); }      // over what plays, in its time
+    if (! runs) nowStep.store (-1);
+    wasRunning = runs; running.store (plays);
 
     sVol.setTargetValue (pVol->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVol->load())); const bool limit = pLimit->load() > 0.5f; adv.update(); const int factor = (int) os->getOversamplingFactor(); const int conv = (int) pConv->load();
     AudioBuffer<float> mainOut = getBusBuffer (buffer, false, 0); std::array<float*, 2 * kOuts> outPtr {}; for (int b = 0; b < kOuts; ++b) if (b + 1 < getBusCount (false) && getBus (false, b + 1)->isEnabled()) { auto o = getBusBuffer (buffer, false, b + 1); if (o.getNumChannels() == 2) { outPtr[(size_t) (2 * b)] = o.getWritePointer (0); outPtr[(size_t) (2 * b + 1)] = o.getWritePointer (1); } }
@@ -327,8 +335,8 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         if (runs)
         {
             from = doneTo; const double to = begin + (start + n) * perSample; int len = chainLength (playing);
-            while (from >= (double) (cycleStart + len) - 1.0e-9) { cycleStart += len; playing = latched >= 0 ? latched : wanted; latched = -1; len = chainLength (playing); }
-            if (wanted != playing && latched < 0 && from - (double) cycleStart < 0.5) playing = wanted;      // a change drawn on the bar line may come a hair late: it still goes in
+            while (from >= (double) (cycleStart + len) - 1.0e-9) { cycleStart += len; if (liveTrial <= 0) playing = latched >= 0 ? latched : wanted; latched = -1; len = chainLength (playing); }
+            if (liveTrial <= 0 && wanted != playing && latched < 0 && from - (double) cycleStart < 0.5) playing = wanted;      // a change drawn on the bar line may come a hair late: it still goes in
             int pat = 0, index = 0; locate ((int64) std::floor (from + 1.0e-6), pat, index); nowStep.store (index); nowPattern.store (pat);
             if (to > from) { gather (from, to, 0, n); doneTo = to; }
         }

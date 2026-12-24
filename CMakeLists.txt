@@ -664,6 +664,8 @@ set(DRUM_SOURCES
     Source/drumbox/DrumProcessor.cpp
     Source/drumbox/DrumEditor.cpp
     Source/drumbox/DrumGrid.cpp
+    Source/drumbox/DrumBrowser.cpp
+    Source/drumbox/Clips.cpp
     Source/drumbox/Waves.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)

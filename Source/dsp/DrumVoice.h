@@ -1,13 +1,14 @@
 #pragma once
-// DrumVoice.h - one hit of TR31NT4: up to two waves at once, each with its own level, pitch, place, decay and filter with an envelope,
+// DrumVoice.h - one hit of TR31NT4: up to two waves at once, or a synth (DrumSynth) in the place of any of them, each with its own level, pitch, place, decay and filter with an envelope,
 // and a pitch envelope for both. How hard it was hit reaches all of it, and so does the wheel, while it sounds.
+#include "DrumSynth.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace decade
 {
-struct DrumWave { const float* data[2] {}; int channels = 0, length = 0; double rate = 48000.0; bool loops = false; };
+struct DrumWave { const float* data[2] {}; int channels = 0, length = 0; double rate = 48000.0; bool loops = false; const DrumRecipe* synth = nullptr; };
 
 class DrumVoice
 {
@@ -20,7 +21,7 @@ public:
     void start (const DrumWave& a, const DrumWave& b, double velocity, double hostRate)
     {
         fs = hostRate; vel = velocity; choke = 1; choking = false; live = false; age = 0; const DrumWave* w[] { &a, &b };
-        for (int k = 0; k < 2; ++k) { auto& p = play[(size_t) k]; p = {}; p.wave = *w[k]; p.on = p.wave.length > 1; live = live || p.on; }
+        for (int k = 0; k < 2; ++k) { auto& p = play[(size_t) k]; p = {}; p.wave = *w[k]; p.on = p.wave.length > 1 || p.wave.synth != nullptr; if (p.wave.synth != nullptr) p.synth.start (*p.wave.synth, fs, vel, ++hits); live = live || p.on; }
         count = 0;
     }
     bool isLive() const { return live; } void stop() { choking = true; } bool isStopping() const { return choking; } long long age = 0;
@@ -44,7 +45,7 @@ public:
     static double decaySeconds (double d) { return 0.012 * std::pow (260.0, d); }                       // 0..1: 12 ms to 3 s
 private:
     static constexpr int kEvery = 16;
-    struct Play { DrumWave wave; double pos = 0, amp = 1, gl = -1, gr = -1, last = -1; bool on = false; double s1[2][2] {}, s2[2][2] {}; };
+    struct Play { DrumWave wave; double pos = 0, amp = 1, gl = -1, gr = -1, last = -1; bool on = false; DrumSynth synth; double s1[2][2] {}, s2[2][2] {}; };
     double gainOf (double to) const { const double v = std::max (0.02, vel); return to >= 0 ? std::pow (v / 0.79, 2.4 * to) : std::pow ((1.03 - v) / 0.24, -1.2 * to); }
 
     void run (Play& p, const Params& q, const Part& a, const Bend& b, int k, double t, double h, double strength, float* l, float* r, int n)
@@ -64,11 +65,12 @@ private:
             const double hz = std::min (0.45 * fs, cutoffHz (std::clamp (c, 0.0, 1.0))); p.last = p.last < 0 ? hz : p.last + 0.5 * (hz - p.last);
             f1 = std::tan (3.14159265359 * p.last / fs); k1 = (twice ? 1.35 : 1.41421356) * std::pow (0.045, a.reso); a1 = 1.0 / (1.0 + f1 * (f1 + k1));
         }
-        const int two = w.channels > 1 ? 2 : 1; const double tame = cuts ? 1.0 / (1.0 + 0.9 * a.reso) : 1.0;
+        double made[kEvery]; if (w.synth != nullptr) { if (! p.synth.isLive()) { p.on = false; return; } p.synth.process (made, n, std::clamp (semis, -72.0, 72.0)); }
+        const int two = w.channels > 1 && w.synth == nullptr ? 2 : 1; const double tame = cuts ? 1.0 / (1.0 + 0.9 * a.reso) : 1.0;
         for (int i = 0; i < n; ++i)
         {
-            if (! w.loops && p.pos >= w.length) { p.on = false; return; }
-            double x[2]; for (int c = 0; c < two; ++c) x[c] = read (w, c, p.pos, a.reverse) * p.amp * tame;
+            if (w.synth == nullptr && ! w.loops && p.pos >= w.length) { p.on = false; return; }
+            double x[2]; for (int c = 0; c < two; ++c) x[c] = (w.synth != nullptr ? made[i] : read (w, c, p.pos, a.reverse)) * p.amp * tame;
             if (cuts) for (int c = 0; c < two; ++c)
             {
                 for (int s = 0; s <= (twice ? 1 : 0); ++s)
@@ -88,7 +90,7 @@ private:
         auto at = [&] (int k) -> double { if (w.loops) k = (k + n) % n; else if (k < 0 || k >= n) return 0.0; return d[reverse ? n - 1 - k : k]; };
         const double y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2), c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2); return ((c3 * f + c2) * f + c1) * f + y1;
     }
-    std::array<Play, 2> play; double fs = 48000.0, vel = 0.79, choke = 1; int count = 0; bool live = false, choking = false;
+    std::array<Play, 2> play; double fs = 48000.0, vel = 0.79, choke = 1; int count = 0; unsigned hits = 0; bool live = false, choking = false;
 };
 
 // what the mix goes through at the end: fewer times a second, and fewer steps

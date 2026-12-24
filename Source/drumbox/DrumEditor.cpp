@@ -39,15 +39,59 @@ void LcdField::mouseUp (const MouseEvent& e)
 }
 void LcdField::mouseDoubleClick (const MouseEvent&) { if (stepped) return; auto& q = param(); q.beginChangeGesture(); q.setValueNotifyingHost (q.getDefaultValue()); q.endChangeGesture(); refresh(); }
 
+// ---- SYNTH
+namespace
+{
+using Recipe = decade::DrumRecipe;
+const std::pair<const char*, const char*> kSynthKnobs[] { { "SHAPE", "What the tone is made of. TWIN: the two notes of a drum head. METAL: six squares out of tune, for hats and cymbals" }, { "TONE", "The pitch it falls to" }, { "DROP", "How far above it starts, in semitones. Below zero, it rises" }, { "FALL", "How long it takes to fall" }, { "BODY", "How long the tone lasts" }, { "DRIVE", "It squeezes and dirties all of it" },
+    { "FM", "Another tone that bends this one: bells, iron, dirt. The harder the hit, the more" }, { "RATIO", "The pitch of that other tone, in times of this one" }, { "NOISE", "From only tone to only noise" }, { "COLOUR", "To the left the noise gets dark, to the right thin" }, { "TAIL", "How long the noise lasts" }, { "CLICK", "The knock at the start. The harder the hit, the more" } };
+}
+SynthField::SynthField (DrumProcessor& p, int w, int k) : proc (p), part (w), knob (k) { setTooltip (kSynthKnobs[k].second); setMouseCursor (k == Recipe::shape ? MouseCursor::PointingHandCursor : MouseCursor::UpDownResizeCursor); }
+int SynthField::now() const { return drum::recipeOf (proc.waveKey (proc.pad.load(), part)).v[(size_t) knob]; }
+String SynthField::textOf (int k, int v)
+{
+    static const char* const shapes[] { "SINE", "TRI", "SAW", "SQR", "TWIN", "METAL" };
+    switch (k)
+    {
+        case Recipe::shape: return shapes[jlimit (0, 5, v)];
+        case Recipe::tone: { const double hz = Recipe::hertz (v); return hz < 1000 ? String (roundToInt (hz)) : String (hz / 1000, 1) + "K"; }
+        case Recipe::drop: return (v > 0 ? "+" : "") + String (v);
+        case Recipe::ratio: { const double q = Recipe::ratioOf (v); return "x" + String (q, std::abs (q - std::round (q)) < 0.01 ? 0 : 1); }
+        case Recipe::colour: return v == 50 ? String ("FULL") : (v < 50 ? "LP" : "HP") + String (2 * std::abs (v - 50));
+        default: return String (0.1 * v, 1);
+    }
+}
+void SynthField::refresh() { const auto key = proc.waveKey (proc.pad.load(), part); setVisible (drum::isSynth (key)); if (! isVisible()) return; if (auto t = textOf (knob, now()); t != shown) { shown = t; repaint(); } }
+void SynthField::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f); const bool hot = isMouseOverOrDragging(); if (hot) { g.setColour (kLcd); g.fillRoundedRectangle (r, 3.0f); }
+    const auto ink = hot ? Colour (0xffc6e04e) : kLcd; g.setColour (ink.withMultipliedAlpha (0.78f)); g.setFont (bold (9.0f)); g.drawText (kSynthKnobs[knob].first, r.withHeight (13), Justification::centred, false); g.setColour (ink); g.setFont (bold (13.5f)); g.drawText (shown, r.withTrimmedTop (12), Justification::centred, false);
+}
+void SynthField::set (int v, bool sounds)
+{
+    const int k = proc.pad.load(); const auto key = proc.waveKey (k, part); if (! drum::isSynth (key)) return; auto r = drum::recipeOf (key); v = jlimit (Recipe::least (knob), Recipe::most (knob), v); if (r.v[(size_t) knob] == v) return;
+    r.v[(size_t) knob] = v; proc.setWave (k, part, drum::synthKey (drum::Library::nameOf (key), r)); if (sounds && ! proc.running.load()) proc.tap (k, 0.8f); refresh();
+}
+void SynthField::mouseDown (const MouseEvent&) { start = now(); moved = false; }
+void SynthField::mouseDrag (const MouseEvent& e) { if (knob == Recipe::shape || (! moved && e.getDistanceFromDragStart() < 3)) return; moved = true; const int span = Recipe::most (knob) - Recipe::least (knob); set (start + roundToInt ((e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) * span / (e.mods.isShiftDown() ? 900.0 : 200.0)), false); }
+void SynthField::mouseUp (const MouseEvent& e)
+{
+    if (moved) { if (! proc.running.load()) proc.tap (proc.pad.load(), 0.8f); return; } if (knob != Recipe::shape || ! e.mouseWasClicked()) return;
+    PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); static const char* const names[] { "Sine", "Triangle", "Saw", "Square", "Twin", "Metal" }; for (int i = 0; i < 6; ++i) m.addItem (i + 1, names[i], true, i == now());
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (getTopLevelComponent()), [safe = SafePointer<SynthField> (this)] (int r) { if (safe && r > 0) safe->set (r - 1, true); });
+}
+void SynthField::mouseDoubleClick (const MouseEvent&) { if (knob == Recipe::shape) return; const auto* m = drum::modelOf (proc.waveKey (proc.pad.load(), part)); set (m != nullptr ? m->recipe.v[(size_t) knob] : Recipe().v[(size_t) knob], true); }
+
 DrumLcd::DrumLcd (DrumProcessor& p) : proc (p)
 {
+    for (int w = 0; w < 2; ++w) for (int i = 0; i < Recipe::kKnobs; ++i) { auto* f = synth.add (new SynthField (proc, w, i)); f->setBounds (column (w).getX() + 2 + 50 * (i % 6), column (w).getY() + 96 + 35 * (i / 6), 50, 33); addChildComponent (f); }
     auto add = [this] (Rectangle<int> r, const String& what, const String& name, const String& tip) -> LcdField& { auto* f = fields.add (new LcdField (proc, what, name, tip)); f->setBounds (r); addAndMakeVisible (f); return *f; };
     const std::tuple<const char*, const char*, const char*> items[] { { "level", "LEVEL", "How loud this wave is" }, { "tune", "PITCH", "In semitones; Shift for fine" }, { "decay", "DECAY", "How long it lasts. At 10, all of it" }, { "pan", "PAN", "Left or right" }, { "reverse", "REVERSE", "From its end to its beginning" },
         { "filter", "FILTER", "Low pass or high pass, 12 or 24 dB per octave" }, { "cutoff", "CUTOFF", "Where the filter cuts" }, { "reso", "RESON", "Resonance" }, { "env", "ENV", "How far each hit opens the filter, or shuts it" }, { "rate", "RATE", "How fast the filter comes back: at 0 it stays there" } };
     for (int w = 0; w < 2; ++w) for (int i = 0; i < 10; ++i)
     {
         const auto c = column (w); const String x = w == 0 ? "a_" : "b_"; auto& f = add ({ c.getX() + 61 * (i % 5), c.getY() + 172 + 38 * (i / 5), 60, 34 }, x + std::get<0> (items[i]), std::get<1> (items[i]), std::get<2> (items[i]));
-        f.asleep = [this, w, i, x] { return proc.waveKey (proc.pad.load(), w).isEmpty() || (i > 5 && proc.apvts.getRawParameterValue (DrumProcessor::padId (proc.pad.load(), x + "filter"))->load() < 0.5f); };
+        f.asleep = [this, w, i, x] { return proc.waveKey (proc.pad.load(), w).isEmpty() || (i == 4 && drum::isSynth (proc.waveKey (proc.pad.load(), w))) || (i > 5 && proc.apvts.getRawParameterValue (DrumProcessor::padId (proc.pad.load(), x + "filter"))->load() < 0.5f); };
     }
     const std::tuple<const char*, const char*, const char*> own[] { { "level", "LEVEL", "How loud the pad is" }, { "out", "OUTPUT", "Its own output in the DAW, or the mix" }, { "fx", "PEDALS", "How much of it goes through the row of pedals" }, { "poly", "POLY", "Its hits sound over one another, or each cuts the one before" }, { "group", "GROUP", "Pads of the same group cut each other: a closed hat and an open one" }, { "penv", "PITCH ENV", "The pitch starts higher, or lower, and comes back" }, { "prate", "RATE", "How fast the pitch comes back" },
         { "slev", "> LEVEL", "How much louder a hard hit is" }, { "stune", "> PITCH", "How much higher a hard hit is" }, { "sdec", "> DECAY", "How much longer a hard hit is" }, { "scut", "> FILTER", "How much a hard hit opens the filter" } };
@@ -58,17 +102,18 @@ DrumLcd::DrumLcd (DrumProcessor& p) : proc (p)
 }
 void DrumLcd::refresh()
 {
-    for (auto* f : fields) f->refresh(); String s; const int k = proc.pad.load(); for (auto* id : { "a_decay", "b_decay", "a_reverse", "b_reverse", "a_level", "b_level", "a_filter", "b_filter", "a_cutoff", "b_cutoff", "a_reso", "b_reso" }) s << proc.apvts.getRawParameterValue (DrumProcessor::padId (k, id))->load() << ' ';
+    for (auto* f : fields) f->refresh(); for (auto* f : synth) f->refresh(); String s; const int k = proc.pad.load(); for (auto* id : { "a_decay", "b_decay", "a_reverse", "b_reverse", "a_level", "b_level", "a_filter", "b_filter", "a_cutoff", "b_cutoff", "a_reso", "b_reso" }) s << proc.apvts.getRawParameterValue (DrumProcessor::padId (k, id))->load() << ' ';
     s << (int) proc.apvts.getRawParameterValue ("target")->load() << (Time::getMillisecondCounter() < noteUntil ? 1 : 0); const int v = proc.soundVersion.load(); if (k != shownPad || v != shownSound || s != shape) { shownPad = k; shownSound = v; shape = s; repaint(); }
 }
 // of a wave's header: 0 back, 1 its name, 2 on; 10 more for the second
-int DrumLcd::hotAt (Point<int> p) const { const int w = partAt (p); if (w < 0) return -1; const auto q = p - column (w).getPosition(); if (q.y > 24) return q.y < 168 ? 10 * w + 1 : -1; return 10 * w + (q.x < 26 ? 0 : q.x > column (w).getWidth() - 26 ? 2 : 1); }
+int DrumLcd::hotAt (Point<int> p) const { const int w = partAt (p); if (w < 0) return -1; const auto q = p - column (w).getPosition(); if (q.y > 24) return q.y < (drum::isSynth (proc.waveKey (proc.pad.load(), w)) ? 94 : 168) ? 10 * w + 1 : -1; return 10 * w + (q.x < 26 ? 0 : q.x > column (w).getWidth() - 26 ? 2 : 1); }
 void DrumLcd::mouseMove (const MouseEvent& e) { const int h = hotAt (e.getPosition()); if (std::exchange (over, h) != h) repaint(); setMouseCursor (h >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor); setTooltip (h < 0 ? "" : h % 10 == 1 ? "Click for every sound, or drop a file here" : "The one next to it, in its folder"); }
 void DrumLcd::mouseDown (const MouseEvent& e) { const int h = hotAt (e.getPosition()); if (h < 0) return; if (h % 10 == 1) waveMenu (h / 10); else step (h / 10, h % 10 - 1); }
 void DrumLcd::step (int w, int by)
 {
     const int k = proc.pad.load(); const auto now = proc.waveKey (k, w); StringArray list; int at = 0;
     if (now.isEmpty() || now.startsWithChar ('@')) { for (auto& b : drum::builtins()) list.add ("@" + String (b.name)); at = now.isEmpty() ? (by > 0 ? -1 : 0) : list.indexOf (now); }
+    else if (drum::isSynth (now)) { for (auto& m : drum::models()) list.add (drum::synthKey (m.name, m.recipe)); const auto* m = drum::modelOf (now); at = m != nullptr ? (int) (m - drum::models().data()) : 0; }
     else { const auto dir = now.upToLastOccurrenceOf ("/", true, false); for (auto& f : proc.library.files()) if (f.path.upToLastOccurrenceOf ("/", true, false) == dir) list.add (f.path); at = list.indexOf (now); }
     if (list.isEmpty()) return; proc.setWave (k, w, list[(at + by + list.size()) % list.size()]); if (! proc.running.load()) proc.tap (k, 0.8f); refresh();
 }
@@ -78,6 +123,7 @@ void DrumLcd::waveMenu (int w)
     m.addItem (1, "Nothing", now.isNotEmpty()); m.addItem (2, "Open a file..."); m.addSeparator();
     std::map<String, PopupMenu> dirs; std::vector<String> order; for (auto& f : proc.library.files()) { const auto dir = f.path.upToLastOccurrenceOf ("/", false, false); if (dirs.find (dir) == dirs.end()) order.push_back (dir); auto& d = dirs[dir]; if (d.getNumItems() < 500) item (d, f.path, proc.library.labelOf (f.path) + (proc.library.labelOf (f.path) != drum::Library::nameOf (f.path) ? "   (" + drum::Library::nameOf (f.path) + ")" : String())); }
     if (order.empty()) m.addItem (3, "Your folder of sounds..."); else { m.addSectionHeader (proc.library.folder().getFileName()); for (auto& d : order) m.addSubMenu (d.isEmpty() ? proc.library.folder().getFileName() : d, dirs[d]); }
+    { m.addSectionHeader ("SYNTH"); StringArray gs; for (auto& b : drum::models()) gs.addIfNotAlreadyThere (b.group); for (auto& gr : gs) { PopupMenu s; for (auto& b : drum::models()) if (gr == b.group) { keys->add (drum::synthKey (b.name, b.recipe)); s.addItem (100 + keys->size() - 1, b.name, true, drum::isSynth (now) && drum::Library::nameOf (now) == b.name); } m.addSubMenu (gr, s); } }
     m.addSectionHeader ("MADE BY TR31NT4"); StringArray groups; for (auto& b : drum::builtins()) groups.addIfNotAlreadyThere (b.group); for (auto& gr : groups) { PopupMenu s; for (auto& b : drum::builtins()) if (gr == b.group) item (s, "@" + String (b.name), b.name); m.addSubMenu (gr, s); }
     m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (column (w).withHeight (24))).withParentComponent (getTopLevelComponent()), [safe = SafePointer<DrumLcd> (this), keys, k, w] (int r)
     {
@@ -96,8 +142,8 @@ void DrumLcd::paint (Graphics& g)
         const auto c = column (w); const auto wave = proc.wave (k, w); const auto key = proc.waveKey (k, w); const String x = w == 0 ? "a_" : "b_"; g.setColour (kLcd.withAlpha (0.45f)); g.drawRect (c.withTrimmedBottom (4), 1);
         const auto head = c.withHeight (24); if (over >= 0 && over / 10 == w) { const int h = over % 10; g.setColour (kLcd.withAlpha (0.18f)); g.fillRect (h == 0 ? head.withWidth (26) : h == 2 ? head.withTrimmedLeft (head.getWidth() - 26) : head.reduced (26, 0)); }
         g.setColour (kLcd); for (int d : { -1, 1 }) { const float ax = d < 0 ? (float) head.getX() + 13 : (float) head.getRight() - 13, ay = (float) head.getCentreY(); Path t; t.addTriangle (ax + 4.0f * (float) d, ay, ax - 3.0f * (float) d, ay - 5, ax - 3.0f * (float) d, ay + 5); g.fillPath (t); }
-        g.setFont (bold (15.0f)); g.drawText ((wave != nullptr ? proc.library.labelOf (key) : key.isEmpty() ? String ("WAVE ") + String (w + 1) + ": NOTHING" : "MISSING: " + drum::Library::nameOf (key)).toUpperCase(), head.reduced (28, 0), Justification::centred, true);
-        const auto plot = c.withTrimmedTop (26).withHeight (92).reduced (8, 2).toFloat(); g.setColour (kLcd.withAlpha (0.25f)); g.fillRect (plot.withY (plot.getCentreY()).withHeight (1));
+        g.setFont (bold (15.0f)); const bool made = drum::isSynth (key); g.drawText ((wave != nullptr ? String (made ? "SYNTH: " : "") + proc.library.labelOf (key) : key.isEmpty() ? String ("WAVE ") + String (w + 1) + ": NOTHING" : "MISSING: " + drum::Library::nameOf (key)).toUpperCase(), head.reduced (28, 0), Justification::centred, true);
+        const auto plot = c.withTrimmedTop (26).withHeight (made ? 68 : 92).reduced (8, 2).toFloat(); g.setColour (kLcd.withAlpha (0.25f)); g.fillRect (plot.withY (plot.getCentreY()).withHeight (1));
         const auto low = c.withTrimmedTop (122).withHeight (44).reduced (8, 0).toFloat();
         if (wave != nullptr && wave->length() > 1)
         {
@@ -110,6 +156,7 @@ void DrumLcd::paint (Graphics& g)
                 const float half = plot.getHeight() * 0.5f, yb = plot.getCentreY() - (float) e * b * half - 0.5f; lo.push_back (plot.getCentreY() - (float) e * a * half + 0.5f); if (i == 0) body.startNewSubPath (plot.getX(), yb); else body.lineTo (plot.getX() + (float) i, yb);
             }
             for (int i = px; --i >= 0;) body.lineTo (plot.getX() + (float) i, lo[(size_t) i]); body.closeSubPath(); g.setColour (kLcd); g.fillPath (body);
+            if (made) continue;      // its own settings take that place
             // what the filter lets through
             const int type = (int) val (x + "filter"); const double fc = decade::DrumVoice::cutoffHz (val (x + "cutoff") * 0.1), q = 1.0 / ((type == 2 || type == 4 ? 1.35 : 1.41421) * std::pow (0.045, val (x + "reso") * 0.1)); Path f;
             for (int i = 0; i < (int) low.getWidth(); ++i)
@@ -189,7 +236,7 @@ void DrumWindow::field (Rectangle<int> r, const char* id, const char* name, cons
 void DrumWindow::choose (const String& id, int i) { auto& q = par (id); q.beginChangeGesture(); q.setValueNotifyingHost (q.convertTo0to1 ((float) i)); q.endChangeGesture(); refresh(); }
 
 // ------------------------------------------------------------------ the window
-DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), lcd (p), pedals (p.apvts, p.row, kGreen), wheel (*this), proc (p), advPanel (p.apvts, p.adv, p.limitGR)
+DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), pedals (p.apvts, p.row, kGreen), wheel (*this), proc (p), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf); getProperties().set ("accent", kGreen.toString()); face = picture ("face_jpg"); screen = picture ("screen_jpg"); board.setInterceptsMouseClicks (false, true);
     for (Component* c : std::initializer_list<Component*> { &board, &kits, &compare, &stepsButton, &pedals.toggleButton, &advButton, &sizeBtn, &lcd, &wheel }) addAndMakeVisible (c); addChildComponent (advPanel); advPanel.setWaveView (true);
@@ -231,6 +278,13 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), lcd (p), pedals (p.apvts, 
     const std::tuple<const char*, const char*, std::function<void()>> acts[] { { "UNDO", "Undo the last change to a pattern", [this] { grid.undo(); } }, { "REDO", "Redo it", [this] { grid.redo(); } }, { "COPY", "Copy this pattern", [this] { grid.copy(); } }, { "PASTE", "Paste it into the one on the screen", [this] { grid.paste(); } }, { "DOUBLE", "Twice as long: the second half repeats the first", [this] { grid.twice(); } }, { "CLEAR PAD", "Take away the hits of the chosen pad", [this] { grid.clear (true); } }, { "CLEAR ALL", "Empty the pattern. UNDO brings it back", [this] { grid.clear (false); } }, { "DRAG MIDI", "Drag it to a track of your DAW: the pattern as MIDI", {} } };
     for (int i = 0; i < 8; ++i) { auto& k = soft ({ gx + (int) DrumGrid::kLeft + 92 * i, 24, 86, 25 }, std::get<0> (acts[i]), std::get<1> (acts[i]), std::get<2> (acts[i])); if (i == 7) k.dragOut = [this] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportMidi (proc.chosen()).getFullPathName() }, false, this); }; }
 
+    soft ({ gx + (int) DrumGrid::kLeft + 92 * 8 + 8, 24, 108, 25 }, "BROWSE", "Patterns to choose from: your MIDI files, and the ones it brings. Point at one and it sounds", [this] { setBrowsing (! browser.isVisible()); }).lit = [this] { return browser.isVisible(); };
+    soft ({ gx + (int) DrumGrid::kLeft + 92 * 8 + 122, 24, 108, 25 }, "SAVE MIDI", "Keep this pattern as a MIDI file, in your folder of patterns: BROWSE shows it from then on", [this]
+    {
+        const int i = proc.chosen(); auto dir = browser.shelf.folder(); if (! dir.isDirectory()) { dir = browser.fallback(); dir.createDirectory(); } chooser = std::make_unique<FileChooser> ("Save the pattern", dir.getChildFile (String ("Pattern ") + (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"), "*.mid");
+        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [safe = SafePointer<DrumWindow> (this), i] (const FileChooser& c) { if (! safe || c.getResult() == File()) return; safe->lcd.say (safe->proc.writeMidi (i, c.getResult().withFileExtension ("mid")) ? "PATTERN SAVED" : "IT COULD NOT BE SAVED THERE"); if (safe->browser.isVisible()) safe->browser.visibilityChanged(); });
+    });
+    browser.setBounds (gx, 54, 1412 - gx, DrumGrid::kTall - 2); browser.say = [this] (const String& t) { lcd.say (t); }; browser.onLoad = [this] (const std::vector<drum::Pattern>& q, const String& n) { loadClip (q, n); }; board.addChildComponent (browser);
     addAndMakeVisible (targets); addAndMakeVisible (pedals); if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
 }
 void DrumWindow::lay()
@@ -240,8 +294,13 @@ void DrumWindow::lay()
     for (auto [b, open] : { std::pair { &stepsButton, stepsOpen }, std::pair { &advButton, advOpen } }) { b->getProperties().set ("active", open); b->repaint(); }
     if (y != getHeight()) { setSize (kW, y); if (changedSize) changedSize(); } repaint();
 }
+void DrumWindow::setBrowsing (bool o) { grid.setVisible (! o); browser.setVisible (o); board.repaint(); }
+void DrumWindow::loadClip (const std::vector<drum::Pattern>& q, const String& name)
+{
+    const int from = proc.chosen(), n = jmin ((int) q.size(), drum::kPatterns - from); auto say = [] (int i) { return String (i < 8 ? "A" : "B") + String (i % 8 + 1); }; grid.load (q); lcd.say (name.toUpperCase() + " IS IN " + say (from) + (n > 1 ? " TO " + say (from + n - 1) : String())); refresh();
+}
 void DrumWindow::setAdvanced (bool o) { advOpen = o; lay(); }
-void DrumWindow::setSteps (bool o) { stepsOpen = o; proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
+void DrumWindow::setSteps (bool o) { stepsOpen = o; if (! o) setBrowsing (false); proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
 void DrumWindow::resized()
 {
     auto h = Rectangle<int> (0, 0, kW, kHead).reduced (14, 8); h.removeFromLeft (126);
@@ -250,7 +309,7 @@ void DrumWindow::resized()
 }
 void DrumWindow::refresh()
 {
-    grid.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
+    grid.refresh(); browser.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
     for (auto& l : lamps) if (const bool b = l.on(); b != l.lit) { l.lit = b; repaint (Rectangle<int> (40, 40).withCentre (l.at.toInt().translated (0, kHead))); }
     for (auto* q : pads) { const int n = proc.strikes[(size_t) q->k].load(); const float was = q->glow; q->glow = n != std::exchange (q->seen, n) ? 1.0f : q->glow < 0.02f ? 0.0f : q->glow * 0.80f; if (q->glow != was) q->repaint(); }
     if (roundToInt (10 + 10 * proc.apvts.getRawParameterValue ("wheel")->load()) != wheel.shown) wheel.repaint();
@@ -304,10 +363,14 @@ void DrumWindow::drop (int x, int y)
 {
     dropPad = dropPart = -1; const Point<int> p (x, y); for (auto* q : pads) if (q->getBounds().contains (p)) dropPad = q->k; if (dropPad < 0 && lcd.getBounds().contains (p)) dropPart = lcd.partAt (p - lcd.getPosition()); if (dropPad < 0 && stepsOpen && board.getBounds().contains (p)) { const auto q = p - board.getPosition() - grid.getPosition(); if (q.x >= 0 && q.y >= DrumGrid::kRuler && q.y < DrumGrid::kRuler + 12 * DrumGrid::kRow) dropPad = (int) (((float) q.y - DrumGrid::kRuler) / DrumGrid::kRow); }
 }
-bool DrumWindow::isInterestedInFileDrag (const StringArray& f) { for (auto& p : f) if (const File x (p); x.isDirectory() || drum::Library::isAudio (x)) return true; return false; }
+bool DrumWindow::isInterestedInFileDrag (const StringArray& f) { for (auto& p : f) if (const File x (p); x.isDirectory() || drum::Library::isAudio (x) || isMidi (x)) return true; return false; }
 void DrumWindow::fileDragMove (const StringArray&, int x, int y) { const auto was = std::pair { dropPad, dropPart }; drop (x, y); if (was != std::pair { dropPad, dropPart }) repaint(); }
 void DrumWindow::filesDropped (const StringArray& f, int x, int y)
 {
+    if (isMidi (File (f[0])))
+    {
+        const auto c = drum::readMidi (File (f[0])); if (c.isEmpty()) lcd.say ("NO DRUMS IN THIS FILE"); else loadClip (proc.patternsOf (c, 1.0, drum::kPatterns - proc.chosen()), c.name); dropPad = dropPart = -1; repaint(); return;
+    }
     drop (x, y); int k = dropPad >= 0 ? dropPad : proc.pad.load(); const int part = jmax (0, dropPart); if (File (f[0]).isDirectory()) { proc.setFolder (File (f[0])); lcd.say (String ((int) proc.library.files().size()) + " SOUNDS"); }
     else { proc.pad = k; for (auto& p : f) if (drum::Library::isAudio (File (p)) && k < drum::kPads) { proc.setWave (k, part, proc.library.keyFor (File (p))); if (proc.isMissing (k, part)) lcd.say ("THIS FILE COULD NOT BE READ"); ++k; } if (! proc.running.load()) proc.tap (proc.pad.load(), 0.8f); }      // several: one pad after another
     dropPad = dropPart = -1; refresh(); repaint();

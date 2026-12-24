@@ -38,6 +38,11 @@ void DrumGrid::paste() { if (hasCopy) change ([this] (Pattern& p) { p = board; }
 void DrumGrid::clear (bool one) { change ([one, k = proc.pad.load()] (Pattern& p) { if (one) p.tracks[(size_t) k] = {}; else p.tracks = {}; }); }
 void DrumGrid::twice() { if (shown.length <= drum::kSteps / 2) change ([] (Pattern& p) { for (auto& t : p.tracks) for (int i = 0; i < p.length; ++i) t[(size_t) (i + p.length)] = t[(size_t) i]; p.length *= 2; }); }
 void DrumGrid::setLength (int n) { if (n != shown.length) change ([n] (Pattern& p) { p.length = jlimit (1, drum::kSteps, n); }); }
+void DrumGrid::load (const std::vector<Pattern>& all)      // from the chosen one on; UNDO brings them back one by one
+{
+    const int from = proc.chosen(); for (int i = jmin ((int) all.size(), drum::kPatterns - from); --i >= 0;) { future.clear(); past.push_back ({ from + i, proc.pattern (from + i) }); proc.setPattern (from + i, all[(size_t) i]); }
+    if (all.size() > 1) if (auto* q = proc.apvts.getParameter ("chain")) { q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) all.size())); q->endChangeGesture(); } refresh();
+}
 void DrumGrid::random (bool one) { change ([this, one] (Pattern& p) { drum::randomise (p, Random::getSystemRandom(), proc.dice(), one ? proc.pad.load() : -1); }); }
 void DrumGrid::mutate (bool one) { change ([this, one] (Pattern& p) { drum::mutate (p, Random::getSystemRandom(), proc.dice(), one ? proc.pad.load() : -1); }); }
 void DrumGrid::flip (const char* what, int k) { auto* q = proc.apvts.getParameter (DrumProcessor::padId (k, what)); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); repaint(); }

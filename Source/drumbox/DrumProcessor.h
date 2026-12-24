@@ -5,6 +5,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/DrumVoice.h"
 #include "../synthfx/PedalRow.h"
+#include "Clips.h"
 #include "../ui/Advanced.h"
 #include "../ui/Compare.h"
 #include "Pattern.h"
@@ -61,7 +62,9 @@ public:
     bool pRecOn() const { return pRec->load() > 0.5f; } int chosen() const { return (int) apvts.getRawParameterValue ("pattern")->load(); }
     drum::Dice dice() const;
     std::atomic<int> bankVersion { 0 };
-    juce::File exportMidi (int i) const;
+    juce::File exportMidi (int i) const; bool writeMidi (int i, const juce::File&) const;
+    // a clip, heard with this kit instead of the pattern, in time with what plays or by itself; none: back to what there was
+    void audition (const std::vector<drum::Pattern>&); bool isAuditioning() const { return trialCount.load() > 0; } std::vector<drum::Pattern> patternsOf (const drum::Clip&, double speed, int most) const;
     void flushAsync() { handleUpdateNowIfNeeded(); }
 
     // ---- for the window
@@ -91,7 +94,8 @@ private:
     std::array<double, drum::kBends> wheelNow {}; float midiWheel = 0.0f;
 
     std::array<std::array<juce::String, 2>, drum::kPads> keys; std::array<std::array<drum::Wave::Ptr, 2>, drum::kPads> waves, shared, live; std::vector<drum::Wave::Ptr> kept; mutable juce::SpinLock waveLock; std::atomic<int> waveVersion { 0 }; int liveWaves = -1;
-    std::array<drum::Pattern, drum::kPatterns> bank, liveBank; mutable juce::SpinLock bankLock; int liveVersion = -1;
+    static constexpr int kTrials = 4; std::array<drum::Pattern, drum::kPatterns + kTrials> bank, liveBank; std::atomic<int> trialCount { 0 }; int trialVersion = 0, liveTrial = 0, liveTrialVersion = 0;      // the last ones: what is only being heard
+    mutable juce::SpinLock bankLock; int liveVersion = -1;
     struct Written { int pat, step, pad; drum::Hit hit; }; std::array<Written, 1024> written; juce::AbstractFifo writtenFifo { 1024 };
 
     std::unique_ptr<juce::dsp::Oversampling<float>> os; juce::AudioBuffer<float> fxBuf, scratch, dry, aux; int dryAt = 0, osDelay = 0, auxDelay = 0; decade::OldConverter converter; float converterMix = 0.0f; juce::SmoothedValue<float> sVol; std::array<float, drum::kPads> fxNow {}; int fxRest = 0; bool fxWide = false, resting = false; float fxSide = 0.0f, fxLoud = 0.0f; fx::PedalRow right;      // the same pedals for the other side

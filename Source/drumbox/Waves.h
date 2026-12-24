@@ -3,6 +3,7 @@
 // No sample travels with the plugin: a session keeps the names, and the files stay where they are.
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_data_structures/juce_data_structures.h>
+#include "../dsp/DrumSynth.h"
 
 namespace drum
 {
@@ -10,12 +11,18 @@ struct Wave : juce::ReferenceCountedObject
 {
     using Ptr = juce::ReferenceCountedObjectPtr<Wave>;
     juce::String key, name; juce::AudioBuffer<float> data; double rate = 48000.0; bool loops = false;      // loops: one turn of a synth wave, played at C3
+    decade::DrumRecipe recipe; bool synth = false;                                                            // synth: made while it sounds; the data is only its picture
     int channels() const { return data.getNumChannels(); } int length() const { return data.getNumSamples(); }
 };
 
 struct Builtin { const char* name; const char* group; };
 const std::vector<Builtin>& builtins();                 // their keys are "@" and the name
 Wave::Ptr makeBuiltin (const juce::String& name);       // nullptr if there is none
+// SYNTH: the whole recipe is in its key, "~Kick Sub:0,33,30,...", so kits and sessions keep it as they keep any other sound
+struct Model { const char* name; const char* group; decade::DrumRecipe recipe; };
+const std::vector<Model>& models();
+inline bool isSynth (const juce::String& key) { return key.startsWithChar ('~'); }
+decade::DrumRecipe recipeOf (const juce::String& key); juce::String synthKey (const juce::String& name, const decade::DrumRecipe&); const Model* modelOf (const juce::String& key);
 
 class Library
 {

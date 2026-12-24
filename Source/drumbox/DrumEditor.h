@@ -1,5 +1,6 @@
 #pragma once
 #include "DrumGrid.h"
+#include "DrumBrowser.h"
 #include "../ui/SuiteKit.h"
 #include "../ui/AdvancedPanel.h"
 #include "../synthfx/PedalRowView.h"
@@ -16,6 +17,16 @@ private:
     DrumProcessor& proc; const juce::String what, name; juce::String shown; float start = 0; bool moved = false, faint = false, stepped = false;
 };
 
+// one setting of SYNTH, in the place of a wave that is one
+class SynthField : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SynthField (DrumProcessor& p, int part, int knob); void refresh(); void paint (juce::Graphics&) override; static juce::String textOf (int knob, int v);
+    void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override; void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); }
+private:
+    int now() const; void set (int v, bool sounds); DrumProcessor& proc; const int part, knob; juce::String shown; int start = 0; bool moved = false;
+};
+
 // the green screen: the two waves of the chosen pad and what is done to them
 class DrumLcd : public juce::Component, public juce::SettableTooltipClient
 {
@@ -24,7 +35,7 @@ public:
     juce::Rectangle<int> column (int part) const { return { 12 + 316 * part, 32, 304, 250 }; } int partAt (juce::Point<int> p) const { return column (0).contains (p) ? 0 : column (1).contains (p) ? 1 : -1; } void waveMenu (int part); void step (int part, int by);
     std::function<void()> chooseFolder; juce::String note; juce::uint32 noteUntil = 0; void say (const juce::String& t) { note = t; noteUntil = juce::Time::getMillisecondCounter() + 4000; repaint(); }
 private:
-    int hotAt (juce::Point<int>) const; DrumProcessor& proc; juce::OwnedArray<LcdField> fields; int shownPad = -1, shownSound = -1, over = -1; juce::String shape; std::unique_ptr<juce::FileChooser> chooser;
+    int hotAt (juce::Point<int>) const; DrumProcessor& proc; juce::OwnedArray<LcdField> fields; juce::OwnedArray<SynthField> synth; int shownPad = -1, shownSound = -1, over = -1; juce::String shape; std::unique_ptr<juce::FileChooser> chooser;
 };
 
 // TR31NT4's window: the rendered front, the screen with the pattern, the row of pedals and the ADVANCED drawer. All but the front can be hidden.
@@ -35,7 +46,7 @@ public:
     explicit DrumWindow (DrumProcessor&); ~DrumWindow() override { setLookAndFeel (nullptr); }
     void paint (juce::Graphics&) override; void resized() override; void refresh(); void setAdvanced (bool); void setSteps (bool);
     bool isInterestedInFileDrag (const juce::StringArray&) override; void fileDragMove (const juce::StringArray&, int x, int y) override; void fileDragExit (const juce::StringArray&) override { dropPad = dropPart = -1; repaint(); } void filesDropped (const juce::StringArray&, int x, int y) override;
-    std::function<void()> changedSize; SizeButton sizeBtn; DrumGrid grid; DrumLcd lcd; fx::PedalRowView pedals;
+    std::function<void()> changedSize; SizeButton sizeBtn; DrumGrid grid; DrumBrowser browser; void setBrowsing (bool); bool isMidi (const juce::File& f) const { return f.hasFileExtension ("mid;midi"); } void loadClip (const std::vector<drum::Pattern>&, const juce::String& name); DrumLcd lcd; fx::PedalRowView pedals;
     struct Pad : juce::Component, juce::SettableTooltipClient { DrumWindow& w; int k; float glow = 0; int seen = 0; Pad (DrumWindow& o, int n) : w (o), k (n) {} void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override { repaint(); } };
     juce::OwnedArray<Pad> pads;
     struct Wheel : juce::Component, juce::SettableTooltipClient { DrumWindow& w; juce::Image film; float start = 0; int shown = 10; explicit Wheel (DrumWindow&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; } wheel;

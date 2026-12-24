@@ -154,6 +154,33 @@ Wave::Ptr makeBuiltin (const String& name)
     return nullptr;
 }
 
+// ------------------------------------------------------------------ SYNTH
+const std::vector<Model>& models()
+{
+    using R = decade::DrumRecipe; auto m = [] (const char* n, const char* g, std::array<int, R::kKnobs> v) { R r; r.v = v; return Model { n, g, r }; };
+    //                                   shape    tone drop fall body drive fm ratio noise colour tail click
+    static const std::vector<Model> all {
+        m ("Kick Sub", "Kicks",        { R::sine,     31, 26, 42, 82,  8,  0, 1,  0, 30, 20, 25 }), m ("Kick Punch", "Kicks",    { R::sine,     34, 38, 36, 62, 30,  0, 1,  3, 35, 18, 60 }),
+        m ("Kick Dirt", "Kicks",       { R::triangle, 32, 40, 38, 66, 85,  0, 1,  6, 30, 25, 50 }), m ("Kick Rubber", "Kicks",   { R::sine,     36, 19, 66, 70, 15, 22, 1,  0, 30, 20, 15 }),
+        m ("Snare Twin", "Snares",     { R::twin,     54, 12, 30, 48, 12,  0, 1, 42, 62, 52, 30 }), m ("Snare Dust", "Snares",   { R::triangle, 57, 14, 26, 38,  0,  0, 1, 62, 74, 46, 20 }),
+        m ("Snare Iron", "Snares",     { R::sine,     56, 10, 30, 50, 45, 48, 4, 38, 58, 56, 40 }), m ("Tom Round", "Toms",      { R::sine,     45, 11, 58, 68,  8,  0, 1,  3, 30, 30, 25 }),
+        m ("Tom Zap", "Toms",          { R::triangle, 43, 36, 56, 64, 20,  0, 1,  0, 50, 20,  0 }), m ("Hat Tin Can", "Metal",   { R::metal,    91,  0,  0, 34,  0,  0, 1, 45, 96, 34, 10 }),
+        m ("Hat Long", "Metal",        { R::metal,    91,  0,  0, 66,  0,  0, 1, 45, 96, 64, 10 }), m ("Cowbell", "Metal",       { R::square,   73,  0,  0, 54, 10, 30, 2,  0, 50, 20, 20 }),
+        m ("Bell", "Metal",            { R::sine,     76,  0,  0, 78,  0, 46, 6,  0, 50, 20,  5 }), m ("Block", "Percussion",    { R::sine,     84,  5, 14, 30,  0, 20, 4,  0, 50, 10, 35 }),
+        m ("Conga", "Percussion",      { R::sine,     58,  4, 34, 54,  6, 12, 1,  5, 40, 16, 40 }), m ("Shaker", "Percussion",   { R::sine,     60,  0,  0, 10,  0,  0, 1,100, 90, 36,  0 }),
+        m ("Laser", "Effects",         { R::saw,      40, 60, 70, 72, 10,  0, 1,  0, 50, 20,  0 }), m ("Robot", "Effects",       { R::square,   48,-24, 62, 62, 35, 60, 6,  0, 50, 20, 10 }),
+        m ("Storm", "Effects",         { R::sine,     30,  0,  0, 80, 60, 70, 9, 70, 30, 88,  0 }),
+    };
+    return all;
+}
+decade::DrumRecipe recipeOf (const String& key)
+{
+    decade::DrumRecipe r; if (auto* m = modelOf (key)) r = m->recipe; const auto t = StringArray::fromTokens (key.fromFirstOccurrenceOf (":", false, false), ",", "");
+    for (int i = 0; i < jmin (t.size(), (int) r.kKnobs); ++i) if (t[i].isNotEmpty()) r.v[(size_t) i] = jlimit (r.least (i), r.most (i), t[i].getIntValue()); return r;
+}
+String synthKey (const String& name, const decade::DrumRecipe& r) { StringArray t; for (int v : r.v) t.add (String (v)); return "~" + name + ":" + t.joinIntoString (","); }
+const Model* modelOf (const String& key) { const auto n = Library::nameOf (key); for (auto& m : models()) if (n == m.name) return &m; return nullptr; }
+
 // ------------------------------------------------------------------ the folder
 static PropertiesFile::Options settings() { PropertiesFile::Options o; o.applicationName = "TR31NT4"; o.filenameSuffix = ".settings"; o.folderName = "Zurra"; o.osxLibrarySubFolder = "Application Support"; return o; }
 Library::Library()
@@ -172,12 +199,12 @@ void Library::scan()
     }
     std::sort (found.begin(), found.end(), [] (const Entry& a, const Entry& b) { return a.path.compareNatural (b.path) < 0; });
 }
-String Library::nameOf (const String& key) { return key.startsWithChar ('@') ? key.substring (1) : key.fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false); }
+String Library::nameOf (const String& key) { return isSynth (key) ? key.substring (1).upToFirstOccurrenceOf (":", false, false) : key.startsWithChar ('@') ? key.substring (1) : key.fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false); }
 String Library::labelOf (const String& key) const { const auto it = labels.find (key); return it != labels.end() && it->second.isNotEmpty() ? it->second : nameOf (key); }
 String Library::keyFor (const File& f) const { return f.isAChildOf (root) ? f.getRelativePathFrom (root).replaceCharacter ('\\', '/') : f.getFullPathName().replaceCharacter ('\\', '/'); }
 File Library::fileFor (const String& key) const
 {
-    if (key.isEmpty() || key.startsWithChar ('@')) return {};
+    if (key.isEmpty() || key.startsWithChar ('@') || isSynth (key)) return {};
     const auto f = File::isAbsolutePath (key) ? File (key) : root.getChildFile (key); if (f.existsAsFile()) return f;
     const auto name = key.fromLastOccurrenceOf ("/", false, false); for (auto& e : found) if (e.file.getFileName().equalsIgnoreCase (name)) return e.file;
     return {};
@@ -185,6 +212,7 @@ File Library::fileFor (const String& key) const
 Wave::Ptr Library::load (const String& key)
 {
     if (key.isEmpty()) return nullptr; if (key.startsWithChar ('@')) return makeBuiltin (key.substring (1));
+    if (isSynth (key)) { Wave::Ptr w = new Wave(); w->key = key; w->name = nameOf (key); w->synth = true; w->recipe = recipeOf (key); w->rate = 24000; w->data.setSize (1, 12000); decade::DrumSynth s; s.start (w->recipe, w->rate, 0.79, 1); double x[100]; for (int i = 0; i < 12000; i += 100) { s.process (x, 100, 0); for (int j = 0; j < 100; ++j) w->data.setSample (0, i + j, (float) x[j]); } return w; }
     const auto file = fileFor (key); if (file == File()) return nullptr; const auto id = file.getFullPathName() + String (file.getLastModificationTime().toMilliseconds()); if (auto it = cache.find (id); it != cache.end()) return it->second;
     std::unique_ptr<AudioFormatReader> r (formats.createReaderFor (file)); if (r == nullptr || r->lengthInSamples < 1 || r->numChannels < 1 || r->sampleRate < 1000) return nullptr;
     Wave::Ptr w = new Wave(); w->key = key; w->name = labelOf (key); w->rate = r->sampleRate; const int n = (int) jmin (r->lengthInSamples, (int64) (kMostSeconds * r->sampleRate)); w->data.setSize ((int) jmin (2u, r->numChannels), n); if (! r->read (&w->data, 0, n, 0, true, true)) return nullptr;

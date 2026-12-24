@@ -109,7 +109,7 @@ jobs:
               Source/gold51/*|Source/pedals/Gold51.cpp) g51=1 ;;   # only=gold51
               Source/pedals/PedalBoard.cpp|Source/pedalboard/*) pdb=1 ;;   # only=pedalboard
               Source/pedals/*|Source/dsp/Ng51Pre.h|Source/dsp/RiffsHug.h|Resources/pedals/*) pdb=1; g51=1; acb=1; six=1; tvc=1; drb=1 ;;
-              Source/drumbox/*|Source/dsp/DrumVoice.h|Resources/drumbox/*) drb=1 ;;   # only=drumbox
+              Source/drumbox/*|Source/dsp/DrumVoice.h|Source/dsp/DrumSynth.h|Resources/drumbox/*) drb=1 ;;   # only=drumbox
               Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1; gst=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;

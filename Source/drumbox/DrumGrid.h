@@ -13,7 +13,7 @@ public:
     void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override;
     juce::String getTooltip() override; void refresh();
     void change (const std::function<void (drum::Pattern&)>&); void undo() { back (past, future); } void redo() { back (future, past); } void remember();
-    void shift (int steps); void copy() { board = proc.pattern (proc.chosen()); hasCopy = true; } void paste(); void clear (bool onlyPad); void twice(); void setLength (int); void random (bool onlyPad); void mutate (bool onlyPad);
+    void shift (int steps); void copy() { board = proc.pattern (proc.chosen()); hasCopy = true; } void paste(); void clear (bool onlyPad); void twice(); void setLength (int); void load (const std::vector<drum::Pattern>&); void random (bool onlyPad); void mutate (bool onlyPad);
     int length() const { return shown.length; }
 
     enum Lane { velocity = 0, chance, rolls, place, pitch, decay, pan, filter, balance, kLanes }; void setLane (int l) { lane = l; repaint(); } int getLane() const { return lane; }
