@@ -28,7 +28,7 @@ namespace
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
             { {"lt_mix",7.5f},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0},{"ca_low",20},{"ca_high",20000},{"ca_comp",0} },
-            { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
+            { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1},{"ni_sway",1} },
             { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
             { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
             { {"bk_mix",4.5f},{"bk_damp",5},{"bk_decay",4},{"bk_volume",5},{"bk_endless",0},{"bk_foot",1},{"bk_fall",0},{"bk_size",5},{"bk_drift",3},{"bk_lows",5} },
@@ -120,16 +120,16 @@ namespace
                 { "Dry Well",         lizard, -1.5f, { {"lt_mix",7.5f},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
                 { "Only The Tail",    lizard, -4, { {"lt_mix",9},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
 
-                { "Nave",             cathedral, -2.5f, { {"predelay",25} } },
-                { "Side Chapel",      cathedral, -2, { {"ca_prog",1},{"ca_a",5},{"ca_b",7},{"ca_c",5},{"ca_mix",4} } },
-                { "Choir Stalls",     cathedral, -2, { {"ca_prog",2},{"ca_a",6},{"ca_b",3},{"ca_c",6},{"ca_mix",6} } },
-                { "Stained Glass",    cathedral, -2, { {"ca_prog",6},{"ca_a",7},{"ca_b",6},{"ca_c",6},{"ca_mix",4.5f},{"predelay",30} } },
-                { "Organ Tremulant",  cathedral, 3, { {"ca_prog",4},{"ca_a",6},{"ca_b",9},{"ca_c",7},{"ca_mix",10} } },
+                { "Nave",             cathedral, -1.6f, { {"predelay",25} } },
+                { "Side Chapel",      cathedral, -2.6f, { {"ca_prog",1},{"ca_a",5},{"ca_b",7},{"ca_c",5},{"ca_mix",4} } },
+                { "Choir Stalls",     cathedral, -1.8f, { {"ca_prog",2},{"ca_a",6},{"ca_b",3},{"ca_c",6},{"ca_mix",6} } },
+                { "Stained Glass",    cathedral, -1, { {"ca_prog",6},{"ca_a",7},{"ca_b",6},{"ca_c",6},{"ca_mix",4.5f},{"predelay",30} } },
+                { "Organ Tremulant",  cathedral, 2.8f, { {"ca_prog",4},{"ca_a",6},{"ca_b",9},{"ca_c",7},{"ca_mix",10} } },
                 { "Bell Tower",       cathedral, 0, { {"ca_prog",5},{"ca_a",10},{"ca_b",4},{"ca_c",6},{"ca_mix",3.5f} } },
                 { "Vespers Backwards", cathedral, -1.5f, { {"ca_prog",7},{"ca_a",7},{"ca_b",5},{"ca_c",5},{"ca_mix",5} } },
                 { "Jet Over The Dome", cathedral, -1.5f, { {"ca_prog",3},{"ca_a",6},{"ca_b",1.5f},{"ca_c",8},{"ca_mix",7} } },
-                { "Crypt",            cathedral, -1.5f, { {"ca_a",8},{"ca_b",2},{"ca_c",9},{"ca_clock",0},{"predelay",40} } },
-                { "Rose Window On A Send", cathedral, -1, { {"ca_a",7},{"ca_b",8},{"ca_c",3},{"ca_mix",10},{"dry",OFF} } },
+                { "Crypt",            cathedral, -1.2f, { {"ca_a",8},{"ca_b",2},{"ca_c",9},{"ca_clock",0},{"predelay",40} } },
+                { "Rose Window On A Send", cathedral, -0.3f, { {"ca_a",7},{"ca_b",8},{"ca_c",3},{"ca_mix",10},{"dry",OFF} } },
                 { "Held Breath",      cathedral, -3.5f, { {"predelay",35},{"ca_low",180},{"ca_high",6000},{"ca_comp",7} } },
                 { "First Fog",        fog, -5.5f, {} },
                 { "Breath On Glass",  fog, -4, { {"ni_size",1.5f},{"ni_time",2.5f},{"ni_tone",7},{"ni_depth",2.5f},{"ni_mix",4.5f} } },
@@ -209,7 +209,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     hertz ("ca_high", "C4T3DR4L Reverb High Cut", 1000.0f, 20000.0f, 5000.0f, 20000.0f, [] (float v, int) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; });
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "ca_comp", 1 }, "C4T3DR4L Reverb Compressor", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return v < 0.005f ? String ("OFF") : String (v, 1); })));
     knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
-    onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
+    onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true); onoff ("ni_sway", "N13BL4 Modulation", true);
     knob ("we_reverb", "P0Z0 Reverb", 5); knob ("we_decay", "P0Z0 Decay", 6); knob ("we_delay", "P0Z0 Delay", 8); knob ("we_size", "P0Z0 Size", 5); knob ("we_tone", "P0Z0 Tone", 5); knob ("we_drift", "P0Z0 Drift", 5); knob ("we_hiss", "P0Z0 Hiss", 5);
     auto unit = [&] (const char* id, const char* name, float def, String (*text) (float, int)) { p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def, AudioParameterFloatAttributes().withStringFromValueFunction (text))); };
     knob ("lm_dwell", "P0RT4Z0 Dwell", 6); knob ("lm_mix", "P0RT4Z0 Mix", 6); knob ("lm_sat", "P0RT4Z0 Saturation", 4); onoff ("lm_gate", "P0RT4Z0 Gate", true);

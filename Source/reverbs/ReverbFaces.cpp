@@ -460,7 +460,9 @@ public:
         }
         struct { const char *id, *tip; float x; } k[] { { "ni_size", "Size: how far apart the echoes of the four chips are, 31 to 229 ms", 150 }, { "ni_time", "Time: how long the tail is, from half a second to twelve", 298 }, { "ni_tone", "Tone of the tail", 446 }, { "ni_speed", "Speed of the modulation, 0.08 to 7 Hz", 604 }, { "ni_depth", "Depth of the modulation: how far the four chips bend the pitch, each its own way", 752 }, { "ni_mix", "Mix: from the straight sound to the fog. In the middle, both at full", 906 } };
         for (const auto& q : k) knob (q.id, "fog_knob_jpg", q.x, 360, 140, q.tip);
-        lamp ("fog_bloom_jpg", { 994, 310, 80, 94 }, [this] { return on ("ni_bloom"); }); lamp ("fog_tail_on_jpg", { 1094, 276, 44, 44 }, [this] { return on ("power") && on ("ni_foot"); }); lamp ("fog_power_on_jpg", { 1162, 312, 66, 96 }, [this] { return on ("power"); });
+        lamp ("fog_bloom_jpg", { 996, 298, 156, 130 }, [this] { return on ("ni_bloom"); }); lamp ("fog_tail_on_jpg", { 1094, 276, 44, 44 }, [this] { return on ("power") && on ("ni_foot"); }); lamp ("fog_power_on_jpg", { 1162, 312, 66, 96 }, [this] { return on ("power"); });
+        lamp ("fog_sway_on_jpg", { 756, 240, 40, 40 }, [this] { return on ("ni_sway"); });
+        press ({ 594, 242, 202, 36 }, "Modulation: on or off. Off = the tail stands still, wherever SPEED and DEPTH are", [this] { toggle ("ni_sway"); });
         press ({ 999, 290, 70, 126 }, "Bloom: the sound goes into two of the chips and is heard at the other two. It comes in slowly", [this] { toggle ("ni_bloom"); });
         press ({ 1076, 320, 80, 80 }, "Tail: off = nothing more goes into the fog, and what is inside rings out", [this] { toggle ("ni_foot"); });
         press ({ 1170, 320, 50, 80 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
@@ -507,6 +509,7 @@ public:
         const auto c = kGlow.withAlpha (shining ? 0.45f : 0.08f); g.setColour (c); g.fillRect (at (0) - 40.0f, foot, at (5) - at (0) + 64.0f, 1.2f);
         for (int t = 0; t < kTaps; ++t) g.fillRect (at (t) - 0.6f, foot, 1.2f, 7.0f);
         g.setFont (ui::Fonts::get().interBold (11.0f)); g.drawText ("ms", Rectangle<float> (758, 346, 30, 16), Justification::centred);
+        g.setColour (kGlow.withAlpha (shining ? 0.62f : 0.12f)); drawTracked (g, "EACH BAR IS ONE OUTPUT OF THE CHIP: HOW LOUD, AND HOW MANY MS LATE", Rectangle<float> (88.0f, 178.0f, 700.0f, 14.0f), ui::Fonts::get().interBold (10.0f), 0.12f, Justification::centred);
     }
 private:
     static constexpr int kTaps = decade::BucketReverb::kTaps, kSteps = 13;
