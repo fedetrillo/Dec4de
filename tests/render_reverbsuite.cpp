@@ -59,6 +59,11 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_rainbow_record.png"), [&] (Proc& p) { on (rainbow) (p); setP (p, "ri_time", 10); setP (p, "ri_mode", 2); setP (p, "ri_tape", 4); });
         shot (dir.getChildFile ("gui_rainbow_off.png"), [&] (Proc& p) { on (rainbow) (p); setP (p, "ri_time", 0); setP (p, "ri_mode", 1); setP (p, "ri_tape", 0); });
         shot (dir.getChildFile ("gui_adv.png"), [&] (Proc& p) { on (surf) (p); p.apvts.state.setProperty ("advOpen", true, nullptr); });
+        shot (dir.getChildFile ("gui_faro.png"), on (faro));
+        shot (dir.getChildFile ("gui_faro_locked.png"), [&] (Proc& p) { on (faro) (p); setP (p, "power", 0); setP (p, "fa_lock", 1); });
+        shot (dir.getChildFile ("gui_neptune.png"), on (neptune));
+        shot (dir.getChildFile ("gui_neptune_strong.png"), [&] (Proc& p) { on (neptune) (p); setP (p, "ne_strong", 1); setP (p, "ne_foot", 0); setP (p, "power", 0); });
+        shot (dir.getChildFile ("gui_breaker.png"), on (breaker));
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -123,7 +128,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < Proc().getNumPrograms(); ++i)
         {
             const auto x = noise (0.2f, 0.4); Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); if (p.getProgramName (i) != "Mono Room Mic" /* one microphone, on purpose; its dry sound is stereo */ && difference (run (p, x, 24000)) < 0.01f) same << p.getProgramName (i) << ", ";
-            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
+            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
         }
         expect (same.isEmpty(), "every preset is stereo " + same); expect (spilt.isEmpty(), "left stays on the left " + spilt);
     }
@@ -154,12 +159,16 @@ int main (int argc, char** argv)
     for (const F& f : std::vector<F> { { surf, 86, { { "sf_gain", 188, 266, -60 }, { "sf_blend", 291, 266, 60 }, { "sf_tone", 394, 266, 60 }, { "sf_reverb", 236, 566, 0 }, { "power", 476, 566, 0 } } },
                                        { suitcase, 86, { { "ma_intensity", 290, 318, -60 }, { "ma_normal", 436, 318, 60 }, { "ma_dwell", 290, 448, 60 }, { "ma_reverb", 416, 590, 0 }, { "ma_mike", 170, 360, 0 }, { "power", 216, 590, 0 } } },
                                        { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
-                                       { rainbow, 0, { { "ri_time", 582, 129, -60 }, { "ri_tape", 620, 245, 0 }, { "ri_tape", 582, 284, 80 }, { "ri_mode", 436, 273, 0 }, { "power", 110, 273, 0 } } } })
+                                       { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } },
+                                       { neptune, 0, { { "ne_reverb", 212, 298, -60 }, { "ne_foot", 350, 610, 0 }, { "ne_strong", 84, 220, 0 }, { "power", 620, 300, 0 } } },
+                                       { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
+                                       { rainbow, 0, { { "ri_time", 1090, 182, -60 }, { "ri_tape", 1150, 346, 0 }, { "ri_tape", 1090, 402, 80 }, { "ri_mode", 756, 395, 0 }, { "power", 180, 396, 0 } } },
+                                     })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)
         {
-            const float was = getP (p, c.id); auto* at = view.getComponentAt (face->getPosition() + juce::Point<int> (c.x - f.left, c.y)); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
+            const float was = getP (p, c.id); auto* at = face->getComponentAt (juce::Point<int> (c.x - f.left, c.y)); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
             auto ev = [&] (juce::Point<float> q) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, at, at, now, a, now, 1, q != a); };
             at->mouseDown (ev (a)); if (c.dy) at->mouseDrag (ev (b)); at->mouseUp (ev (b)); expect (std::abs (getP (p, c.id) - was) > 0.01f, juce::String ("mouse on ") + c.id);
         }

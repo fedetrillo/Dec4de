@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 700, kClosedH = kBar + kRowH + kStageH, kOpenH = kClosedH + 438; }
+namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; }
 
 ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
@@ -69,14 +69,14 @@ void ReverbSuiteView::showMachine()
     if (! f)
     {
         f = makeReverbFace (m, proc); addChildComponent (*f);
-        const int middle = hasSprings || ! hasOutput ? kW / 2 : (cOut.getX() + 4) / 2;      // without springs, the left column is its too
-        f->setTopLeftPosition (middle - f->getWidth() / 2, hasOutput ? stage.getY() + (kStageH - f->getHeight()) / 2 : stage.getY());
+        const float k = hasOutput ? jmin (1.0f, (float) kStageH / (float) f->getHeight(), (float) kW / (float) f->getWidth()) : 1.0f;      // the room is taller: it has no strip under it
+        f->setTransform (AffineTransform::scale (k).translated (0.5f * ((float) kW - k * (float) f->getWidth()), (float) stage.getY() + (hasOutput ? 0.5f * ((float) kStageH - k * (float) f->getHeight()) : 0.0f)));
         if (! hasOutput) setRoomPage ((int) proc.apvts.state.getProperty ("roomPage", 0));
     }
     for (auto& o : faces) if (o) o->setVisible (o == f);
     for (Component* c : std::initializer_list<Component*> { &sendToggle, &preDelay, &tension, &decay, &kickAmt, &springs }) c->setVisible (hasSprings);
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
-    pages.setVisible (! hasOutput); f->tick(); repaint();
+    pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).reduced (0, 10).withTrimmedTop (hasOutput ? 0 : 46)); f->tick(); repaint();
 }
 void ReverbSuiteView::machineMenu()
 {
@@ -120,7 +120,9 @@ void ReverbSuiteView::paint (Graphics& g)
     const float grDb = -Decibels::gainToDecibels (1.0f - jlimit (0.0f, 0.99f, grLv));
     g.setColour (ui::accent); g.fillRoundedRectangle (grRect.toFloat().withWidth (jlimit (0.0f, 1.0f, grDb / 6.0f) * (float) grRect.getWidth()), 1.5f);
 
-    g.setGradientFill (ColourGradient (Colour (0xff1c1a19), 0, (float) stage.getY(), Colour (0xff0c0b0b), 0, (float) stage.getBottom(), false)); g.fillRect (stage);
+    g.setGradientFill (ColourGradient (Colour (0xff1c1a19), 0, (float) stage.getY(), Colour (0xff0c0b0b), 0, (float) stage.getBottom(), false)); g.fillRect (getLocalBounds().withTop (stage.getY()));
+    if (shown < 0) return;
+    if (reverbs::hasOutput (shown)) { g.setColour (Colour (0xff111214)); g.fillRect (getLocalBounds().withTop (stage.getBottom())); g.setColour (Colour (0xff1f2023)); g.drawHorizontalLine (stage.getBottom(), 0, (float) kW); }
     if (reverbs::hasSprings (shown)) { paintCard (g, cSprings, "SPRINGS", true, false); paintCard (g, cKick, "HIT THE SPRINGS", true, false); }
     if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
 }
@@ -140,15 +142,13 @@ void ReverbSuiteView::resized()
     auto pa = Rectangle<int> (300, 32).withCentre ({ kW / 2, topBar.getCentreY() }); prevBtn.setBounds (pa.removeFromLeft (32)); nextBtn.setBounds (pa.removeFromRight (32)); presetBox.setBounds (pa.reduced (4, 0));
     title.setBounds (18, row.getY(), 170, row.getHeight()); machineBar.setBounds (row.withSizeKeepingCentre (440, 40)); powerToggle.setBounds (kW - 20 - 92, row.getY() + 16, 92, 24);
 
-    // ---- a column on each side of the box: SPRINGS and HIT THE SPRINGS | DRY and STEREO, the ADVANCED tab in the corner
-    auto s = stage.reduced (20, 24); auto left = s.removeFromLeft (276), right = s.removeFromRight (276);
-    cSprings = left.removeFromTop (186); left.removeFromTop (14); cKick = left.removeFromTop (246);
-    layoutRow (cSprings.reduced (8, 8).withTrimmedTop (28).withHeight (92), { &preDelay, &tension, &decay }, 78, 88);
-    sendToggle.setBounds (cSprings.getX() + 16, cSprings.getBottom() - 46, 84, 28);
-    auto k = cKick.reduced (14, 0).withTrimmedTop (42); springs.setBounds (k.removeFromTop (88)); kickAmt.setBounds (k.withSizeKeepingCentre (78, 88));
-    cDry = right.removeFromTop (106); right.removeFromTop (14); cOut = right.removeFromTop (212);
-    dry.setBounds (cDry.reduced (14, 0).withTrimmedTop (50).withHeight (30)); outMode.setBounds (cOut.reduced (14, 0).withTrimmedTop (50).withHeight (30));
-    width.setBounds (cOut.withTrimmedTop (96).withSizeKeepingCentre (78, 88));
-    pages.setBounds (Rectangle<int> (560, 36).withCentre ({ kW / 2, stage.getY() + RoomFace::kH + (kStageH - RoomFace::kH) / 2 }));
-    advButton.setBounds (kW - 20 - 40, stage.getBottom() - 10 - 98, 40, 98); advPanel.setBounds (getLocalBounds().withTop (kClosedH));
+    // ---- strip: SPRINGS | HIT THE SPRINGS | DRY | STEREO | ADVANCED tab, the drawer under it
+    auto s = Rectangle<int> (0, stage.getBottom(), kW, kStripH).reduced (14, 10); advButton.setBounds (s.removeFromRight (40)); s.removeFromRight (10);
+    cOut = s.removeFromRight (304); s.removeFromRight (10); cDry = s.removeFromRight (214); s.removeFromRight (10); cSprings = s.removeFromLeft (342); s.removeFromLeft (10); cKick = s;
+    auto a = cSprings.reduced (10, 0).withTrimmedTop (32); sendToggle.setBounds (a.removeFromRight (82).withSizeKeepingCentre (82, 28)); layoutRow (a.withHeight (92), { &preDelay, &tension, &decay }, 74, 88);
+    auto k = cKick.reduced (14, 0).withTrimmedTop (32); kickAmt.setBounds (k.removeFromRight (78).withHeight (88)); springs.setBounds (k.withTrimmedRight (10).withHeight (84));
+    dry.setBounds (cDry.reduced (12, 0).withTrimmedTop (58).withHeight (30));
+    auto o = cOut.reduced (12, 0).withTrimmedTop (32); width.setBounds (o.removeFromRight (78).withHeight (88)); outMode.setBounds (o.withTrimmedRight (12).withTrimmedTop (26).withHeight (30));
+    pages.setBounds (Rectangle<int> (560, 36).withCentre ({ kW / 2, stage.getY() + RoomFace::kH + (kStageH + kStripH - RoomFace::kH) / 2 }));
+    advPanel.setBounds (getLocalBounds().withTop (kClosedH));
 }

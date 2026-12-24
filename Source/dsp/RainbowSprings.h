@@ -67,7 +67,7 @@ public:
     static constexpr double kGain = 1.5;                                         // of the straight sound, what the manual says
 
 private:
-    static constexpr double kRaw = 29.0, kSupply = 26.0, kIs = 1e-14, kL = 1.25e-3, kR = 0.8, kCore = 0.3, kLoss = 0.024, kDub = 0.65, kRing = 1.10;
+    static constexpr double kRaw = 29.0, kSupply = 26.0, kIs = 1e-14, kL = 1.25e-3, kR = 0.8, kCore = 0.3, kLoss = 0.024, kDub = 0.65, kRing = 1.085;
 
     struct Route { double coil, other, heard[2]; };       // for each spring: what comes from the coil, from the other spring, and into which side it goes
     Route goalOf (int k) const
