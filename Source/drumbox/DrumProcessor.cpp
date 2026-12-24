@@ -38,6 +38,7 @@ AudioProcessorValueTreeState::ParameterLayout DrumProcessor::createLayout()
     choice ("pattern", "Pattern", names, 0); p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "chain", 1 }, "Chain", 1, 8, 1));
     StringArray st; for (auto& s : drum::styles()) st.add (s.name);
     choice ("style", "Random Style", st, 0); knob ("density", "Random Density", 0, 10, 5); knob ("ghosts", "Random Ghosts", 0, 10, 3);
+    onoff ("fill", "Fill", false); choice ("fillauto", "Auto Fill", { "Off", "2 bars", "4 bars", "8 bars", "16 bars" }, 0); choice ("filllen", "Fill Length", { "1 beat", "1/2 bar", "1 bar" }, 1); knob ("fillhot", "Fill Amount", 0, 10, 5); onoff ("fillend", "Fill Crash", true);
     fx::PedalRow::addParameters (p); choice ("fxto", "Pedals On", { "Whole kit", "Chosen pads" }, 0);
     // ---- ADVANCED
     onoff ("limiton", "Limiter", true);
@@ -70,7 +71,7 @@ AudioProcessor::BusesProperties DrumProcessor::buses()
 }
 DrumProcessor::DrumProcessor() : AudioProcessor (buses()), apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    pVol = P ("volume"); pRun = P ("run"); pSync = P ("sync"); pTempo = P ("tempo"); pRate = P ("rate"); pSwing = P ("swing"); pPattern = P ("pattern"); pChain = P ("chain"); pRec = P ("rec"); pQuant = P ("quant"); pWheel = P ("wheel"); pTarget = P ("target"); pRange = P ("range"); pAll = P ("wheelall"); pConv = P ("converter"); pLimit = P ("limiton"); pFeel = P ("feel"); pFxTo = P ("fxto"); for (int i = 0; i < fx::kPedals; ++i) pPedalOn[(size_t) i] = P (("s" + String (i + 1) + "on").toRawUTF8());
+    pVol = P ("volume"); pRun = P ("run"); pSync = P ("sync"); pTempo = P ("tempo"); pRate = P ("rate"); pSwing = P ("swing"); pPattern = P ("pattern"); pChain = P ("chain"); pRec = P ("rec"); pQuant = P ("quant"); pWheel = P ("wheel"); pTarget = P ("target"); pRange = P ("range"); pAll = P ("wheelall"); pConv = P ("converter"); pLimit = P ("limiton"); pFeel = P ("feel"); pFxTo = P ("fxto"); pFill = P ("fill"); pFillAuto = P ("fillauto"); pFillLen = P ("filllen"); pFillHot = P ("fillhot"); pFillEnd = P ("fillend"); pStyle = P ("style"); fills.fill (noFill()); liveFills = fills; fillSeed = lastSeed = Random::getSystemRandom().nextInt (1 << 20) + 1; for (int i = 0; i < fx::kPedals; ++i) pPedalOn[(size_t) i] = P (("s" + String (i + 1) + "on").toRawUTF8());
     for (int k = 0; k < drum::kPads; ++k)
     {
         auto& q = pp[(size_t) k]; auto at = [this, k] (const String& w) { return P (padId (k, w)); };
@@ -80,9 +81,9 @@ DrumProcessor::DrumProcessor() : AudioProcessor (buses()), apvts (*this, nullptr
     adv.bind (apvts); row.bind (apvts, *this); right.bind (apvts, *this); events.reserve (512);
     for (int i = 0; i < drum::kPatterns; ++i) bank[(size_t) i] = drum::Pattern::parse (drum::factory()[(size_t) i].first, drum::factory()[(size_t) i].second);
     liveBank = bank; seed = (uint32) Random::getSystemRandom().nextInt(); setCurrentProgram (0);
-    compare.save = [this] (ValueTree& t) { t.setProperty ("bank", bankText(), nullptr); t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", program, nullptr); t.setProperty ("waves", keysText(), nullptr); t.setProperty ("kit", ownKit, nullptr); };
-    compare.load = [this] (const ValueTree& t) { bankFrom (t["bank"].toString()); row.orderFrom (t["order"].toString()); program = t.getProperty ("program", 0); ownKit = t["kit"].toString(); keysFrom (t["waves"].toString()); };
-    compare.leave = [] (const String& id) { return id == "run" || id == "rec" || id == "wheel"; };       // A / B while it plays
+    compare.save = [this] (ValueTree& t) { t.setProperty ("bank", bankText(), nullptr); t.setProperty ("fills", fillsText(), nullptr); t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", program, nullptr); t.setProperty ("waves", keysText(), nullptr); t.setProperty ("kit", ownKit, nullptr); };
+    compare.load = [this] (const ValueTree& t) { bankFrom (t["bank"].toString()); fillsFrom (t["fills"].toString()); row.orderFrom (t["order"].toString()); program = t.getProperty ("program", 0); ownKit = t["kit"].toString(); keysFrom (t["waves"].toString()); };
+    compare.leave = [] (const String& id) { return id == "run" || id == "rec" || id == "wheel" || id == "fill"; };       // A / B while it plays
 }
 
 // ------------------------------------------------------------------ waves and kits
@@ -161,9 +162,34 @@ void DrumProcessor::bankFrom (const String& text)
     auto t = StringArray::fromTokens (text, "|", ""); if (t.size() != drum::kPatterns) return; std::array<drum::Pattern, drum::kPatterns> b; for (int i = 0; i < drum::kPatterns; ++i) b[(size_t) i] = drum::Pattern::fromText (t[i]);
     { const SpinLock::ScopedLockType l (bankLock); std::copy (b.begin(), b.end(), bank.begin()); } ++bankVersion;
 }
+String DrumProcessor::fillsText() const { StringArray t; for (int i = 0; i < drum::kPatterns; ++i) t.add (hasFill (i) ? fill (i).toText() : String()); return t.joinIntoString ("|"); }
+void DrumProcessor::fillsFrom (const String& text)      // a session of before had none
+{
+    auto t = StringArray::fromTokens (text, "|", ""); std::array<drum::Pattern, drum::kPatterns> b; for (int i = 0; i < drum::kPatterns; ++i) b[(size_t) i] = t[i].isEmpty() ? noFill() : drum::Pattern::fromText (t[i]);
+    { const SpinLock::ScopedLockType l (bankLock); fills = b; } ++bankVersion;
+}
+drum::Pattern DrumProcessor::fill (int i) const
+{
+    { const SpinLock::ScopedLockType l (bankLock); if (fills[(size_t) i].length > 0) return fills[(size_t) i]; }
+    const auto p = pattern (i); auto ask = fillAsk(); if (! running.load()) { ask.pads = 0; for (int k = 0; k < drum::kPads; ++k) if (waves[(size_t) k][0] != nullptr || waves[(size_t) k][1] != nullptr) ask.pads |= 1u << k; } ask.seed = lastSeed.load();
+    return drum::makeFill (p, drum::barOf (p.length, barSteps(), jlimit (0, p.length - 1, lastBar.load())), ask);
+}
+void DrumProcessor::setFill (int i, const drum::Pattern& p) { { const SpinLock::ScopedLockType l (bankLock); fills[(size_t) i] = p; } ++bankVersion; updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
+void DrumProcessor::dropFill (int i) { setFill (i, noFill()); }
+void DrumProcessor::newFill() { const int s = Random::getSystemRandom().nextInt (1 << 20) + 1; fillSeed = s; lastSeed = s; updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
+void DrumProcessor::hearFill()      // with nothing playing: the bar with its fill, once
+{
+    const int i = chosen(); const auto p = pattern (i); auto q = drum::inBar (fill (i), p, lastBarOf (p)); q.from = 0; drum::Pattern end; end.length = drum::kSteps; if (pFillEnd->load() > 0.5f) for (int k : { 0, 11 }) end.tracks[(size_t) k][0] = drum::landing (k); audition ({ q, end }); hearing = true;
+}
+void DrumProcessor::endHearing() { if (hearing && (running.load() || ! isAuditioning() || (nowPattern.load() == drum::kPatterns + 1 && nowStep.load() >= 1))) { hearing = false; audition ({}); } }
+File DrumProcessor::exportFill (int i, bool wholeBar) const
+{
+    const auto p = pattern (i); auto q = drum::inBar (fill (i), p, lastBarOf (p)); if (wholeBar) q.from = 0;
+    auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("TR31NT4 " + nameOf (i) + (wholeBar ? " bar with fill.mid" : " fill.mid")); writeMidi (q, f); return f;
+}
 void DrumProcessor::getStateInformation (MemoryBlock& mb)
 {
-    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("waves", keysText(), nullptr); s.setProperty ("kit", ownKit, nullptr); s.setProperty ("pad", pad.load(), nullptr);
+    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("fills", fillsText(), nullptr); s.setProperty ("fillseed", fillSeed.load(), nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("waves", keysText(), nullptr); s.setProperty ("kit", ownKit, nullptr); s.setProperty ("pad", pad.load(), nullptr);
     if (auto xml = s.createXml()) copyXmlToBinary (*xml, mb);
 }
 void DrumProcessor::setStateInformation (const void* data, int size)
@@ -171,21 +197,22 @@ void DrumProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType()))
     {
         auto s = ValueTree::fromXml (*xml); apvts.replaceState (s); program = s.getProperty ("program", 0); ownKit = s["kit"].toString(); pad = jlimit (0, drum::kPads - 1, (int) s.getProperty ("pad", 0));
-        bankFrom (s["bank"].toString()); row.orderFrom (s["order"].toString()); keysFrom (s["waves"].toString()); put ("rec", 0); put ("wheel", 0);
+        fillsFrom (s["fills"].toString()); if (s.hasProperty ("fillseed")) fillSeed = lastSeed = (int) s["fillseed"]; bankFrom (s["bank"].toString()); row.orderFrom (s["order"].toString()); keysFrom (s["waves"].toString()); put ("rec", 0); put ("wheel", 0); put ("fill", 0);
     }
 }
 std::vector<drum::Pattern> DrumProcessor::patternsOf (const drum::Clip& c, double speed, int most) const { return drum::patternsOf (c, speed, kRateBeats[(int) pRate->load()], 0.005 * pSwing->load(), most); }
 void DrumProcessor::audition (const std::vector<drum::Pattern>& p)
 {
-    if (p.empty() && trialCount.load() == 0) return; { const SpinLock::ScopedLockType l (bankLock); const int n = jmin (kTrials, (int) p.size()); for (int i = 0; i < n; ++i) bank[(size_t) (drum::kPatterns + i)] = p[(size_t) i]; trialCount = n; ++trialVersion; } ++bankVersion;
+    hearing = false; if (p.empty() && trialCount.load() == 0) return; { const SpinLock::ScopedLockType l (bankLock); const int n = jmin (kTrials, (int) p.size()); for (int i = 0; i < n; ++i) bank[(size_t) (drum::kPatterns + i)] = p[(size_t) i]; trialCount = n; ++trialVersion; } ++bankVersion;
 }
-File DrumProcessor::exportMidi (int i) const { auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("TR31NT4 " + String (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"); writeMidi (i, f); return f; }
-bool DrumProcessor::writeMidi (int i, const File& file) const
+File DrumProcessor::exportMidi (int i) const { auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("TR31NT4 " + nameOf (i) + ".mid"); writeMidi (i, f); return f; }
+bool DrumProcessor::writeMidi (int i, const File& file) const { return writeMidi (pattern (i), file); }
+bool DrumProcessor::writeMidi (const drum::Pattern& p, const File& file) const      // of a fill, from where it starts
 {
-    const auto p = pattern (i); MidiMessageSequence seq; seq.addEvent (MidiMessage::textMetaEvent (3, drum::kMidiMark), 0); const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
-    for (int k = 0; k < drum::kPads; ++k) for (int n = 0; n < p.length; ++n) if (const auto& s = p.tracks[(size_t) k][(size_t) n]; s.on) for (int h = 0; h < s.hits; ++h)
-    { const double on = jmax (0.0, step * (n + (n & 1 ? swing : 0.0) + 0.01 * s.shift + (double) h / s.hits)); seq.addEvent (MidiMessage::noteOn (10, drum::kFirstKey + k, (uint8) s.vel), on); seq.addEvent (MidiMessage::noteOff (10, drum::kFirstKey + k), on + 0.4 * step / s.hits); }
-    seq.sort(); seq.updateMatchedPairs(); seq.addEvent (MidiMessage::endOfTrack(), jmax (p.length * step, seq.getEndTime())); MidiFile f; f.setTicksPerQuarterNote (480); f.addTrack (seq);
+    MidiMessageSequence seq; seq.addEvent (MidiMessage::textMetaEvent (3, drum::kMidiMark), 0); const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
+    for (int k = 0; k < drum::kPads; ++k) for (int n = p.from; n < p.length; ++n) if (const auto& s = p.tracks[(size_t) k][(size_t) n]; s.on) for (int h = 0; h < s.hits; ++h)
+    { const double on = jmax (0.0, step * (n - p.from + (n & 1 ? swing : 0.0) + 0.01 * s.shift + (double) h / s.hits)); seq.addEvent (MidiMessage::noteOn (10, drum::kFirstKey + k, (uint8) s.vel), on); seq.addEvent (MidiMessage::noteOff (10, drum::kFirstKey + k), on + 0.4 * step / s.hits); }
+    seq.sort(); seq.updateMatchedPairs(); seq.addEvent (MidiMessage::endOfTrack(), jmax ((p.length - p.from) * step, seq.getEndTime())); MidiFile f; f.setTicksPerQuarterNote (480); f.addTrack (seq);
     file.getParentDirectory().createDirectory(); file.deleteFile(); FileOutputStream o (file); return o.openedOk() && f.writeTo (o);
 }
 void DrumProcessor::handleAsyncUpdate()      // what the audio thread asked for
@@ -225,18 +252,43 @@ void DrumProcessor::handle (const MidiMessage& m, int at)
     {
         const int n = m.getNoteNumber(), k = padOfKey (n);
         if (n >= kPatternKeys && n < kPatternKeys + drum::kPatterns) { wanted = n - kPatternKeys; askedByKey = wanted; triggerAsyncUpdate(); }
+        else if (n == kFillKey) fillAsked = true;
         else if (k >= 0) { drum::Hit h; h.on = true; h.vel = (int8) m.getVelocity(); events.push_back ({ at, k, m.getFloatVelocity(), h, true }); }
     }
     else if (m.isPitchWheel()) midiWheel = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
     else if (m.isAllSoundOff() || m.isAllNotesOff()) for (auto& v : voices) v.v.stop();
 }
 int DrumProcessor::chainLength (int first) const { int n = 0; if (first >= drum::kPatterns) { for (int i = 0; i < jmax (1, liveTrial); ++i) n += liveBank[(size_t) (drum::kPatterns + i)].length; return jmax (1, n); } for (int i = 0, c = (int) pChain->load(); i < c; ++i) n += liveBank[(size_t) ((first + i) % drum::kPatterns)].length; return jmax (1, n); }
-// which pattern and which of its steps a step of the song is. The chosen one waits for the end of the one that sounds
-void DrumProcessor::locate (int64 count, int& pat, int& index)
+// which pattern and which of its steps a step of the song is, and in which bar. The chosen one waits for the end of the one that sounds
+DrumProcessor::Spot DrumProcessor::spotOf (int64 count)
 {
     int first = playing; int total = chainLength (first); int64 at = count - cycleStart;
     if (at < 0) { at %= total; if (at < 0) at += total; } else if (at >= total) { if (first < drum::kPatterns) { if (latched < 0) latched = wanted; first = latched; } at -= total; total = chainLength (first); at %= total; }
-    pat = first; while (at >= liveBank[(size_t) pat].length) { at -= liveBank[(size_t) pat].length; pat = first >= drum::kPatterns ? drum::kPatterns + (pat + 1 - drum::kPatterns) % jmax (1, liveTrial) : (pat + 1) % drum::kPatterns; } index = (int) at;
+    Spot s; const int64 round = count - at; const int steps = barSteps(); int before = 0; s.pat = first; while (at >= liveBank[(size_t) s.pat].length) { const int len = liveBank[(size_t) s.pat].length; at -= len; before += drum::barsOf (len, steps); s.pat = first >= drum::kPatterns ? drum::kPatterns + (s.pat + 1 - drum::kPatterns) % jmax (1, liveTrial) : (s.pat + 1) % drum::kPatterns; } s.index = (int) at;
+    int bars = 0; if (first < drum::kPatterns) for (int i = 0, c = (int) pChain->load(); i < c; ++i) bars += drum::barsOf (liveBank[(size_t) ((first + i) % drum::kPatterns)].length, steps);
+    s.bar = drum::barOf (liveBank[(size_t) s.pat].length, steps, s.index); s.start = count - (s.index - s.bar.from); s.number = (int64) std::floor ((double) round / total + 1.0e-9) * bars + before + s.bar.from / steps; return s;
+}
+
+// ------------------------------------------------------------------ the fills
+int DrumProcessor::barSteps() const { return roundToInt (4.0 / kRateBeats[(int) pRate->load()]); }
+drum::FillAsk DrumProcessor::fillAsk() const { drum::FillAsk a; a.length = (int) pFillLen->load(); a.hot = 0.1 * pFillHot->load(); a.style = (int) pStyle->load(); a.pads = heardPads.load(); return a; }
+bool DrumProcessor::hasFillAt (const Spot& s) const
+{
+    if (liveTrial > 0 || s.pat >= drum::kPatterns) return false; if (s.start == fillStart) return true;
+    if (const int n = (int) pFillAuto->load(); n > 0 && s.number >= 0 && (s.number + 1) % (1 << n) == 0) return true;
+    return fillShown.load() == s.pat && s.bar.to == liveBank[(size_t) s.pat].length && ! isNonRealtime();
+}
+const drum::Pattern& DrumProcessor::fillFor (const Spot& s)      // the same place of the song has the same fill, until one asks for a new one
+{
+    if (const auto& own = liveFills[(size_t) s.pat]; own.length > 0) return own; auto ask = fillAsk(); const float key = (float) ask.length * 1000 + (float) ask.style * 100 + pFillHot->load(); const int64 seed = (int64) fillSeed.load() * 1000003 + s.start * 31 + s.pat;
+    for (auto& m : made) if (m.start == s.start && m.pat == s.pat && m.version == liveVersion && m.seed == seed && m.key == key) return m.p;
+    ask.seed = (int64) (int) (seed ^ (seed >> 32)); auto& m = made[(size_t) (madeNext ^= 1)]; m.start = s.start; m.seed = seed; m.pat = s.pat; m.version = liveVersion; m.key = key; m.p = drum::makeFill (liveBank[(size_t) s.pat], s.bar, ask); lastSeed = (int) ask.seed; lastBar = s.bar.from; return m.p;
+}
+// the bar that plays ends in one; too close to its end, the next
+void DrumProcessor::askFill (double at, bool held)
+{
+    const auto s = spotOf ((int64) std::floor (at + 1.0e-6)); if (held) { if (s.start != fillEdge) fillStart = fillEdge = s.start; return; }
+    fillEdge = s.start; const int64 end = s.start + (s.bar.to - s.bar.from); fillStart = (double) end - at < 0.125 * s.bar.steps ? end : s.start;
 }
 // the hits between two places of the song, in steps
 void DrumProcessor::gather (double from, double to, int at, int n)
@@ -244,10 +296,11 @@ void DrumProcessor::gather (double from, double to, int at, int n)
     const double swing = 0.005 * pSwing->load(), feel = 0.1 * pFeel->load(), odds = to > from ? n / (to - from) : 0.0;
     for (int64 count = (int64) std::floor (from) - 2; count <= (int64) std::floor (to) + 1; ++count)
     {
-        if (count < 0 && ! hostWas) continue; int pat = 0, index = 0; locate (count, pat, index);
+        if (count < 0 && ! hostWas) continue; const auto spot = spotOf (count); const int pat = spot.pat, index = spot.index; const drum::Pattern* own = nullptr; int in = 0;
+        if (hasFillAt (spot)) { const auto& f = fillFor (spot); in = f.length - (spot.bar.to - index); if (in >= f.from && in >= 0) { own = &f; landAt = spot.start + (spot.bar.to - spot.bar.from); } } const bool lands = count == landAt && own == nullptr && pFillEnd->load() > 0.5f && liveTrial <= 0;
         for (int k = 0; k < drum::kPads; ++k)
         {
-            const auto& s = liveBank[(size_t) pat].tracks[(size_t) k][(size_t) index]; if (! s.on || skip[(size_t) k] == count) continue;
+            auto s = own != nullptr ? own->tracks[(size_t) k][(size_t) in] : liveBank[(size_t) pat].tracks[(size_t) k][(size_t) index]; if (lands && (k == 0 || k == 11) && ! s.on) s = drum::landing (k); if (! s.on || skip[(size_t) k] == count) continue;
             auto dice = [&] (uint32 salt) { uint32 x = seed ^ (uint32) count * 2654435761u ^ (uint32) (k + 1) * 40503u ^ salt; x ^= x >> 15; x *= 2246822519u; x ^= x >> 13; x *= 3266489917u; x ^= x >> 16; return (double) x / 4294967296.0; };      // the same answer for every hit of the step
             if (s.chance < 10 && dice (1) >= 0.1 * s.chance) continue; const double loose = feel > 0 ? feel * 0.12 * (dice (7) - 0.5) : 0.0;
             for (int h = 0; h < s.hits; ++h)
@@ -256,7 +309,7 @@ void DrumProcessor::gather (double from, double to, int at, int n)
                 const float v = jlimit (0.02f, 1.0f, (float) s.vel / 127.0f * (feel > 0 ? (float) (1.0 + feel * 0.35 * (dice (11 + (uint32) h) - 0.5)) : 1.0f));
                 events.push_back ({ at + jlimit (0, n - 1, (int) ((when - from) * odds)), k, v, s, false });
                 // the wheel, held while it records, goes into what plays
-                if (pRec->load() > 0.5f && liveTrial <= 0 && (wheelHeld.load() || std::abs (midiWheel) > 0.01f) && wheelTouches (k))
+                if (pRec->load() > 0.5f && liveTrial <= 0 && own == nullptr && ! lands && (wheelHeld.load() || std::abs (midiWheel) > 0.01f) && wheelTouches (k))
                 { auto w = s; const auto t = (size_t) pTarget->load(); w.bend[t] = (int8) jlimit (-100, 100, roundToInt (100.0 * wheelNow[t])); events.back().hit = w; write (pat, index, k, w); }
             }
         }
@@ -294,10 +347,10 @@ void DrumProcessor::readPads()
 void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     bool turned = false; ScopedNoDenormals nd; const int total = buffer.getNumSamples(); buffer.clear();
-    if (bankVersion.load() != liveVersion) { const SpinLock::ScopedTryLockType l (bankLock); if (l.isLocked()) { liveVersion = bankVersion.load(); liveBank = bank; liveTrial = trialCount.load(); if (trialVersion != liveTrialVersion) { liveTrialVersion = trialVersion; turned = true; } } }
+    if (bankVersion.load() != liveVersion) { const SpinLock::ScopedTryLockType l (bankLock); if (l.isLocked()) { liveVersion = bankVersion.load(); liveBank = bank; liveFills = fills; liveTrial = trialCount.load(); if (trialVersion != liveTrialVersion) { liveTrialVersion = trialVersion; turned = true; } } }
     if (waveVersion.load() != liveWaves) { const SpinLock::ScopedTryLockType l (waveLock); if (l.isLocked()) { liveWaves = waveVersion.load(); live = shared; } }
     if (const int p = (int) pPattern->load(); p != lastPattern) { lastPattern = p; if (askedByKey.load() < 0) wanted = p; }
-    readPads();
+    readPads(); { uint32 m = 0; for (size_t k = 0; k < drum::kPads; ++k) if (! now[k].silent && (live[k][0] != nullptr || live[k][1] != nullptr)) m |= 1u << k; heardPads = m; }
 
     // ---- who goes through the pedals. The chosen ones come out by their own out if they all share it; the whole kit is what goes to the mix
     bool pedalsOnNow = false; for (auto* v : pPedalOn) pedalsOnNow = pedalsOnNow || v->load() > 0.5f;
@@ -315,9 +368,9 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     if (turned && ! plays) wasRunning = false;      // heard by itself, a clip starts at its start
     if (runs && ! wasRunning) freeBeat = 0.0;
     const double begin = host ? ppq / beats : freeBeat;
-    if (runs && (! wasRunning || std::abs (begin - doneTo) > 0.05)) { doneTo = begin; playing = liveTrial > 0 ? drum::kPatterns : wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (begin + 1.0e-6) / len) * len; skip.fill (std::numeric_limits<int64>::min()); }      // it starts, or the song jumped
+    if (runs && (! wasRunning || std::abs (begin - doneTo) > 0.05)) { doneTo = begin; playing = liveTrial > 0 ? drum::kPatterns : wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (begin + 1.0e-6) / len) * len; skip.fill (kNever); fillStart = fillEdge = landAt = kNever; }      // it starts, or the song jumped
     else if (runs && turned) { playing = liveTrial > 0 ? drum::kPatterns : wanted; latched = -1; const int len = chainLength (playing); cycleStart = (int64) std::floor (std::floor (doneTo + 1.0e-6) / len) * len; skip.fill (std::numeric_limits<int64>::min()); }      // over what plays, in its time
-    if (! runs) nowStep.store (-1);
+    if (! runs) nowStep.store (-1); if (! plays) { fillAsked = false; fillWas = pFill->load() > 0.5f; fillState = 0; } if (! runs) fillStart = fillEdge = landAt = kNever;
     wasRunning = runs; running.store (plays);
 
     sVol.setTargetValue (pVol->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVol->load())); const bool limit = pLimit->load() > 0.5f; adv.update(); const int factor = (int) os->getOversamplingFactor(); const int conv = (int) pConv->load();
@@ -338,6 +391,11 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
             while (from >= (double) (cycleStart + len) - 1.0e-9) { cycleStart += len; if (liveTrial <= 0) playing = latched >= 0 ? latched : wanted; latched = -1; len = chainLength (playing); }
             if (liveTrial <= 0 && wanted != playing && latched < 0 && from - (double) cycleStart < 0.5) playing = wanted;      // a change drawn on the bar line may come a hair late: it still goes in
             int pat = 0, index = 0; locate ((int64) std::floor (from + 1.0e-6), pat, index); nowStep.store (index); nowPattern.store (pat);
+            if (plays && liveTrial <= 0)
+            {
+                const bool on = pFill->load() > 0.5f, edge = fillAsked.exchange (false) || (on && ! fillWas); fillWas = on; if (edge) askFill (from, false); else if (on) askFill (from, true);
+                const auto s = spotOf ((int64) std::floor (from + 1.0e-6)); int state = fillStart != kNever && fillStart > s.start ? 1 : 0; if (hasFillAt (s)) { const auto& f = fillFor (s); state = f.length - (s.bar.to - s.index) >= f.from ? 2 : 1; } fillState = state;
+            }
             if (to > from) { gather (from, to, 0, n); doneTo = to; }
         }
         std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.at < b.at; });

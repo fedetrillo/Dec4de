@@ -42,11 +42,11 @@ private:
 class DrumWindow : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
-    static constexpr int kW = 1440, kHead = 50, kFace = 610, kScreen = 400, kDrawer = 480;
-    explicit DrumWindow (DrumProcessor&); ~DrumWindow() override { setLookAndFeel (nullptr); }
+    static constexpr int kW = 1440, kHead = 50, kFace = 610, kScreen = 400, kFills = 46, kDrawer = 480;
+    explicit DrumWindow (DrumProcessor&); ~DrumWindow() override { proc.fillShown = -1; setLookAndFeel (nullptr); }
     void paint (juce::Graphics&) override; void resized() override; void refresh(); void setAdvanced (bool); void setSteps (bool);
     bool isInterestedInFileDrag (const juce::StringArray&) override; void fileDragMove (const juce::StringArray&, int x, int y) override; void fileDragExit (const juce::StringArray&) override { dropPad = dropPart = -1; repaint(); } void filesDropped (const juce::StringArray&, int x, int y) override;
-    std::function<void()> changedSize; SizeButton sizeBtn; DrumGrid grid; DrumBrowser browser; void setBrowsing (bool); bool isMidi (const juce::File& f) const { return f.hasFileExtension ("mid;midi"); } void loadClip (const std::vector<drum::Pattern>&, const juce::String& name); DrumLcd lcd; fx::PedalRowView pedals;
+    std::function<void()> changedSize; SizeButton sizeBtn; DrumGrid grid; DrumBrowser browser; void setBrowsing (bool); void drawFill (bool); void pressFill (bool); void anotherFill(); bool isMidi (const juce::File& f) const { return f.hasFileExtension ("mid;midi"); } void loadClip (const std::vector<drum::Pattern>&, const juce::String& name); DrumLcd lcd; fx::PedalRowView pedals;
     struct Pad : juce::Component, juce::SettableTooltipClient { DrumWindow& w; int k; float glow = 0; int seen = 0; Pad (DrumWindow& o, int n) : w (o), k (n) {} void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override { repaint(); } };
     juce::OwnedArray<Pad> pads;
     struct Wheel : juce::Component, juce::SettableTooltipClient { DrumWindow& w; juce::Image film; float start = 0; int shown = 10; explicit Wheel (DrumWindow&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; } wheel;
@@ -65,11 +65,12 @@ private:
         juce::RangedAudioParameter& param; juce::Image cap; bool vertical, flipped; float shown = -1; juce::String text() const;
     };
     struct Key : juce::Component, juce::SettableTooltipClient { std::function<void()> press; void mouseDown (const juce::MouseEvent&) override { repaint(); } void mouseUp (const juce::MouseEvent& e) override { repaint(); if (press && getLocalBounds().contains (e.getPosition())) press(); } void paint (juce::Graphics&) override; };
-    struct Soft : Key { juce::String text; bool big = false; std::function<bool()> lit; std::function<void()> dragOut; bool out = false; void mouseDrag (const juce::MouseEvent& e) override { if (dragOut && ! out && e.getDistanceFromDragStart() > 5) { out = true; dragOut(); } } void mouseUp (const juce::MouseEvent& e) override { if (! std::exchange (out, false)) Key::mouseUp (e); } void paint (juce::Graphics&) override; };
+    struct Soft : Key { std::function<void (bool)> hold; void mouseDown (const juce::MouseEvent& e) override { if (hold) hold (true); Key::mouseDown (e); } bool amber = false; std::function<int()> state; juce::String text; bool big = false; std::function<bool()> lit; std::function<void()> dragOut; bool out = false; void mouseDrag (const juce::MouseEvent& e) override { if (dragOut && ! out && e.getDistanceFromDragStart() > 5) { out = true; dragOut(); } } void mouseUp (const juce::MouseEvent& e) override { if (hold) hold (false); if (! std::exchange (out, false)) Key::mouseUp (e); } void paint (juce::Graphics&) override; };
     Key& key (juce::Rectangle<int>, const juce::String& tip, std::function<void()>); Soft& soft (juce::Rectangle<int>, const juce::String& text, const juce::String& tip, std::function<void()>); void field (juce::Rectangle<int>, const char* id, const char* name, const char* tip);
     juce::RangedAudioParameter& par (const juce::String& id) const { return *proc.apvts.getParameter (id); } int value (const juce::String& id) const { return (int) proc.apvts.getRawParameterValue (id)->load(); } void choose (const juce::String& id, int i); void toggle (const juce::String& id) { choose (id, value (id) > 0 ? 0 : 1); }
     void lay(); void timerCallback() override { refresh(); } void showKit(); void kitMenu(); void stepKit (int by); void pickFolder(); void saveKit(); void folderKit (bool any); bool onlyPad() const { return proc.apvts.state.getProperty ("onlyPad", false); } void drop (int x, int y);
 
+    Soft* fillKey = nullptr; int fillLit = -1; bool fillHeld = false;
     struct Lamp { juce::Point<float> at; std::function<bool()> on; bool lit = false; }; std::vector<Lamp> lamps;
     DrumProcessor& proc; DecadeLookAndFeel lnf; juce::TooltipWindow tips { this, 700 }; juce::Component board; juce::Image face, screen; juce::OwnedArray<Fader> faders; juce::OwnedArray<Key> keys; juce::OwnedArray<Soft> softs; juce::OwnedArray<ScreenField> fields;
     suite::Picker kits { "Previous kit", "Next kit", "Click for every kit. The patterns stay as they are" }; suite::CompareBar compare { proc.compare, nullptr }; juce::TextButton stepsButton { "STEPS" }, advButton { "ADVANCED" }; AdvancedPanel advPanel; bool advOpen = false, stepsOpen = true; float outLv = 0; juce::String shownKit; int dropPad = -1, dropPart = -1, padState = -1; std::unique_ptr<juce::FileChooser> chooser;

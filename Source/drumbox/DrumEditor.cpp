@@ -196,11 +196,12 @@ String DrumWindow::Fader::text() const { return param.getCurrentValueAsText().to
 void DrumWindow::Key::paint (Graphics& g) { const auto r = getLocalBounds().toFloat(); if (isMouseButtonDown()) { g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r, 5.0f); } else if (isMouseOver()) { g.setColour (Colours::white.withAlpha (0.10f)); g.fillRoundedRectangle (r, 5.0f); } }
 void DrumWindow::Soft::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat().reduced (1.5f); const bool down = isMouseButtonDown(), hover = isMouseOver(), on = lit && lit();
-    if (big || on) { g.setColour (down ? kGreen.darker (0.3f) : hover ? kGreen.brighter (0.2f) : kGreen); g.fillRoundedRectangle (r, big ? 6.0f : 4.0f); g.setColour (Colour (0xff141a05)); }
+    const auto r = getLocalBounds().toFloat().reduced (1.5f); const bool down = isMouseButtonDown(), hover = isMouseOver(), on = lit && lit(); const auto main = amber ? Colour (0xfff0a030) : kGreen;
+    if (big || on) { g.setColour (down ? main.darker (0.3f) : hover ? main.brighter (0.2f) : main); g.fillRoundedRectangle (r, big ? 6.0f : 4.0f); g.setColour (Colour (0xff141a05)); }
     else { g.setColour (down ? kGreen : hover ? Colour (0xff47551a) : Colour (0xff1a1c16)); g.fillRoundedRectangle (r, 4.0f); g.setColour (Colour (0xff6f7f31)); g.drawRoundedRectangle (r, 4.0f, 1.0f); g.setColour (Colours::white); }
+    if (const int s = state ? state() : 0; s > 0) { g.setColour (Colours::white.withAlpha (s == 2 ? 0.85f : 0.25f)); g.fillRoundedRectangle (r, 6.0f); g.setColour (Colour (0xff141a05)); }      // it comes, or it sounds
     if (text == "<" || text == ">") { Path p; p.addTriangle (-3.5f, -4.5f, 4.5f, 0.0f, -3.5f, 4.5f); g.fillPath (p, AffineTransform::rotation (text == ">" ? 0.0f : MathConstants<float>::pi).translated (r.getCentre())); return; }
-    g.setFont (big ? ui::Fonts::get().anton (24.0f) : bold (11.5f)); g.drawText (text, r, Justification::centred, false);
+    g.setFont (big ? ui::Fonts::get().anton (r.getHeight() < 40 ? 20.0f : 24.0f) : bold (11.5f)); g.drawText (text, r, Justification::centred, false);
 }
 // ---- who goes through the pedals
 DrumWindow::Targets::Targets (DrumWindow& o) : w (o) { setMouseCursor (MouseCursor::PointingHandCursor); }
@@ -284,23 +285,38 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), peda
         const int i = proc.chosen(); auto dir = browser.shelf.folder(); if (! dir.isDirectory()) { dir = browser.fallback(); dir.createDirectory(); } chooser = std::make_unique<FileChooser> ("Save the pattern", dir.getChildFile (String ("Pattern ") + (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"), "*.mid");
         chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [safe = SafePointer<DrumWindow> (this), i] (const FileChooser& c) { if (! safe || c.getResult() == File()) return; safe->lcd.say (safe->proc.writeMidi (i, c.getResult().withFileExtension ("mid")) ? "PATTERN SAVED" : "IT COULD NOT BE SAVED THERE"); if (safe->browser.isVisible()) safe->browser.visibilityChanged(); });
     });
+    // ---- the fills, in a row of their own
+    {
+        const int y = kScreen + 7, tall = 30; auto& f = soft ({ 28, y - 1, 124, 33 }, "FILL", "This bar ends in a fill, made out of the pattern that plays. MIDI note E0 does it too, and so does your DAW's automation. With nothing playing, you hear it alone", {}); f.big = f.amber = true; f.hold = [this] (bool d) { pressFill (d); }; fillKey = &f; f.state = [this] { return proc.fillState.load(); };
+        field ({ 162, y, 146, tall }, "fillauto", "AUTO", "A fill by itself, every so many bars"); field ({ 312, y, 146, tall }, "filllen", "LENGTH", "How much of the bar it takes"); field ({ 462, y, 130, tall }, "fillhot", "AMOUNT", "From a few hits to all of them"); field ({ 596, y, 130, tall }, "fillend", "CRASH", "A crash and the kick as the pattern comes back");
+        int x = 740; auto add = [&] (int w, const char* t, const char* tip, std::function<void()> go) -> Soft& { auto& k = soft ({ x, y + 2, w, 27 }, t, tip, std::move (go)); x += w + 7; return k; };
+        add (92, "NEW", "Another one. A kept one gives way to it: UNDO brings it back", [this] { anotherFill(); }); auto& keep = add (92, "KEEP", "This pattern always has this fill. Again: a different one each time", [this] { const bool k = ! proc.hasFill (proc.chosen()); grid.keepFill (k); lcd.say (k ? DrumProcessor::nameOf (proc.chosen()) + " KEEPS THIS FILL" : "A DIFFERENT FILL EACH TIME"); }); keep.amber = true; keep.lit = [this] { return proc.hasFill (proc.chosen()); };
+        auto& draw = add (112, "DRAW FILL", "The fill of this pattern on the screen, to draw it: it is kept, and sounds every time round while you do", [this] { drawFill (! grid.isFill()); }); draw.amber = true; draw.lit = [this] { return grid.isFill(); };
+        for (const bool bar : { false, true }) add (152, bar ? "DRAG BAR WITH FILL" : "DRAG ONLY FILL", bar ? "Drag it to a track of your DAW: the last bar of the pattern with its fill, as MIDI" : "Drag it to a track of your DAW: the fill alone, as MIDI", {}).dragOut = [this, bar] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportFill (proc.chosen(), bar).getFullPathName() }, false, this); };
+    }
     browser.setBounds (gx, 54, 1412 - gx, DrumGrid::kTall - 2); browser.say = [this] (const String& t) { lcd.say (t); }; browser.onLoad = [this] (const std::vector<drum::Pattern>& q, const String& n) { loadClip (q, n); }; board.addChildComponent (browser);
     addAndMakeVisible (targets); addAndMakeVisible (pedals); if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
 }
 void DrumWindow::lay()
 {
-    int y = kHead + kFace; board.setVisible (stepsOpen); board.setBounds (0, y, kW, kScreen); if (stepsOpen) y += kScreen;
+    int y = kHead + kFace; board.setVisible (stepsOpen); board.setBounds (0, y, kW, kScreen + kFills); if (stepsOpen) y += kScreen + kFills;
     targets.setBounds (0, y + 4, kW, Targets::kTall); y += Targets::kTall; pedals.setTopLeftPosition ((kW - pedals.getWidth()) / 2, y + 8); y += pedals.getHeight() + 14; advPanel.setBounds (0, y, kW, kDrawer); advPanel.setVisible (advOpen); if (advOpen) y += kDrawer;
     for (auto [b, open] : { std::pair { &stepsButton, stepsOpen }, std::pair { &advButton, advOpen } }) { b->getProperties().set ("active", open); b->repaint(); }
     if (y != getHeight()) { setSize (kW, y); if (changedSize) changedSize(); } repaint();
 }
-void DrumWindow::setBrowsing (bool o) { grid.setVisible (! o); browser.setVisible (o); board.repaint(); }
+void DrumWindow::drawFill (bool o) { if (o) setBrowsing (false); grid.setFill (o); if (o) lcd.say ("DRAWING THE FILL OF " + DrumProcessor::nameOf (proc.chosen())); board.repaint(); }
+void DrumWindow::pressFill (bool down)
+{
+    if (down && ! proc.running.load()) { proc.hearFill(); return; } auto& q = par ("fill"); if (down) { fillHeld = true; proc.fillNow(); q.beginChangeGesture(); q.setValueNotifyingHost (1.0f); } else if (std::exchange (fillHeld, false)) { q.setValueNotifyingHost (0.0f); q.endChangeGesture(); }
+}
+void DrumWindow::anotherFill() { grid.newFill(); if (proc.running.load()) proc.fillNow(); else proc.hearFill(); board.repaint(); }
+void DrumWindow::setBrowsing (bool o) { if (o) grid.setFill (false); grid.setVisible (! o); browser.setVisible (o); board.repaint(); }
 void DrumWindow::loadClip (const std::vector<drum::Pattern>& q, const String& name)
 {
     const int from = proc.chosen(), n = jmin ((int) q.size(), drum::kPatterns - from); auto say = [] (int i) { return String (i < 8 ? "A" : "B") + String (i % 8 + 1); }; grid.load (q); lcd.say (name.toUpperCase() + " IS IN " + say (from) + (n > 1 ? " TO " + say (from + n - 1) : String())); refresh();
 }
 void DrumWindow::setAdvanced (bool o) { advOpen = o; lay(); }
-void DrumWindow::setSteps (bool o) { stepsOpen = o; if (! o) setBrowsing (false); proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
+void DrumWindow::setSteps (bool o) { stepsOpen = o; if (! o) { setBrowsing (false); grid.setFill (false); } proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
 void DrumWindow::resized()
 {
     auto h = Rectangle<int> (0, 0, kW, kHead).reduced (14, 8); h.removeFromLeft (126);
@@ -309,6 +325,7 @@ void DrumWindow::resized()
 }
 void DrumWindow::refresh()
 {
+    proc.endHearing(); if (const int s = proc.fillState.load() * 100 + (proc.hasFill (proc.chosen()) ? 10 : 0) + (grid.isFill() ? 1 : 0); s != fillLit) { fillLit = s; board.repaint (0, kScreen, kW, kFills); }
     grid.refresh(); browser.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
     for (auto& l : lamps) if (const bool b = l.on(); b != l.lit) { l.lit = b; repaint (Rectangle<int> (40, 40).withCentre (l.at.toInt().translated (0, kHead))); }
     for (auto* q : pads) { const int n = proc.strikes[(size_t) q->k].load(); const float was = q->glow; q->glow = n != std::exchange (q->seen, n) ? 1.0f : q->glow < 0.02f ? 0.0f : q->glow * 0.80f; if (q->glow != was) q->repaint(); }

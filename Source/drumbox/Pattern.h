@@ -18,13 +18,13 @@ struct Hit
 using Track = std::array<Hit, kSteps>;
 struct Pattern
 {
-    int length = 16; std::array<Track, kPads> tracks {};
-    bool operator== (const Pattern& o) const { return length == o.length && tracks == o.tracks; }
+    int length = 16, from = 0; std::array<Track, kPads> tracks {};      // from: only for a fill, where it starts
+    bool operator== (const Pattern& o) const { return length == o.length && from == o.from && tracks == o.tracks; }
 
     // "16;0:0,100,10,1,0,0,0,0,0,0 4,...;2:..." only the hits
     juce::String toText() const
     {
-        juce::String t (length);
+        juce::String t (length); if (from > 0) t << "/" << from;
         for (int k = 0; k < kPads; ++k)
         {
             juce::StringArray h;
@@ -35,7 +35,7 @@ struct Pattern
     }
     static Pattern fromText (const juce::String& text)
     {
-        Pattern p; auto parts = juce::StringArray::fromTokens (text, ";", ""); if (parts.isEmpty()) return p; p.length = juce::jlimit (1, kSteps, parts[0].getIntValue());
+        Pattern p; auto parts = juce::StringArray::fromTokens (text, ";", ""); if (parts.isEmpty()) return p; p.length = juce::jlimit (1, kSteps, parts[0].getIntValue()); p.from = juce::jlimit (0, p.length - 1, parts[0].fromFirstOccurrenceOf ("/", false, false).getIntValue());
         for (int n = 1; n < parts.size(); ++n)
         {
             const int k = parts[n].getIntValue(); if (! juce::isPositiveAndBelow (k, kPads)) continue;
