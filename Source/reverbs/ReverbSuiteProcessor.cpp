@@ -65,21 +65,21 @@ namespace
                 { "Combo Organ",      faro, 0, { {"input",6},{"fa_volume",5.5f},{"fa_bass",6},{"fa_treble",7},{"fa_reverb",7.5f} } },
                 { "Hot Germanium",    faro, 0, { {"input",14},{"fa_volume",4},{"fa_bass",3.5f},{"fa_treble",4.5f},{"fa_reverb",8} } },
                 { "Two Lighthouses",  faro, 0, { {"fa_treble",7},{"fa_reverb",9},{"predelay",22},{"width",1.4f} } },
-                { "Night Beam",       faro, 0, { {"fa_bass",7},{"fa_treble",3},{"fa_reverb",10},{"dry",OFF},{"decay",9},{"tension",2} }},
+                { "Night Beam",       faro, 0, { {"fa_bass",7},{"fa_treble",3},{"fa_reverb",10},{"dry",OFF},{"decay",9},{"tension",2} } },
 
                 { "Neptune City",     neptune, 0, {} },
                 { "One Knob Wash",    neptune, 0, { {"ne_reverb",8.5f} } },
                 { "Strong Input",     neptune, 0, { {"ne_reverb",3},{"ne_strong",1} } },
                 { "Dirty Trident",    neptune, 0, { {"ne_reverb",5.5f},{"input",9},{"decay",3} } },
                 { "Two Grey Boxes",   neptune, 0, { {"ne_reverb",5},{"dry",CLEAN},{"width",1.3f},{"predelay",22} } },
-                { "Sea Floor",        neptune, 0, { {"ne_reverb",10},{"dry",OFF},{"decay",9},{"tension",2},{"predelay",35} }},
+                { "Sea Floor",        neptune, 0, { {"ne_reverb",10},{"dry",OFF},{"decay",9},{"tension",2},{"predelay",35} } },
 
                 { "Break Water",      breaker, 0, {} },
                 { "Low Tide",         breaker, 0, { {"fu_dwell",3},{"fu_mixer",3},{"fu_tone",4} } },
                 { "Dripping Wet",     breaker, 0, { {"fu_dwell",9},{"fu_mixer",6.5f},{"fu_tone",8} } },
                 { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
                 { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
-                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} }},
+                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;

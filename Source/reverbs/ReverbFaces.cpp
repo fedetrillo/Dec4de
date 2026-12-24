@@ -32,7 +32,7 @@ void SpringWindow::paint (Graphics& g)
 BoxFace::BoxFace (ReverbSuiteProcessor& p, const char* picture, Rectangle<int> box) : ReverbFace (p), part (box), panel (reverbPicture (picture).getClippedImage (box * 2).createCopy().convertedToFormat (Image::ARGB))
 {
     setSize (box.getWidth(), box.getHeight());
-    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
+    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; if (box.getWidth() >= kStageW) return; constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
     for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
         if (const float in = (float) jmin (x, w - 1 - x, h - 1 - y) / fade; in < 1.0f) bits.setPixelColour (x, y, bits.getPixelColour (x, y).withMultipliedAlpha (in));
 }
