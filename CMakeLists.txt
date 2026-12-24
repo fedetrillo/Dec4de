@@ -612,6 +612,8 @@ target_sources(AcidBox PRIVATE ${ACID_SOURCES})
 set(SIX_SOURCES
     ${SYNTH_FX_SOURCES}
     Source/six/SixProcessor.cpp
+    Source/six/SixEditor.cpp
+    Source/six/SeqEditor.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 juce_add_plugin(Six
@@ -1083,6 +1085,9 @@ juce_add_binary_data(AcidImg HEADER_NAME AcidImg.h NAMESPACE AcidImg SOURCES
     Resources/acidbox/face.jpg Resources/acidbox/lit.jpg Resources/acidbox/square.jpg Resources/acidbox/neg2.jpg
     Resources/acidbox/mid.jpg Resources/acidbox/big.jpg Resources/acidbox/small.jpg)
 set_target_properties(AcidImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(SixImg HEADER_NAME SixImg.h NAMESPACE SixImg SOURCES
+    Resources/six/panel.jpg Resources/six/lit.jpg Resources/six/main.jpg Resources/six/band.jpg)
+set_target_properties(SixImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg SOURCES
     Resources/echomini/panel.jpg
@@ -1373,7 +1378,7 @@ target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(AcidBox PRIVATE SynthFxImg AcidImg)
-target_link_libraries(Six PRIVATE SynthFxImg)
+target_link_libraries(Six PRIVATE SynthFxImg SixImg)
 target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
 target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
 
@@ -1530,7 +1535,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderSix PRIVATE tests/render_six.cpp ${SIX_SOURCES})
     target_compile_options(RenderSix PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderSix PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="2SIX")
-    target_link_libraries(RenderSix PRIVATE SynthFxImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderSix PRIVATE SynthFxImg SixImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/echomini/EchoWidgets.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

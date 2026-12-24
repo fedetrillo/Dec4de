@@ -93,6 +93,8 @@ AudioProcessorValueTreeState::ParameterLayout SixProcessor::createLayout()
     choice ("arp", "Arpeggiator", { "Off", "Up", "Down", "Up Down", "Random", "As Played" }, 0); choice ("arprate", "Arp Step", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3);
     choice ("arpoct", "Arp Octaves", { "1", "2", "3", "4" }, 0); unit ("arpgate", "Arp Gate", 10.0f, 100.0f, 0, 50.0f, "%", 0); onoff ("hold", "Arp Hold", false);
     onoff ("sync", "Host Sync", true); unit ("tempo", "Tempo", 40.0f, 300.0f, 0, 120.0f, "bpm", 1);
+    onoff ("seq", "Sequencer", false); choice ("seqpat", "Seq Pattern", { "1", "2", "3", "4", "5", "6", "7", "8" }, 0); choice ("seqmode", "Seq Plays With", { "Keys", "Host" }, 0); onoff ("seqrun", "Seq Run", false);
+    choice ("seqrate", "Seq Step", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 3); unit ("seqgate", "Seq Gate", 10.0f, 100.0f, 0, 80.0f, "%", 0); unit ("seqswing", "Seq Swing", 50.0f, 75.0f, 0, 50.0f, "%", 0);
     fx::PedalRow::addParameters (p);
     // ---- ADVANCED
     onoff ("limiton", "Limiter", true);
@@ -115,10 +117,11 @@ SixProcessor::SixProcessor()
     pSpeed12 = P ("speed12"); pDepth12 = P ("depth12"); pSpeed3 = P ("speed3"); pDepth3 = P ("depth3"); pShape3 = P ("shape3"); pWheel12 = P ("wheel12"); pWheel3 = P ("wheel3");
     pEnvTo = P ("envto"); pVelLev = P ("vellevel"); pVelAtt = P ("velattack"); pBendRange = P ("bendrange"); pSecond = P ("second"); pUnison = P ("unison"); pVoices = P ("voices"); pDetune = P ("detune"); pSpread = P ("spread"); pVintage = P ("vintage");
     pArp = P ("arp"); pArpRate = P ("arprate"); pArpOct = P ("arpoct"); pArpGate = P ("arpgate"); pHold = P ("hold"); pTempo = P ("tempo"); pSync = P ("sync"); pVol = P ("volume"); pLimit = P ("limiton");
+    pSeq = P ("seq"); pSeqMode = P ("seqmode"); pSeqRate = P ("seqrate"); pSeqGate = P ("seqgate"); pSeqSwing = P ("seqswing"); pSeqRun = P ("seqrun"); for (int i = 0; i < seq::kPatterns; ++i) patterns[(size_t) i] = seq::factory (i);
     adv.bind (apvts); keys.reserve (128); latched.reserve (128);
     row.bind (apvts, *this); right.bind (apvts, *this);
-    compare.save = [this] (ValueTree& t) { t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", program, nullptr); };
-    compare.load = [this] (const ValueTree& t) { row.orderFrom (t["order"].toString()); program = t.getProperty ("program", 0); };
+    compare.save = [this] (ValueTree& t) { t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", program, nullptr); t.setProperty ("seq", seqText(), nullptr); };
+    compare.load = [this] (const ValueTree& t) { row.orderFrom (t["order"].toString()); program = t.getProperty ("program", 0); seqFrom (t["seq"].toString()); };
 }
 
 // ------------------------------------------------------------------ programs and state
@@ -134,13 +137,48 @@ void SixProcessor::setCurrentProgram (int i)
 }
 void SixProcessor::getStateInformation (MemoryBlock& mb)
 {
-    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("order", row.orderText(), nullptr);
+    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("seq", seqText(), nullptr);
     if (auto xml = s.createXml()) copyXmlToBinary (*xml, mb);
 }
 void SixProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType()))
-    { auto s = ValueTree::fromXml (*xml); apvts.replaceState (s); program = s.getProperty ("program", 0); row.orderFrom (s["order"].toString()); }
+    { auto s = ValueTree::fromXml (*xml); apvts.replaceState (s); program = s.getProperty ("program", 0); row.orderFrom (s["order"].toString()); seqFrom (s["seq"].toString()); }
+}
+String SixProcessor::seqText() const { StringArray a; for (int i = 0; i < seq::kPatterns; ++i) a.add (pattern (i).toText()); return a.joinIntoString ("|"); }
+void SixProcessor::seqFrom (const String& text) { const auto a = StringArray::fromTokens (text, "|", ""); if (a.size() == seq::kPatterns) for (int i = 0; i < seq::kPatterns; ++i) setPattern (i, seq::Pattern::fromText (a[i])); }
+
+// a pattern to a track of the host, and the other way round
+File SixProcessor::exportMidi (int which) const
+{
+    const auto p = pattern (which); MidiMessageSequence line; const double step = 480.0 * seq::kBeats[(int) pSeqRate->load()], gate = 0.01 * pSeqGate->load();
+    for (int i = 0; i < p.count; ++i)
+    {
+        const auto& n = p.notes[(size_t) i]; if (n.start >= p.length) continue; const double from = n.start * step, to = jmin (n.start + n.length, p.length) * step - (1.0 - gate) * step;
+        line.addEvent (MidiMessage::noteOn (1, n.key, (uint8) n.vel), from); line.addEvent (MidiMessage::noteOff (1, n.key), to);
+    }
+    line.updateMatchedPairs(); line.addEvent (MidiMessage::endOfTrack(), p.length * step);
+    MidiFile file; file.setTicksPerQuarterNote (480); file.addTrack (line); const auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("2SIX pattern " + String (which + 1) + ".mid"); f.deleteFile(); FileOutputStream out (f); if (out.openedOk()) file.writeTo (out); return f;
+}
+bool SixProcessor::importMidi (int which, const File& f)
+{
+    FileInputStream in (f); MidiFile file; if (! in.openedOk() || ! file.readFrom (in) || file.getTimeFormat() <= 0) return false;
+    seq::Pattern p; const double step = file.getTimeFormat() * seq::kBeats[(int) pSeqRate->load()]; int end = 0;
+    for (int t = 0; t < file.getNumTracks(); ++t)
+    {
+        MidiMessageSequence line (*file.getTrack (t)); line.updateMatchedPairs();
+        for (auto* e : line)
+        {
+            if (! e->message.isNoteOn() || e->message.getChannel() == 10) continue; const int from = roundToInt (e->message.getTimeStamp() / step); if (from >= seq::kSteps) continue;
+            const double to = e->noteOffObject != nullptr ? e->noteOffObject->message.getTimeStamp() / step : from + 1.0; const int length = jlimit (1, seq::kSteps - from, roundToInt (to) - from); p.put ({ e->message.getNoteNumber(), from, length, e->message.getVelocity() }); end = jmax (end, from + length);
+        }
+    }
+    if (p.count == 0) return false;
+    p.length = jmin (seq::kSteps, (end + 15) / 16 * 16); setPattern (which, p); return true;
+}
+bool SixProcessor::nextKey (int& note, int& vel)
+{
+    const auto r = typed.read (1); if (r.blockSize1 + r.blockSize2 == 0) return false; std::tie (note, vel) = typedKeys[(size_t) (r.blockSize1 > 0 ? r.startIndex1 : r.startIndex2)]; return true;
 }
 
 // ------------------------------------------------------------------ audio
@@ -153,22 +191,23 @@ void SixProcessor::prepareToPlay (double rate, int)
     osRate = rate * (double) os->getOversamplingFactor(); synth.prepare (osRate); row.prepare (osRate); right.prepare (osRate);
     adv.prepare (rate); wide.setSize (2, kChunk); sVol.reset (rate, 0.03); sVol.setCurrentAndTargetValue (pVol->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVol->load()));
     sBend.reset (rate / kChunk, 0.008); sWheel.reset (rate / kChunk, 0.02); sBend.setCurrentAndTargetValue (0.0f); sWheel.setCurrentAndTargetValue (0.0f); wideFade = 0.0f; fresh = true;
-    keys.clear(); latched.clear(); arpOn = pedalDown = false; startOver = true; sounding = -1; offIn = -1.0; lastCount = -1; freeBeat = 0.0; keyboard.reset();
+    keys.clear(); latched.clear(); taken = pedalDown = false; startOver = true; ringing.fill ({}); seqCount = -1; seqRuns = false; nowStep.store (-1); sounding = -1; offIn = -1.0; lastCount = -1; freeBeat = 0.0; keyboard.reset();
     setLatencySamples (roundToInt (os->getLatencyInSamples()) + adv.latency());
 }
 
+void SixProcessor::type (int note, int vel) { if (! recording.load()) return; const auto w = typed.write (1); if (w.blockSize1 + w.blockSize2 > 0) typedKeys[(size_t) (w.blockSize1 > 0 ? w.startIndex1 : w.startIndex2)] = { note, vel }; }
 void SixProcessor::keyOn (int note, float vel)
 {
-    const bool first = keys.empty();
+    const bool first = keys.empty(); type (note, jmax (1, roundToInt (127.0f * vel)));
     keys.erase (std::remove_if (keys.begin(), keys.end(), [note] (const Held& h) { return h.note == note; }), keys.end()); if (keys.size() < 128) keys.push_back ({ note, vel });
-    if (! arpOn) { synth.noteOn (note, vel); return; }
+    if (! taken) { synth.noteOn (note, vel); return; }
     if (first) { const bool was = ! latched.empty(); latched.clear(); if (! was) startOver = true; }                       // HOLD: the next chord takes the place of the last
     latched.erase (std::remove_if (latched.begin(), latched.end(), [note] (const Held& h) { return h.note == note; }), latched.end()); if (latched.size() < 128) latched.push_back ({ note, vel });
 }
 void SixProcessor::keyOff (int note)
 {
     keys.erase (std::remove_if (keys.begin(), keys.end(), [note] (const Held& h) { return h.note == note; }), keys.end());
-    if (! arpOn) synth.noteOff (note);
+    type (note, 0); if (! taken) synth.noteOff (note);
 }
 void SixProcessor::handle (const MidiMessage& m)
 {
@@ -176,9 +215,9 @@ void SixProcessor::handle (const MidiMessage& m)
     else if (m.isNoteOff()) keyOff (m.getNoteNumber());
     else if (m.isPitchWheel()) sBend.setTargetValue ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
     else if (m.isController() && m.getControllerNumber() == 1) sWheel.setTargetValue ((float) m.getControllerValue() / 127.0f);
-    else if (m.isSustainPedalOn()) { pedalDown = true; if (! arpOn) synth.sustain (true); }
-    else if (m.isSustainPedalOff()) { pedalDown = false; if (! arpOn) synth.sustain (false); }
-    else if (m.isAllNotesOff() || m.isAllSoundOff()) { keys.clear(); latched.clear(); arpStop(); synth.allOff(); }
+    else if (m.isSustainPedalOn()) { pedalDown = true; if (! taken) synth.sustain (true); }
+    else if (m.isSustainPedalOff()) { pedalDown = false; if (! taken) synth.sustain (false); }
+    else if (m.isAllNotesOff() || m.isAllSoundOff()) { keys.clear(); latched.clear(); arpStop(); seqStop(); synth.allOff(); }
 }
 
 void SixProcessor::arpStop() { if (sounding >= 0) synth.noteOff (sounding); sounding = -1; offIn = -1.0; startOver = true; }
@@ -198,6 +237,20 @@ void SixProcessor::arpStep()
     arpAt = jlimit (0, total - 1, arpAt);
     const auto& k = line[(size_t) (arpAt % n)]; int note = k.note + 12 * (arpAt / n); while (note > 127) note -= 12;
     synth.noteOn (note, k.vel); sounding = note; const float g = 0.01f * pArpGate->load(); offIn = g >= 0.995f ? -1.0 : jmax (1.0, stepSamples * g);
+}
+
+// ---- the sequencer: a step's notes come in, each with the time it has left
+void SixProcessor::seqStop() { for (auto& r : ringing) if (r.note >= 0) { synth.noteOff (r.note); r.note = -1; } nowStep.store (-1); seqCount = -1; }
+void SixProcessor::seqStep (int step, int shift)
+{
+    const double gate = 0.01 * pSeqGate->load();
+    for (int i = 0; i < playing.count; ++i)
+    {
+        const auto& n = playing.notes[(size_t) i]; if (n.start != step) continue; const int key = n.key + shift; if (! isPositiveAndBelow (key, 128)) continue;
+        Ringing* place = nullptr; for (auto& r : ringing) { if (r.note == key) { place = &r; synth.noteOff (key); break; } if (r.note < 0 && place == nullptr) place = &r; }
+        if (place == nullptr) continue; synth.noteOn (key, (float) n.vel / 127.0f); *place = { key, jmax (1.0, seqSamples * (jmin (n.length, playing.length - n.start) - 1.0 + jmin (gate, 0.98))) };
+    }
+    nowStep.store (step);
 }
 
 void SixProcessor::readKnobs()
@@ -225,7 +278,10 @@ void SixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) if (sync)
     { if (auto b = pos->getBpm()) bpm = jlimit (20.0, 400.0, *b); if (auto q = pos->getPpqPosition()) { ppq = *q; host = pos->getIsPlaying(); } }
     const double beats = kArpBeats[jlimit (0, 5, (int) pArpRate->load())], perSample = bpm / 60.0 / sr; stepSamples = beats / perSample;
-    if (arp != arpOn) { arpStop(); synth.allOff(); arpOn = arp; latched = keys; if (! arp) for (auto& h : keys) synth.noteOn (h.note, h.vel); }
+    const bool seqOn = pSeq->load() > 0.5f && ! recording.load(), byKeys = seqOn && pSeqMode->load() < 0.5f, arpRuns = arp && ! byKeys && ! recording.load(), take = arpRuns || byKeys;      // who has the keys
+    const double seqBeats = seq::kBeats[jlimit (0, 5, (int) pSeqRate->load())], swing = 0.02 * pSeqSwing->load() - 1.0; seqSamples = seqBeats / perSample;
+    if (const int which = chosen(), version = seqVersion.load(); which != playingIndex || version != playingVersion) if (const SpinLock::ScopedTryLockType l (seqLock); l.isLocked()) { playing = patterns[(size_t) which]; playingIndex = which; playingVersion = version; }
+    if (take != taken || arpRuns != arping) { arpStop(); seqStop(); synth.allOff(); if (take && ! taken) latched = keys; taken = take; arping = arpRuns; if (! take) for (auto& h : keys) synth.noteOn (h.note, h.vel); }
     readKnobs(); if (right.getOrder() != row.getOrder()) right.setOrder (row.getOrder());
     sVol.setTargetValue (pVol->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVol->load())); const bool limit = pLimit->load() > 0.5f, open = want.spread > 0.001 && outs >= 2; adv.update();
     const int factor = (int) os->getOversamplingFactor(); auto it = midi.cbegin(); float peak = 0.0f;
@@ -243,13 +299,21 @@ void SixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         {
             const int pos = start + i;
             for (; it != midi.cend() && (*it).samplePosition <= pos; ++it) handle ((*it).getMessage());
-            if (arpOn)
+            if (arping)
             {
                 if (offIn > 0.0 && (offIn -= 1.0) <= 0.0) { if (sounding >= 0) synth.noteOff (sounding); sounding = -1; offIn = -1.0; }
                 const bool waiting = startOver && ! (pHold->load() > 0.5f || pedalDown ? latched : keys).empty();
                 if (! host && waiting) { freeBeat = 0.0; lastCount = -1; }                       // on its own it starts with the hand
                 const double beat = host ? ppq + pos * perSample : freeBeat; if (! host) freeBeat += perSample;
                 if (const auto count = (int64) std::floor (beat / beats + 1.0e-9); count != lastCount) { lastCount = count; arpStep(); }
+            }
+            for (auto& r : ringing) if (r.note >= 0 && (r.left -= 1.0) <= 0.0) { synth.noteOff (r.note); r.note = -1; }
+            const auto& held = pHold->load() > 0.5f || pedalDown ? latched : keys; const bool runs = seqOn && (byKeys ? ! held.empty() : host || pSeqRun->load() > 0.5f);
+            if (runs != seqRuns) { seqRuns = runs; seqStop(); seqBeat = 0.0; }
+            if (runs)
+            {
+                const double at = (host ? ppq + pos * perSample : seqBeat) / seqBeats + 1.0e-9; seqBeat += perSample; auto count = (int64) std::floor (at); if ((count & 1) != 0 && at - (double) count < swing) --count;
+                if (count != seqCount) { const bool begins = seqCount < 0; seqCount = count; if (! begins || ! host || at - (double) count < 0.1) seqStep ((int) (((count % playing.length) + playing.length) % playing.length), byKeys ? held.back().note - seq::kRoot : 0); }
             }
             for (int j = 0; j < factor; ++j) { double a, b; synth.process (a, b); l[i * factor + j] = (float) (kOut * a); r[i * factor + j] = (float) (kOut * b); }
         }

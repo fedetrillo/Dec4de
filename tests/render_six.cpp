@@ -1,6 +1,7 @@
 // Offline render (2SIX): every preset with a phrase of its own kind, and checks of keys, arpeggiator and state.
-// RenderSix outDir            ONLY=text  CHECK=1 checks only
+// RenderSix outDir            ONLY=text  CHECK=1 checks only  GUI=1 pictures of the window
 #include "../Source/six/SixProcessor.h"
+#include "../Source/six/SixEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <chrono>
 
@@ -49,9 +50,19 @@ static Phrase bass() { Phrase p; const int k[] { 33, 33, 45, 33, 36, 33, 40, 43 
 static Phrase funk() { Phrase p; const double t[] { 0, 0.75, 1.5, 2.25, 2.5, 3.25 }; for (int b = 0; b < 2; ++b) for (int i = 0; i < 6; ++i) for (int k : { 57, 60, 64, 67 }) p.push_back ({ b * 4 + t[i], 0.18, k + (b ? 2 : 0), i % 2 ? 0.6f : 1.0f }); return p; }
 static Phrase tune() { Phrase p; const int k[] { 69, 72, 76, 74, 72, 67, 69 }; const double t[] { 0, 1, 1.5, 3, 4, 5, 6 }, l[] { 1, 0.5, 1.5, 1, 1, 1, 2 }; for (int i = 0; i < 7; ++i) p.push_back ({ t[i], l[i] * 0.96, k[i], 0.85f }); return p; }
 
+static void window (const juce::File& dir, double fs)
+{
+    SixProcessor p; Host h; p.setPlayHead (&h); p.prepareToPlay (fs, 256); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& win = dynamic_cast<SixEditor*> (ed.get())->view;
+    auto shot = [&] (const char* name, float scale) { win.refresh(); const auto im = win.createComponentSnapshot (win.getLocalBounds(), true, scale); auto f = dir.getChildFile (name); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o); };
+    p.setCurrentProgram (1); play (p, h, chords (1, 9, 0.9f, true), 2.4, fs); p.handWheels (0, 0.4f); play (p, h, {}, 0.2, fs); shot ("gui.png", 2.0f);
+    using W = SixWindow; win.open (W::Fx, false); win.open (W::Seq, true); put (p, "seq", 1); play (p, h, { { 0, 9, 60, 1 } }, 1.6, fs); shot ("gui_seq.png", 1.5f);
+    win.open (W::Seq, false); win.open (W::Arp, true); win.open (W::Advanced, true); put (p, "seq", 0); put (p, "arp", 1); put (p, "second", 1); put (p, "envto", 1); play (p, h, chords (1, 0.9, 1, true), 4, fs); shot ("gui_arp.png", 1.0f);
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui; const double fs = 48000.0; const juce::File dir (argc > 1 ? juce::String (argv[1]) : juce::String ("/tmp/six")); dir.createDirectory();
+    if (juce::SystemStats::getEnvironmentVariable ("GUI", "").isNotEmpty()) { window (dir, fs); return 0; }
     int bad = 0; auto check = [&bad] (bool ok, const char* what) { printf ("%s  %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     {
         SixProcessor p; Host h; h.on = false; p.setPlayHead (&h); p.prepareToPlay (fs, 256); put (p, "voices", 0); auto quiet = [&] { return play (p, h, {}, 6.0, fs); };

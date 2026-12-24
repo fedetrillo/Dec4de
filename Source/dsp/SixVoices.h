@@ -235,7 +235,7 @@ private:
 
             const double times = std::exp2 (0.45 * p.vintage * off (i, 1));
             envelope (x, 0, times); if (p.second) envelope (x, 1, times);
-            const double lev = (p.velLevel ? 0.08 + 0.92 * x.vel : 1.0) * 4.31;                  // IC5 between the ADSR and TP17: both ways take it
+            const double lev = (p.velLevel ? std::max (0.02, x.vel) : 1.0) * 4.31;             // the processor hands the key's force to its converter as it comes. IC5, between the ADSR and TP17: both ways take it
             auto ota = [] (double volts) { return sat (volts * 0.0099 / 0.105) / 0.4395; };      // 5 V gives 1
             const double e1 = lev * ota (x.env[0]), ef = p.second ? lev * ota (x.env[1]) : p.envTo > 0 ? e1 : 0.0;
             x.kp += (x.gate ? 5.0 - x.kp : -x.kp) * (1.0 - std::exp (-step / (x.gate ? 0.0005 : 0.010)));
