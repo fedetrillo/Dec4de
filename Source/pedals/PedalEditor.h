@@ -19,7 +19,7 @@ private:
     struct Hit : juce::Button { Hit() : juce::Button ("hit") { setClickingTogglesState (true); } std::function<void()> changed; void paintButton (juce::Graphics&, bool, bool) override {} void buttonStateChanged() override { if (changed) changed(); } };
     juce::Rectangle<float> place (juce::Rectangle<float> stage) const { return stage.translated (-part.getX(), -part.getY()) * scale; }
     const PedalDef& def; juce::Rectangle<float> part; float scale = 1.0f;     // part: what is seen of the stage
-    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led, led2, spin; float turned = 0.0f; juce::Random dice;
+    juce::Image panel; std::vector<juce::Image> strips, pieces; juce::Image led, led2, spin, otherCap; float turned = 0.0f; juce::Random dice;
     bool between() const { const auto& l = def.look; return l.turns.second >= 0 && ! switches[l.levers[0].first]->getToggleState() && ! switches[l.levers[0].first + 1]->getToggleState(); }      // its two sounds take turns
     juce::Rectangle<float> knobArea (size_t) const;    // of the stage: where it is drawn, all its way if it is a slider
     juce::OwnedArray<Film> knobs; juce::OwnedArray<Hit> switches; Hit foot; juce::OwnedArray<Hit> places;
