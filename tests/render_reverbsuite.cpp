@@ -55,6 +55,9 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
         shot (dir.getChildFile ("gui_kicker_1976.png"), [&] (Proc& p) { on (kicker) (p); setP (p, "ki_old", 1); setP (p, "ki_kill", 1); });
+        shot (dir.getChildFile ("gui_rainbow.png"), on (rainbow));
+        shot (dir.getChildFile ("gui_rainbow_record.png"), [&] (Proc& p) { on (rainbow) (p); setP (p, "ri_time", 10); setP (p, "ri_mode", 2); setP (p, "ri_tape", 4); });
+        shot (dir.getChildFile ("gui_rainbow_off.png"), [&] (Proc& p) { on (rainbow) (p); setP (p, "ri_time", 0); setP (p, "ri_mode", 1); setP (p, "ri_tape", 0); });
         shot (dir.getChildFile ("gui_adv.png"), [&] (Proc& p) { on (surf) (p); p.apvts.state.setProperty ("advOpen", true, nullptr); });
         shot (dir.getChildFile ("gui_faro.png"), on (faro));
         shot (dir.getChildFile ("gui_faro_locked.png"), [&] (Proc& p) { on (faro) (p); setP (p, "power", 0); setP (p, "fa_lock", 1); });
@@ -127,7 +130,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < Proc().getNumPrograms(); ++i)
         {
             const auto x = noise (0.2f, 0.4); Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); if (p.getProgramName (i) != "Mono Room Mic" /* one microphone, on purpose; its dry sound is stereo */ && difference (run (p, x, 24000)) < 0.01f) same << p.getProgramName (i) << ", ";
-            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
+            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
         }
         expect (same.isEmpty(), "every preset is stereo " + same); expect (spilt.isEmpty(), "left stays on the left " + spilt);
     }
@@ -135,6 +138,13 @@ int main (int argc, char** argv)
         Proc p; p.setCurrentProgram (firstOf (p, surf)); start (p);
         const auto y = run (p, sine (110, 0.2f, 8), 384000, [&] (int s) { setP (p, "model", (float) ((int) (s / fs / 0.9) % kModels)); setP (p, "outmode", (float) ((int) (s / fs / 0.35) % 2)); });
         expect (finite (y) && steepest (y, 4000, 384000) < 0.12f, "changes of machine and output: largest step " + juce::String (steepest (y, 4000, 384000), 3) + ", peak " + juce::String (y.getMagnitude (0, 384000), 3));
+    }
+    {   // 4RC0 1R1S: OFF is the input, RECORD has no straight sound, TAPE MODE says who hears which spring
+        auto with = [] (float mode, float tape, float pre, const Buffer& x) { Proc p; p.setCurrentProgram (firstOf (p, rainbow)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "ri_mode", mode); setP (p, "ri_tape", tape); setP (p, "predelay", pre); start (p); auto y = run (p, x, 72000); return y; };
+        const auto x = noise (0.2f, 0.5); const float in = dB (x, 0.1, 0.4), offLevel = dB (with (1, 2, 0, x), 0.1, 0.4), offTail = dB (with (1, 2, 0, x), 0.6, 1.0), straight = dB (with (0, 2, 200, x), 0.05, 0.2), record = dB (with (2, 2, 200, x), 0.05, 0.2);
+        expect (std::abs (offLevel - in) < 0.5f && offTail < -80 && std::abs (straight - in) < 0.5f && record < in - 60, "4RC0 1R1S: input " + juce::String (in, 1) + ", OFF " + juce::String (offLevel, 1) + " (tail " + juce::String (offTail, 1) + "), ON before the springs " + juce::String (straight, 1) + ", RECORD " + juce::String (record, 1) + " dB");
+        juce::String d; bool ok = true; for (int t = 0; t < 5; ++t) { const auto y = with (2, (float) t, 0, x); const float m = difference (y); ok = ok && (t < 2 ? m < 1.0e-3f : m > 0.02f); d << juce::String (m, 4) << " (" << juce::String (dB (y, 0.2, 0.5, 0), 1) << " / " << juce::String (dB (y, 0.2, 0.5, 1), 1) << " dB)  "; }
+        expect (ok, "4RC0 1R1S, left - right in B, A, OFF, A > B, B > A: " + d);
     }
     {   // the state comes back
         Proc p; p.setCurrentProgram (firstOf (p, kicker) + 1); setP (p, "ki_direct", 3.3f); setP (p, "predelay", 77); setP (p, "vr_decay", 2.0f); juce::MemoryBlock mb; p.getStateInformation (mb); Proc q; q.setStateInformation (mb.getData(), (int) mb.getSize()); bool same = q.getCurrentProgram() == p.getCurrentProgram();
@@ -158,6 +168,7 @@ int main (int argc, char** argv)
                                        { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
                                        { breaker, 0, { { "fu_dwell", 704, 124, 60 }, { "fu_mixer", 884, 124, 60 }, { "fu_tone", 1064, 124, 60 }, { "fu_reverb", 1212, 124, 0 }, { "power", 108, 124, 0 } } },
                                        { jolt, 0, { { "sr_range", 410, 199, -80 }, { "sr_intensity", 620, 199, -60 }, { "sr_reverb", 1090, 430, 0 }, { "power", 226, 199, 0 } } },
+                                       { rainbow, 0, { { "ri_time", 1090, 182, -60 }, { "ri_tape", 1150, 346, 0 }, { "ri_tape", 1090, 402, 80 }, { "ri_mode", 756, 395, 0 }, { "power", 180, 396, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;

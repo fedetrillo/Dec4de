@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/BlendSprings.h"
+#include "../dsp/RainbowSprings.h"
 #include "../dsp/StageSprings.h"
 #include "../dsp/SuitcaseReverb.h"
 #include "../dsp/FarfisaSprings.h"
@@ -32,6 +33,7 @@ enum Model
     neptune,
     breaker,
     jolt,
+    rainbow,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -45,6 +47,7 @@ inline const juce::StringArray& modelNames()
         "N3PTUN0",
         "R0MP30L4S",
         "CH1SP4",
+        "4RC0 1R1S",
     };
     return n;
 }
@@ -59,6 +62,7 @@ inline const juce::StringArray& modelNotes()
         "three valves, one knob, and springs held by ceramic",
         "the valve box of the surf records, between the guitar and the amplifier",
         "two valves of 1961 in grey cloth, and a pedal that lets the tail ring",
+        "a hi-fi reverb in walnut, with a rainbow and a spring for each side",
     };
     return n;
 }
@@ -76,6 +80,7 @@ inline Kind kindOf (int m)
         Kind::valves,
         Kind::valves,
         Kind::valves,
+        Kind::transistors,
     };
     return k[m];
 }
@@ -95,6 +100,10 @@ struct Common
     double preDelay = 0.0, tension = 0.5, decay = 0.5;  // seconds; 0..1, the middle is the tank as it is
     double send = 1.0;                                  // what goes into the springs: 0 and only the tail is left
 };
+
+// TENSION and DECAY for a SpringTank: how long its springs are, and how much comes back
+inline double slackOf (const Common& c) { return 1.25 - 0.4 * c.tension - 0.2 * c.tension * c.tension; }
+inline double longer (const Common& c) { const double d = c.decay; return d < 0.5 ? 0.3 + 1.4 * d : 1.0 + 0.28 * (d - 0.5); }
 
 // a parameter that glides to where it was put
 struct Glide
@@ -154,9 +163,8 @@ protected:
     // where the springs are put: a slack one is long and slow. The second unit's are 3.5 % longer
     virtual void stretch (Circuit& e, const Common& c, double other)
     {
-        e.springs().slack (other * (1.25 - 0.4 * c.tension - 0.2 * c.tension * c.tension)); e.springs().ring (longer (c));
+        e.springs().slack (other * slackOf (c)); e.springs().ring (longer (c));
     }
-    static double longer (const Common& c) { const double d = c.decay; return d < 0.5 ? 0.3 + 1.4 * d : 1.0 + 0.28 * (d - 0.5); }
     Circuit unit[2];
 private:
     void aim (const Common& c, int k)
@@ -260,6 +268,45 @@ protected:
     double kickWeight() const override { return 480.0; }
 private:
     std::atomic<float> *intensity, *range, *reverb;
+// stereo as it was built: the straight sound of each side apart, one tank, and a spring for each side
+class RainbowMachine : public Machine
+{
+public:
+    explicit RainbowMachine (State& s) { time = s.getRawParameterValue ("ri_time"); mode = s.getRawParameterValue ("ri_mode"); tape = s.getRawParameterValue ("ri_tape"); }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        os->initProcessing ((size_t) kChunk); const double rate = fs * (double) os->getOversamplingFactor(); turn = 1.0 - std::exp (-1.0 / (0.005 * rate));
+        aim (c); unit.prepare (rate); for (int k = 0; k < 2; ++k) unit.springs (k).weight (kKick); reset (c);
+    }
+    void reset (const Common& c) override { os->reset(); aim (c); unit.reset(); straight = off() ? 1.0 : 0.0; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        aim (c); const double to = off() ? 1.0 : 0.0;
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i)
+        {
+            double l = a[i], r = b[i]; unit.process (l, r, ! c.stereo); straight += turn * (to - straight);      // 0 dBFS = 1 V: it is made for line levels
+            a[i] = (float) (l * kMakeUp + straight * (c.original * a[i] - l * kMakeUp)); b[i] = (float) (r * kMakeUp + straight * (c.original * b[i] - r * kMakeUp));
+        }
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    void kick (double strength) override { for (int k = 0; k < 2; ++k) unit.springs (k).kick (strength); }
+    double swinging() const override { return const_cast<decade::RainbowSprings&> (unit).springs (0).swinging(); }
+private:
+    static constexpr double kMakeUp = 0.625, kKick = 6.0;
+    bool off() const { return juce::roundToInt (mode->load()) == 1; }          // OFF: the input goes straight to the output
+    void aim (const Common& c)
+    {
+        const bool record = juce::roundToInt (mode->load()) == 2;              // RECORD: only the springs
+        unit.set ({ time->load() * 0.1, record ? 0.0 : c.original, (decade::RainbowSprings::Path) juce::jlimit (0, 4, juce::roundToInt (tape->load())) }); unit.ring (longer (c));
+        for (int k = 0; k < 2; ++k) { auto& s = unit.springs (k); s.slack (slackOf (c)); s.wait (c.preDelay); s.feed (c.send); }
+    }
+    decade::RainbowSprings unit; std::atomic<float> *time, *mode, *tape; double straight = 0.0, turn = 0.01;
+    std::unique_ptr<juce::dsp::Oversampling<float>> os;
 };
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
@@ -273,6 +320,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<NeptuneMachine> (s),
         std::make_unique<BreakerMachine> (s),
         std::make_unique<JoltMachine> (s),
+        std::make_unique<RainbowMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

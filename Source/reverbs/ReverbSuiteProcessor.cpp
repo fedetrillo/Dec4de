@@ -24,6 +24,7 @@ namespace
             { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
             { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
             { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
+            { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
         };
         return v[model];
     }
@@ -88,6 +89,12 @@ namespace
                 { "Concert Hall Magic", jolt, 0, { {"sr_intensity",8},{"decay",7},{"predelay",20},{"width",1.3f} } },
                 { "Storm Far Away",   jolt, 0, { {"sr_intensity",10},{"sr_range",0},{"dry",CLEAN},{"decay",9},{"tension",2},{"predelay",60} } },
                 { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } },
+                { "Walnut Sideboard", rainbow, 0, {} },
+                { "End Of The Rainbow", rainbow, -2.5f, { {"ri_time",10} } },
+                { "Sunday Records",   rainbow, 1, { {"ri_time",3},{"decay",3.5f},{"predelay",12} } },
+                { "Dubbing A To B",   rainbow, -1.5f, { {"ri_time",8},{"ri_tape",3} } },
+                { "Dubbing B To A Slowly", rainbow, -2, { {"ri_time",10},{"ri_tape",4},{"tension",2},{"decay",8},{"predelay",60} } },
+                { "Record Button",    rainbow, 0, { {"ri_time",10},{"ri_mode",2} } },
             })
                 v.push_back (p);
             return v;
@@ -113,6 +120,8 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
     knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
     knob ("sr_intensity", "CH1SP4 Intensity", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
+    knob ("ri_time", "1R1S Reverberation Time", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_mode", 1 }, "1R1S Reverberation", StringArray { "On", "Off", "Record" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

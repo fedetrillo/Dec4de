@@ -577,6 +577,13 @@ juce_add_plugin(ReverbSuite
     VST3_CATEGORIES Fx Reverb)
 
 juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE ReverbSuiteImg SOURCES
+    Resources/reverbs/iris_panel.jpg
+    Resources/reverbs/iris_knob_time.jpg
+    Resources/reverbs/iris_knob_tape.jpg
+    Resources/reverbs/iris_led.jpg
+    Resources/reverbs/iris_off.jpg
+    Resources/reverbs/iris_record.jpg
+    Resources/reverbs/iris_rainbow.jpg
     Resources/pedals/blend_panel.jpg
     Resources/pedals/blend_knob_gain.jpg
     Resources/pedals/blend_knob_blend.jpg

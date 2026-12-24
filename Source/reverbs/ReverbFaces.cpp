@@ -175,6 +175,61 @@ public:
         press ({ 1036, 346, 108, 176 }, "Reverb: the foot pedal stops feeding the springs, and what is ringing dies away by itself, as in the original", [this] { toggle ("sr_reverb"); });
     }
 };
+
+// the two rainbows of the window: apart and sharp when the time is short, long and running together when it is long. The springs shake them
+class RainbowWindow : public juce::Component
+{
+public:
+    explicit RainbowWindow (ReverbSuiteProcessor& p) : proc (p), film (reverbPicture ("iris_rainbow_jpg")) { setInterceptsMouseClicks (false, false); }
+    void tick (bool on)
+    {
+        const float t = 0.1f * proc.apvts.getRawParameterValue ("ri_time")->load() + 0.35f * jlimit (-1.0f, 1.0f, proc.swing.load());
+        const int at = jlimit (0, kCells - 1, roundToInt (t * (float) (kCells - 1))); const float to = on ? 1.0f : 0.0f, now = std::abs (to - glow) < 0.02f ? to : glow + 0.3f * (to - glow);
+        if (at != shown || now != glow) { shown = at; glow = now; repaint(); }
+    }
+    void light (bool on) { glow = on ? 1.0f : 0.0f; }
+    void paint (Graphics& g) override
+    {
+        if (glow <= 0.0f || ! film.isValid()) return;
+        const int h = film.getHeight() / kCells; g.setImageResamplingQuality (Graphics::highResamplingQuality); g.setOpacity (glow); g.drawImage (film.getClippedImage ({ 0, shown * h, film.getWidth(), h }), getLocalBounds().toFloat());
+    }
+private:
+    static constexpr int kCells = 25; ReverbSuiteProcessor& proc; Image film; int shown = 0; float glow = 0.0f;
+};
+
+// a rotary switch: its film has a picture for each position, and it says its name instead of a number
+struct StepKnob : EmKnob
+{
+    using EmKnob::EmKnob;
+    void paint (Graphics& g) override
+    {
+        const int cell = film.getWidth(), n = film.getHeight() / cell; g.drawImage (film.getClippedImage ({ 0, jlimit (0, n - 1, roundToInt (slider.getValue())) * cell, cell, cell }), getLocalBounds().toFloat());
+    }
+};
+
+class RainbowFace : public BoxFace
+{
+public:
+    explicit RainbowFace (ReverbSuiteProcessor& p) : BoxFace (p, "iris_panel_jpg", { 0, 0, 1320, 540 }), window (p), tape (p.apvts, "ri_tape")
+    {
+        knob ("ri_time", "iris_knob_time_jpg", 1090, 182, 120, "Reverberation Time: how much of the springs is heard, and so how long they last");
+        const auto src = reverbPicture ("iris_knob_tape_jpg"); tape.film = fadeCells (src, src.getWidth(), true); tape.setBounds (1040, 352, 100, 100); addAndMakeVisible (tape);
+        tape.slider.setTooltip ("Tape Mode. OFF: as the original, a spring for each side. A or B: that spring alone, in the middle. A > B, B > A: what comes out of one goes into the other");
+        struct { int x, y, w; } at[] { { 1000, 370, 34 }, { 1026, 330, 34 }, { 1068, 320, 44 }, { 1126, 330, 56 }, { 1150, 370, 56 } };
+        for (int i = 0; i < 5; ++i) press ({ at[i].x, at[i].y, at[i].w, 30 }, "Tape Mode", [this, i] { proc.setParam ("ri_tape", (float) i); });
+        lamp ("iris_off_jpg", { 580, 360, 220, 70 }, [this] { return mode() == 1; }); lamp ("iris_record_jpg", { 580, 360, 220, 70 }, [this] { return mode() == 2; });
+        lamp ("iris_led_jpg", { 272, 376, 40, 40 }, [this] { return on ("power"); });
+        const char* tips[] { "On: the springs with the straight sound", "Off: the input goes straight to the output and the rainbow goes out", "Record: the springs alone" };
+        for (int i = 0; i < 3; ++i) press ({ 591 + 66 * i, 372, 66, 46 }, tips[i], [this, i] { proc.setParam ("ri_mode", (float) i); });
+        press ({ 150, 366, 60, 60 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        window.setBounds (130, 116, 770, 138); addAndMakeVisible (window); window.light (lit());
+    }
+    void tick() override { BoxFace::tick(); window.tick (lit()); }
+private:
+    int mode() const { return roundToInt (value ("ri_mode")); }
+    bool lit() const { return on ("power") && mode() != 1; }
+    RainbowWindow window; StepKnob tape;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -188,6 +243,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
         case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
         case reverbs::jolt:     return std::make_unique<JoltFace> (p);
+        case reverbs::rainbow:  return std::make_unique<RainbowFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
