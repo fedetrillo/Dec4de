@@ -27,7 +27,7 @@ namespace
 // ---------------------------------------------------------------- one pedal
 PedalView::PedalView (AudioProcessorValueTreeState& s, int slot, const PedalDef& d, Rectangle<float> seen) : def (d), part (seen)
 {
-    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.turns.image != nullptr) led2 = picture (l.turns.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip);
+    const auto& l = d.look; panel = picture (part == kWhole ? l.panel : l.boardPanel); led = picture (l.led.image); if (l.turns.image != nullptr) led2 = picture (l.turns.image); if (l.spin.strip != nullptr) spin = picture (l.spin.strip); if (l.otherCap != nullptr) otherCap = picture (l.otherCap);
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
         const bool treadle = ! l.knobs[k].film.isEmpty(), fader = l.knobs[k].travel > 0.0f || treadle; strips.push_back (fader ? picture (l.knobs[k].strip) : strip (l.knobs[k].strip));
@@ -119,7 +119,7 @@ void PedalView::paint (Graphics& g)
     }
     for (size_t k = 0; k < l.knobs.size(); ++k)
     {
-        const auto& im = strips[k]; if (im.isNull()) continue;
+        const auto& im = l.knobs[k].travel > 0.0f && otherCap.isValid() && switches[0]->getToggleState() ? otherCap : strips[k]; if (im.isNull()) continue;
         if (! l.knobs[k].film.isEmpty()) continue;
         if (l.knobs[k].travel > 0.0f)
         {

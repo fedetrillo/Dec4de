@@ -37,6 +37,7 @@ struct PedalLook
     struct Arcs { juce::Rectangle<float> room; juce::Point<float> top; float rx = 0, ry = 0; juce::Point<float> balls[2]; } arcs {};      // the window of the Tesla coil: its toroid, and the balls it strikes. Its spin picture is the window lit
     juce::Rectangle<float> pad {};      // a footswitch that is drawn as a pad: all of it is clicked, not only the usual 80 x 80 around foot
     struct Turns { int second = -1; juce::Rectangle<float> at {}; const char* image = nullptr; } turns {};     // two sounds that take turns while the first lever stands between them: then the footswitch does not turn the pedal off, it moves the switch `second`. led is the lamp of the first sound, this that of the other
+    const char* otherCap = nullptr;      // the sliders' cap while the first switch is on
     juce::Rectangle<float> footArea() const { return pad.isEmpty() ? juce::Rectangle<float> (80, 80).withCentre (foot) : pad; }
 };
 
