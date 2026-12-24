@@ -168,7 +168,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           url="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
-          if git clone -q --depth 1 -b builds "$url" pub; then :; else mkdir pub && (cd pub && git init -q -b builds); fi
+          # the network of these machines drops now and then: only start an empty branch if there really is none
+          for try in 1 2 3 4 5; do
+            rm -rf pub; if git clone -q --depth 1 -b builds "$url" pub; then break; fi
+            rm -rf pub; if there=$(git ls-remote "$url" refs/heads/builds) && [ -z "$there" ]; then mkdir pub && (cd pub && git init -q -b builds); break; fi
+            [ $try = 5 ] && { echo "No se pudo leer builds"; exit 1; }
+            sleep 30
+          done
           cd pub
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
@@ -188,7 +194,7 @@ jobs:
             done
             echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
             echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
-            git add -A && git commit -qm "Binaries for ${GITHUB_SHA} (${GITHUB_REF_NAME})"
+            git add -A; git diff --cached --quiet || git commit -qm "Binaries for ${GITHUB_SHA} (${GITHUB_REF_NAME})"
           }
           add_ours
           # other runs may be publishing at the same time: if 'builds' moved, put our zips on its new tip and retry
@@ -196,8 +202,7 @@ jobs:
             if git push -q "$url" HEAD:builds; then break; fi
             [ $try = 10 ] && { echo "No se pudo publicar en builds"; exit 1; }
             sleep $((RANDOM % 20 + 5))
-            git fetch -q --depth 1 "$url" builds && git reset -q --hard FETCH_HEAD
-            add_ours
+            if git fetch -q --depth 1 "$url" builds; then git reset -q --hard FETCH_HEAD; add_ours; fi
           done
           published=$(git rev-parse HEAD)
           for z in *.zip.part-aa; do
