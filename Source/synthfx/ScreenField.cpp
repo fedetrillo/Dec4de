@@ -10,7 +10,7 @@ ScreenField::ScreenField (const String& n, const String& tip, std::function<int(
 void ScreenField::refresh() { auto t = param != nullptr ? param->getCurrentValueAsText() : String (get()); if (param != nullptr && param->getLabel().isEmpty() && dynamic_cast<AudioParameterFloat*> (param) != nullptr) t = String (param->convertFrom0to1 (param->getValue()), 1); if (std::exchange (shown, t) != t) repaint(); }
 void ScreenField::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat().reduced (1.5f, 2.0f); g.setColour (isMouseOverOrDragging() ? ui::accentFor (this).withMultipliedBrightness (0.45f) : Colour (0xff1c161a)); g.fillRoundedRectangle (r, 4.0f);
+    const auto r = getLocalBounds().toFloat().reduced (1.5f, 2.0f); g.setColour (isMouseOverOrDragging() ? ui::accentFor (this).withMultipliedBrightness (0.45f) : ui::accentFor (this).withMultipliedSaturation (0.38f).withBrightness (0.115f)); g.fillRoundedRectangle (r, 4.0f);
     const bool small = getWidth() < 90; const float h = small ? 8.5f : 10.0f; auto in = r.reduced (small ? 4.0f : 6.0f, 0.0f); g.setFont (bold (h)); g.setColour (Colour (0xffbcaab3)); g.drawText (name, in, Justification::centredLeft);
     g.setFont (bold (small ? 11.5f : 13.0f)); g.setColour (Colours::white); auto t = shown.toUpperCase(); if (small) t = t.replace (" BARS", " BAR");
     g.drawText (t, in.withTrimmedLeft (GlyphArrangement::getStringWidth (bold (h), name) + (small ? 3.0f : 5.0f)), Justification::centredRight);

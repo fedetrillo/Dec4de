@@ -11,7 +11,7 @@ constexpr float kMix = 0.40f;                                              // a 
 const double kRateBeats[] { 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };      // 1/8 1/8T 1/16 1/16T 1/32
 const double kConvRate[] { 0, 32000, 22050, 26040, 11025 }, kConvBits[] { 16, 16, 14, 12, 8 };
 const char* const kPartIds[] { "level", "pan", "tune", "decay", "filter", "cutoff", "reso", "env", "rate", "reverse" };
-const char* const kPadIds[] { "level", "penv", "prate", "slev", "stune", "sdec", "scut", "poly", "group", "out", "fx" };      // what a kit says of a pad, besides its waves
+const char* const kPadIds[] { "level", "penv", "prate", "slev", "stune", "sdec", "scut", "poly", "group", "out" };      // what a kit says of a pad, besides its waves. Which ones go through the pedals stays, as the pedals do
 String ownText (const char* t) { return *t == 0 ? String() : "@" + String (t); }
 }
 
@@ -38,7 +38,7 @@ AudioProcessorValueTreeState::ParameterLayout DrumProcessor::createLayout()
     choice ("pattern", "Pattern", names, 0); p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "chain", 1 }, "Chain", 1, 8, 1));
     StringArray st; for (auto& s : drum::styles()) st.add (s.name);
     choice ("style", "Random Style", st, 0); knob ("density", "Random Density", 0, 10, 5); knob ("ghosts", "Random Ghosts", 0, 10, 3);
-    fx::PedalRow::addParameters (p);
+    fx::PedalRow::addParameters (p); choice ("fxto", "Pedals On", { "Whole kit", "Chosen pads" }, 0);
     // ---- ADVANCED
     onoff ("limiton", "Limiter", true);
     NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
@@ -70,14 +70,14 @@ AudioProcessor::BusesProperties DrumProcessor::buses()
 }
 DrumProcessor::DrumProcessor() : AudioProcessor (buses()), apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    pVol = P ("volume"); pRun = P ("run"); pSync = P ("sync"); pTempo = P ("tempo"); pRate = P ("rate"); pSwing = P ("swing"); pPattern = P ("pattern"); pChain = P ("chain"); pRec = P ("rec"); pQuant = P ("quant"); pWheel = P ("wheel"); pTarget = P ("target"); pRange = P ("range"); pAll = P ("wheelall"); pConv = P ("converter"); pLimit = P ("limiton"); pFeel = P ("feel");
+    pVol = P ("volume"); pRun = P ("run"); pSync = P ("sync"); pTempo = P ("tempo"); pRate = P ("rate"); pSwing = P ("swing"); pPattern = P ("pattern"); pChain = P ("chain"); pRec = P ("rec"); pQuant = P ("quant"); pWheel = P ("wheel"); pTarget = P ("target"); pRange = P ("range"); pAll = P ("wheelall"); pConv = P ("converter"); pLimit = P ("limiton"); pFeel = P ("feel"); pFxTo = P ("fxto"); for (int i = 0; i < fx::kPedals; ++i) pPedalOn[(size_t) i] = P (("s" + String (i + 1) + "on").toRawUTF8());
     for (int k = 0; k < drum::kPads; ++k)
     {
         auto& q = pp[(size_t) k]; auto at = [this, k] (const String& w) { return P (padId (k, w)); };
         q.level = at ("level"); q.pitchEnv = at ("penv"); q.pitchRate = at ("prate"); q.toLevel = at ("slev"); q.toPitch = at ("stune"); q.toDecay = at ("sdec"); q.toCutoff = at ("scut"); q.poly = at ("poly"); q.group = at ("group"); q.out = at ("out"); q.fx = at ("fx"); q.mute = at ("mute"); q.solo = at ("solo");
         for (int w = 0; w < 2; ++w) { auto& a = q.part[w]; const String x = w == 0 ? "a_" : "b_"; std::atomic<float>** to[] { &a.level, &a.pan, &a.tune, &a.decay, &a.filter, &a.cutoff, &a.reso, &a.env, &a.rate, &a.reverse }; for (int i = 0; i < 10; ++i) *to[i] = at (x + kPartIds[i]); }
     }
-    adv.bind (apvts); row.bind (apvts, *this); events.reserve (512);
+    adv.bind (apvts); row.bind (apvts, *this); right.bind (apvts, *this); events.reserve (512);
     for (int i = 0; i < drum::kPatterns; ++i) bank[(size_t) i] = drum::Pattern::parse (drum::factory()[(size_t) i].first, drum::factory()[(size_t) i].second);
     liveBank = bank; seed = (uint32) Random::getSystemRandom().nextInt(); setCurrentProgram (0);
     compare.save = [this] (ValueTree& t) { t.setProperty ("bank", bankText(), nullptr); t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", program, nullptr); t.setProperty ("waves", keysText(), nullptr); t.setProperty ("kit", ownKit, nullptr); };
@@ -108,6 +108,13 @@ void DrumProcessor::padToRest (int k)
 {
     auto rest = [this, k] (const String& w) { if (auto* q = apvts.getParameter (padId (k, w))) if (q->getValue() != q->getDefaultValue()) q->setValueNotifyingHost (q->getDefaultValue()); };
     for (auto* id : kPadIds) rest (id); for (auto* id : kPartIds) { rest ("a_" + String (id)); rest ("b_" + String (id)); }
+}
+void DrumProcessor::pedalsOnAll() { put ("fxto", 0); }
+void DrumProcessor::pedalsOn (int k)
+{
+    if (wholeKit()) { for (int i = 0; i < drum::kPads; ++i) put (padId (i, "fx"), i == k ? 10.0f : 0.0f); put ("fxto", 1); return; }
+    put (padId (k, "fx"), pp[(size_t) k].fx->load() > 0 ? 0.0f : 10.0f); for (auto& q : pp) if (q.fx->load() > 0) return;
+    put ("fxto", 0);      // nobody left: all of them again
 }
 int DrumProcessor::getNumPrograms() { return (int) drum::kits().size(); }
 const String DrumProcessor::getProgramName (int i) { return isPositiveAndBelow (i, getNumPrograms()) ? drum::kits()[(size_t) i].name : ""; }
@@ -195,8 +202,8 @@ bool DrumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 }
 void DrumProcessor::prepareToPlay (double rate, int)
 {
-    sr = rate; os = std::make_unique<dsp::Oversampling<float>> (1, kOrder, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing (kChunk); row.prepare (rate * (double) os->getOversamplingFactor());
-    adv.prepare (rate); osDelay = roundToInt (os->getLatencyInSamples()); auxDelay = osDelay + adv.latency(); fxBuf.setSize (1, kChunk); scratch.setSize (2, kChunk); dry.setSize (2, osDelay + 1); dry.clear(); aux.setSize (2 * kOuts, auxDelay + 1); aux.clear(); dryAt = 0; converter.prepare (rate); converterMix = 0;
+    sr = rate; os = std::make_unique<dsp::Oversampling<float>> (2, kOrder, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing (kChunk); row.prepare (rate * (double) os->getOversamplingFactor()); right.prepare (rate * (double) os->getOversamplingFactor());
+    adv.prepare (rate); osDelay = roundToInt (os->getLatencyInSamples()); auxDelay = osDelay + adv.latency(); fxBuf.setSize (2, kChunk); fxRest = 1 << 30; fxWide = false; fxSide = 0; scratch.setSize (2, kChunk); dry.setSize (2, osDelay + 1); dry.clear(); aux.setSize (2 * kOuts, auxDelay + 1); aux.clear(); dryAt = 0; converter.prepare (rate); converterMix = 0;
     sVol.reset (rate, 0.03); sVol.setCurrentAndTargetValue (Decibels::decibelsToGain (pVol->load(), -40.0f)); for (auto& v : voices) v = {}; for (auto& t : tapped) t = 0; wheelNow = {}; midiWheel = 0; fxNow = {}; events.clear();
     wasRunning = hostWas = false; runHeld = false; freeBeat = doneTo = 0; lastPattern = wanted = (int) pPattern->load(); latched = -1; skip.fill (std::numeric_limits<int64>::min()); liveWaves = liveVersion = -1; setLatencySamples (auxDelay);
 }
@@ -286,6 +293,10 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
     if (const int p = (int) pPattern->load(); p != lastPattern) { lastPattern = p; if (askedByKey.load() < 0) wanted = p; }
     readPads();
 
+    // ---- who goes through the pedals. The chosen ones come out by their own out if they all share it; the whole kit is what goes to the mix
+    bool pedalsOnNow = false; for (auto* v : pPedalOn) pedalsOnNow = pedalsOnNow || v->load() > 0.5f;
+    if (right.getOrder() != row.getOrder()) right.setOrder (row.getOrder());
+
     // ---- the clock
     const bool sync = pSync->load() > 0.5f; double bpm = pTempo->load(), ppq = 0.0; bool host = false;
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition())
@@ -303,6 +314,7 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 
     sVol.setTargetValue (pVol->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVol->load())); const bool limit = pLimit->load() > 0.5f; adv.update(); const int factor = (int) os->getOversamplingFactor(); const int conv = (int) pConv->load();
     AudioBuffer<float> mainOut = getBusBuffer (buffer, false, 0); std::array<float*, 2 * kOuts> outPtr {}; for (int b = 0; b < kOuts; ++b) if (b + 1 < getBusCount (false) && getBus (false, b + 1)->isEnabled()) { auto o = getBusBuffer (buffer, false, b + 1); if (o.getNumChannels() == 2) { outPtr[(size_t) (2 * b)] = o.getWritePointer (0); outPtr[(size_t) (2 * b + 1)] = o.getWritePointer (1); } }
+    auto ownOut = [&outPtr] (int o) { return o > 0 && outPtr[(size_t) (2 * (o - 1))] != nullptr; };
     auto it = midi.cbegin(); float peak = 0.0f; const double range = std::array<double, 3> { 0.25, 0.5, 1.0 }[(size_t) pRange->load()];
 
     for (int start = 0; start < total; start += kChunk)
@@ -323,7 +335,7 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.at < b.at; });
 
         // ---- the voices, cut where something starts
-        float* mixL = mainOut.getWritePointer (0, start); float* mixR = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer (1, start) : nullptr; float sum[2][kChunk] {}, out[2 * kOuts][kChunk] {}; auto* mono = fxBuf.getWritePointer (0); std::fill (mono, mono + n, 0.0f); size_t next = 0;
+        float* mixL = mainOut.getWritePointer (0, start); float* mixR = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer (1, start) : nullptr; float sum[2][kChunk] {}, out[2 * kOuts][kChunk] {}; fxBuf.clear(); auto* wetL = fxBuf.getWritePointer (0); auto* wetR = fxBuf.getWritePointer (1); size_t next = 0;
         for (int at = 0; at < n;)
         {
             while (next < events.size() && events[next].at <= at) { strike (events[next], from + events[next].at * perSample); ++next; }
@@ -331,24 +343,33 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
             for (auto& v : voices)
             {
                 if (! v.v.isLive()) continue; const auto k = (size_t) v.pad; const auto& q = now[k]; float l[kChunk] {}, r[kChunk] {}; std::array<double, drum::kBends> b; const bool w = wheelTouches (v.pad); for (size_t t = 0; t < b.size(); ++t) b[t] = jlimit (-1.0, 1.0, 0.01 * v.hit.bend[t] + (w ? wheelNow[t] : 0.0));
-                v.v.process (q.voice, { b[0], b[1], b[2], b[3], b[4] }, l, r, m); const int o = q.out - 1; const bool own = o >= 0 && outPtr[(size_t) (2 * o)] != nullptr; float* tl = own ? out[2 * o] : sum[0]; float* tr = own ? out[2 * o + 1] : sum[1]; const float f = fxNow[k];
-                for (int i = 0; i < m; ++i) { tl[at + i] += (1 - f) * l[i]; tr[at + i] += (1 - f) * r[i]; mono[at + i] += f * 0.5f * (l[i] + r[i]); }
+                v.v.process (q.voice, { b[0], b[1], b[2], b[3], b[4] }, l, r, m); const int o = q.out - 1; const bool own = ownOut (q.out); float* tl = own ? out[2 * o] : sum[0]; float* tr = own ? out[2 * o + 1] : sum[1]; const float f = fxNow[k];
+                for (int i = 0; i < m; ++i) { tl[at + i] += (1 - f) * l[i]; tr[at + i] += (1 - f) * r[i]; wetL[at + i] += f * l[i]; wetR[at + i] += f * r[i]; }
             }
             at = end;
         }
-        for (size_t k = 0; k < drum::kPads; ++k) fxNow[k] += 0.15f * (now[k].fx - fxNow[k]);
+        for (size_t k = 0; k < drum::kPads; ++k) { const float to = ! pedalsOnNow ? 0.0f : ! wholeKit() ? now[k].fx : ownOut (now[k].out) ? 0.0f : 1.0f; fxNow[k] = std::abs (to - fxNow[k]) < 0.001f ? to : fxNow[k] + 0.15f * (to - fxNow[k]); }
 
         // ---- the pedals, and everything else as late as they are
-        for (int i = 0; i < n; ++i) mono[i] *= kMix;
-        dsp::AudioBlock<float> block (fxBuf.getArrayOfWritePointers(), 1, (size_t) n); auto up = os->processSamplesUp (block); row.process (up.getChannelPointer (0), n * factor, bpm); os->processSamplesDown (block);
+        fxRest = pedalsOnNow ? 0 : jmin (fxRest + n, 1 << 30);
+        if (fxRest < (int) (0.3 * sr))      // a while after the last one goes off they rest, and cost nothing
+        {
+            if (! fxWide) for (int i = 0; i < n; ++i) if (std::abs (wetL[i] - wetR[i]) > 1.0e-5f) { fxWide = true; if (fxLoud < 0.01f) fxSide = 1; break; }      // over a tail the other side comes in little by little; out of silence, at once
+            fxBuf.applyGain (0, n, kMix); dsp::AudioBlock<float> block (fxBuf.getArrayOfWritePointers(), 2, (size_t) n); auto up = os->processSamplesUp (block); const int m = n * factor; auto* a = up.getChannelPointer (0); auto* b = up.getChannelPointer (1);
+            row.process (a, m, bpm);
+            if (fxWide) { right.process (b, m, bpm); const float by = (float) (1.0 / (0.01 * sr * factor)); for (int i = 0; i < m; ++i) { fxSide = jmin (1.0f, fxSide + by); b[i] = a[i] + fxSide * (b[i] - a[i]); } } else std::copy (a, a + m, b);
+            fxLoud = FloatVectorOperations::findMaximum (a, m) - FloatVectorOperations::findMinimum (a, m); os->processSamplesDown (block); resting = false;
+        }
+        else { if (! resting) os->reset(); resting = true; fxWide = false; fxSide = fxLoud = 0; fxBuf.clear(); }
+        int wetOut = -1; if (! wholeKit()) for (auto& q : now) if (q.fx > 0) { if (! ownOut (q.out) || (wetOut >= 0 && wetOut != q.out - 1)) { wetOut = -1; break; } wetOut = q.out - 1; }
         for (int i = 0; i < n; ++i)
         {
             const int w = (dryAt + i) % dry.getNumSamples(), rd = (w + 1) % dry.getNumSamples(), aw = (dryAt + i) % aux.getNumSamples(), ar = (aw + 1) % aux.getNumSamples();
-            dry.setSample (0, w, kMix * sum[0][i]); dry.setSample (1, w, kMix * sum[1][i]); float l = dry.getSample (0, rd) + mono[i], r = dry.getSample (1, rd) + mono[i];
+            dry.setSample (0, w, kMix * sum[0][i]); dry.setSample (1, w, kMix * sum[1][i]); float l = dry.getSample (0, rd), r = dry.getSample (1, rd); if (wetOut < 0) { l += wetL[i]; r += wetR[i]; }
             converterMix = jlimit (0.0f, 1.0f, converterMix + (conv > 0 ? 0.005f : -0.005f)); if (conv > 0 || converterMix > 0) { float cl = l, cr = r; converter.process (cl, cr, kConvRate[jmax (1, conv)], kConvBits[jmax (1, conv)]); l += converterMix * (cl - l); r += converterMix * (cr - r); }
             const float g = sVol.getNextValue(); float fl = (float) adv.cut (g * l, 0), fr = (float) adv.cut (g * r, 1); adv.finish (fl, fr, limit, 0.5f * (l + r));
             if (mixR != nullptr) { mixL[i] = fl; mixR[i] = fr; } else mixL[i] = 0.5f * (fl + fr); peak = jmax (peak, std::abs (fl), std::abs (fr));
-            for (int c = 0; c < 2 * kOuts; ++c) { aux.setSample (c, aw, kMix * g * out[c][i]); if (outPtr[(size_t) c] != nullptr) outPtr[(size_t) c][start + i] = aux.getSample (c, ar); }
+            for (int c = 0; c < 2 * kOuts; ++c) { aux.setSample (c, aw, kMix * g * out[c][i]); if (wetOut == c / 2) aux.addSample (c, (aw + aux.getNumSamples() - osDelay) % aux.getNumSamples(), g * (c % 2 ? wetR[i] : wetL[i])); if (outPtr[(size_t) c] != nullptr) outPtr[(size_t) c][start + i] = aux.getSample (c, ar); }
         }
         dryAt = (dryAt + n) % (dry.getNumSamples() * aux.getNumSamples());
     }

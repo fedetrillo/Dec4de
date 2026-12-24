@@ -1,6 +1,6 @@
 #pragma once
 // TR31NT4: a rhythm programmer of 1991, an instrument (MIDI in, stereo out and eight more stereo outs).
-//   twelve pads, two waves each (DrumVoice) -> their own out, or the mix; some of it, or all, through the row of pedals (mono, oversampled) -> converter -> ADVANCED -> VOLUME
+//   twelve pads, two waves each (DrumVoice) -> their own out, or the mix; all of it, or the pads one chooses, through the row of pedals (oversampled; left and right once they differ) -> converter -> ADVANCED -> VOLUME
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/DrumVoice.h"
@@ -40,7 +40,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     decade::Advanced adv;
     suite::Compare compare { apvts };
-    fx::PedalRow row;
+    fx::PedalRow row; bool wholeKit() const { return pFxTo->load() < 0.5f; } void pedalsOnAll(); void pedalsOn (int pad);      // the whole kit, or a pad more, or less
 
     // ---- the sounds (message thread)
     drum::Library library;
@@ -94,11 +94,11 @@ private:
     std::array<drum::Pattern, drum::kPatterns> bank, liveBank; mutable juce::SpinLock bankLock; int liveVersion = -1;
     struct Written { int pat, step, pad; drum::Hit hit; }; std::array<Written, 1024> written; juce::AbstractFifo writtenFifo { 1024 };
 
-    std::unique_ptr<juce::dsp::Oversampling<float>> os; juce::AudioBuffer<float> fxBuf, scratch, dry, aux; int dryAt = 0, osDelay = 0, auxDelay = 0; decade::OldConverter converter; float converterMix = 0.0f; juce::SmoothedValue<float> sVol; std::array<float, drum::kPads> fxNow {};
+    std::unique_ptr<juce::dsp::Oversampling<float>> os; juce::AudioBuffer<float> fxBuf, scratch, dry, aux; int dryAt = 0, osDelay = 0, auxDelay = 0; decade::OldConverter converter; float converterMix = 0.0f; juce::SmoothedValue<float> sVol; std::array<float, drum::kPads> fxNow {}; int fxRest = 0; bool fxWide = false, resting = false; float fxSide = 0.0f, fxLoud = 0.0f; fx::PedalRow right;      // the same pedals for the other side
     std::vector<Event> events; std::array<std::atomic<int>, drum::kPads> tapped {}; double sr = 48000.0, freeBeat = 0.0, doneTo = 0.0; bool wasRunning = false, hostWas = false; juce::int64 cycleStart = 0; int playing = 0, latched = -1, wanted = 0, lastPattern = -1; std::array<juce::int64, drum::kPads> skip {}; juce::uint32 seed = 1;
     std::atomic<int> askedByKey { -1 }; std::atomic<bool> stopRun { false }, runHeld { false }; int program = 0; juce::String ownKit;
 
     std::atomic<float>* P (const juce::String& id) { auto* v = apvts.getRawParameterValue (id); jassert (v != nullptr); return v; }
-    std::atomic<float> *pVol, *pRun, *pSync, *pTempo, *pRate, *pSwing, *pPattern, *pChain, *pRec, *pQuant, *pWheel, *pTarget, *pRange, *pAll, *pConv, *pLimit, *pFeel;
+    std::atomic<float> *pVol, *pRun, *pSync, *pTempo, *pRate, *pSwing, *pPattern, *pChain, *pRec, *pQuant, *pWheel, *pTarget, *pRange, *pAll, *pConv, *pLimit, *pFeel, *pFxTo; std::array<std::atomic<float>*, fx::kPedals> pPedalOn;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DrumProcessor)
 };

@@ -39,6 +39,13 @@ public:
     struct Pad : juce::Component, juce::SettableTooltipClient { DrumWindow& w; int k; float glow = 0; int seen = 0; Pad (DrumWindow& o, int n) : w (o), k (n) {} void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override { repaint(); } };
     juce::OwnedArray<Pad> pads;
     struct Wheel : juce::Component, juce::SettableTooltipClient { DrumWindow& w; juce::Image film; float start = 0; int shown = 10; explicit Wheel (DrumWindow&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; } wheel;
+    struct Targets : juce::Component, juce::SettableTooltipClient      // what the pedals are on: the whole kit, or the pads one lights
+    {
+        explicit Targets (DrumWindow&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { hot = -2; repaint(); } juce::String getTooltip() override;
+        juce::Rectangle<float> cell (int k) const; int at (juce::Point<int>) const; void refresh(); static constexpr int kTall = 34;      // k: -1, the whole kit; then the pads
+        DrumWindow& w; int hot = -2; juce::String shown;
+    };
+    Targets targets { *this };
 private:
     // a cap that runs along its slot
     struct Fader : juce::Component, juce::SettableTooltipClient
