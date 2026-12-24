@@ -8,7 +8,7 @@ Image reverbPicture (const char* name) { int n = 0; auto* d = ReverbSuiteImg::ge
 // ---------------------------------------------------------------------------------------------- SpringWindow
 namespace { constexpr int kFrames = 16; }
 
-SpringWindow::SpringWindow (ReverbSuiteProcessor& p, bool frame) : proc (p), framed (frame), film (reverbPicture ("spring_window_jpg"))
+SpringWindow::SpringWindow (ReverbSuiteProcessor& p, const char* picture, bool frame) : proc (p), framed (frame), film (reverbPicture (picture))
 {
     setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ("Hit the springs: they crash. KICK sets how hard. It can be automated: every change of the Kick parameter is one");
 }
@@ -73,48 +73,48 @@ const char* const kFootTip = "Footswitch: off = the untouched input goes through
 class SurfFace : public BoxFace
 {
 public:
-    explicit SurfFace (ReverbSuiteProcessor& p) : BoxFace (p, "blend_panel_jpg", { 86, 0, 540, 700 })
+    explicit SurfFace (ReverbSuiteProcessor& p) : BoxFace (p, "solid_panel_jpg", { 0, 0, kStageW, kStageH })
     {
-        knob ("sf_gain", "blend_knob_gain_jpg", 188, 266, 82, "Gain: how hard the springs are driven");
-        knob ("sf_blend", "blend_knob_blend_jpg", 291, 266, 82, "Blend: from the straight sound to the springs");
-        knob ("sf_tone", "blend_knob_tone_jpg", 394, 266, 82, "Tone of the springs");
-        lamp ("blend_wet_on_jpg", { 212, 462, 48, 48 }, [this] { return on ("sf_reverb"); }); lamp ("blend_led_on_jpg", { 500, 320, 48, 48 }, [this] { return on ("power"); });
-        press ({ 196, 526, 80, 80 }, "Reverb: silences the springs, as the original's own footswitch", [this] { toggle ("sf_reverb"); });
-        press ({ 436, 526, 80, 80 }, kFootTip, [this] { toggle ("power"); });
+        knob ("sf_gain", "solid_gain_jpg", 172, 306, 144, "Gain: how hard the springs are driven");
+        knob ("sf_blend", "solid_blend_jpg", 387, 306, 144, "Blend: from the straight sound to the springs");
+        knob ("sf_tone", "solid_tone_jpg", 602, 306, 144, "Tone of the springs");
+        lamp ("solid_wet_on_jpg", { 1032, 202, 56, 56 }, [this] { return on ("sf_reverb"); }); lamp ("solid_led_on_jpg", { 815, 398, 60, 60 }, [this] { return on ("power"); });
+        press ({ 1005, 279, 110, 110 }, "Reverb: silences the springs, as the original's own footswitch", [this] { toggle ("sf_reverb"); });
+        press ({ 1165, 279, 110, 110 }, kFootTip, [this] { toggle ("power"); });
     }
 };
 
 class SuitcaseFace : public BoxFace
 {
 public:
-    explicit SuitcaseFace (ReverbSuiteProcessor& p) : BoxFace (p, "case_panel_jpg", { 86, 0, 460, 700 })
+    explicit SuitcaseFace (ReverbSuiteProcessor& p) : BoxFace (p, "trunk_panel_jpg", { 0, 0, kStageW, kStageH })
     {
-        knob ("ma_intensity", "case_knob_intensity_jpg", 290, 318, 96, "Reverb Intensity: how loud the springs are");
-        knob ("ma_normal", "case_knob_normal_jpg", 436, 318, 96, "Norm Volume: the straight sound, through the valves");
-        knob ("ma_dwell", "case_knob_dwell_jpg", 290, 448, 60, "Dwell: how hard the springs are driven. 10 is the original, which has no knob for it");
-        lamp ("case_reverb_on_jpg", { 340, 574, 32, 32 }, [this] { return on ("ma_reverb"); }); lamp ("case_mike_jpg", { 86, 260, 136, 212 }, [this] { return on ("ma_mike"); });
-        lamp ("case_led_on_jpg", { 410, 414, 52, 52 }, [this] { return on ("power"); });
-        press ({ 376, 550, 80, 80 }, "Reverb: silences the springs, as the original's own footswitch", [this] { toggle ("ma_reverb"); });
-        press ({ 134, 252, 72, 214 }, "Which jack you are plugged into: INSTR. or MIKE, which has more gain", [this] { toggle ("ma_mike"); });
-        press ({ 176, 550, 80, 80 }, kFootTip, [this] { toggle ("power"); });
+        knob ("ma_intensity", "trunk_intensity_jpg", 436, 356, 158, "Reverb Intensity: how loud the springs are");
+        knob ("ma_normal", "trunk_normal_jpg", 684, 356, 158, "Norm Volume: the straight sound, through the valves");
+        knob ("ma_dwell", "trunk_dwell_jpg", 874, 334, 100, "Dwell: how hard the springs are driven. 10 is the original, which has no knob for it");
+        lamp ("trunk_reverb_on_jpg", { 1196, 216, 48, 48 }, [this] { return on ("ma_reverb"); }); lamp ("trunk_mike_jpg", { 0, 214, 262, 260 }, [this] { return on ("ma_mike"); });
+        lamp ("trunk_led_on_jpg", { 841, 407, 66, 66 }, [this] { return on ("power"); });
+        press ({ 1165, 289, 110, 110 }, "Reverb: silences the springs, as the original's own footswitch", [this] { toggle ("ma_reverb"); });
+        press ({ 180, 230, 90, 240 }, "Which jack you are plugged into: INSTR. or MIKE, which has more gain", [this] { toggle ("ma_mike"); });
+        press ({ 1013, 289, 110, 110 }, kFootTip, [this] { toggle ("power"); });
     }
 };
 
 class KickerFace : public BoxFace
 {
 public:
-    explicit KickerFace (ReverbSuiteProcessor& p) : BoxFace (p, "spring_panel_jpg", { 86, 0, 620, 700 }), springs (p, false)
+    explicit KickerFace (ReverbSuiteProcessor& p) : BoxFace (p, "kick_panel_jpg", { 0, 0, kStageW, kStageH }), springs (p, "kick_window_jpg", false)
     {
         struct { const char *id, *tip; } k[] { { "ki_direct", "Direct: the straight sound" }, { "ki_reverb", "Reverb: how loud the springs are" }, { "ki_dwell", "Dwell: how hard the springs are driven" },
                                                { "tension", "Tension of the springs: slack ones are long and slow" }, { "kickamt", "Kick: how hard the pad below hits the springs" } };
-        for (int i = 0; i < 5; ++i) knob (k[i].id, "spring_knob_jpg", 170.0f + 113.0f * (float) i, 338, 78, k[i].tip);
-        lamp ("spring_1976_jpg", { 530, 530, 68, 126 }, [this] { return on ("ki_old"); }); lamp ("spring_kill_jpg", { 598, 530, 76, 126 }, [this] { return on ("ki_kill"); });
-        lamp ("spring_led_on_jpg", { 162, 484, 48, 48 }, [this] { return on ("power"); });
-        press ({ 532, 518, 60, 112 }, "1976: the circuit as the magazine printed it", [this] { toggle ("ki_old"); });
-        press ({ 602, 518, 60, 112 }, "Kill: silences the springs", [this] { toggle ("ki_kill"); });
-        press ({ 314, 490, 164, 164 }, "Kick the springs", [this] { proc.kickNow(); });
-        press ({ 146, 546, 80, 80 }, kFootTip, [this] { toggle ("power"); });
-        springs.setBounds (Rectangle<int> (128, 52, 536, 190) - part.getPosition()); addAndMakeVisible (springs);
+        for (int i = 0; i < 5; ++i) knob (k[i].id, "kick_knob_jpg", 127.0f + 172.0f * (float) i, 378, 110, k[i].tip);
+        lamp ("kick_1976_jpg", { 1084, 354, 100, 126 }, [this] { return on ("ki_old"); }); lamp ("kick_kill_jpg", { 1196, 354, 110, 126 }, [this] { return on ("ki_kill"); });
+        lamp ("kick_led_on_jpg", { 951, 293, 58, 58 }, [this] { return on ("power"); });
+        press ({ 1076, 346, 84, 134 }, "1976: the circuit as the magazine printed it", [this] { toggle ("ki_old"); });
+        press ({ 1188, 346, 84, 134 }, "Kill: silences the springs", [this] { toggle ("ki_kill"); });
+        press ({ 976, 30, 260, 260 }, "Kick the springs", [this] { proc.kickNow(); });
+        press ({ 926, 360, 108, 108 }, kFootTip, [this] { toggle ("power"); });
+        springs.setBounds (Rectangle<int> (46, 40, 850, 214) - part.getPosition()); addAndMakeVisible (springs);
     }
     void tick() override { BoxFace::tick(); springs.tick(); }
 private:

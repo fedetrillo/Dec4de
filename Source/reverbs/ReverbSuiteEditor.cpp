@@ -8,7 +8,7 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle),
       preDelay (p.apvts, "predelay", "PRE-DELAY"), tension (p.apvts, "tension", "TENSION"), decay (p.apvts, "decay", "DECAY"), kickAmt (p.apvts, "kickamt", "KICK"), width (p.apvts, "width", "WIDTH"),
-      dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, true), advPanel (p.apvts, p.adv, p.limitGR)
+      dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, "spring_window_jpg", true), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
     limitToggle.setButtonText ("LIMIT"); powerToggle.setButtonText ("POWER"); sendToggle.setButtonText ("SEND");

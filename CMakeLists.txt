@@ -577,6 +577,25 @@ juce_add_plugin(ReverbSuite
     VST3_CATEGORIES Fx Reverb)
 
 juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE ReverbSuiteImg SOURCES
+    Resources/reverbs/solid_panel.jpg
+    Resources/reverbs/solid_gain.jpg
+    Resources/reverbs/solid_blend.jpg
+    Resources/reverbs/solid_tone.jpg
+    Resources/reverbs/solid_led_on.jpg
+    Resources/reverbs/solid_wet_on.jpg
+    Resources/reverbs/trunk_panel.jpg
+    Resources/reverbs/trunk_intensity.jpg
+    Resources/reverbs/trunk_normal.jpg
+    Resources/reverbs/trunk_dwell.jpg
+    Resources/reverbs/trunk_led_on.jpg
+    Resources/reverbs/trunk_mike.jpg
+    Resources/reverbs/trunk_reverb_on.jpg
+    Resources/reverbs/kick_panel.jpg
+    Resources/reverbs/kick_knob.jpg
+    Resources/reverbs/kick_led_on.jpg
+    Resources/reverbs/kick_1976.jpg
+    Resources/reverbs/kick_kill.jpg
+    Resources/reverbs/kick_window.jpg
     Resources/reverbs/iris_panel.jpg
     Resources/reverbs/iris_knob_time.jpg
     Resources/reverbs/iris_knob_tape.jpg
@@ -584,24 +603,6 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/iris_off.jpg
     Resources/reverbs/iris_record.jpg
     Resources/reverbs/iris_rainbow.jpg
-    Resources/pedals/blend_panel.jpg
-    Resources/pedals/blend_knob_gain.jpg
-    Resources/pedals/blend_knob_blend.jpg
-    Resources/pedals/blend_knob_tone.jpg
-    Resources/pedals/blend_led_on.jpg
-    Resources/pedals/blend_wet_on.jpg
-    Resources/pedals/case_panel.jpg
-    Resources/pedals/case_knob_intensity.jpg
-    Resources/pedals/case_knob_normal.jpg
-    Resources/pedals/case_knob_dwell.jpg
-    Resources/pedals/case_led_on.jpg
-    Resources/pedals/case_mike.jpg
-    Resources/pedals/case_reverb_on.jpg
-    Resources/pedals/spring_panel.jpg
-    Resources/pedals/spring_knob.jpg
-    Resources/pedals/spring_led_on.jpg
-    Resources/pedals/spring_1976.jpg
-    Resources/pedals/spring_kill.jpg
     Resources/pedals/spring_window.jpg
     Resources/reverbs/liz_panel.jpg
     Resources/reverbs/liz_knob.jpg

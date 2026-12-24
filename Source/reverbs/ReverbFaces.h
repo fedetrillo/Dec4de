@@ -21,7 +21,7 @@ protected:
 class SpringWindow : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit SpringWindow (ReverbSuiteProcessor&, bool frame);
+    SpringWindow (ReverbSuiteProcessor&, const char* film, bool frame);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void tick();
