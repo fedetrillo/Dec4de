@@ -10,7 +10,7 @@
 // anchors at both ends, and a hard one makes the coils slap each other and the pan a few times more; the springs then swing for a second
 // or two and bend what is still ringing.
 // For the reverb suite: wait() is a delay before the springs, feed() what goes into them (0 = the tail rings out alone), weight() how
-// loud a kick is beside this circuit's signal, twin() another tank of the same make. Untouched, none of all these changes a sample.
+// loud a kick is beside this circuit's signal, twin() another tank of the same make, only() a pick-up on one of the springs. Untouched, none of all these changes a sample.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -76,6 +76,7 @@ public:
     void feed (double g) { gateTo = g; }
     void weight (double k) { heavy = k; }
     void twin() { seed = 40503u; dice = 7177u; }
+    void only (int spring) { heard = spring; }                          // the pick-up hears just this one: 0 or 1
     double swinging() const { return swing; }                           // where the coils are, about -1..1
 
 private:
@@ -145,10 +146,11 @@ private:
         line[0][(size_t) (w & (size - 1))] = y[0] + 0.06 * y[1];   // a little crosstalk through the frame
         line[1][(size_t) (w & (size - 1))] = y[1] + 0.06 * y[0];
         ++w; if (++phase >= kStretch) phase = 0;
+        if (heard >= 0) return outHp.process (y[heard]);
         return outHp.process (y[0] - 0.85 * y[1]);            // magnets wired out of phase: cancels the direct hum
     }
 
-    double fs = 24000.0; int ratio = 4, count = 0, size = 4096, w = 0, phase = 0, wobCount = 0;
+    double fs = 24000.0; int ratio = 4, count = 0, size = 4096, w = 0, phase = 0, wobCount = 0, heard = -1;
     unsigned seed = 7, dice = 99;
     double loose = 1.0, keep = 1.0, knock = 0.0, swing = 0.0, swingTo = 0.0, swingAt = 0.0; int slaps = 0, nextSlap = 0;
     Biquad down[2], up[2], loopLp[2], loopHp[2], outHp;
