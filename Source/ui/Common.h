@@ -122,6 +122,7 @@ juce::Image makeTolex (int w, int h);
 // so the knob blends into the rendered panel behind it
 juce::Image loadRoundFilmStrip (const void* data, int size);
 void paintMeter (juce::Graphics&, juce::Rectangle<int>, float level);
+bool meterMoved (float& shown, float level);      // the next level of a meter that falls slowly; false when it would look the same
 void paintCard (juce::Graphics&, juce::Rectangle<int>, const juce::String& title, bool active, bool accentEdge);
 void paintBrand (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, float height);
 // ZURR4 maker's mark for the top bar: brass bullet + wordmark, fitted to the area

@@ -226,7 +226,7 @@ void AcidWindow::presetMenu()
 }
 void AcidWindow::refresh()
 {
-    outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (kW - 62, 7, 8, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
+    if (meterMoved (outLv, proc.outLevel.load())) repaint (kW - 62, 7, 12, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
     steps.refresh(); pedals.refresh(); for (auto* f : fields) f->refresh(); for (auto* s : selectors) s->refresh(); if (serial.shown != serial.value()) serial.repaint();
     const int m = mode(), chosen = proc.chosen(); if (steps.isWriting() != (m == write)) steps.setWriting (m == write);
     if (const bool open = proc.apvts.state.getProperty ("stepsOpen", true); open != stepsOpen) { stepsOpen = open; lay(); }
@@ -240,5 +240,6 @@ void AcidWindow::refresh()
     else if (m == write) { const auto s = steps.atCursor(); if (s.kind == acid::Step::play) { now[(size_t) (firstNote + s.note)] = true; now[down] = s.octave < 0; now[up] = s.octave > 0; now[accent] = s.accent; now[slide] = steps.slides(); } }
     else { for (int k = 0; k < 13; ++k) now[(size_t) (firstNote + k)] = proc.keyboard.isNoteOnForChannels (0xffff, 36 + k + 12 * liveOctave); now[down] = liveOctave < 0; now[up] = liveOctave > 0; now[accent] = liveAccent; now[slide] = liveSlide; }
     const int switches = (on ("wave") ? 1 : 0) + (on ("suboct") ? 2 : 0) + (on ("sync") ? 4 : 0);
-    if (std::exchange (lit, now) != now || std::exchange (shownSwitches, switches) != switches) repaint (0, kHead, kW, kFace);
+    const auto was = std::exchange (lit, now); for (int i = 0; i < kLamps; ++i) if (was[(size_t) i] != now[(size_t) i]) repaint (Rectangle<float> (36.0f, 36.0f).withCentre (lampAt (i).translated (0, (float) kHead)).getSmallestIntegerContainer());
+    if (std::exchange (shownSwitches, switches) != switches) repaint (0, kHead, kW, kFace);
 }

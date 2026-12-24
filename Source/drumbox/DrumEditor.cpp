@@ -255,7 +255,7 @@ void DrumWindow::refresh()
     for (auto* q : pads) { const int n = proc.strikes[(size_t) q->k].load(); const float was = q->glow; q->glow = n != std::exchange (q->seen, n) ? 1.0f : q->glow < 0.02f ? 0.0f : q->glow * 0.80f; if (q->glow != was) q->repaint(); }
     if (roundToInt (10 + 10 * proc.apvts.getRawParameterValue ("wheel")->load()) != wheel.shown) wheel.repaint();
     const int state = proc.pad.load() * 100000 + proc.soundVersion.load() % 100000; if (state != padState) { padState = state; for (auto* q : pads) q->repaint(); }
-    const float v = proc.outLevel.load(), next = jmax (v, outLv * 0.85f); if (std::abs (next - outLv) > 0.002f) { outLv = next; repaint (kW - 60, 6, 10, kHead - 12); }
+    if (meterMoved (outLv, proc.outLevel.load())) repaint (kW - 60, 6, 10, kHead - 12);
 }
 void DrumWindow::paint (Graphics& g)
 {

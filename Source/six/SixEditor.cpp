@@ -210,7 +210,7 @@ void SixWindow::presetMenu()
 }
 void SixWindow::refresh()
 {
-    outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (kW - 62, 7, 8, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
+    if (meterMoved (outLv, proc.outLevel.load())) repaint (kW - 62, 7, 12, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
     for (int i = 0; i < (int) voices.size(); ++i) { const float v = proc.lamps[(size_t) i].load(); const int now = v < 0.004f ? 0 : jlimit (1, 8, roundToInt (std::sqrt (v) * 8.0f)); if (std::exchange (voices[(size_t) i], now) != now) repaint (Rectangle<int> (16, 16).withCentre (voiceLamp (i)).translated (0, kHead)); }
     for (auto* k : keys) if (const int now = k->lit(); std::exchange (k->shown, now) != now) repaint (k->getBounds().expanded (22, 0).withTop (k->getY() - 20));
     bend.set (proc.bendNow()); mod.set (proc.modNow()); for (auto* f : fields) f->refresh(); for (auto* k : pads) k->refresh(); roll.refresh(); pedals.refresh();

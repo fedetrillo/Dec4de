@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include "Filters.h"
+#include "QuickMath.h"
 
 namespace decade
 {
@@ -69,7 +70,7 @@ public:
     void reset()
     {
         ph = 0.0; subCount = 0; note = target = 36.0; gate = accented = false;
-        vC10 = 0.0; vEm = 8.0; for (int i = 0; i < 4; ++i) x[i] = z[i] = 0.0;
+        vC10 = 0.0; vEm = 8.0; for (int i = 0; i < 4; ++i) x[i] = x1[i] = x2[i] = z[i] = 0.0;
         cAmp.s = cOut.s = cPot.s = cBack.s = cIn.s = cVcaA.s = cVcaB.s = cVol.s = 0.0;
         env = kEnvRest; vC13 = kRef; vC42 = 12.0; vC36 = 0.0; ctl = 0.0; att = 1.0; bend = 0.0; subLp.reset();
     }
@@ -90,6 +91,8 @@ public:
 
     inline double process()
     {
+        // two seconds with nothing to hear: time stops here until the next note, which finds everything as it was
+        if (gate || ctl > 1.0e-12) idle = 0.0; else if (idle > 2.0) return 0.0; else idle += T;
         // ---------------------------------------------------------------- pitch and VCO
         if (sliding) { note += slideK * (target - note); if (std::abs (target - note) < 1.0e-5) { note = target; sliding = false; } }
         double off = 0.0, wander = 0.0;
@@ -98,7 +101,7 @@ public:
             slow += T; if (slow > 10000.0) slow = 0.0;
             wander = unit.drift * (std::sin (0.41 * slow + serial) + 0.6 * std::sin (1.13 * slow)); off = 0.01 * (unit.cents + 1.8 * wander) + unit.stretch * (note - 36.0);
         }
-        const double f = std::min (440.0 * std::exp2 ((note + p.tune + bend + off - 69.0) / 12.0), 0.2 * fs), dt = f * T;
+        const double f = std::min (440.0 * quick::exp2 ((note + p.tune + bend + off - 69.0) / 12.0), 0.2 * fs), dt = f * T;
         ph += dt; if (ph >= 1.0) { ph -= 1.0; ++subCount; }
         const double fall = 1.0 - 2.0 * ph + blep (ph, dt);                 // +1 falling to -1
         const double ramp = 8.75 + 3.25 * fall;                             // 12 V .. 5.5 V, at Q28
@@ -126,12 +129,12 @@ public:
         const double envW = (e - kRef) * (10.0 + 50.0 * audio (p.envMod)) / 60.0 * (1.0 + 0.6 * p.range) * unit.env;
         const double vb = 0.00969 * envW + 0.02132 * (wiper - kRef);
         const double knob = 0.90 + 7.28 * audio (p.cutoff);                  // volts across R73 + TM3
-        double hz = kHzPerVolt * std::max (0.05, knob - vb) * std::exp (vb / kVt);
-        if (p.range > 0.0) hz *= std::exp2 (2.2 * p.range * p.cutoff);
-        if (p.track > 0.0) hz *= std::exp2 (p.track * (note + p.tune - 36.0) / 12.0);
-        if (p.fm > 0.0) hz *= std::exp2 (2.5 * p.fm * p.fm * fall);
-        if (serial > 0) hz *= std::exp2 (unit.cut + 0.012 * wander);
-        if (lfo != 0.0) hz *= std::exp2 (lfo);
+        double hz = kHzPerVolt * std::max (0.05, knob - vb) * quick::exp (vb / kVt);
+        if (p.range > 0.0) hz *= quick::exp2 (2.2 * p.range * p.cutoff);
+        if (p.track > 0.0) hz *= quick::exp2 (p.track * (note + p.tune - 36.0) / 12.0);
+        if (p.fm > 0.0) hz *= quick::exp2 (2.5 * p.fm * p.fm * fall);
+        if (serial > 0) hz *= quick::exp2 (unit.cut + 0.012 * wander);
+        if (lfo != 0.0) hz *= quick::exp2 (lfo);
         hz = std::clamp (hz, 20.0, std::min (18000.0, 0.22 * fs)); lastHz = hz;
 
         // ---------------------------------------------------------------- VCF
@@ -153,7 +156,7 @@ public:
             double s = at < 0.5 ? 1.0 : -1.0; double h = at + 0.5; if (h >= 1.0) h -= 1.0; s += blep (at, d) - blep (h, d);
             out += p.sub * 0.012 * subLp.process (s);
         }
-        out = std::tanh (out / (2.0 * kVt)) * ctl * 52.0e3;                 // BA662 into R127, R128, R129
+        out = quick::tanh (out / (2.0 * kVt)) * ctl * 52.0e3;                 // BA662 into R127, R128, R129
         return cVol.process (out);
     }
 
@@ -186,9 +189,10 @@ private:
         const double g1 = 1.0 / 100.0e3, g2 = 1.0 / 10.0e3;
         const double g = g1 + g2, open = (g1 * v + g2 * (v - vC10)) / g;     // the base with nothing drawn from it
         // 0.6 V: 1 uA. With u = ib / (g Vt): u + ln u = c, solved from either side of c = 1
-        const double c = (vEm - open) / kVt - 23.0 + std::log (1.0e-6 / (g * kVt));
+        static const double lift = std::log (1.0e-6 / ((g1 + g2) * kVt)) - 23.0;
+        const double c = (vEm - open) / kVt + lift;
         double u;
-        if (c < 1.0) { const double e = std::exp (c); u = e / (1.0 + e * (1.0 - 0.37 * e)); } else u = c - std::log (c);
+        if (c < 1.0) { const double e = quick::exp (c); u = e / (1.0 + e * (1.0 - 0.37 * e)); } else u = c - std::log (c);
         for (int i = 0; i < 2; ++i) u *= std::max (0.1, 1.0 + (c - u - std::log (std::max (u, 1.0e-300))) / (1.0 + u));
         const double ib = u * g * kVt, b = open + u * kVt;
         vC10 += (v - vC10 - b) * g2 / 10.0e-9 * T;
@@ -205,14 +209,16 @@ private:
         const double chain = cOut.g * cPot.g * cBack.g;
         // what the way back gives for an output y of Q19: base = k (chain y - rest)
         const double rest = chain * cOut.s + cPot.g * cBack.g * cPot.s + cBack.g * cBack.s;
-        double v[4] { x[0], x[1], x[2], x[3] };
+        // from where a parabola through the last three goes, if they do not bend much
+        double v[4]; for (int i = 0; i < 4; ++i) { const double bend = x[i] - 2.0 * x1[i] + x2[i]; v[i] = std::abs (bend) < 0.05 ? 2.0 * x[i] - x1[i] + bend : x[i]; x2[i] = x1[i]; x1[i] = x[i]; }
         double y = 0, base = 0;
         for (int it = 0; it < 6; ++it)
         {
-            const double a = cAmp.g * (v[3] - cAmp.s), ta = std::tanh (a); y = amp * ta;
+            const double a = cAmp.g * (v[3] - cAmp.s); double in[6] { a, v[0] - v[1], v[1] - v[2], v[2] - v[3], v[3], 0.0 }, th[6]; for (int i = 0; i < 6; ++i) th[i] = quick::tanh (in[i]);
+            const double ta = th[0]; y = amp * ta;
             base = k * (chain * y - rest);
-            const double td = std::tanh (vin - base), dBase = k * chain * amp * (1.0 - ta * ta) * cAmp.g;
-            const double t1 = std::tanh (v[0] - v[1]), t2 = std::tanh (v[1] - v[2]), t3 = std::tanh (v[2] - v[3]), t4 = std::tanh (v[3]);
+            const double td = quick::tanh (vin - base), dBase = k * chain * amp * (1.0 - ta * ta) * cAmp.g;
+            const double t1 = th[1], t2 = th[2], t3 = th[3], t4 = th[4];
             const double d1 = 1 - t1 * t1, d2 = 1 - t2 * t2, d3 = 1 - t3 * t3, d4 = 1 - t4 * t4, dd = 1 - td * td;
             const double f0 = v[0] - z[0] - h * r * (td - t1), f1 = v[1] - z[1] - h * (t1 - t2), f2 = v[2] - z[2] - h * (t2 - t3), f3 = v[3] - z[3] - h * (t3 - t4);
             // rows: [a0 b0 0 c] [l1 a1 b1 0] [0 l2 a2 b2] [0 0 l3 a3]; from the last up, each unknown in terms of the one before it
@@ -225,17 +231,17 @@ private:
             const double e0 = (-f0 - b0 * q1 - c0 * e3q) / (a0 + b0 * m1 + c0 * e30), e1 = q1 + m1 * e0, e2 = q2 + m2 * e1, e3 = q3 + m3 * e2;
             const double big = std::max (std::max (std::abs (e0), std::abs (e1)), std::max (std::abs (e2), std::abs (e3))), s = big > 2.0 ? 2.0 / big : 1.0;
             v[0] += s * e0; v[1] += s * e1; v[2] += s * e2; v[3] += s * e3;
-            if (big < 1.0e-6) break;
+            if (big < 3.0e-4) break;            // each step squares what is left: under 1e-7 of 50 mV
         }
         for (int i = 0; i < 4; ++i) { z[i] = 2.0 * v[i] - z[i]; x[i] = v[i]; }                 // trapezoidal: what the capacitor carries on with
-        y = amp * std::tanh (cAmp.process (v[3])); cBack.process (cPot.process (cOut.process (y)));
+        y = amp * quick::tanh (cAmp.process (v[3])); cBack.process (cPot.process (cOut.process (y)));
         return y;
     }
 
     Params p; Unit unit; int serial = 0; double slow = 0.0, lfo = 0.0;
-    double fs = 192000.0, T = 1.0 / 192000.0;
+    double fs = 192000.0, T = 1.0 / 192000.0, idle = 0.0;
     double ph = 0, note = 36, target = 36, bend = 0; int subCount = 0; bool gate = false, accented = false, sliding = false;
-    double vC10 = 0, vEm = 8, x[4] {}, z[4] {}, env = kEnvRest, vC13 = kRef, vC42 = 12, vC36 = 0, ctl = 0, att = 1, lastHz = 500;
+    double vC10 = 0, vEm = 8, x[4] {}, x1[4] {}, x2[4] {}, z[4] {}, env = kEnvRest, vC13 = kRef, vC42 = 12, vC36 = 0, ctl = 0, att = 1, lastHz = 500;
     double attK = 1, relK = 1, slideK = 1, attackK = 1;
     Hp cAmp, cOut, cPot, cBack, cIn, cVcaA, cVcaB, cVol; Biquad subLp;
 };

@@ -267,7 +267,7 @@ void TwoVcoWindow::presetMenu()
 }
 void TwoVcoWindow::refresh()
 {
-    outLv = jmax (proc.outLevel.load(), outLv * 0.85f); repaint (kW - 18, 7, 8, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
+    if (meterMoved (outLv, proc.outLevel.load())) repaint (kW - 18, 7, 8, kHead - 14); if (shownPreset != proc.getCurrentProgram()) showPreset();
     if (! oldShown && oldEffectsOn()) { oldShown = true; lay(); if (changedSize) changedSize(); }      // the host, or the other side of A / B, put one on
     const float vu = jlimit (-30.0f, 5.0f, Decibels::gainToDecibels (proc.outLevel.load(), -60.0f) + 6.0f); if (const float to = needle + (vu > needle ? 0.45f : 0.16f) * (vu - needle); std::abs (to - needle) > 0.02f) { needle = to; repaint (kMeter.translated (0, kHead)); }      // 0 VU: peaks at -6 dBFS
     const float levels[] { jlimit (0.0f, 1.0f, 0.5f + 0.5f * proc.lfoMeter.load()), jlimit (0.0f, 1.0f, proc.envMeter.load()), jlimit (0.0f, 1.0f, 2.5f * proc.inLevel.load()) };

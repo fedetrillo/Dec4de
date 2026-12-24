@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include "QuickMath.h"
 
 namespace decade
 {
@@ -58,7 +59,7 @@ public:
     void prepare (double sampleRate)
     {
         fs = sampleRate;
-        reset();
+        setParams (p); reset();
     }
 
     void reset()
@@ -68,7 +69,12 @@ public:
         curNote = targetNote = 60.0; gateOn = false; lfoHeld = 0.0; lastLfoRect = 0.0;
     }
 
-    void setParams (const Params& np) { p = np; }
+    void setParams (const Params& np)
+    {
+        p = np; baseCut = std::log2 (std::max (20.0, p.cutoffHz));
+        const double qn = std::clamp (p.q, 0.0, 1.0) * (1.0 - 0.12 * p.age);          // tired resonance
+        k = 2.0 * std::pow (1.0 - qn, 1.6) + 0.004 - 0.03 * qn * qn;                   // goes slightly negative at the top: self-oscillation
+    }
 
     // ---- note control (mono, called by the processor's voice / arp logic)
     void noteOn (double note, float vel, bool legato)
@@ -198,16 +204,14 @@ public:
         mix = 0.55 * mix;
 
         // ---------------- SV-VCF
-        double cutOct = std::log2 (std::max (20.0, p.cutoffHz));
+        double cutOct = baseCut;
         cutOct += p.kbdTrack * (curNote - 60.0) / 12.0;
         cutOct += a * (-0.45 + 0.25 * driftA);                          // the filter has drifted down and wanders
         if (p.vcfAr) cutOct += 6.0 * ar * velGainEnv();
         if (p.vcfLfo) cutOct += 3.0 * lfo;
-        const double fc = std::clamp (std::exp2 (cutOct), 15.0, 0.42 * fs);
+        const double fc = std::clamp (quick::exp2 (cutOct), 15.0, 0.42 * fs);
         lastCut = fc;
         const double g = std::tan (3.14159265358979 * fc / fs);
-        const double qn = std::clamp (p.q, 0.0, 1.0) * (1.0 - 0.12 * a);   // tired resonance
-        const double k = 2.0 * std::pow (1.0 - qn, 1.6) + 0.004 - 0.03 * qn * qn;  // goes slightly negative at the top: self-oscillation
         // ZDF SVF with tanh on the band state (TPT, Zavalishin), one Newton-free step: saturate the stored state
         const double s1 = sat (ic1), s2 = ic2;
         const double hp = (mix - (k * s1) - g * s1 - s2) / (1.0 + g * (k + g));
@@ -240,7 +244,7 @@ public:
 
         // DC blocker (the BP output / asymmetric PW carries DC)
         dc += (y - dc) * dcA;
-        return std::tanh (0.9 * (y - dc)) / 0.9;
+        return quick::tanh (0.9 * (y - dc)) / 0.9;
     }
 
     void updateRates()
@@ -262,7 +266,7 @@ private:
     void startEnv() { stage = Attack; }
     double velGainEnv() const { return 0.5 + 0.5 * velGain; }
 
-    static double noteHz (double n) { return 440.0 * std::exp2 ((n - 69.0) / 12.0); }
+    static double noteHz (double n) { return 440.0 * quick::exp2 ((n - 69.0) / 12.0); }
     static double sat (double x) { return x / std::sqrt (1.0 + 0.12 * x * x); }    // soft, keeps small-signal gain 1
 
     static double polyBlep (double t, double dt)
@@ -296,7 +300,7 @@ private:
         return (double) (int32_t) seed * (1.0 / 2147483648.0);
     }
 
-    Params p;
+    Params p; double baseCut = 11.0, k = 1.0;             // log2 of the cutoff, and the damping: they only move with the knobs
     double fs = 96000.0;
     double ph1 = 0, ph2 = 0, lfoPh = 0, lfoSm = 0, lfoOut = 0, lfoHeld = 0, lastLfoRect = 0;
     double env = 0, attackInc = 0.01, releaseMul = 0.999;

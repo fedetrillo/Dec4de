@@ -1,4 +1,5 @@
 #include "PedalRow.h"
+#include <algorithm>
 #include <cmath>
 #include "../dsp/ChampDelay.h"
 
@@ -129,12 +130,17 @@ void PedalRow::run (int i, float* x, int n, float glide, double bpm)
     if (const int e = (int) echo->load(); i == champ && e > 0) { double t = kEchoBeats[e] * 60.0 / bpm; while (t > 0.3) t *= 0.5; want.knob[0] = echoKnob (t); }      // what does not fit in its chip goes at half
     if (const int e = (int) loverSync->load(); i == lover && e > 0) { double t = kSweepBeats[e] * 60.0 / bpm; while (t > 21.0) t *= 0.5; while (t < 0.09) t *= 2.0; want.knob[2] = loverKnob (t); }
     if (const int e = (int) tideSync->load(); i == tide && e > 0) { double t = kSweepBeats[e] * 60.0 / bpm; while (t > 7.56) t *= 0.5; while (t < 0.101) t *= 2.0; want.knob[1] = tideKnob (t); }
-    if (s.gain <= 0.0f) { s.now = want; s.voice->set (s.now); s.voice->reset(); }
+    if (s.gain <= 0.0f) { s.now = want; s.voice->set (s.now); s.voice->reset(); s.still = 0.0; s.asleep = false; }
+    const auto steady = [x, n] (float about, float by) { const auto r = FloatVectorOperations::findMinAndMax (x, n); return r.getStart() > about - by && r.getEnd() < about + by; };
+    const bool same = on && s.gain >= 1.0f && std::equal (want.knob, want.knob + kKnobs, s.now.knob) && std::equal (want.sw, want.sw + kSwitches, s.now.sw), quietIn = same && i != lover && i != tide && steady (s.in, 1.0e-8f); const float in = x[n - 1];      // those two go on sweeping
+    if (s.asleep && quietIn) { std::fill (x, x + n, s.out); return; }
+    s.asleep = false;
     for (int k = 0; k < kKnobs; ++k) { const float d = want.knob[k] - s.now.knob[k]; s.now.knob[k] = std::abs (d) < 0.002f ? want.knob[k] : s.now.knob[k] + glide * d; }
     for (int k = 0; k < kSwitches; ++k) s.now.sw[k] = want.sw[k];
     s.voice->set (s.now); float before[kMost]; const bool fades = ! on || s.gain < 1.0f; if (fades) std::copy (x, x + n, before);
     s.voice->process (x, n); turn[(size_t) i].store (s.voice->turn());
     if (fades) { const float step = (on ? 1.0f : -1.0f) / (0.012f * (float) rate); for (int k = 0; k < n; ++k) { s.gain = jlimit (0.0f, 1.0f, s.gain + step); x[k] = before[k] + s.gain * (x[k] - before[k]); } }
+    if (quietIn && steady (s.out, 2.0e-5f)) { s.still += n; s.asleep = s.still > rate; } else { s.still = 0.0; s.in = in; s.out = x[n - 1]; }
 }
 void PedalRow::process (float* x, int n, double bpm)
 {

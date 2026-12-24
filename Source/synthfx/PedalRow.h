@@ -1,5 +1,6 @@
 #pragma once
 // PedalRow.h - the effects every Zurra synth shares: eight of our pedals in a row, each with its footswitch, in any order.
+// A pedal with nothing going in, and nothing left to come out, stops working until something does.
 // Mono in and out, run inside the synth's own oversampling. The window's half is PedalRowView.h.
 //
 //   static:       fx::PedalRow::addParameters (params);                 "s1on", "s1k1".. "s8on".., "echosync", "loversync", "tidesync"
@@ -42,7 +43,8 @@ public:
     std::array<std::atomic<float>, kPedals> turn {};                    // PedalVoice::turn, for the window
 private:
     void run (int pedal, float*, int n, float glide, double bpm);
-    struct Slot { std::unique_ptr<PedalVoice> voice; PedalVoice::Controls now; float gain = 0.0f; std::atomic<float>* on = nullptr; std::vector<std::atomic<float>*> knob, sw; };
+    struct Slot { std::unique_ptr<PedalVoice> voice; PedalVoice::Controls now; float gain = 0.0f; std::atomic<float>* on = nullptr; std::vector<std::atomic<float>*> knob, sw;
+                  double still = 0.0; float in = 0.0f, out = 0.0f; bool asleep = false; };     // samples since anything moved in it, and what went in and came out then
     std::array<Slot, kPedals> slots; std::array<std::atomic<int>, kPedals> order; Order orderNow {}; float orderFade = 1.0f; double rate = 96000.0;
     std::atomic<float> *echo = nullptr, *loverSync = nullptr, *tideSync = nullptr; juce::AudioProcessorValueTreeState* apvts = nullptr; juce::AudioProcessor* owner = nullptr;
 };

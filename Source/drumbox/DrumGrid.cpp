@@ -47,7 +47,8 @@ void DrumGrid::refresh()
     const int i = proc.chosen(), v = proc.bankVersion.load(), now = proc.running.load() && proc.nowPattern.load() == i ? proc.nowStep.load() : -1, k = proc.pad.load();
     if (i != shownIndex || v != shownVersion) { shownIndex = i; shownVersion = v; shown = proc.pattern (i); repaint(); }
     int f = 0; for (int n = 0; n < drum::kPads; ++n) for (auto* w : { "mute", "solo" }) f = f * 2 + (proc.apvts.getRawParameterValue (DrumProcessor::padId (n, w))->load() > 0.5f ? 1 : 0);
-    if (now != playing || k != shownPad || f != flags) { playing = now; shownPad = k; flags = f; repaint(); }
+    if (k != shownPad || f != flags) { playing = now; shownPad = k; flags = f; repaint(); }
+    if (now != playing) for (int s : { std::exchange (playing, now), now }) if (s >= 0) repaint (cell (s, 0).withY (0).withHeight ((float) getHeight()).expanded (2.0f, 0.0f).getSmallestIntegerContainer());
 }
 
 // ------------------------------------------------------------------ what the lane says of a hit
@@ -141,7 +142,7 @@ void DrumGrid::paint (Graphics& g)
         for (int b = 0; b < 2; ++b) { const bool on = b ? alone : mute; const auto r = Rectangle<float> (kLeft - 45 + 21 * (float) b, name.getY(), 19, name.getHeight()); g.setColour (on ? (b ? kGreen : Colour (0xffd0452e)) : kField); g.fillRoundedRectangle (r, 3.0f); g.setColour (on ? Colours::black : kDim); g.setFont (narrow (10.5f)); g.drawText (b ? "S" : "M", r, Justification::centred, false); }
         for (int i = 0; i < shown.length; ++i)
         {
-            const auto c = cell (i, k).reduced (n < 64 ? 1.5f : 0.8f, 1.2f); const auto& h = shown.tracks[(size_t) k][(size_t) i]; g.setColour (Colour (0xff23261f).brighter ((i / 4) % 2 ? 0.0f : 0.10f).brighter (k == sel ? 0.10f : 0.0f)); g.fillRoundedRectangle (c, 2.5f);
+            const auto c = cell (i, k).reduced (n < 64 ? 1.5f : 0.8f, 1.2f); if (! g.clipRegionIntersects (c.getSmallestIntegerContainer())) continue; const auto& h = shown.tracks[(size_t) k][(size_t) i]; g.setColour (Colour (0xff23261f).brighter ((i / 4) % 2 ? 0.0f : 0.10f).brighter (k == sel ? 0.10f : 0.0f)); g.fillRoundedRectangle (c, 2.5f);
             if (i == overStep && k == overPad && drag == none) { g.setColour (Colours::white.withAlpha (0.12f)); g.fillRoundedRectangle (c, 2.5f); }
             if (! h.on) continue; const float hard = (float) h.vel / 127.0f; const auto fill = (i == playing ? Colours::white : kGreen).withMultipliedAlpha ((quiet ? 0.35f : 1.0f) * (0.30f + 0.70f * hard) * (0.45f + 0.055f * (float) h.chance));
             const float part = c.getWidth() / (float) h.hits; for (int q = 0; q < h.hits; ++q) { g.setColour (fill); g.fillRoundedRectangle (c.withX (c.getX() + part * (float) q).withWidth (part - (h.hits > 1 ? 1.5f : 0.0f)), 2.5f); }
@@ -159,7 +160,7 @@ void DrumGrid::lanePaint (Graphics& g) const
     const auto range = rangeOf (lane); const auto& t = shown.tracks[(size_t) proc.pad.load()]; const bool two = lane >= place;
     for (int i = 0; i < shown.length; ++i)
     {
-        const auto c = laneCell (i).reduced (1.5f, 0); g.setColour (Colour (0xff1c1f18).brighter ((i / 4) % 2 ? 0.0f : 0.08f)); g.fillRoundedRectangle (c, 3.0f); const auto in = c.reduced (0, 5); if (two) { g.setColour (Colour (0xff3a4030)); g.fillRect (c.withTrimmedLeft (2).withTrimmedRight (2).withY (in.getCentreY() - 0.5f).withHeight (1)); }
+        const auto c = laneCell (i).reduced (1.5f, 0); if (! g.clipRegionIntersects (c.getSmallestIntegerContainer())) continue; g.setColour (Colour (0xff1c1f18).brighter ((i / 4) % 2 ? 0.0f : 0.08f)); g.fillRoundedRectangle (c, 3.0f); const auto in = c.reduced (0, 5); if (two) { g.setColour (Colour (0xff3a4030)); g.fillRect (c.withTrimmedLeft (2).withTrimmedRight (2).withY (in.getCentreY() - 0.5f).withHeight (1)); }
         const auto& h = t[(size_t) i]; if (! h.on) continue; const int v = valueOf (h, lane); const float at = (float) (v - range.getStart()) / (float) range.getLength(), y = in.getBottom() - at * in.getHeight(), base = two ? in.getCentreY() : c.getBottom(); auto bar = c.reduced (jmin (6.0f, 0.12f * c.getWidth()), 0);
         g.setColour (i == playing ? Colours::white : kGreen); g.fillRoundedRectangle (bar.withTop (jmin (y, base) - (std::abs (y - base) < 2 ? 1.5f : 0)).withBottom (jmax (y, base) + (two && std::abs (y - base) < 2 ? 1.5f : 0)), 2.0f);
         if (c.getWidth() > 26) { const bool down = two && v < 0, above = ! down && y - c.getY() > 14; g.setFont (narrow (10.0f)); g.setColour (above || down ? Colours::white : Colours::black); g.drawText (textOf (lane, v), Rectangle<float> (c.getX(), down ? base - 13 : above ? y - 13 : y + 3, c.getWidth(), 11), Justification::centred, false); }

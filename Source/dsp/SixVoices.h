@@ -86,17 +86,31 @@ public:
         nz += nzK * ((double) (int32_t) seed / 2147483648.0 * 5.5 - nz);
         const double noise = p.noise * p.noise * nz * (220.0 / 27220.0) / kPair;
         left = right = 0.0;
+        std::array<Voice*, kVoices + 1> up; int n = 0;
         for (auto& x : v)
         {
             for (int o = 0; o < 2; ++o) { x.ph[o] += x.dt[o]; if (x.ph[o] >= 1.0) x.ph[o] -= 1.0; }
-            if (! x.awake) continue;
-            const double mix = wave (x, 0) + wave (x, 1);
-            x.hp += hpK * (mix - x.hp);                                      // C11
-            const double in = (mix - x.hp) * (220.0 / 22220.0) / kPair + noise;
-            const double h = x.h0 + at * (x.h1 - x.h0), ctl = x.c0 + at * (x.c1 - x.c0);
-            const double y = 0.039 * sat (filter (x, in, h));                // the 2044's current into R61 and P9
-            const double out = 0.105 * sat (y / 0.105) * ctl;
-            left += out * x.gl; right += out * x.gr;
+            if (x.awake) up[(size_t) n++] = &x;
+        }
+        // the filters go two at a time; an odd one goes with itself
+        const int alone = n & 1; if (alone) up[(size_t) n++] = &spare;
+        for (int i = 0; i < n; i += 2)
+        {
+            Voice* const x[2] { up[(size_t) i], up[(size_t) i + 1] }; const int m = alone && i + 2 == n ? 1 : 2; Two in {}, h {}, y; double ctl[2] {};
+            for (int k = 0; k < m; ++k)
+            {
+                auto& q = *x[k]; const double mix = wave (q, 0) + wave (q, 1);
+                q.hp += hpK * (mix - q.hp);                                      // C11
+                in[k] = (mix - q.hp) * (220.0 / 22220.0) / kPair + noise;
+                h[k] = q.h0 + at * (q.h1 - q.h0); ctl[k] = q.c0 + at * (q.c1 - q.c0);
+            }
+            y = filter (*x[0], *x[1], in, h);
+            for (int k = 0; k < m; ++k)
+            {
+                const double w = 0.039 * sat (y[k]);                             // the 2044's current into R61 and P9
+                const double out = 0.105 * sat (w / 0.105) * ctl[k];
+                left += out * x[k]->gl; right += out * x[k]->gr;
+            }
         }
     }
 
@@ -116,7 +130,12 @@ private:
 
     static double tri (double t) { return t < 0.5 ? 4.0 * t - 1.0 : 3.0 - 4.0 * t; }
     static double sat (double z) { if (z > 3.0) return 1.0; if (z < -3.0) return -1.0; const double q = z * z; return z * (27.0 + q) / (27.0 + 9.0 * q); }
-    static double slope (double z) { const double q = std::min (z * z, 9.0); const double a = std::abs (z); return a > 3.0 ? 1.0 / a : (27.0 + q) / (27.0 + 9.0 * q); }     // sat (z) / z
+    typedef double Two __attribute__ ((vector_size (16)));                 // the same sum for two voices at once
+    static Two slope (Two z)                                                // sat (z) / z
+    {
+        const Two q = z * z, three { 3.0, 3.0 }, c { 27.0, 27.0 }, one { 1.0, 1.0 }, a = z < 0.0 ? -z : z; const auto far = a > three;
+        return (far ? one : c + q) / (far ? a : c + 9.0 * q);
+    }
     static double blep (double t, double d)
     {
         if (t < d) { t /= d; return t + t - t * t - 1.0; }
@@ -175,18 +194,19 @@ private:
     }
 
     // four stages one after the other and the way back from the last to the pair at the input, trapezoidal, solved together
-    double filter (Voice& x, double in, double h)
+    Two filter (Voice& v0, Voice& v1, Two in, Two h)
     {
-        double y[4] { x.x[0], x.x[1], x.x[2], x.x[3] }; double u = lastK > 0.0 ? in - lastK * sat (y[3]) : in;
+        Two s[4], y[4]; for (int i = 0; i < 4; ++i) { s[i] = Two { v0.s[i], v1.s[i] }; y[i] = Two { v0.x[i], v1.x[i] }; }
+        const Two one { 1.0, 1.0 }; Two u = in; if (lastK > 0.0) u -= lastK * Two { sat (y[3][0]), sat (y[3][1]) };
         for (int it = 0; it < 2; ++it)
         {
-            const double g0 = slope (u), back = lastK * slope (y[3]); double A = 0.0, B = g0;                  // what drives the next stage: A + B u
-            double a[4], b[4];
-            for (int i = 0; i < 4; ++i) { const double g = slope (y[i]), n = 1.0 / (1.0 + h * g); a[i] = (x.s[i] + h * A) * n; b[i] = h * B * n; A = g * a[i]; B = g * b[i]; }
-            u = (in - back * a[3]) / (1.0 + back * b[3]);
+            const Two g0 = slope (u), back = lastK * slope (y[3]); Two A {}, B = g0;                  // what drives the next stage: A + B u
+            Two a[4], b[4];
+            for (int i = 0; i < 4; ++i) { const Two g = slope (y[i]), n = one / (one + h * g); a[i] = (s[i] + h * A) * n; b[i] = h * B * n; A = g * a[i]; B = g * b[i]; }
+            u = (in - back * a[3]) / (one + back * b[3]);
             for (int i = 0; i < 4; ++i) y[i] = a[i] + b[i] * u;
         }
-        for (int i = 0; i < 4; ++i) { x.s[i] = 2.0 * y[i] - x.s[i]; x.x[i] = y[i]; }
+        for (int i = 0; i < 4; ++i) { s[i] = 2.0 * y[i] - s[i]; v0.s[i] = s[i][0]; v1.s[i] = s[i][1]; v0.x[i] = y[i][0]; v1.x[i] = y[i][1]; }
         return y[3];
     }
 
@@ -253,7 +273,7 @@ private:
         }
     }
 
-    Params p; std::array<Voice, kVoices> v; std::array<Rates, 2> rates {}; std::array<Unit, kUnits> units {}; double lastK = 0.0;
+    Params p; std::array<Voice, kVoices> v; Voice spare; std::array<Rates, 2> rates {}; std::array<Unit, kUnits> units {}; double lastK = 0.0;
     double fs = 96000.0, hpK = 0, nzK = 1, nz = 0, bend = 0, wheel = 0; std::uint32_t seed = 1; std::int64_t clock = 0; int next = 0, tick = 0, newest = 0; bool held = false;
 };
 

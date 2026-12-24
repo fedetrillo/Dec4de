@@ -108,7 +108,11 @@ void StepEditor::refresh()
     const int i = proc.chosen(), v = proc.bankVersion.load(), now = proc.running.load() && proc.nowPattern.load() == i ? proc.nowStep.load() : -1;
     if (i != shownIndex || v != shownVersion) { shownIndex = i; shownVersion = v; shown = proc.pattern (i); repaint(); }
     if (cursor >= shown.length) { cursor = 0; written = false; repaint(); }
-    if (now != playing) { playing = now; repaint(); }
+    if (now != playing)      // only the steps that change: the one before, the new one, and the notes that go on over them
+    {
+        const int was = std::exchange (playing, now); auto columns = [this] (int a, int b) { repaint (cell (a, notes).withRight (cell (b, notes).getRight()).withY (0).withHeight ((float) getHeight()).expanded (4.0f, 0.0f).getSmallestIntegerContainer()); };
+        for (int s : { was, now }) if (s >= 0 && s < stepsShown()) { const int o = s < shown.length ? owner (shown, s) : -1; if (o < 0) columns (s, s); else columns (o, jmax (s, endOf (shown, o) - 1)); }
+    }
 }
 
 // ------------------------------------------------------------------ the mouse
@@ -248,7 +252,7 @@ void StepEditor::paint (Graphics& g)
     {
         const auto r = noteCell (0, k).withX (0).withWidth (kLeft - 4.0f); g.setColour (black (k) ? Colour (0xff170d13) : Colour (0xffe9dbe2)); g.fillRect (r.withTrimmedLeft (black (k) ? 24.0f : 0.0f).reduced (0, 0.5f)); if (black (k)) { g.setColour (Colour (0xffe9dbe2)); g.fillRect (r.withWidth (24.0f)); }
         g.setColour (black (k) ? kInk : Colour (0xff2a141f)); g.setFont (narrow (10.5f)); g.drawText (kNames[k], r.withTrimmedRight (6), Justification::centredRight);
-        for (int i = 0; i < shown.length; ++i) { g.setColour (Colour (black (k) ? 0xff21141c : 0xff33202b).brighter ((i / 4) % 2 ? 0.0f : 0.09f)); g.fillRoundedRectangle (noteCell (i, k).reduced (n < 64 ? 2.0f : 1.0f, 1.3f), 2.5f); }
+        for (int i = 0; i < shown.length; ++i) { if (! g.clipRegionIntersects (noteCell (i, k).getSmallestIntegerContainer())) continue; g.setColour (Colour (black (k) ? 0xff21141c : 0xff33202b).brighter ((i / 4) % 2 ? 0.0f : 0.09f)); g.fillRoundedRectangle (noteCell (i, k).reduced (n < 64 ? 2.0f : 1.0f, 1.3f), 2.5f); }
     }
     static const char* const lanesNames[] { "STEPS", "OCTAVE", "", "SLIDE", "ACCENT", "CHANCE", "REPEAT" };
     for (int r = ruler; r <= hits; ++r) { if (r == notes) continue; const auto a = area ((Row) r); g.setColour (over.row == r ? Colours::white : kInk); g.setFont (narrow (10.5f)); g.drawText (lanesNames[r], a.withX (0).withWidth (kLeft - 10.0f), Justification::centredRight); }
@@ -276,7 +280,7 @@ void StepEditor::paintNotes (Graphics& g) const
     }
     for (int i = 0; i < shown.length; ++i)
     {
-        const auto& s = shown.steps[(size_t) i]; if (s.kind != Step::play) continue; const int e = endOf (shown, i); auto r = noteCell (i, s.note).withRight (cell (e - 1, notes).getRight()).reduced (1.5f, 0.8f); const float w = noteCell (i, 0).getWidth(), fade = 0.35f + 0.065f * (float) s.chance;
+        const auto& s = shown.steps[(size_t) i]; if (s.kind != Step::play) continue; const int e = endOf (shown, i); auto r = noteCell (i, s.note).withRight (cell (e - 1, notes).getRight()).reduced (1.5f, 0.8f); if (! g.clipRegionIntersects (r.expanded (3.0f).getSmallestIntegerContainer())) continue; const float w = noteCell (i, 0).getWidth(), fade = 0.35f + 0.065f * (float) s.chance;
         const bool now = playing >= i && playing < e; const auto fill = now ? Colours::white : s.accent ? kHot : kPink;
         if (s.accent || now) { g.setColour (kPink.withAlpha (0.35f)); g.fillRoundedRectangle (r.expanded (2.0f), 4.5f); }
         for (int h = 0; h < s.hits; ++h) { const float part = (s.hits > 1 ? w - 3.0f : r.getWidth()) / (float) s.hits; auto q = r.withX (r.getX() + part * (float) h).withWidth (h == s.hits - 1 ? r.getWidth() - part * (float) h : part - 1.5f); g.setColour (fill.withMultipliedAlpha (fade)); g.fillRoundedRectangle (q, 3.0f); }
@@ -290,7 +294,7 @@ void StepEditor::paintLanes (Graphics& g) const
 {
     for (int i = 0; i < shown.length; ++i)
     {
-        const auto& s = shown.steps[(size_t) i]; const int o = owner (shown, i); if (o < 0) continue; const bool first = s.kind == Step::play, last = endOf (shown, o) - 1 == i;
+        const auto& s = shown.steps[(size_t) i]; const int o = owner (shown, i); if (o < 0 || ! g.clipRegionIntersects (cell (i, notes).withY (0).withHeight ((float) getHeight()).getSmallestIntegerContainer())) continue; const bool first = s.kind == Step::play, last = endOf (shown, o) - 1 == i;
         auto box = [&] (Row r) { const auto c = cell (i, r); return c.withSizeKeepingCentre (jmin (c.getWidth() - 3.0f, 46.0f), c.getHeight() - 4.0f); };
         if (first)
         {

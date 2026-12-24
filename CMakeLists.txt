@@ -1609,6 +1609,18 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderDrumBox PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TR31NT4")
     target_link_libraries(RenderDrumBox PRIVATE SynthFxImg DrumImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+    foreach(s "Six|SIX|SixImg" "AcidBox|ACID|AcidImg" "TwoVco|TWOVCO|TwoVcoImg" "DrumBox|DRUM|DrumImg")      # what each synth costs
+        string(REPLACE "|" ";" s "${s}")
+        list(GET s 0 name)
+        list(GET s 1 sources)
+        list(GET s 2 images)
+        juce_add_console_app(Bench${name} PRODUCT_NAME "Bench${name}")
+        target_sources(Bench${name} PRIVATE tests/bench_synth.cpp ${${sources}_SOURCES})
+        target_compile_options(Bench${name} PRIVATE -fno-math-errno -ffp-contract=fast)
+        target_compile_definitions(Bench${name} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="${name}")
+        target_link_libraries(Bench${name} PRIVATE SynthFxImg ${images} DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+            PUBLIC juce::juce_recommended_config_flags)
+    endforeach()
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/echomini/EchoWidgets.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderEchoMini PRIVATE -fno-math-errno -ffp-contract=fast)

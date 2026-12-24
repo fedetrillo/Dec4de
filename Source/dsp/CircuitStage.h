@@ -12,6 +12,10 @@
 //   - single junctions (BJT)     z = v,  i = Is (exp(v / nVt) - 1), custom injection
 //   - op-amps                    z = internal output voltage w, |w| < vsat
 //
+// What it costs: the linear part is one matrix, stored by columns so that the compiler does two or four rows at a time. The Jacobian is
+// factorised only when the slopes of the ports have moved: in between, Newton goes on with the last one, a step of which is a few times
+// cheaper, and stops when what is left is below 0.1 uV, as before.
+//
 // rebuild() is O(N^3) and must be called after setResistance(); it is cheap for
 // the ~20-node stages used here and allocates nothing after finalise().
 
@@ -22,6 +26,7 @@
 #include <map>
 #include <algorithm>
 #include <array>
+#include "QuickMath.h"
 
 namespace decade
 {
@@ -220,8 +225,10 @@ public:
         x.assign ((size_t) N, 0.0);
         v.assign ((size_t) M, 0.0);
         vPrev.assign ((size_t) M, 0.0);
+        vOld.assign ((size_t) M, 0.0);
         vcap.assign (caps.size(), 0.0);
         Jprev.assign (caps.size(), 0.0);
+        prepared.clear(); for (auto& q : ports) { perVt[prepared.size()] = q.type == Port::DiodePair || q.type == Port::Junction ? 1.0 / q.nVt : 0.0; prepared.push_back (Ready (q)); }
     }
 
     void setSampleRate (double sampleRate)
@@ -247,11 +254,12 @@ public:
         std::fill (x.begin(), x.end(), 0.0);
         std::fill (v.begin(), v.end(), 0.0);
         std::fill (vPrev.begin(), vPrev.end(), 0.0);
+        std::fill (vOld.begin(), vOld.end(), 0.0);
         std::fill (vcap.begin(), vcap.end(), 0.0);
         std::fill (Jprev.begin(), Jprev.end(), 0.0);
         std::fill (cur.begin(), cur.end(), 0.0);
         for (auto& t : xfmrs) std::fill (t.i.begin(), t.i.end(), 0.0);
-        lastVin = 0.0; xValid = false;
+        lastVin = 0.0; xValid = false; factored = false;
     }
 
     // Bring a biased circuit to its DC operating point: simulate silence with a
@@ -336,6 +344,7 @@ public:
                 if (pt.b >= 0) s -= GinvK[(size_t) pt.b * M + k];
                 F[(size_t) m * M + k] = s;
             }
+        for (int m = 0; m < M; ++m) { ownF[m] = std::abs (F[(size_t) m * M + m]); for (int k = 0; k < M; ++k) byColumn[k][m] = F[(size_t) m * M + k]; }
         buildReduced();
     }
 
@@ -349,8 +358,8 @@ public:
     {
         if (p0.J.size() != caps.size() || p1.J.size() != caps.size()) { reset(); return; }
         for (size_t k = 0; k < caps.size(); ++k) caps[k].J = (1.0 - t) * p0.J[k] + t * p1.J[k];
-        for (size_t m = 0; m < v.size(); ++m) vPrev[m] = v[m] = (1.0 - t) * p0.v[m] + t * p1.v[m];
-        xValid = false;
+        for (size_t m = 0; m < v.size(); ++m) vOld[m] = vPrev[m] = v[m] = (1.0 - t) * p0.v[m] + t * p1.v[m];
+        xValid = false; factored = false;
     }
 
     // Works on a reduced state-space form: only capacitor voltages, port voltages and the
@@ -359,35 +368,29 @@ public:
     {
         if (outNode != outCached) buildOutputRow (outNode);
         const int C = (int) caps.size();
-        lastVin = vin;
+        lastVin = vin; xValid = false;
+        double lin[kMaxPorts + kMaxRows];
+        const int rows = M + C + 1;                 // port voltages, capacitor voltages, output
+        double* const big = rows <= kMaxPorts + kMaxRows ? lin : spare.data();
+        {
+            const double* c0 = all.data(); const double* ci = c0 + stride;
+            for (int i = 0; i < rows; ++i) big[i] = c0[i] + ci[i] * vin;
+        }
         for (int k = 0; k < C; ++k) Jprev[(size_t) k] = caps[(size_t) k].J;
-        xValid = false;
+        addColumns (big, all.data() + 2 * stride, Jprev.data(), C, rows, stride);
 
         // port voltages of the linear part
-        for (int m = 0; m < M; ++m)
-        {
-            const double* row = &Dpc[(size_t) m * C];
-            double sacc = dp0[(size_t) m] + dpi[(size_t) m] * vin;
-            for (int k = 0; k < C; ++k) sacc += row[k] * Jprev[(size_t) k];
-            if (ports[(size_t) m].type == Port::OpAmp && ports[(size_t) m].extPlus) sacc += extPlus;
-            p[(size_t) m] = sacc;
-        }
+        for (int m = 0; m < M; ++m) p[(size_t) m] = big[m] + (prepared[(size_t) m].extPlus ? extPlus : 0.0);
 
         solvePorts();
 
-        // output
-        double y = o0 + oi * vin;
-        for (int k = 0; k < C; ++k) y += oc[(size_t) k] * Jprev[(size_t) k];
-        for (int m = 0; m < M; ++m) y += ok[(size_t) m] * cur[(size_t) m];
+        addColumns (big + M, allK.data(), cur.data(), M, C + 1, strideK);
+        const double y = big[M + C];
 
         // capacitor voltages -> trapezoidal state update
         for (int k = 0; k < C; ++k)
         {
-            const double* row = &Dcc[(size_t) k * C];
-            double vc = dc0[(size_t) k] + dci[(size_t) k] * vin;
-            for (int j = 0; j < C; ++j) vc += row[j] * Jprev[(size_t) j];
-            const double* kr = &Kc[(size_t) k * M];
-            for (int m = 0; m < M; ++m) vc += kr[m] * cur[(size_t) m];
+            const double vc = big[M + k];
             auto& c = caps[(size_t) k];
             vcap[(size_t) k] = vc;
             if (c.grp >= 0) continue;
@@ -418,6 +421,13 @@ public:
 
 private:
     static constexpr double kRailG = 1000.0;   // 1 mOhm source resistance
+    static constexpr double kStale = 0.03;     // how far the slopes may move before the Jacobian is factorised again
+    static constexpr int kMaxRows = 48;
+#ifdef CIRCUITSTAGE_PORTS      // a test that solves a whole pedal at once
+    static constexpr int kMaxPorts = CIRCUITSTAGE_PORTS;
+#else
+    static constexpr int kMaxPorts = 16;
+#endif
 
     struct Res { int a, b; double R; };
     struct Cap { int a, b; double C, G, J; int grp = -1; };   // grp >= 0: a winding of xfmrs[grp]
@@ -431,6 +441,14 @@ private:
         bool extPlus = false;
         double Is = 0, nVt = 1, A = 1, vlo = -1, vhi = 1, rout = 1;
         std::array<std::pair<int, double>, 3> inj {};
+    };
+    // a port, with what does not change worked out
+    struct Ready
+    {
+        Port::Type type; bool extPlus; double Is, nVt, slope, vcrit, c, h, u0, perA, g, weight;
+        explicit Ready (const Port& q)
+            : type (q.type), extPlus (q.type == Port::OpAmp && q.extPlus), Is (q.Is), nVt (q.nVt), slope (q.Is / q.nVt), vcrit (q.Is > 0.0 ? q.nVt * std::log (q.nVt / (1.41421356 * q.Is)) : 0.0), c (0.5 * (q.vhi + q.vlo)), h (0.5 * (q.vhi - q.vlo)), u0 (0.0), perA (1.0 / q.A), g (1.0 / q.rout), weight (q.type == Port::OpAmp ? std::min (1.0, 3.0 / h) : 1.0)      // weight: a step of an op-amp, against its rails
+        { const double r0 = -c / h; u0 = r0 / std::sqrt (1.0 - r0 * r0); }
     };
 
     // ---- reduced operators -------------------------------------------------------
@@ -452,40 +470,38 @@ private:
     void buildReduced()
     {
         const int C = (int) caps.size();
-        Dcc.assign ((size_t) C * C, 0.0); dci.assign ((size_t) C, 0.0); dc0.assign ((size_t) C, 0.0);
-        Kc.assign ((size_t) C * M, 0.0);
-        Dpc.assign ((size_t) M * C, 0.0); dpi.assign ((size_t) M, 0.0); dp0.assign ((size_t) M, 0.0);
+        // by columns: the constant, vin and each capacitor; the rows are the ports, the capacitors and the output
+        stride = (M + C + 2) & ~1; strideK = (C + 2) & ~1;
+        all.assign ((size_t) stride * (size_t) (C + 2), 0.0); allK.assign ((size_t) strideK * (size_t) M, 0.0); spare.assign ((size_t) stride, 0.0);
+        auto put = [this] (int row, int col) -> double& { return all[(size_t) (col * stride + row)]; };
         for (int k = 0; k < C; ++k)
         {
             const auto& ck = caps[(size_t) k];
             for (int j = 0; j < C; ++j)
-                Dcc[(size_t) k * C + j] = diff (ck.a, ck.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
-            dci[(size_t) k] = diff (ck.a, ck.b, [&] (int i) { return colIn (i); });
-            dc0[(size_t) k] = diff (ck.a, ck.b, [&] (int i) { return colRail (i); });
+                put (M + k, 2 + j) = diff (ck.a, ck.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
+            put (M + k, 1) = diff (ck.a, ck.b, [&] (int i) { return colIn (i); });
+            put (M + k, 0) = diff (ck.a, ck.b, [&] (int i) { return colRail (i); });
             for (int m = 0; m < M; ++m)
-                Kc[(size_t) k * M + m] = diff (ck.a, ck.b, [&] (int i) { return GinvK[(size_t) i * M + m]; });
+                allK[(size_t) (m * strideK + k)] = diff (ck.a, ck.b, [&] (int i) { return GinvK[(size_t) i * M + m]; });
         }
         for (int m = 0; m < M; ++m)
         {
             const auto& pt = ports[(size_t) m];
             for (int j = 0; j < C; ++j)
-                Dpc[(size_t) m * C + j] = diff (pt.a, pt.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
-            dpi[(size_t) m] = diff (pt.a, pt.b, [&] (int i) { return colIn (i); });
-            dp0[(size_t) m] = diff (pt.a, pt.b, [&] (int i) { return colRail (i); });
+                put (m, 2 + j) = diff (pt.a, pt.b, [&] (int i) { return colJ (i, caps[(size_t) j]); });
+            put (m, 1) = diff (pt.a, pt.b, [&] (int i) { return colIn (i); });
+            put (m, 0) = diff (pt.a, pt.b, [&] (int i) { return colRail (i); });
         }
         outCached = -2;   // force the output row to be rebuilt
+        factored = false;
     }
 
     void buildOutputRow (int n)
     {
-        const int C = (int) caps.size();
-        oc.assign ((size_t) C, 0.0); ok.assign ((size_t) M, 0.0); o0 = 0.0; oi = 0.0;
-        if (n >= 0)
-        {
-            for (int j = 0; j < C; ++j) oc[(size_t) j] = colJ (n, caps[(size_t) j]);
-            for (int m = 0; m < M; ++m) ok[(size_t) m] = GinvK[(size_t) n * M + m];
-            oi = colIn (n); o0 = colRail (n);
-        }
+        const int C = (int) caps.size(); const size_t row = (size_t) (M + C);
+        for (int j = 0; j < C; ++j) all[(size_t) ((2 + j) * stride) + row] = n >= 0 ? colJ (n, caps[(size_t) j]) : 0.0;
+        for (int m = 0; m < M; ++m) allK[(size_t) (m * strideK + C)] = n >= 0 ? GinvK[(size_t) n * M + m] : 0.0;
+        all[(size_t) stride + row] = n >= 0 ? colIn (n) : 0.0; all[row] = n >= 0 ? colRail (n) : 0.0;
         outCached = n;
     }
 
@@ -509,152 +525,204 @@ private:
         return (c.a >= 0 ? x[(size_t) c.a] : 0.0) - (c.b >= 0 ? x[(size_t) c.b] : 0.0);
     }
 
-    // vf(z): port voltage as a function of the unknown; i(z): port current.
-    static inline void portEval (const Port& pt, double z, double& vf, double& dvf, double& i, double& di)
+    // y += A x, by columns, four at a time
+    static void addColumns (double* __restrict y, const double* A, const double* x, int columns, int rows, int step)
     {
-        switch (pt.type)
+        int k = 0;
+        for (; k + 4 <= columns; k += 4)
         {
-            case Port::DiodePair:
+            const double* __restrict a = A + k * step; const double* __restrict b = a + step; const double* __restrict c = b + step; const double* __restrict d = c + step;
+            const double p0 = x[k], p1 = x[k + 1], p2 = x[k + 2], p3 = x[k + 3];
+            for (int i = 0; i < rows; ++i) y[i] += a[i] * p0 + b[i] * p1 + c[i] * p2 + d[i] * p3;
+        }
+        for (; k < columns; ++k) { const double* __restrict a = A + k * step; const double p0 = x[k]; for (int i = 0; i < rows; ++i) y[i] += a[i] * p0; }
+    }
+
+    // vf(z): port voltage as a function of the unknown; i(z): port current.
+    template <int K> void evalPorts (const double* z, double* vf, double* dvf, double* i, double* di) const
+    {
+        const int M = K > 0 ? K : this->M; alignas (16) double u[kMaxPorts], e[kMaxPorts];
+        for (int m = 0; m < M; ++m) u[m] = std::min (60.0, std::max (-60.0, z[m] * perVt[m]));      // op-amps and MOSFETs: e^0
+        for (int m = 0; m < M; ++m) e[m] = quick::exp (u[m]);
+        for (int m = 0; m < M; ++m)
+        {
+            const auto& q = prepared[(size_t) m];
+            if (q.type == Port::Junction)
             {
-                double u = std::clamp (z / pt.nVt, -60.0, 60.0);
-                double e = std::exp (u), ei = 1.0 / e;
-                vf = z; dvf = 1.0;
-                i = pt.Is * (e - ei);
-                di = pt.Is * (e + ei) / pt.nVt;
-                break;
+                vf[m] = z[m]; dvf[m] = 1.0;
+                i[m] = q.Is * (e[m] - 1.0);
+                di[m] = q.slope * e[m];
             }
-            case Port::Junction:
+            else if (q.type == Port::DiodePair)
             {
-                double u = std::clamp (z / pt.nVt, -60.0, 60.0);
-                double e = std::exp (u);
-                vf = z; dvf = 1.0;
-                i = pt.Is * (e - 1.0);
-                di = pt.Is * e / pt.nVt;
-                break;
+                const double ei = 1.0 / e[m];
+                vf[m] = z[m]; dvf[m] = 1.0;
+                i[m] = q.Is * (e[m] - ei);
+                di[m] = q.slope * (e[m] + ei);
             }
-            case Port::Square:
-            {
-                const double u = std::clamp ((z - pt.A) / pt.nVt, -60.0, 400.0), e = std::exp (-u), w = pt.nVt * (u > 30.0 ? u : u + std::log1p (e));     // softplus
-                vf = z; dvf = 1.0;
-                i = pt.Is * w * w;
-                di = 2.0 * pt.Is * w / (1.0 + e);
-                break;
-            }
-            case Port::OpAmp:
-            default:
+            else if (q.type == Port::OpAmp)
             {
                 // algebraic saturation keeps hard clipping representable in double precision;
                 // centre c / half-range h allow asymmetric rails, u0 keeps w = 0 at zero input
-                const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo);
-                double r = (z - c) / h;
-                double q = 1.0 - r * r;
-                double sq = std::sqrt (q);
-                const double r0 = -c / h, u0 = r0 / std::sqrt (1.0 - r0 * r0);
-                vf = (h / pt.A) * (r / sq - u0);
-                dvf = (1.0 / pt.A) / (q * sq);
-                i = z / pt.rout;
-                di = 1.0 / pt.rout;
-                break;
+                const double r = (z[m] - q.c) / q.h, w = 1.0 - r * r, sq = std::sqrt (w);
+                vf[m] = q.perA * q.h * (r / sq - q.u0);
+                dvf[m] = q.perA / (w * sq);
+                i[m] = z[m] * q.g;
+                di[m] = q.g;
+            }
+            else
+            {
+                const auto& pt = ports[(size_t) m];
+                const double a = std::clamp ((z[m] - pt.A) / pt.nVt, -60.0, 400.0), x1 = std::exp (-a), w = pt.nVt * (a > 30.0 ? a : a + std::log1p (x1));     // softplus
+                vf[m] = z[m]; dvf[m] = 1.0;
+                i[m] = pt.Is * w * w;
+                di[m] = 2.0 * pt.Is * w / (1.0 + x1);
             }
         }
     }
 
+    // LU with row pivoting, in place
+    template <int K> bool factorise (const double* dvf, const double* di)
+    {
+        const int n = K > 0 ? K : M; double scale[kMaxPorts];
+        for (int m = 0; m < n; ++m) { const double* f = &F[(size_t) m * n]; for (int k = 0; k < n; ++k) lu[m][k] = -f[k] * di[k]; lu[m][m] += dvf[m]; }
+        for (int c = 0; c < n; ++c)
+        {
+            int piv = c;
+            for (int i = c + 1; i < n; ++i) if (std::abs (lu[i][c]) > std::abs (lu[piv][c])) piv = i;
+            if (! (std::abs (lu[piv][c]) >= 1e-300)) return factored = false;
+            pivot[c] = piv; if (piv != c) for (int j = 0; j < n; ++j) std::swap (lu[c][j], lu[piv][j]);
+            scale[c] = 1.0 / lu[c][c];
+            for (int i = c + 1; i < n; ++i)
+            {
+                const double f = lu[i][c] * scale[c]; lu[i][c] = f; if (f == 0.0) continue;
+                double* __restrict to = lu[i]; const double* __restrict from = lu[c];
+                for (int j = c + 1; j < n; ++j) to[j] -= f * from[j];
+            }
+        }
+        for (int c = 0; c < n; ++c) lu[c][c] = scale[c];         // what is wanted of the diagonal is its inverse
+        std::copy (dvf, dvf + n, dvAt); std::copy (di, di + n, diAt); return factored = true;
+    }
+    template <int K> void backSubstitute (const double* r, double* dz) const
+    {
+        const int n = K > 0 ? K : M; for (int c = 0; c < n; ++c) dz[c] = r[c];
+        for (int c = 0; c < n; ++c) if (pivot[c] != c) std::swap (dz[c], dz[pivot[c]]);
+        for (int c = 0; c < n; ++c) { const double* a = lu[c]; double s = dz[c]; for (int j = 0; j < c; ++j) s -= a[j] * dz[j]; dz[c] = s; }
+        for (int c = n - 1; c >= 0; --c) { const double* a = lu[c]; double s = dz[c]; for (int j = c + 1; j < n; ++j) s -= a[j] * dz[j]; dz[c] = s * a[c]; }
+    }
+    // are the slopes still about those of the factorised one? Each port against its own row
+    template <int K> bool sameSlopes (const double* dvf, const double* di) const
+    {
+        const int M = K > 0 ? K : this->M; bool same = true;
+        for (int m = 0; m < M; ++m)
+        {
+            const double f = ownF[m];
+            same &= std::abs (dvf[m] - dvAt[m]) + f * std::abs (di[m] - diAt[m]) <= kStale * (dvAt[m] + f * diAt[m]);
+        }
+        return same;
+    }
+
+    // the same for each number of ports, so that every loop is as long as it has to be and no longer
     void solvePorts()
     {
-        double J[kMaxPorts][kMaxPorts], r[kMaxPorts], vf[kMaxPorts], dvf[kMaxPorts], di[kMaxPorts], dz[kMaxPorts];
+        switch (M)
+        {
+            case 0: iters = 0; lastErr = 0.0; return;
+            case 1: solve<1>(); return;   case 2: solve<2>(); return;   case 3: solve<3>(); return;   case 4: solve<4>(); return;
+            case 5: solve<5>(); return;   case 6: solve<6>(); return;   case 7: solve<7>(); return;   case 8: solve<8>(); return;
+            default: solve<0>(); return;
+        }
+    }
+    template <int K> void solve()
+    {
+        const int M = K > 0 ? K : this->M; double* const v = this->v.data(); double* const cur = this->cur.data(); const double* const p = this->p.data();
+        alignas (16) double r[kMaxPorts], vf[kMaxPorts], dvf[kMaxPorts], di[kMaxPorts], dz[kMaxPorts];
         iters = 0;
-        if (M == 0) { lastErr = 0.0; return; }
-        // start from a linear extrapolation of the last two solutions (saves ~1 Newton step),
+        // start where a parabola through the last three solutions goes (a straight line where it bends too much),
         // kept inside the op-amp rails
         for (int m = 0; m < M; ++m)
         {
-            const double z1 = v[(size_t) m], z2 = vPrev[(size_t) m];
-            double g = 2.0 * z1 - z2;
-            const auto& pt = ports[(size_t) m];
-            if (pt.type == Port::OpAmp)
+            const double z1 = v[m], z2 = vPrev[(size_t) m];
+            const double line = 2.0 * z1 - z2, bend = z1 - 2.0 * z2 + vOld[(size_t) m];
+            double g = std::abs (bend) < 0.02 ? line + bend : line;
+            const auto& q = prepared[(size_t) m];
+            if (q.type == Port::OpAmp)
             {
                 // near the rails the transfer is very steep: start from the last solution there
-                const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo);
-                if (std::abs (g - c) > 0.8 * h || std::abs (z1 - c) > 0.8 * h) g = z1;
+                if (std::abs (g - q.c) > 0.8 * q.h || std::abs (z1 - q.c) > 0.8 * q.h) g = z1;
             }
             else if (std::abs (g - z1) > 0.1) g = z1;      // junctions: no wild guesses
-            vPrev[(size_t) m] = z1;
-            v[(size_t) m] = g;
+            vOld[(size_t) m] = z2; vPrev[(size_t) m] = z1;
+            v[m] = g;
         }
+        bool current = false;               // cur belongs to v
         for (int it = 0; it < 200; ++it)
         {
             iters = it + 1;
-            if (it == 60) for (int m = 0; m < M; ++m) v[(size_t) m] = vPrev[(size_t) m];      // going round in circles: again from the last solution, in half steps
-            for (int m = 0; m < M; ++m)
-                portEval (ports[(size_t) m], v[(size_t) m], vf[m], dvf[m], cur[(size_t) m], di[m]);
+            if (it == 60) for (int m = 0; m < M; ++m) v[m] = vPrev[(size_t) m];      // going round in circles: again from the last solution, in half steps
+            evalPorts<K> (v, vf, dvf, cur, di);
             double err = 0.0;
-            for (int m = 0; m < M; ++m)
-            {
-                double s = vf[m] - p[(size_t) m];
-                for (int k = 0; k < M; ++k) s -= F[(size_t) m * M + k] * cur[(size_t) k];
-                r[m] = s;
-                err = std::max (err, std::abs (s));
-                for (int k = 0; k < M; ++k) J[m][k] = (m == k ? dvf[m] : 0.0) - F[(size_t) m * M + k] * di[k];
-            }
+            for (int m = 0; m < M; ++m) r[m] = vf[m] - p[m];
+            for (int k = 0; k < M; ++k) { const double* f = byColumn[k]; const double c = cur[k]; for (int m = 0; m < M; ++m) r[m] -= f[m] * c; }
+            for (int m = 0; m < M; ++m) err = std::max (err, std::abs (r[m]));
             lastErr = err;
-            if (err < 1e-7) break;          // 0.1 uV: far below audibility
-            if (! gauss (J, r, dz, M)) break;
+            if (err < 1e-7) { current = true; break; }          // 0.1 uV: far below audibility
+            // the last factors, while they are good and get there quickly
+            const bool fresh = ! factored || (it > 2) || ! sameSlopes<K> (dvf, di);
+            if (fresh && ! factorise<K> (dvf, di)) { current = true; break; }
+            backSubstitute<K> (r, dz);
 
             // Exponential ports: SPICE-style junction limiting (pnjlim) per port.
             // Op-amps: keep strictly inside the rails.
             double maxStep = 0.0;
             for (int m = 0; m < M; ++m)
             {
-                const auto& pt = ports[(size_t) m];
-                const double zo = v[(size_t) m];
+                const auto& q = prepared[(size_t) m];
+                const double zo = v[m];
                 double zn = zo - (it < 60 ? 1.0 : 0.5) * dz[m];
-                if (pt.type == Port::Square)
+                if (q.type == Port::Square)
                     zn = std::clamp (zn, zo - 1.0, zo + 1.0);
-                else if (pt.type != Port::OpAmp)
+                else if (q.type != Port::OpAmp)
                 {
-                    const double nVt = pt.nVt;
-                    const double vcrit = nVt * std::log (nVt / (1.41421356 * pt.Is));
-                    auto lim = [&] (double vnew, double vold)
+                    const double nVt = q.nVt;
+                    if (std::abs (zn - zo) > 2.0 * nVt)
                     {
-                        if (vnew > vcrit && std::abs (vnew - vold) > 2.0 * nVt)
+                        auto lim = [&] (double vnew, double vold)
                         {
-                            if (vold > 0.0)
+                            if (vnew > q.vcrit)
                             {
-                                double arg = 1.0 + (vnew - vold) / nVt;
-                                return arg > 0.0 ? vold + nVt * std::log (arg) : vcrit;
+                                if (vold > 0.0)
+                                {
+                                    double arg = 1.0 + (vnew - vold) / nVt;
+                                    return arg > 0.0 ? vold + nVt * std::log (arg) : q.vcrit;
+                                }
+                                return nVt * std::log (vnew / nVt);
                             }
-                            return nVt * std::log (vnew / nVt);
-                        }
-                        return vnew;
-                    };
-                    if (pt.type == Port::DiodePair)
-                        zn = zn >= 0.0 ? lim (zn, zo) : -lim (-zn, -zo);   // symmetric pair
-                    else
-                        zn = lim (zn, zo);
+                            return vnew;
+                        };
+                        if (q.type == Port::DiodePair)
+                            zn = zn >= 0.0 ? lim (zn, zo) : -lim (-zn, -zo);   // symmetric pair
+                        else
+                            zn = lim (zn, zo);
+                    }
                 }
                 else
                 {
-                    const double c = 0.5 * (pt.vhi + pt.vlo), h = 0.5 * (pt.vhi - pt.vlo) * (1.0 - 1e-12);
+                    const double c = q.c, h = q.h * (1.0 - 1e-12);
                     if (zn > c + h) zn = 0.5 * (zo + c + h);
                     if (zn < c - h) zn = 0.5 * (zo + c - h);
                 }
-                v[(size_t) m] = zn;
-                maxStep = std::max (maxStep, std::abs (zn - zo));
+                v[m] = zn; dz[m] = zn - zo;
+                maxStep = std::max (maxStep, q.weight * std::abs (zn - zo));
             }
-            if (maxStep < 1e-5) break;      // quadratic convergence: residual after this step ~ step^2 / nVt < 1e-8 V
+            if (maxStep < (fresh ? 1e-5 : 1e-6))      // quadratic convergence: residual after this step ~ step^2 / nVt < 1e-8 V; with older factors, a thirtieth of the step
+            {
+                for (int m = 0; m < M; ++m) cur[m] += di[m] * dz[m];      // over so little, the slope says it
+                current = true; break;
+            }
         }
-        for (int m = 0; m < M; ++m)
-        {
-            double a, b2, d;
-            portEval (ports[(size_t) m], v[(size_t) m], a, b2, cur[(size_t) m], d);
-        }
+        if (! current) evalPorts<K> (v, vf, dvf, cur, di);
     }
-
-#ifdef CIRCUITSTAGE_PORTS      // a test that solves a whole pedal at once
-    static constexpr int kMaxPorts = CIRCUITSTAGE_PORTS;
-#else
-    static constexpr int kMaxPorts = 16;
-#endif
 
     static void invertSmall (std::vector<double>& A, int n)
     {
@@ -675,31 +743,6 @@ private:
             }
         }
         A = I;
-    }
-
-    static bool gauss (double A[kMaxPorts][kMaxPorts], const double* rhs, double* out, int n)
-    {
-        double a[kMaxPorts][kMaxPorts + 1];
-        for (int i = 0; i < n; ++i) { for (int j = 0; j < n; ++j) a[i][j] = A[i][j]; a[i][n] = rhs[i]; }
-        for (int c = 0; c < n; ++c)
-        {
-            int piv = c;
-            for (int i = c + 1; i < n; ++i) if (std::abs (a[i][c]) > std::abs (a[piv][c])) piv = i;
-            if (std::abs (a[piv][c]) < 1e-300) return false;
-            if (piv != c) for (int j = 0; j <= n; ++j) std::swap (a[c][j], a[piv][j]);
-            for (int i = c + 1; i < n; ++i)
-            {
-                double f = a[i][c] / a[c][c];
-                for (int j = c; j <= n; ++j) a[i][j] -= f * a[c][j];
-            }
-        }
-        for (int i = n - 1; i >= 0; --i)
-        {
-            double s = a[i][n];
-            for (int j = i + 1; j < n; ++j) s -= a[i][j] * out[j];
-            out[i] = s / a[i][i];
-        }
-        return true;
     }
 
     void invert()
@@ -747,8 +790,11 @@ private:
     double T = 1.0;
     std::vector<double> G, Ginv, GinvK, F, b, x, xlin, v, p, cur, work;
     // reduced state-space operators
-    std::vector<double> Dcc, dci, dc0, Kc, Dpc, dpi, dp0, oc, ok, vcap, Jprev, vPrev;
-    double o0 = 0.0, oi = 0.0, lastVin = 0.0;
+    std::vector<double> all, allK, spare, vcap, Jprev, vPrev, vOld; int stride = 0, strideK = 0;
+    std::vector<Ready> prepared; alignas (16) double perVt[kMaxPorts] {}, ownF[kMaxPorts] {}, byColumn[kMaxPorts][kMaxPorts] {};
+    double lastVin = 0.0;
+    // the Jacobian as it was factorised, and the slopes it was made with
+    double lu[kMaxPorts][kMaxPorts] {}, dvAt[kMaxPorts] {}, diAt[kMaxPorts] {}; int pivot[kMaxPorts] {}; bool factored = false;
     int outCached = -2;
     bool xValid = false;
 };

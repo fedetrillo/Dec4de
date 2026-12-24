@@ -385,6 +385,11 @@ Image loadRoundFilmStrip (const void* data, int size)
 }
 
 // ============================================================ meters, cards, brand
+bool meterMoved (float& shown, float level)
+{
+    const float next = jmax (level, shown * 0.85f), was = std::exchange (shown, next < 0.0005f ? 0.0f : next); auto height = [] (float v) { return roundToInt (2.0f * jmax (-60.0f, Decibels::gainToDecibels (v, -60.0f))); };
+    return height (shown) != height (was) || (shown > 0.99f) != (was > 0.99f);
+}
 void paintMeter (Graphics& g, Rectangle<int> r, float level)
 {
     g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (r.toFloat(), 2.0f);

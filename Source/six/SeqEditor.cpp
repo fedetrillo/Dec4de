@@ -52,7 +52,13 @@ void SeqEditor::refresh()
     }
     const int index = proc.chosen(), version = proc.seqVersion.load(), step = proc.nowStep.load();
     if (index != shownIndex || version != shownVersion) { const bool other = std::exchange (shownIndex, index) != index; shownVersion = version; shown = proc.pattern (index); cursor = jmin (cursor, shown.length - 1); if (other && drag == none) centre(); repaint(); }
-    if (step != playing || cursor != shownCursor) { playing = step; shownCursor = cursor; repaint(); }
+    if (cursor != shownCursor) { playing = step; shownCursor = cursor; repaint(); }
+    if (step != playing)      // only the steps that change, and the notes that begin or stop sounding
+    {
+        const int was = std::exchange (playing, step); auto dirty = [this] (Rectangle<float> r) { repaint (r.expanded (2.0f, 0.0f).getSmallestIntegerContainer()); };
+        for (int s : { was, step }) if (s >= 0) dirty (cell (s, low).withY (0).withHeight ((float) getHeight()));
+        for (int i = 0; i < shown.count; ++i) { const auto& n = shown.notes[(size_t) i]; auto sounds = [&n] (int s) { return s >= n.start && s < n.start + n.length; }; if (sounds (was) != sounds (step) && n.key >= low && n.key < low + kRows) dirty (cell (n.start, n.key).withWidth ((float) n.length * stepW()).expanded (0.0f, 1.0f)); }
+    }
 }
 
 // ------------------------------------------------------------------ the mouse
