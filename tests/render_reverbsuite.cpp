@@ -157,7 +157,7 @@ int main (int argc, char** argv)
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
         for (const C& c : f.controls)
         {
-            const float was = getP (p, c.id); auto* at = view.getComponentAt (face->getPosition() + juce::Point<int> (c.x - f.left, c.y)); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
+            const float was = getP (p, c.id); auto* at = face->getComponentAt (juce::Point<int> (c.x - f.left, c.y)); const auto a = at->getLocalPoint (face, juce::Point<int> (c.x - f.left, c.y).toFloat()), b = a.translated (0, (float) c.dy); const auto now = juce::Time::getCurrentTime();
             auto ev = [&] (juce::Point<float> q) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, at, at, now, a, now, 1, q != a); };
             at->mouseDown (ev (a)); if (c.dy) at->mouseDrag (ev (b)); at->mouseUp (ev (b)); expect (std::abs (getP (p, c.id) - was) > 0.01f, juce::String ("mouse on ") + c.id);
         }
