@@ -4,9 +4,9 @@
 //      prepare, reset, set, process (volts in, volts out) and springs(), which gives its SpringTank
 //   2. here: a class like SurfMachine, a line at the END of Model, modelNames(), modelNotes() and makeMachines() (sessions store the order), and kindOf()
 //   3. ReverbSuiteProcessor.cpp: its parameters in addMachineParameters(), what they are at rest in neutral (model) and its presets
-//   4. ReverbFaces.cpp: its front, a BoxFace of up to 700 x 700 points (pictures at 2x), and its pictures in CMakeLists.txt (ReverbSuiteImg)
+//   4. ReverbFaces.cpp: its front, a BoxFace of 1320 x 540 points (pictures at 2x), and its pictures in CMakeLists.txt (ReverbSuiteImg)
 // PRE-DELAY, TENSION, DECAY, SEND, KICK, DRY, MONO / STEREO and WIDTH come with the suite. It is a stereo plugin: every preset is in STEREO.
-// One without springs goes straight on Machine (as RoomMachine) and is of another Kind: it gets no SPRINGS column, so its front may be 980 wide.
+// One without springs goes straight on Machine (as RoomMachine) and is of another Kind: the strip under its front has no SPRINGS.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../dsp/BlendSprings.h"
@@ -52,9 +52,9 @@ inline const juce::StringArray& modelNotes()
         "ten transistors that push a current into the springs",
         "two valves in a box with a handle",
         "a stage reverb from a magazine, to play and to hit",
-        "F4R0",
-        "N3PTUN0",
-        "R0MP30L4S",
+        "the grey box of an Italian organ, germanium and a lever",
+        "three valves, one knob, and springs held by ceramic",
+        "the valve box of the surf records, between the guitar and the amplifier",
     };
     return n;
 }
