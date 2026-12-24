@@ -69,7 +69,6 @@ inline const juce::StringArray& modelNames()
         "P0Z0",
         "P0RT4Z0",
         "4B1SM0",
-        "a sealed module of three echo chips, with a loop round it that need not end",
     };
     return n;
 }
@@ -91,6 +90,7 @@ inline const juce::StringArray& modelNotes()
         "four echo chips that feed one another",
         "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
         "two valves in brown enamel, driven springs, and a gate that slams the door on them",
+        "a sealed module of three echo chips, with a loop round it that need not end",
     };
     return n;
 }
