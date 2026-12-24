@@ -53,6 +53,7 @@ DrumLcd::DrumLcd (DrumProcessor& p) : proc (p)
         { "slev", "> LEVEL", "How much louder a hard hit is" }, { "stune", "> PITCH", "How much higher a hard hit is" }, { "sdec", "> DECAY", "How much longer a hard hit is" }, { "scut", "> FILTER", "How much a hard hit opens the filter" } };
     const Rectangle<int> at[] { { 0, 0, 66, 34 }, { 68, 0, 66, 34 }, { 136, 0, 66, 34 }, { 0, 37, 66, 34 }, { 68, 37, 66, 34 }, { 0, 98, 100, 34 }, { 102, 98, 100, 34 }, { 0, 158, 100, 34 }, { 102, 158, 100, 34 }, { 0, 195, 100, 34 }, { 102, 195, 100, 34 } };
     for (int i = 0; i < 11; ++i) add (at[i].translated (646, 50), std::get<0> (own[i]), std::get<1> (own[i]), std::get<2> (own[i]));
+    fields[20 + 2]->asleep = [this] { return proc.wholeKit(); };
     fields[25 + 1]->asleep = [this] { return std::abs (proc.apvts.getRawParameterValue (DrumProcessor::padId (proc.pad.load(), "penv"))->load()) < 0.05f; };
 }
 void DrumLcd::refresh()
@@ -154,6 +155,24 @@ void DrumWindow::Soft::paint (Graphics& g)
     if (text == "<" || text == ">") { Path p; p.addTriangle (-3.5f, -4.5f, 4.5f, 0.0f, -3.5f, 4.5f); g.fillPath (p, AffineTransform::rotation (text == ">" ? 0.0f : MathConstants<float>::pi).translated (r.getCentre())); return; }
     g.setFont (big ? ui::Fonts::get().anton (24.0f) : bold (11.5f)); g.drawText (text, r, Justification::centred, false);
 }
+// ---- who goes through the pedals
+DrumWindow::Targets::Targets (DrumWindow& o) : w (o) { setMouseCursor (MouseCursor::PointingHandCursor); }
+Rectangle<float> DrumWindow::Targets::cell (int k) const { return k < 0 ? Rectangle<float> (104, 5, 112, 24) : Rectangle<float> (226.0f + 99.8f * (float) k, 5, 95, 24); }
+int DrumWindow::Targets::at (Point<int> p) const { for (int k = -1; k < drum::kPads; ++k) if (cell (k).contains (p.toFloat())) return k; return -2; }
+void DrumWindow::Targets::mouseMove (const MouseEvent& e) { if (const int k = at (e.getPosition()); k != hot) { hot = k; repaint(); } }
+void DrumWindow::Targets::mouseDown (const MouseEvent& e) { const int k = at (e.getPosition()); if (k == -1) w.proc.pedalsOnAll(); else if (k >= 0) { w.proc.pedalsOn (k); w.proc.pad = k; } w.refresh(); }
+String DrumWindow::Targets::getTooltip() { return hot == -1 ? "Everything in the mix goes through the pedals. Pads with their own output stay out" : hot >= 0 ? "Only the pads you light go through the pedals, and by their own output if they have one. How much of each: PEDALS, on the green screen" : String(); }
+void DrumWindow::Targets::refresh() { String t; t << (int) w.proc.wholeKit(); for (int k = 0; k < drum::kPads; ++k) t << "," << w.value (DrumProcessor::padId (k, "fx")); if (t != shown) { shown = t; repaint(); } }
+void DrumWindow::Targets::paint (Graphics& g)
+{
+    g.setColour (Colour (0xff9aa08c)); g.setFont (bold (11.0f)); g.drawText ("PEDALS ON", 12, 0, 90, getHeight(), Justification::centredLeft, false); const bool all = w.proc.wholeKit();
+    for (int k = -1; k < drum::kPads; ++k)
+    {
+        const auto r = cell (k); const float much = k < 0 ? (all ? 1.0f : 0.0f) : all ? 0.0f : 0.1f * w.proc.apvts.getRawParameterValue (DrumProcessor::padId (k, "fx"))->load();
+        g.setColour (k == hot ? Colour (0xff343d18) : Colour (0xff1a1c16)); g.fillRoundedRectangle (r, 4.0f); if (much > 0) { Graphics::ScopedSaveState s (g); Path p; p.addRoundedRectangle (r, 4.0f); g.reduceClipRegion (p); g.setColour (kGreen); g.fillRect (r.withWidth (r.getWidth() * much)); }
+        g.setColour (Colour (0xff6f7f31).withAlpha (all && k >= 0 ? 0.45f : 1.0f)); g.drawRoundedRectangle (r, 4.0f, 1.0f); g.setColour (much > 0.6f ? Colour (0xff141a05) : Colours::white.withAlpha (all && k >= 0 ? 0.55f : 1.0f)); g.setFont (bold (11.0f)); g.drawText (k < 0 ? "WHOLE KIT" : drum::kPadNames[k], r, Justification::centred, false);
+    }
+}
 void DrumWindow::Pad::mouseDown (const MouseEvent& e) { w.proc.pad = k; if (w.proc.pRecOn() && w.proc.running.load()) w.grid.remember(); w.proc.tap (k, jlimit (0.25f, 1.0f, 0.3f + 0.75f * e.position.y / (float) getHeight())); w.refresh(); repaint(); }
 void DrumWindow::Pad::paint (Graphics& g)
 {
@@ -212,12 +231,12 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), lcd (p), pedals (p.apvts, 
     const std::tuple<const char*, const char*, std::function<void()>> acts[] { { "UNDO", "Undo the last change to a pattern", [this] { grid.undo(); } }, { "REDO", "Redo it", [this] { grid.redo(); } }, { "COPY", "Copy this pattern", [this] { grid.copy(); } }, { "PASTE", "Paste it into the one on the screen", [this] { grid.paste(); } }, { "DOUBLE", "Twice as long: the second half repeats the first", [this] { grid.twice(); } }, { "CLEAR PAD", "Take away the hits of the chosen pad", [this] { grid.clear (true); } }, { "CLEAR ALL", "Empty the pattern. UNDO brings it back", [this] { grid.clear (false); } }, { "DRAG MIDI", "Drag it to a track of your DAW: the pattern as MIDI", {} } };
     for (int i = 0; i < 8; ++i) { auto& k = soft ({ gx + (int) DrumGrid::kLeft + 92 * i, 24, 86, 25 }, std::get<0> (acts[i]), std::get<1> (acts[i]), std::get<2> (acts[i])); if (i == 7) k.dragOut = [this] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportMidi (proc.chosen()).getFullPathName() }, false, this); }; }
 
-    addAndMakeVisible (pedals); if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
+    addAndMakeVisible (targets); addAndMakeVisible (pedals); if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
 }
 void DrumWindow::lay()
 {
     int y = kHead + kFace; board.setVisible (stepsOpen); board.setBounds (0, y, kW, kScreen); if (stepsOpen) y += kScreen;
-    pedals.setTopLeftPosition ((kW - pedals.getWidth()) / 2, y + 8); y += pedals.getHeight() + 14; advPanel.setBounds (0, y, kW, kDrawer); advPanel.setVisible (advOpen); if (advOpen) y += kDrawer;
+    targets.setBounds (0, y + 4, kW, Targets::kTall); y += Targets::kTall; pedals.setTopLeftPosition ((kW - pedals.getWidth()) / 2, y + 8); y += pedals.getHeight() + 14; advPanel.setBounds (0, y, kW, kDrawer); advPanel.setVisible (advOpen); if (advOpen) y += kDrawer;
     for (auto [b, open] : { std::pair { &stepsButton, stepsOpen }, std::pair { &advButton, advOpen } }) { b->getProperties().set ("active", open); b->repaint(); }
     if (y != getHeight()) { setSize (kW, y); if (changedSize) changedSize(); } repaint();
 }
@@ -231,7 +250,7 @@ void DrumWindow::resized()
 }
 void DrumWindow::refresh()
 {
-    grid.refresh(); lcd.refresh(); pedals.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
+    grid.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
     for (auto& l : lamps) if (const bool b = l.on(); b != l.lit) { l.lit = b; repaint (Rectangle<int> (40, 40).withCentre (l.at.toInt().translated (0, kHead))); }
     for (auto* q : pads) { const int n = proc.strikes[(size_t) q->k].load(); const float was = q->glow; q->glow = n != std::exchange (q->seen, n) ? 1.0f : q->glow < 0.02f ? 0.0f : q->glow * 0.80f; if (q->glow != was) q->repaint(); }
     if (roundToInt (10 + 10 * proc.apvts.getRawParameterValue ("wheel")->load()) != wheel.shown) wheel.repaint();
