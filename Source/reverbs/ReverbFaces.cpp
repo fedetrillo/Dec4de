@@ -140,7 +140,7 @@ public:
     explicit NeptuneFace (ReverbSuiteProcessor& p) : BoxFace (p, "nep_panel_jpg", { 0, 0, 1320, 540 })
     {
         knob ("ne_reverb", "nep_knob_jpg", 240, 398, 144, "Reverberation: 0 is only the straight sound, 10 only the springs. There is plenty from 1 on, as in the original");
-        lamp ("nep_strong_jpg", { 0, 206, 154, 232 }, [this] { return on ("ne_strong"); }); lamp ("nep_power_on_jpg", { 918, 330, 116, 92 }, [this] { return on ("power"); });
+        lamp ("nep_strong_jpg", { -8, 206, 162, 232 }, [this] { return on ("ne_strong"); }); lamp ("nep_power_on_jpg", { 918, 330, 156, 120 }, [this] { return on ("power"); });
         lamp ("nep_led_on_jpg", { 652, 334, 76, 76 }, [this] { return on ("power"); }); lamp ("nep_wet_on_jpg", { 1188, 334, 44, 44 }, [this] { return on ("ne_foot"); });
         press ({ 1130, 208, 160, 246 }, "Foot switch: silences the springs, as the original's own", [this] { toggle ("ne_foot"); });
         press ({ 40, 216, 112, 206 }, "Which jack you are plugged into: NORMAL, or STRONG for hot signals, which stays cleaner", [this] { toggle ("ne_strong"); });
