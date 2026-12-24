@@ -154,6 +154,7 @@ int main (int argc, char** argv)
                                        { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } },
                                        { neptune, 0, { { "ne_reverb", 240, 398, -60 }, { "ne_foot", 1210, 284, 0 }, { "ne_strong", 92, 246, 0 }, { "power", 980, 372, 0 } } },
                                        { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
+                                       { breaker, 0, { { "fu_dwell", 704, 124, 60 }, { "fu_mixer", 884, 124, 60 }, { "fu_tone", 1064, 124, 60 }, { "fu_reverb", 1212, 124, 0 }, { "power", 108, 124, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
