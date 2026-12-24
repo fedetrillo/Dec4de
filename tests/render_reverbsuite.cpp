@@ -150,8 +150,18 @@ int main (int argc, char** argv)
                 int at[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p, 1); setP (p, "predelay", k ? 100.0f : 0.0f); start (p); const auto y = run (p, noise (0.8f, 0.01), 48000); const float top = y.getMagnitude (0, 48000); at[k] = 0; while (at[k] < 47999 && std::abs (y.getSample (0, at[k])) < 0.2f * top) ++at[k]; }
                 expect (std::abs (at[1] - at[0] - 4800) < 200, name + "PRE-DELAY 100 ms: " + juce::String ((at[1] - at[0]) / 48.0, 1));
             }
+            {   // DRY off and MIX at the top: only the reverb. PITCH ECHO a fifth up has next to nothing left of the note that came in
+                auto at = [] (const Buffer& y, double hz) { double re = 0, im = 0; for (int i = 24000; i < 72000; ++i) { const double w = juce::MathConstants<double>::twoPi * hz * i / fs, v = y.getSample (0, i) * (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (i - 24000) / 48000.0)); re += v * std::cos (w); im += v * std::sin (w); } return 10.0f * (float) std::log10 (1.0e-20 + re * re + im * im); };
+                float left[2]; for (int d = 0; d < 2; ++d) { Proc p; fresh (p, 5); setP (p, "dry", d ? 1.0f : 2.0f); setP (p, "ca_a", 7.917f); start (p); const auto y = run (p, sine (440, 0.3f, 2), 96000); left[d] = at (y, 440) - at (y, 659.26); }
+                expect (left[0] < -30, name + "PITCH ECHO +7, MIX 10: the note that came in against the fifth, DRY OFF " + juce::String (left[0], 1) + " dB, DRY CLEAN " + juce::String (left[1], 1) + " dB");
+            }
             {   // the time of the big hall is what the window says
-                float t[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "ca_a", k ? 7.0f : 2.0f); setP (p, "ca_c", 10); start (p); const auto y = run (p, sine (500, 0.5f, 1), 48000 * 5); t[k] = 60.0f * 1.5f / (dB (y, 1.2, 1.5) - dB (y, 2.7, 3.0)); }
+                float t[2]; for (int k = 0; k < 2; ++k)      // eight notes: one alone goes up and down as it dies
+                {
+                    float now = 0, later = 0; const double span = k ? 3.5 : 1.5;
+                    for (int note = 0; note < 8; ++note) { Proc p; fresh (p); setP (p, "ca_a", k ? 7.0f : 2.0f); setP (p, "ca_c", 10); start (p); const auto y = run (p, sine (400 + 28 * note, 0.5f, 1), 48000 * 6); now += std::pow (10.0f, 0.1f * dB (y, 1.2, 1.7)); later += std::pow (10.0f, 0.1f * dB (y, 1.2 + span, 1.7 + span)); }
+                    t[k] = 6.0f * (float) span / std::log10 (now / later);
+                }
                 expect (std::abs (t[0] / 2.90f - 1) < 0.2f && std::abs (t[1] / 9.17f - 1) < 0.2f, name + "HALL, A 2 and A 7, seconds to fall 60 dB: " + juce::String (t[0], 2) + " (2.9) and " + juce::String (t[1], 2) + " (9.2)");
             }
             for (int program = 0; program < 8; ++program)
@@ -190,6 +200,18 @@ int main (int argc, char** argv)
             {   // when the first echo comes: in the middle, with PRE-DELAY, small, large
                 int at[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); setP (p, "predelay", k == 1 ? 100.0f : 0.0f); setP (p, "ni_size", k == 2 ? 0.0f : k == 3 ? 10.0f : 5.0f); start (p); const auto y = run (p, sine (600, 0.8f, 0.01), 48000); const float top = y.getMagnitude (0, 48000); at[k] = 0; while (at[k] < 47999 && std::abs (y.getSample (0, at[k])) < 0.3f * top) ++at[k]; }
                 expect (std::abs (at[0] / 48.0 - 46) < 4 && std::abs (at[1] - at[0] - 4800) < 60 && std::abs (at[2] / 48.0 - 32) < 4 && std::abs (at[3] / 48.0 - 118) < 6, name + "first echo " + juce::String (at[0] / 48.0, 1) + " ms, PRE-DELAY 100 " + juce::String (at[1] / 48.0, 1) + ", SIZE 0 " + juce::String (at[2] / 48.0, 1) + ", SIZE 10 " + juce::String (at[3] / 48.0, 1));
+            }
+            {   // DRY off and MIX at the top: nothing at all before the first echo
+                Proc p; fresh (p); start (p); const auto y = run (p, noise (0.8f, 0.5), 24000); const float early = y.getMagnitude (0, 1900), later = y.getMagnitude (4000, 20000);
+                expect (early < 0.003f * later, name + "DRY OFF, MIX 10: in the first 40 ms " + juce::String (juce::Decibels::gainToDecibels (early / later), 1) + " dB under the reverb");
+            }
+            {   // the modulation on and off: a note stays where it is
+                float wide[2]; for (int k = 0; k < 2; ++k)
+                {
+                    Proc p; fresh (p); setP (p, "outmode", 0); setP (p, "ni_speed", 7); setP (p, "ni_depth", 8); setP (p, "ni_sway", (float) k); start (p); const auto y = run (p, sine (1000, 0.3f, 4), 192000);
+                    float least = 100, most = 0; for (int i = 96000; i < 190000; i += 2400) { const float v = y.getRMSLevel (0, i, 2400); least = juce::jmin (least, v); most = juce::jmax (most, v); } wide[k] = juce::Decibels::gainToDecibels (most / least);
+                }
+                expect (wide[0] < 1.5f && wide[1] > 4, name + "a held note goes up and down by, modulation off / on: " + juce::String (wide[0], 1) + " / " + juce::String (wide[1], 1) + " dB");
             }
             for (int bloom = 0; bloom < 2; ++bloom)
             {   // the footswitch: the tail rings out, no click; BLOOM comes in later
@@ -442,7 +464,7 @@ int main (int argc, char** argv)
                                        { fan, 0, { { "pi_time", 615, 413, 60 }, { "pi_mode", 835, 400, 0 }, { "pi_two", 1080, 400, 0 }, { "power", 190, 400, 0 } } },
                                        { lizard, 0, { { "lt_mix", 916, 306, 60 }, { "lt_foot", 1130, 372, 0 } } },
                                        { cathedral, 0, { { "ca_prog", 141, 377, 0 }, { "ca_prog", 240, 366, -80 }, { "ca_a", 462, 354, 60 }, { "ca_b", 626, 354, -60 }, { "ca_c", 790, 354, 60 }, { "ca_mix", 972, 354, -60 }, { "ca_effect", 1114, 339, 0 }, { "power", 1114, 438, 0 } } },
-                                       { fog, 0, { { "ni_size", 150, 360, 60 }, { "ni_time", 298, 360, 60 }, { "ni_tone", 446, 360, -60 }, { "ni_speed", 604, 360, -60 }, { "ni_depth", 752, 360, -60 }, { "ni_mix", 906, 360, 60 }, { "ni_bloom", 1034, 360, 0 }, { "ni_foot", 1116, 360, 0 }, { "power", 1195, 360, 0 } } },
+                                       { fog, 0, { { "ni_size", 150, 360, 60 }, { "ni_time", 298, 360, 60 }, { "ni_tone", 446, 360, -60 }, { "ni_speed", 604, 360, -60 }, { "ni_depth", 752, 360, -60 }, { "ni_mix", 906, 360, 60 }, { "ni_sway", 776, 260, 0 }, { "ni_bloom", 1034, 360, 0 }, { "ni_foot", 1116, 360, 0 }, { "power", 1195, 360, 0 } } },
                                        { well, 0, { { "we_reverb", 1068, 190, 60 }, { "we_decay", 964, 412, 60 }, { "we_delay", 1172, 412, 60 }, { "power", 118, 457, 0 } } },
                                        { slam, 0, { { "lm_dwell", 232, 390, 60 }, { "lm_mix", 392, 390, 60 }, { "lm_sat", 558, 390, -60 }, { "lm_thresh", 846, 390, -60 }, { "lm_hold", 988, 390, -60 }, { "lm_release", 1130, 390, -60 }, { "lm_gate", 714, 390, 0 }, { "power", 112, 390, 0 } } },
                                        { abyss, 0, { { "bk_mix", 590, 214, 60 }, { "bk_damp", 746, 214, -60 }, { "bk_decay", 902, 214, -60 }, { "bk_volume", 1058, 214, 60 }, { "bk_endless", 1206, 214, 0 }, { "bk_fall", 772, 414, 0 }, { "bk_foot", 1076, 414, 0 } } },

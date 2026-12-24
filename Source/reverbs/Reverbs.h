@@ -481,7 +481,7 @@ class FogMachine : public Machine
 public:
     explicit FogMachine (State& s)
     {
-        size.bind (s, "ni_size"); time.bind (s, "ni_time"); tone.bind (s, "ni_tone"); speed.bind (s, "ni_speed"); depth.bind (s, "ni_depth"); mix.bind (s, "ni_mix"); bloom = s.getRawParameterValue ("ni_bloom"); foot = s.getRawParameterValue ("ni_foot");
+        size.bind (s, "ni_size"); time.bind (s, "ni_time"); tone.bind (s, "ni_tone"); speed.bind (s, "ni_speed"); depth.bind (s, "ni_depth"); mix.bind (s, "ni_mix"); bloom = s.getRawParameterValue ("ni_bloom"); sway = s.getRawParameterValue ("ni_sway"); foot = s.getRawParameterValue ("ni_foot");
     }
     void prepare (double fs, int, const Common& c) override
     {
@@ -505,8 +505,8 @@ public:
     int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
     double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, std::max (unit[0].tail(), unit[1].tail()) / 0.5))); }      // the last 40 dB
 private:
-    decade::FogReverb::Params params (const Common& c) const { return { size.want(), time.want(), tone.want(), speed.want(), depth.want(), c.preDelay, bloom->load() > 0.5f, foot->load() > 0.5f }; }
-    Glide size, time, tone, speed, depth, mix; std::atomic<float> *bloom, *foot; decade::FogReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
+    decade::FogReverb::Params params (const Common& c) const { return { size.want(), time.want(), tone.want(), speed.want(), sway->load() > 0.5f ? depth.want() : 0.0, c.preDelay, bloom->load() > 0.5f, foot->load() > 0.5f }; }
+    Glide size, time, tone, speed, depth, mix; std::atomic<float> *bloom, *foot, *sway; decade::FogReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
 };
 
 // one bucket-brigade chip with six outputs; no springs, so it shares only PRE-DELAY and the outputs

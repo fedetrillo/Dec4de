@@ -6,6 +6,9 @@
 // Not in the data sheet: how those programs are made. These are ours, written within the chip's limits. Two of its eight are no reverbs
 // (a test, and a pitch shifter): SHIMMER and REVERSE take their places, as an outside memory would. That a word of the delay memory keeps
 // ten bits and an exponent is from memory too, not from the sheet.
+// And the tails go further than the chip: in one second of memory the notes of a room lie further apart than they are wide, and what is
+// left of a long tail is a handful of them, which sounds of metal. So the reverbs ring in a memory twice as long, in sixteen lines that die at
+// the same pace and wander each at its own.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -62,7 +65,7 @@ public:
 
 private:
     struct Pair { float l = 0, r = 0; };
-    static constexpr int kWords = 32768, kEvery = 32, kLine = 512, kSpan = 16, kTight = 256;
+    static constexpr int kWords = 65536, kEvery = 32, kLine = 512, kSpan = 16, kTight = 256;
     static constexpr double kTwoPi = 6.283185307179586;
     static double bessel (double x) { double s = 1, t = 1; for (int k = 1; k < 30; ++k) { t *= 0.25 * x * x / (k * k); s += t; } return s; }
 
@@ -90,7 +93,7 @@ private:
     float between (int at, double back) const { const int i = (int) back; const float f = (float) (back - i), v = word (at + i); return v + f * (word (at + i + 1) - v); }
     float allpass (float x, int at, int length, float g) { const float d = word (at + length), s = x + g * d; put (at, s); return d - g * s; }
     float allpass (float x, int at, double length, float g) { const float d = between (at, length), s = x + g * d; put (at, s); return d - g * s; }
-    void clear() { ram.assign ((size_t) kWords, 0.0f); base = 0; low.fill (0.0f); high.fill (0.0f); ring.fill (0.0f); ramp = 0.0; }
+    void clear() { ram.assign ((size_t) kWords, 0.0f); base = 0; low.fill (0.0f); high.fill (0.0f); ring.fill (0.0f); ramp = 0.0; for (size_t k = 0; k < kLines; ++k) { const double at = 2.399963 * (double) k, w = kTwoPi * (0.13 + 0.057 * (double) ((7 * k + 3) % kLines)) / kCrystal; hand[k] = { (float) std::cos (at), (float) std::sin (at), (float) std::cos (w), (float) std::sin (w) }; } }
     // a turn of the ring: treble and bass that get lost on the way
     float worn (float x, int k) { auto& a = high[(size_t) k]; a += treble * (x - a); x += dull * (a - x); auto& b = low[(size_t) k]; b += bass * (x - b); return x - thin * b; }
 
@@ -99,32 +102,48 @@ private:
         for (float v : { x.l, x.r }) if (std::abs (v) > 0.97f) clip = 0.03;
         fade += 0.006 * (std::max (0.0, mute) - fade); const float open = gate * (float) fade; x.l = std::clamp (x.l, -1.0f, 1.0f) * open; x.r = std::clamp (x.r, -1.0f, 1.0f) * open;      // it goes quiet while the program changes
         base = (base - 1) & (kWords - 1); turn[0] += speed[0]; turn[1] += speed[1]; for (auto& t : turn) if (t >= 1.0) t -= 1.0;
-        Pair y; switch (now) { case hall: y = ringOfFour (x, false); break; case plate: y = plateOf (x); break; case shimmer: y = ringOfFour (x, true); break; case pitchEcho: y = echoes (x); break; case reverse: y = backwards (x); break; default: y = swinging (x); break; }
+        Pair y; switch (now) { case hall: y = hallOf (x, false); break; case plate: y = plateOf (x); break; case shimmer: y = hallOf (x, true); break; case pitchEcho: y = echoes (x); break; case reverse: y = backwards (x); break; default: y = swinging (x); break; }
         const float g = (float) fade * level[(size_t) now]; y.l *= g; y.r *= g; for (float v : { y.l, y.r }) if (std::abs (v) > 0.97f) clip = 0.03;
         return { std::clamp (y.l, -1.0f, 1.0f), std::clamp (y.r, -1.0f, 1.0f) };
     }
 
-    // REVERB 1 and SHIMMER: four stages in a ring, each two all-passes and a delay; first echoes from the way in
-    Pair ringOfFour (Pair x, bool shining)
+    // the tail of every reverb: sixteen lines that feed one another through a matrix that neither adds nor takes away, each with the losses
+    // of its own length. Each side listens inside every line, at places of its own
+    static constexpr int kLines = 16; using Lines = std::array<int, kLines>;
+    static constexpr Lines longLines { 1543, 1747, 1933, 2143, 2347, 2551, 2777, 2999, 3221, 3463, 3697, 3947, 4211, 4481, 4759, 5051 };      // 1.55 s of memory, 47 to 154 ms
+    static constexpr Lines midLines { 1109, 1259, 1409, 1553, 1697, 1867, 2029, 2203, 2381, 2557, 2741, 2927, 3121, 3323, 3529, 3739 };
+    static constexpr Lines shortLines { 509, 587, 673, 757, 853, 947, 1049, 1151, 1259, 1373, 1489, 1609, 1733, 1861, 1993, 2129 };
+    Pair tank (int at, const Lines& length, float l, float r, bool shining)
     {
-        static constexpr int inL[4] { 139, 211, 347, 521 }, inR[4] { 163, 241, 311, 487 }, one[4] { 1103, 1409, 1511, 1187 }, two[4] { 1621, 1297, 2003, 1483 }, line[4] { 3011, 3301, 3607, 2687 };
+        std::array<float, kLines> z; const int start = at; const double depth = kSway * p.swirl;
+        for (size_t k = 0; k < kLines; ++k)
+        {
+            auto& h = hand[k]; const float c = h.c * h.dc - h.s * h.ds; h.s = h.s * h.dc + h.c * h.ds; h.c = c;
+            z[k] = smooth (at, length[k] - 1.0 - depth * (1.0 + h.s)); at += length[k] + 4;
+            auto& a = high[k]; a += treble * (z[k] - a); z[k] += loss[k].dull * (a - z[k]); auto& b = low[k]; b += bass * (z[k] - b); z[k] = loss[k].back * (z[k] - loss[k].thin * b);
+        }
+        if (shining) { const float up = octave (at, 0.5f * (z[1] + z[6] + z[11] + z[12])); for (size_t k : { 1u, 6u, 11u, 12u }) z[k] += shine * (0.4f * up - 0.4f * z[k]); }
+        Pair y; at = start;
+        for (size_t k = 0; k < kLines; ++k) { y.l += earL[k] * word (at + (int) (length[k] * placeL[k])); y.r += earR[k] * word (at + (int) (length[k] * placeR[k])); at += length[k] + 4; }
+        for (size_t step = 1; step < kLines; step *= 2) for (size_t i = 0; i < kLines; i += 2 * step) for (size_t j = i; j < i + step; ++j) { const float u = z[j], v = z[j + step]; z[j] = u + v; z[j + step] = u - v; }
+        at = start; for (size_t k = 0; k < kLines; ++k) { put (at, 0.25f * z[k] + earL[(5 * k + 3) % kLines] * (k % 2 == 0 ? l : r)); at += length[k] + 4; }
+        return y;
+    }
+    // between the words along a curve, so that the treble is not worn away by the wandering
+    float smooth (int at, double back) const
+    {
+        const int i = (int) back; const float f = (float) (back - i), a = word (at + i - 1), b = word (at + i), c = word (at + i + 1), d = word (at + i + 2);
+        return b + 0.5f * f * (c - a + f * (2.0f * a - 5.0f * b + 4.0f * c - d + f * (3.0f * (b - c) + d - a)));
+    }
+    // REVERB 1 and SHIMMER: first echoes from the way in, then the long lines
+    Pair hallOf (Pair x, bool shining)
+    {
+        static constexpr int inL[4] { 139, 211, 347, 521 }, inR[4] { 163, 241, 311, 487 };
         int at = 0; float l = 0.5f * x.l, r = 0.5f * x.r;
         for (int i = 0; i < 4; ++i) { l = allpass (l, at, inL[i], 0.6f); at += inL[i] + 1; r = allpass (r, at, inR[i], 0.6f); at += inR[i] + 1; }
-        int lines[4]; float z = ring[0]; const double swing = 14.0 * p.swirl; const float s0 = (float) std::sin (kTwoPi * turn[0]), s1 = (float) std::sin (kTwoPi * turn[1]);
-        for (int i = 0; i < 4; ++i)
-        {
-            float v = worn (z, i) * back + (i == 0 ? l : i == 2 ? r : i == 1 ? 0.5f * r : 0.5f * l);
-            const double moved = i == 0 ? s0 : i == 2 ? s1 : i == 1 ? -s1 : -s0;
-            v = allpass (v, at, one[i] - 20.0 + swing * moved, 0.6f); at += one[i] + 1; v = allpass (v, at, two[i], 0.5f); at += two[i] + 1;
-            lines[i] = at; z = word (at + line[i]); put (at, v); at += line[i] + 1;
-            if (shining && i == 1) { const float up = octave (at, 0.5f * (z + word (lines[0] + 1500))); z += shine * (0.8f * up - 0.4f * z); at += 2002; }
-        }
-        ring[0] = z;
         float yl = 0, yr = 0;
-        if (! shining) { constexpr int n = 2850; put (at, l); put (at + n + 1, r); for (auto [t, g] : { std::pair { 641, 0.30f }, { 1297, 0.40f }, { 1933, 0.45f }, { 2711, 0.45f } }) { yl += g * word (at + t); yr += g * word (at + n + 1 + t + 61); } }
-        yl += 0.9f * word (lines[0] + 1217) + 0.8f * word (lines[1] + 2399) + 0.7f * word (lines[2] + 683) + 0.6f * word (lines[3] + 1879);
-        yr += 0.9f * word (lines[2] + 1361) + 0.8f * word (lines[3] + 2113) + 0.7f * word (lines[0] + 887) + 0.6f * word (lines[1] + 1601);
-        return { yl, yr };
+        { constexpr int n = 2850; put (at, l); put (at + n + 1, r); if (! shining) for (auto [t, g] : { std::pair { 641, 0.30f }, { 1297, 0.40f }, { 1933, 0.45f }, { 2711, 0.45f } }) { yl += g * word (at + t); yr += g * word (at + n + 1 + t + 61); } at += 2 * n + 2; }
+        const Pair y = tank (at, longLines, l, r, shining); return { yl + kHall * y.l, yr + kHall * y.r };
     }
     // an octave up: two readers at twice the speed that take turns
     float octave (int at, float x)
@@ -133,26 +152,18 @@ private:
         for (int k = 0; k < 2; ++k) { const double t = std::fmod (ramp + 0.5 * k, 1.0), w = std::sin (0.5 * kTwoPi * t); y += (float) (w * w) * between (at, (1.0 - t) * n); }
         return y;
     }
-    // REVERB 2: a small ring, dense from the start, in which every all-pass moves
+    // REVERB 2: short lines, dense from the start
     Pair plateOf (Pair x)
     {
-        static constexpr int inL[4] { 101, 173, 263, 389 }, inR[4] { 113, 191, 239, 419 }, one[4] { 677, 941, 811, 1069 }, line[4] { 1201, 1493, 1361, 1723 };
+        static constexpr int inL[4] { 101, 173, 263, 389 }, inR[4] { 113, 191, 239, 419 };
         int at = 0; float l = 0.5f * x.l, r = 0.5f * x.r;
         for (int i = 0; i < 4; ++i) { l = allpass (l, at, inL[i], 0.65f); at += inL[i] + 1; r = allpass (r, at, inR[i], 0.65f); at += inR[i] + 1; }
-        int lines[4]; float z = ring[0]; const double swing = 11.0 * p.swirl; const double s[4] { std::sin (kTwoPi * turn[0]), std::cos (kTwoPi * turn[1]), -std::cos (kTwoPi * turn[0]), std::sin (kTwoPi * turn[1]) };
-        for (int i = 0; i < 4; ++i)
-        {
-            float v = worn (z, i) * back + (i % 2 == 0 ? l : r); v = allpass (v, at, one[i] - 14.0 + swing * s[i], 0.6f); at += one[i] + 1;
-            lines[i] = at; z = word (at + line[i]); put (at, v); at += line[i] + 1;
-        }
-        ring[0] = z;
-        return { 0.6f * l + word (lines[0] + 211) + 0.8f * word (lines[1] + 997) + 0.7f * word (lines[2] + 541) + 0.6f * word (lines[3] + 1301),
-                 0.6f * r + word (lines[1] + 263) + 0.8f * word (lines[2] + 1103) + 0.7f * word (lines[3] + 607) + 0.6f * word (lines[0] + 853) };
+        const Pair y = tank (at, shortLines, l, r, false); return { 0.6f * l + kPlate * y.l, 0.6f * r + kPlate * y.r };
     }
     // CHORUS, FLANGE and TREMOLO, each with a small reverb: A its mix, B the rate, C how much of the effect
     Pair swinging (Pair x)
     {
-        static constexpr int inA[4] { 151, 229, 337, 503 }, one[2] { 1399, 1213 }, two[2] { 1777, 1571 }, line[2] { 4421, 3989 };
+        static constexpr int inA[4] { 151, 229, 337, 503 };
         int at = 0; const double t = turn[0]; const float sl = (float) std::sin (kTwoPi * t), sr = (float) std::cos (kTwoPi * t), much = (float) p.c; Pair y;
         if (now == tremolo) { const float gl = 1.0f - much * (0.5f + 0.5f * sl), gr = 1.0f - much * (0.5f + 0.5f * sr); y = { x.l * gl * 0.7f, x.r * gr * 0.7f }; }
         else
@@ -162,14 +173,8 @@ private:
             y = { 0.7f * (x.l + much * dl), 0.7f * (x.r + much * dr) }; if (! jet) { y.l += 0.25f * much * between (at, 610.0 - 70.0 * sr); y.r += 0.25f * much * between (at + n + 1, 610.0 - 70.0 * sl); }
         }
         at = 2602; float v = 0.35f * (y.l + y.r); for (int n : inA) { v = allpass (v, at, n, 0.6f); at += n + 1; }
-        int lines[2]; float z = ring[0]; const double swing = 12.0 * p.swirl;
-        for (int i = 0; i < 2; ++i)
-        {
-            float u = worn (z, i) * back + v; u = allpass (u, at, one[i] - 20.0 + swing * std::sin (kTwoPi * (turn[1] + 0.25 * i)), 0.6f); at += one[i] + 1; u = allpass (u, at, two[i], 0.55f); at += two[i] + 1;
-            lines[i] = at; z = word (at + line[i]); put (at, u); at += line[i] + 1;
-        }
-        ring[0] = z; const float m = 1.5f * (float) p.a;
-        return { y.l + m * (word (lines[0] + 311) + 0.8f * word (lines[1] + 1709) + 0.6f * word (lines[0] + 3203)), y.r + m * (word (lines[1] + 457) + 0.8f * word (lines[0] + 1511) + 0.6f * word (lines[1] + 2903)) };
+        const float m = 1.5f * (float) p.a; const Pair tail = tank (at, midLines, v, v, false);
+        return { y.l + m * kMid * tail.l, y.r + m * kMid * tail.r };
     }
     // PITCH ECHO: A how far, in semitones; B the time of the echoes; C how much of them
     Pair echoes (Pair x)
@@ -200,17 +205,28 @@ private:
         const bool rings = now == hall || now == shimmer || now == plate, mixes = now == chorus || now == flange || now == tremolo, held = want.hold && now != pitchEcho && now != reverse;
         gate += (float) c * ((want.on && ! held ? 1.0f : 0.0f) - gate);
         const double T = now == plate ? plateSeconds (p.a) : rings ? hallSeconds (p.a) : 2.2, turnTime = now == plate ? 0.071 : rings ? 0.2098 : 0.215;      // seconds a stage takes
-        const double b = std::pow (10.0, -3.0 * turnTime / T); back += (float) (c * ((held ? 1.0 : now == shimmer ? std::min (b, 0.93 - 0.08 * p.b) : b) - back));      // SHIMMER adds to the ring: less may go round
+        const double b = std::pow (10.0, -3.0 * turnTime / T), stay = held ? 1.0 : now == shimmer ? std::min (b, 0.93 - 0.08 * p.b) : b;      // SHIMMER adds to the tail: less may go round
         const double hf = now == reverse ? p.b : now == shimmer ? p.c : rings ? p.b : 0.55, lf = rings && now != shimmer ? p.c : 0.6;
         dull += (float) c * ((held ? 0.0f : (float) (0.85 * std::pow (1.0 - hf, 1.5))) - dull); thin += (float) c * ((held ? 0.0f : (float) (0.55 * std::pow (1.0 - lf, 1.5))) - thin); shine += (float) c * ((float) (now == shimmer && ! held ? 0.95 * p.b : 0.0) - shine);
+        const Lines& length = now == plate ? shortLines : mixes ? midLines : longLines;
+        for (size_t k = 0; k < kLines; ++k)      // what a stage loses, for as long as each line is
+        {
+            const double part = length[k] / kCrystal / turnTime; auto& e = loss[k]; auto go = [c] (float& v, double to) { v += (float) (c * (to - v)); };
+            go (e.back, std::pow (stay, part)); go (e.dull, 1.0 - std::pow (1.0 - dull, part)); go (e.thin, 1.0 - std::pow (1.0 - thin, part));
+            auto& h = hand[k]; const float even = 1.5f - 0.5f * (h.c * h.c + h.s * h.s); h.c *= even; h.s *= even;
+        }
         treble = (float) (1.0 - std::exp (-kTwoPi * 2600.0 / kCrystal)); bass = (float) (1.0 - std::exp (-kTwoPi * 180.0 / kCrystal));
         speed[0] = mixes ? rateAt (p.b) / hz : 0.53 / kCrystal; speed[1] = 0.79 / kCrystal;
-        const double length = kCrystal * (now == reverse ? reverseSeconds (p.a) : echoSeconds (p.b)); kept += (jump || fresh ? 1.0 : 0.2 * slide) * (length - kept); fresh = false;
+        const double words = kCrystal * (now == reverse ? reverseSeconds (p.a) : echoSeconds (p.b)); kept += (jump || fresh ? 1.0 : 0.2 * slide) * (words - kept); fresh = false;
     }
     static constexpr std::array<float, kPrograms> level { 1.25f, 1.3f, 1.2f, 1.1f, 1.3f, 1.3f, 1.4f, 1.35f };
 
+    struct Hand { float c = 1, s = 0, dc = 1, ds = 0; }; struct Loss { float back = 0, dull = 0, thin = 0; }; std::array<Hand, kLines> hand {}; std::array<Loss, kLines> loss {};      // how each line wanders, and what it loses
+    static constexpr double kSway = 20.0; static constexpr float kHall = 0.2f, kPlate = 0.32f, kMid = 0.25f;
+    static constexpr std::array<float, kLines> earL { 1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, -1, 1 }, earR { 1, 1, -1, 1, 1, -1, -1, 1, -1, 1, 1, 1, -1, -1, 1, -1 };
+    static constexpr std::array<float, kLines> placeL { 0.93f, 0.41f, 0.77f, 0.29f, 0.62f, 0.87f, 0.35f, 0.70f, 0.24f, 0.81f, 0.53f, 0.96f, 0.45f, 0.66f, 0.33f, 0.88f }, placeR { 0.38f, 0.84f, 0.31f, 0.72f, 0.95f, 0.47f, 0.79f, 0.27f, 0.68f, 0.36f, 0.90f, 0.43f, 0.83f, 0.25f, 0.74f, 0.51f };
     std::vector<float> ram; int base = 0, now = 0, tick = 0, head = 0, inAt = 0, outAt = 0; std::vector<Pair> early; std::array<Pair, kLine> in {}, out {}; std::array<float, kSpan * kTight + 1> window {};
-    std::array<float, 4> low {}, high {}, ring {}; float back = 0, dull = 0, thin = 0, shine = 0, treble = 0, bass = 0, gate = 1;
+    std::array<float, kLines> low {}, high {}; std::array<float, 1> ring {}; float dull = 0, thin = 0, shine = 0, treble = 0, bass = 0, gate = 1;
     Params p, want; bool fresh = false; double fs = 48000, hz = kCrystal, phase = 0, pull = 1, push = 1, waited = 0, soft = 1, slide = 1, mute = 1, fade = 1, ramp = 0, kept = 8000, clip = 0, loud = 0, fall = 0; double turn[2] {}, speed[2] {};
 };
 } // namespace decade
