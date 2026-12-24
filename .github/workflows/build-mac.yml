@@ -26,6 +26,15 @@ permissions:
 jobs:
   mac:
     runs-on: macos-15-intel
+    env:
+      # Plugins that also live inside a suite (variable below : folder for only= : name of their files). On their own
+      # they are built only when asked for by name (only=honey), and every publish clears away the ones it did not build.
+      SUITE_SINGLES: >-
+        tdr:thunder:THUND3R spm:sportsman:SP0RTSM4N sup:suprem:SUPR3M dic:dic4de:DIC4DE mhf:mahaffay:M4H4FF4Y
+        pig:pignose:P1GNO1SE amp:amper:4MPER hon:honey:HON3Y tb2:tube2:TUB3II rka:rockace:R0CK4CE g57:g257:G2S7
+        ps4:ps41:PS4-1 cty:city:C1TY120B sns:sans:S4NSCL4SSIC b4:b400:B4SS400 cen:century:C3NTURY b15:b115:B1-15R
+        ecm:echomini:3CH0M1N1 vrm:vintageroom:V1NT4GER00M g51:gold51:G0LD51
+        rfh:riffshug:RIFFSHUG syn:microsynth:S1NT3 tsl:tesla:T3SL4
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,6 +122,10 @@ jobs:
               *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1; acb=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
+          for s in $SUITE_SINGLES; do
+            v="${s%%:*}"; dir="${s#*:}"; dir="${dir%%:*}"
+            case " $only " in *" $dir "*) ;; *) eval "$v=0" ;; esac
+          done
           targets=""; packs=""
           [ $dic = 1 ] && targets="$targets DecadeOct_AU DecadeOct_VST3" && packs="$packs DecadeOct:DIC4DE:Dc10"
           [ $cen = 1 ] && targets="$targets Century_AU Century_VST3" && packs="$packs Century:C3NTURY:Cn01"
@@ -209,6 +222,12 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           add_ours() {
+            touch VERSIONS.txt
+            for s in $SUITE_SINGLES; do
+              n="${s##*:}"; [ -f "../zips/$n-VST3.zip" ] && continue
+              rm -f "$n-AU.zip" "$n-VST3.zip"
+              grep -v -e "^$n-AU.zip " -e "^$n-VST3.zip " VERSIONS.txt > v.tmp || true; mv v.tmp VERSIONS.txt
+            done
             cp ../zips/*.zip .
             # git takes no file over 100 MB: a larger zip goes in as parts, joined again below for the installers
             for z in ../zips/*.zip; do
@@ -253,6 +272,11 @@ jobs:
           # release (releases/download/latest-builds/<NAME>.pkg), before the big one with every plugin
           gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
               --notes "Instaladores del último build. Se sustituyen en cada compilación." --prerelease
+          assets=$(gh release view latest-builds --json assets --jq '.assets[].name' || true)
+          for s in $SUITE_SINGLES; do
+            n="${s##*:}"; [ -f "../zips/$n-VST3.zip" ] && continue
+            if echo "$assets" | grep -qxF "$n.pkg"; then gh release delete-asset latest-builds "$n.pkg" --yes || true; fi
+          done
           mkdir -p ../single
           for z in *-VST3.zip; do
             base="${z%-VST3.zip}"; id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
