@@ -604,10 +604,13 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/iris_record.jpg
     Resources/reverbs/iris_rainbow.jpg
     Resources/pedals/spring_window.jpg
+    Resources/reverbs/well_panel.jpg
+    Resources/reverbs/well_knob.jpg
+    Resources/reverbs/well_power_on.jpg
     Resources/reverbs/liz_panel.jpg
     Resources/reverbs/liz_knob.jpg
-    Resources/reverbs/liz_eye_on.jpg
-    Resources/reverbs/liz_tail_on.jpg
+    Resources/reverbs/liz_led_on.jpg
+    Resources/reverbs/liz_lit.jpg
     Resources/reverbs/cat_panel.jpg
     Resources/reverbs/cat_knob.jpg
     Resources/reverbs/cat_prog.jpg
@@ -620,6 +623,13 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/fog_bloom.jpg
     Resources/reverbs/fog_tail_on.jpg
     Resources/reverbs/fog_power_on.jpg
+    Resources/reverbs/slam_panel.jpg
+    Resources/reverbs/slam_knob_left.jpg
+    Resources/reverbs/slam_knob_right.jpg
+    Resources/reverbs/slam_hot.jpg
+    Resources/reverbs/slam_power_on.jpg
+    Resources/reverbs/slam_gate_on.jpg
+    Resources/reverbs/slam_open.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg
