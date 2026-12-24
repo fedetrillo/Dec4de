@@ -263,7 +263,7 @@ int main (int argc, char** argv)
     }
     if (part >= 0) { printf ("%d failures\n", failures); return failures != 0; }
     {   // P0RT4Z0's gate: what is left of the tail after each HOLD, with both sides cut together, and nothing cut while it plays; what SATURATION adds
-        auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
+        auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
         const auto x = noise (0.2f, 0.5); juce::String d; bool ok = true; const double expected[] { 0.02, 0.173, 1.5 };
         for (int k = 0; k < 3; ++k) { const auto y = with (true, 5.0f * (float) k, 4, x); int last = 143999; while (last > 0 && std::abs (y.getSample (0, last)) < 0.0003f) --last; const double t = last / fs - 0.5; ok = ok && t > expected[k] && t < expected[k] + 0.17; d << juce::String (1000 * t, 0) << " ms  "; }
         expect (ok, "P0RT4Z0: the tail ends after the last note, HOLD 20, 173, 1500 ms: " + d);
