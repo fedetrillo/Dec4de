@@ -151,6 +151,8 @@ int main (int argc, char** argv)
                                        { kicker, 86, { { "ki_direct", 170, 338, -60 }, { "ki_reverb", 283, 338, 60 }, { "ki_dwell", 396, 338, 60 }, { "tension", 509, 338, 60 }, { "kickamt", 622, 338, 60 }, { "ki_old", 562, 574, 0 }, { "ki_kill", 632, 574, 0 }, { "kick", 396, 572, 0 }, { "kick", 396, 140, 0 }, { "power", 186, 586, 0 } } },
                                        { faro, 0, { { "fa_volume", 772, 138, 60 }, { "fa_bass", 914, 138, -60 }, { "fa_treble", 1056, 138, 60 }, { "fa_reverb", 1198, 138, -60 }, { "fa_lock", 337, 444, 0 }, { "power", 748, 346, 0 } } },
                                        { neptune, 0, { { "ne_reverb", 212, 298, -60 }, { "ne_foot", 350, 610, 0 }, { "ne_strong", 84, 220, 0 }, { "power", 620, 300, 0 } } },
+                                       { faro, 0, { { "fa_volume", 84, 460, 60 }, { "fa_bass", 168, 460, -60 }, { "fa_treble", 252, 460, 60 }, { "fa_reverb", 336, 460, -60 }, { "fa_lock", 100, 300, 0 }, { "power", 160, 560, 0 } } },
+                                       { neptune, 0, { { "ne_reverb", 240, 398, -60 }, { "ne_foot", 1210, 284, 0 }, { "ne_strong", 92, 246, 0 }, { "power", 980, 372, 0 } } },
                                        { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
                                      })
     {
