@@ -76,6 +76,11 @@ int main (int argc, char** argv)
             for (auto* c : v.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 40; ++i) q->tick();
             picture (dir.getChildFile (f ? "gui_abyss_fall.png" : "gui_abyss.png"), v);
         }
+        for (int r = 0; r < 4; ++r)
+        {   // each room, playing; then with the lights out
+            Proc p; start (p); p.setCurrentProgram (firstOf (p, baths)); setP (p, "az_room", (float) std::min (r, 2)); if (r == 3) setP (p, "power", 0); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400);
+            for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 40; ++i) f->tick(); picture (dir.getChildFile ("gui_baths_" + juce::String (r) + ".png"), v);
+        }
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, fog)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400); for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 9; ++i) { run (p, Buffer (1, 0), 1600); f->tick(); } picture (dir.getChildFile ("gui_fog.png"), v); } shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, cathedral)); setP (p, "ca_comp", 6); setP (p, "ca_low", 180); setP (p, "ca_high", 7000); run (p, noise (0.5f, 1), 40000); ReverbSuiteView v (p); picture (dir.getChildFile ("gui_cathedral_comp.png"), v); }
         shot (dir.getChildFile ("gui_slam.png"), [&] (Proc& p) { on (slam) (p); p.gateOpen = 1; }); shot (dir.getChildFile ("gui_slam_off.png"), [&] (Proc& p) { on (slam) (p); setP (p, "power", 0); setP (p, "lm_gate", 0); });
