@@ -173,7 +173,7 @@ void RoomFace::Fader::drawLinearSlider (Graphics& g, int, int y, int, int h, flo
 {
     const auto r = Rectangle<float> (26.0f, 34.0f).withCentre ({ pos, (float) y + 0.5f * (float) h });
     DropShadow (Colours::black.withAlpha (0.55f), 7, { 1, 5 }).drawForRectangle (g, r.toNearestInt());
-    Graphics::ScopedSaveState keep (g); Path p; p.addRoundedRectangle (r, 3.5f); g.reduceClipRegion (p); g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (cap, r);
+    Graphics::ScopedSaveState keep (g); Path p; p.addRoundedRectangle (r, 3.5f); g.reduceClipRegion (p); g.setOpacity (1.0f); g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (cap, r);
 }
 
 RoomFace::RoomFace (ReverbSuiteProcessor& p)
