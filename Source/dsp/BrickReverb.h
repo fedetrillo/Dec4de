@@ -63,7 +63,7 @@ public:
     double seconds (int i) const { return time[i]; }
 
 private:
-    static constexpr int kEvery = 32; static constexpr double kPush = 1.6, kMake = 1.35, kRound = 1.3;
+    static constexpr int kEvery = 32; static constexpr double kPush = 1.6, kMake = 1.35, kRound = 0.55;
     double pole (double hz) const { return 1.0 - std::exp (-6.283185307 * hz / fs); }
     void tune (bool jump)
     {
@@ -82,9 +82,9 @@ private:
         dampPole = pole (650.0 * std::pow (14.0, p.damp)); lowPole = pole (420.0 * std::pow (0.12, p.lows));
         back = (1.0 - fallen) * most * p.decay + fallen * kOver;
         const double dryMix = std::min (1.0, 2.0 - 2.0 * p.mix), wetMix = std::min (1.0, 2.0 * p.mix), loud = 4.0 * p.volume * p.volume;
-        dryGain = alive * dryMix * loud + (1.0 - alive); wetGain = wetMix * loud * kWet;
+        dryGain = alive * dryMix * loud + (1.0 - alive); wetGain = wetMix * loud * kWet * (1.0 - 0.45 * fallen);      // falling is loud: it sings all the way
     }
-    static constexpr double kDecay = 3.0, kDeep = 0.062, kEndless = 0.115, kOver = 0.24, kWet = 0.95;
+    static constexpr double kDecay = 3.0, kDeep = 0.062, kEndless = 0.115, kOver = 0.17, kWet = 0.95;
     EchoChip chip[3]; Params p, want; std::vector<float> early; int head = 0, tick = 0; std::uint32_t seed = 2463534242u;
     double off[3] { 1, 1, 1 }, time[3] {}, turnGain[3] {}, heard[3] {}, inside[3] {};
     double fs = 96000, soft = 1, slide = 1, sink = 1, gate = 1, fade = 0, inner = 1, edge = 1, block = 0, dampPole = 1, lowPole = 0, back = 0, most = kDeep, alive = 1, open = 1, fallen = 0, slow = 0, waited = 0;

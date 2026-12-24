@@ -29,6 +29,7 @@ namespace
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0} },
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
+            { {"bk_mix",4.5f},{"bk_damp",5},{"bk_decay",4},{"bk_volume",5},{"bk_endless",0},{"bk_foot",1},{"bk_fall",0},{"bk_size",5},{"bk_drift",3},{"bk_lows",5} },
         };
         return v[model];
     }
@@ -131,6 +132,13 @@ namespace
                 { "Low Cloud",        fog, -4, { {"ni_size",6},{"ni_time",6},{"ni_tone",1.5f},{"ni_depth",3},{"predelay",25} } },
                 { "Seasick",          fog, -5, { {"ni_size",6},{"ni_time",5},{"ni_tone",6},{"ni_speed",6.5f},{"ni_depth",7},{"ni_mix",5.5f} } },
                 { "Lost Ship",        fog, -0.5f, { {"ni_size",8},{"ni_time",9},{"ni_tone",3.5f},{"ni_speed",2},{"ni_depth",7.5f},{"ni_bloom",1},{"ni_mix",10},{"dry",OFF} } },
+                { "Look Down",        abyss, 0, {} },
+                { "Stone Steps",      abyss, 0, { {"bk_mix",4},{"bk_damp",7.5f},{"bk_decay",1},{"bk_size",1.5f} } },
+                { "No Floor",         abyss, 0, { {"bk_mix",4},{"bk_endless",1},{"bk_decay",5},{"bk_lows",6} } },
+                { "Black Water",      abyss, 0, { {"bk_mix",5},{"bk_damp",1.5f},{"bk_decay",8},{"bk_size",8},{"bk_lows",6},{"predelay",40} } },
+                { "Rockslide",        abyss, 0, { {"bk_damp",6},{"bk_decay",7},{"bk_size",6.5f},{"bk_drift",8.5f} } },
+                { "Edge Of The Howl", abyss, 0, { {"bk_mix",3.5f},{"bk_damp",6.5f},{"bk_endless",1},{"bk_decay",5.8f},{"bk_lows",5},{"predelay",20} } },
+                { "Only The Echo Below", abyss, 0, { {"bk_mix",10},{"bk_damp",4},{"bk_decay",9},{"bk_size",7},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -165,6 +173,8 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
     knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
     onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
+    knob ("bk_mix", "4B1SM0 Mix", 4.5f); knob ("bk_damp", "4B1SM0 Damp", 5); knob ("bk_decay", "4B1SM0 Decay", 4); knob ("bk_volume", "4B1SM0 Volume", 5); onoff ("bk_endless", "4B1SM0 Endless Loop", false);
+    onoff ("bk_foot", "4B1SM0 On (footswitch)", true); onoff ("bk_fall", "4B1SM0 Fall (footswitch)", false); knob ("bk_size", "4B1SM0 Size", 5); knob ("bk_drift", "4B1SM0 Drift", 3); knob ("bk_lows", "4B1SM0 Lows", 5);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

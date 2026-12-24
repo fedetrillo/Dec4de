@@ -32,7 +32,7 @@ private:
     ReverbSuiteProcessor& proc;
     DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 700 };
-    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl;
+    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl, modSize, drift, lows;
     juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
