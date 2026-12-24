@@ -22,6 +22,7 @@
 #include "../dsp/ChipReverb.h"
 #include "../dsp/FogReverb.h"
 #include "../dsp/BucketReverb.h"
+#include "../dsp/SlamReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -44,6 +45,7 @@ enum Model
     cathedral,
     fog,
     well,
+    slam,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -63,6 +65,7 @@ inline const juce::StringArray& modelNames()
         "C4T3DR4L",
         "N13BL4",
         "P0Z0",
+        "P0RT4Z0",
     };
     return n;
 }
@@ -83,6 +86,7 @@ inline const juce::StringArray& modelNotes()
         "a digital rack of one chip, with eight programs",
         "four echo chips that feed one another",
         "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
+        "two valves in brown enamel, driven springs, and a gate that slams the door on them",
     };
     return n;
 }
@@ -106,6 +110,7 @@ inline Kind kindOf (int m)
         Kind::digital,
         Kind::digital,
         Kind::digital,
+        Kind::valves,
     };
     return k[m];
 }
@@ -155,6 +160,7 @@ public:
     virtual double reduction() const { return 0.0; }              // dB its compressor is taking off, if it has one
     virtual void kick (double /*strength*/) {}
     virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1; without coils, how loud the tail is, 0..1
+    virtual double open() const { return 1.0; }                   // of a machine with a gate: 0 shut, 1 open
 };
 
 // a circuit with a spring tank at twice the sample rate, once or, in stereo, twice
@@ -516,6 +522,30 @@ private:
         return { reverb.want(), feedback.want(), delay.want(), c.original, size.want(), tone.want(), drift.want(), hiss.want(), c.preDelay };
     }
     Glide reverb, feedback, delay, size, tone, drift, hiss; decade::BucketReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
+// two units side by side share the first one's gate, so the two sides are cut together
+class SlamMachine : public SpringMachine<decade::SlamReverb>
+{
+public:
+    explicit SlamMachine (State& s)
+    {
+        dwell = s.getRawParameterValue ("lm_dwell"); mix = s.getRawParameterValue ("lm_mix"); saturation = s.getRawParameterValue ("lm_sat"); gate = s.getRawParameterValue ("lm_gate");
+        threshold = s.getRawParameterValue ("lm_thresh"); hold = s.getRawParameterValue ("lm_hold"); release = s.getRawParameterValue ("lm_release"); unit[1].follow (&unit[0]);
+    }
+    void kick (double strength) override { SpringMachine::kick (strength); unit[0].knockOpen(); }      // whoever hits the box wants to hear it
+    double open() const override { return unit[0].open(); }
+    static double thresholdDb (double v) { return -60.0 + 5.0 * v; }      // the knobs' marks: dBFS at the input, seconds, seconds
+    static double holdTime (double v) { return 0.02 * std::pow (75.0, 0.1 * v); }
+    static double releaseTime (double v) { return 0.004 * std::pow (200.0, 0.1 * v); }
+protected:
+    decade::SlamReverb::Params params (const Common& c) const override
+    {
+        return { dwell->load() * 0.1, mix->load() * 0.1, saturation->load() * 0.1, gate->load() > 0.5f, 0.5 * std::pow (10.0, 0.05 * thresholdDb (threshold->load())), holdTime (hold->load()), releaseTime (release->load()), c.original, false, c.preDelay + 0.033 * kShort * slackOf (c) };
+    }
+    double makeUp() const override { return 3.6; }
+    double kickWeight() const override { return 170.0; }
+    void stretch (decade::SlamReverb& e, const Common& c, double other) override { SpringMachine::stretch (e, c, kShort * other); }      // a nine-inch tank
+private:
+    static constexpr double kShort = 0.82; std::atomic<float> *dwell, *mix, *saturation, *gate, *threshold, *hold, *release;
 };
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
@@ -535,6 +565,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<CathedralMachine> (s),
         std::make_unique<FogMachine> (s),
         std::make_unique<WellMachine> (s),
+        std::make_unique<SlamMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

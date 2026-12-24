@@ -40,7 +40,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     decade::Advanced adv;
-    std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 }, squeeze { 0 };
+    std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 }, squeeze { 0 }, gateOpen { 1 };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }

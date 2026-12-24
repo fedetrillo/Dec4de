@@ -504,6 +504,33 @@ private:
     }
     int bars[kTaps] {}, ms[kTaps] {}; bool shining = false;
 };
+
+// the valves glow while it is on, and more the more SATURATION there is
+class SlamFace : public BoxFace
+{
+public:
+    explicit SlamFace (ReverbSuiteProcessor& p) : BoxFace (p, "slam_panel_jpg", { 0, 0, kStageW, kStageH }), hot (reverbPicture ("slam_hot_jpg"))
+    {
+        struct { const char *id, *tip; float x; } k[] { { "lm_dwell", "Dwell: how hard the springs are driven. High up, the valve that pushes them breaks up", 232 }, { "lm_mix", "Mix: from the straight sound to the springs. At 10 some of the straight sound is still there, as in the original. DRY OFF takes it away", 392 },
+                                                        { "lm_sat", "Saturation: one more valve after the springs, for them alone. At 0 it is out of the way", 558 }, { "lm_thresh", "Threshold: how loud you have to play to open the gate. It listens to what comes in, not to the springs", 846 },
+                                                        { "lm_hold", "Hold: how long the springs go on once you stop, from 20 ms to 1.5 seconds", 988 }, { "lm_release", "Release: how the door shuts, from a slam of 4 ms to 0.8 seconds", 1130 } };
+        for (const auto& q : k) knob (q.id, q.x < 660 ? "slam_knob_left_jpg" : "slam_knob_right_jpg", q.x, 390, 116, q.tip);
+        lamp ("slam_power_on_jpg", { 60, 338, 110, 156 }, [this] { return on ("power"); }); lamp ("slam_gate_on_jpg", { 660, 338, 110, 156 }, [this] { return on ("lm_gate"); });
+        lamp ("slam_open_jpg", { 1203, 366, 48, 48 }, [this] { return on ("power") && on ("lm_gate") && proc.gateOpen.load() > 0.5f; });
+        press ({ 76, 324, 72, 140 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        press ({ 678, 324, 72, 140 }, "Gate: cuts the springs a while after you stop playing. Off = they ring out", [this] { toggle ("lm_gate"); });
+        glow = heat();
+    }
+    void tick() override
+    {
+        BoxFace::tick(); const float to = heat(), now = std::abs (to - glow) < 0.01f ? to : glow + 0.12f * (to - glow);
+        if (now != glow) { glow = now; repaint (kWindow); }
+    }
+    void paint (Graphics& g) override { BoxFace::paint (g); if (glow > 0.0f) { g.setOpacity (glow); g.drawImage (hot, kWindow.toFloat()); } }
+private:
+    float heat() const { return on ("power") ? 0.55f + 0.045f * value ("lm_sat") : 0.0f; }
+    inline static const Rectangle<int> kWindow { 56, 42, 482, 208 }; const Image hot; float glow = 0.0f;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -523,6 +550,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::cathedral: return std::make_unique<CathedralFace> (p);
         case reverbs::fog:      return std::make_unique<FogFace> (p);
         case reverbs::well:     return std::make_unique<WellFace> (p);
+        case reverbs::slam:     return std::make_unique<SlamFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
