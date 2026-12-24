@@ -61,6 +61,8 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_neptune.png"), on (neptune));
         shot (dir.getChildFile ("gui_neptune_strong.png"), [&] (Proc& p) { on (neptune) (p); setP (p, "ne_strong", 1); setP (p, "ne_foot", 0); setP (p, "power", 0); });
         shot (dir.getChildFile ("gui_breaker.png"), on (breaker));
+        shot (dir.getChildFile ("gui_jolt.png"), on (jolt));
+        shot (dir.getChildFile ("gui_jolt_off.png"), [&] (Proc& p) { on (jolt) (p); setP (p, "power", 0); setP (p, "sr_reverb", 0); setP (p, "sr_range", 2); setP (p, "sr_intensity", 8); });
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -155,6 +157,7 @@ int main (int argc, char** argv)
                                        { neptune, 0, { { "ne_reverb", 240, 398, -60 }, { "ne_foot", 1210, 284, 0 }, { "ne_strong", 92, 246, 0 }, { "power", 980, 372, 0 } } },
                                        { breaker, 0, { { "fu_dwell", 386, 98, 60 }, { "fu_mixer", 482, 98, 60 }, { "fu_tone", 578, 98, 60 }, { "fu_reverb", 464, 614, 0 }, { "power", 236, 614, 0 } } },
                                        { breaker, 0, { { "fu_dwell", 704, 124, 60 }, { "fu_mixer", 884, 124, 60 }, { "fu_tone", 1064, 124, 60 }, { "fu_reverb", 1212, 124, 0 }, { "power", 108, 124, 0 } } },
+                                       { jolt, 0, { { "sr_range", 410, 199, -80 }, { "sr_intensity", 620, 199, -60 }, { "sr_reverb", 1090, 430, 0 }, { "power", 226, 199, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;

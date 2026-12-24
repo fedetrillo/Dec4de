@@ -23,6 +23,7 @@ namespace
             { {"fa_volume",7},{"fa_bass",5},{"fa_treble",6},{"fa_reverb",7},{"fa_lock",0} },
             { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
             { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
+            { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
         };
         return v[model];
     }
@@ -80,6 +81,13 @@ namespace
                 { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
                 { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
                 { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} } },
+
+                { "Sixty One",        jolt, 0, {} },
+                { "Grey Cloth",       jolt, 0, { {"sr_intensity",3},{"sr_range",0} } },
+                { "Bright Spark",     jolt, 0, { {"sr_intensity",5.5f},{"sr_range",2} } },
+                { "Concert Hall Magic", jolt, 0, { {"sr_intensity",8},{"decay",7},{"predelay",20},{"width",1.3f} } },
+                { "Storm Far Away",   jolt, 0, { {"sr_intensity",10},{"sr_range",0},{"dry",CLEAN},{"decay",9},{"tension",2},{"predelay",60} } },
+                { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -104,6 +112,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("fa_volume", "F4R0 Volume", 7); knob ("fa_bass", "F4R0 Bass", 5); knob ("fa_treble", "F4R0 Treble", 6); knob ("fa_reverb", "F4R0 Reverb", 7); onoff ("fa_lock", "F4R0 Springs Locked", false);
     knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
     knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
+    knob ("sr_intensity", "CH1SP4 Intensity", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

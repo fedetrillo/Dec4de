@@ -162,6 +162,19 @@ public:
         press ({ 1176, 48, 72, 176 }, "Reverb: silences the springs, as the original's own cut-off pedal", [this] { toggle ("fu_reverb"); });
     }
 };
+
+class JoltFace : public BoxFace
+{
+public:
+    explicit JoltFace (ReverbSuiteProcessor& p) : BoxFace (p, "jolt_panel_jpg", { 0, 0, 1320, 540 })
+    {
+        knob ("sr_range", "jolt_knob_range_jpg", 410, 199, 84, "Range: which notes the springs give back. BASS is dark, NORMAL has them all, TREBLE rings high");
+        knob ("sr_intensity", "jolt_knob_intensity_jpg", 620, 199, 134, "Intensity: the springs come up while the straight sound goes down. At OFF the springs are cut off");
+        lamp ("jolt_led_on_jpg", { 94, 161, 76, 76 }, [this] { return on ("power"); }); lamp ("jolt_power_on_jpg", { 182, 167, 88, 64 }, [this] { return on ("power"); }); lamp ("jolt_wet_on_jpg", { 1074, 444, 32, 32 }, [this] { return on ("sr_reverb"); });
+        press ({ 182, 160, 88, 90 }, kFootTip, [this] { toggle ("power"); });
+        press ({ 1036, 346, 108, 176 }, "Reverb: the foot pedal stops feeding the springs, and what is ringing dies away by itself, as in the original", [this] { toggle ("sr_reverb"); });
+    }
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -174,6 +187,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::faro:     return std::make_unique<FaroFace> (p);
         case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
         case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
+        case reverbs::jolt:     return std::make_unique<JoltFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
