@@ -658,6 +658,32 @@ juce_add_plugin(TwoVco
     VST3_CATEGORIES Instrument Synth)
 target_sources(TwoVco PRIVATE ${TWOVCO_SOURCES})
 
+# ---- TR31NT4: a rhythm programmer of 1991 (an instrument: MIDI in, stereo out and eight more outs). It carries no samples: Source/drumbox/Waves.h
+set(DRUM_SOURCES
+    ${SYNTH_FX_SOURCES}
+    Source/drumbox/DrumProcessor.cpp
+    Source/drumbox/DrumEditor.cpp
+    Source/drumbox/DrumGrid.cpp
+    Source/drumbox/Waves.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+juce_add_plugin(DrumBox
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.drumbox"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Tr30
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "TR31NT4"
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    VST3_CATEGORIES Instrument Drum)
+target_sources(DrumBox PRIVATE ${DRUM_SOURCES})
+
 # ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
 juce_add_plugin(EchoMini
     COMPANY_NAME "Zurra"
@@ -1117,6 +1143,9 @@ juce_add_binary_data(TwoVcoImg HEADER_NAME TwoVcoImg.h NAMESPACE TwoVcoImg SOURC
     Resources/twovco/new.jpg Resources/twovco/mid.jpg Resources/twovco/old.jpg Resources/twovco/lit.jpg Resources/twovco/keys.jpg Resources/twovco/keysold.jpg
     Resources/twovco/big.jpg Resources/twovco/small.jpg Resources/twovco/cap.png Resources/twovco/capred.png)
 set_target_properties(TwoVcoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(DrumImg HEADER_NAME DrumImg.h NAMESPACE DrumImg SOURCES
+    Resources/drumbox/face.jpg Resources/drumbox/screen.jpg Resources/drumbox/wheel.jpg Resources/drumbox/capv.jpg Resources/drumbox/caph.jpg)
+set_target_properties(DrumImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg SOURCES
     Resources/echomini/panel.jpg
@@ -1363,7 +1392,7 @@ juce_add_binary_data(B115Img HEADER_NAME B115Img.h NAMESPACE B115Img SOURCES
     Resources/b115/jewel_off.jpg)
 set_target_properties(B115Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco DrumBox)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -1409,6 +1438,7 @@ target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(AcidBox PRIVATE SynthFxImg AcidImg)
 target_link_libraries(Six PRIVATE SynthFxImg SixImg)
 target_link_libraries(TwoVco PRIVATE SynthFxImg TwoVcoImg)
+target_link_libraries(DrumBox PRIVATE SynthFxImg DrumImg)
 target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
 target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
 
@@ -1572,6 +1602,12 @@ if(DECADE_BUILD_TESTS)
     target_compile_options(RenderTwoVco PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderTwoVco PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="2VC0")
     target_link_libraries(RenderTwoVco PRIVATE SynthFxImg TwoVcoImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderDrumBox PRODUCT_NAME "RenderDrumBox")
+    target_sources(RenderDrumBox PRIVATE tests/render_drumbox.cpp ${DRUM_SOURCES})
+    target_compile_options(RenderDrumBox PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderDrumBox PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TR31NT4")
+    target_link_libraries(RenderDrumBox PRIVATE SynthFxImg DrumImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/echomini/EchoWidgets.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)

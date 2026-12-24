@@ -58,7 +58,7 @@ jobs:
             fi
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0; gst=0; bst=0; pdb=0; g51=0; ecs=0; vrm=0; rvs=0; acb=0; six=0; tvc=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0; gst=0; bst=0; pdb=0; g51=0; ecs=0; vrm=0; rvs=0; acb=0; six=0; tvc=0; drb=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
@@ -102,27 +102,28 @@ jobs:
               Source/vintageroom/*|Source/dsp/VintageRoom.h|Source/dsp/Tk46.h|Resources/tk46/*) vrm=1; rvs=1 ;;
               Source/reverbs/*|Resources/reverbs/*) rvs=1 ;;   # only=reverbs
               Source/dsp/BlendSprings.h|Source/dsp/SuitcaseReverb.h|Source/dsp/StageSprings.h) rvs=1; pdb=1 ;;
-              Source/synthfx/*|Resources/synthfx/*|Source/dsp/SynthFx.h) acb=1; six=1; tvc=1 ;;   # what every synth shares
+              Source/synthfx/*|Resources/synthfx/*|Source/dsp/SynthFx.h) acb=1; six=1; tvc=1; drb=1 ;;   # what every synth shares
               Source/twovco/*|Source/dsp/TwoVco.h|Source/dsp/PitchTrack.h|Resources/twovco/*) tvc=1 ;;   # only=twovco
               Source/six/*|Source/dsp/SixVoices.h|Resources/six/*) six=1 ;;   # only=six
               Source/acidbox/*|Source/dsp/AcidBox.h|Source/dsp/AcidDrive.h|Resources/acidbox/*) acb=1 ;;   # only=acidbox
               Source/gold51/*|Source/pedals/Gold51.cpp) g51=1 ;;   # only=gold51
               Source/pedals/PedalBoard.cpp|Source/pedalboard/*) pdb=1 ;;   # only=pedalboard
-              Source/pedals/*|Source/dsp/Ng51Pre.h|Source/dsp/RiffsHug.h|Resources/pedals/*) pdb=1; g51=1; acb=1; six=1; tvc=1 ;;
+              Source/pedals/*|Source/dsp/Ng51Pre.h|Source/dsp/RiffsHug.h|Resources/pedals/*) pdb=1; g51=1; acb=1; six=1; tvc=1; drb=1 ;;
+              Source/drumbox/*|Source/dsp/DrumVoice.h|Resources/drumbox/*) drb=1 ;;   # only=drumbox
               Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1; gst=1 ;;
               Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
               Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
               Source/g257/*|Resources/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; gst=1; case "$f" in *Tape.h) ecm=1; ecs=1 ;; esac ;;
-              Source/ui/SuiteKit.h|Source/ui/Compare.h|Source/ui/LevelMatch.h) gst=1; bst=1; pdb=1; g51=1; ecs=1; rvs=1; acb=1; six=1; tvc=1 ;;
-              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; hon=1; tb2=1; rka=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; ecs=1; vrm=1; rvs=1; acb=1; six=1; tvc=1 ;;
+              Source/ui/SuiteKit.h|Source/ui/Compare.h|Source/ui/LevelMatch.h) gst=1; bst=1; pdb=1; g51=1; ecs=1; rvs=1; acb=1; six=1; tvc=1; drb=1 ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; hon=1; tb2=1; rka=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; ecs=1; vrm=1; rvs=1; acb=1; six=1; tvc=1; drb=1 ;;
               Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h|Resources/rockace/*) rka=1; gst=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h|Resources/b400/*) b4=1; bst=1 ;;
               Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
               Source/dsp/CenturyPreamp.h) cen=1; b4=1; bst=1 ;;
               Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1; gst=1; bst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1; acb=1; six=1; tvc=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; bst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1; acb=1; six=1; tvc=1; drb=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           for s in $SUITE_SINGLES; do
@@ -159,6 +160,7 @@ jobs:
           [ $acb = 1 ] && targets="$targets AcidBox_AU AcidBox_VST3" && packs="$packs AcidBox:CH1CL3:Ac03"
           [ $six = 1 ] && targets="$targets Six_AU Six_VST3" && packs="$packs Six:2SIX:Sx06"
           [ $tvc = 1 ] && targets="$targets TwoVco_AU TwoVco_VST3" && packs="$packs TwoVco:2VC0:Tv01"
+          [ $drb = 1 ] && targets="$targets DrumBox_AU DrumBox_VST3" && packs="$packs DrumBox:TR31NT4:Tr30"
           [ $bst = 1 ] && targets="$targets BassSuite_AU BassSuite_VST3" && packs="$packs BassSuite:ZURR4_B4SS:Bu01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
@@ -206,7 +208,7 @@ jobs:
           sleep 2
           for p in ${{ steps.pick.outputs.packs }}; do
             code="${p##*:}"
-            type=aufx; case "$code" in Ac03|Sx06|Tv01) type=aumu ;; esac   # CH1CL3, 2SIX and 2VC0 are instruments
+            type=aufx; case "$code" in Ac03|Sx06|Tv01|Tr30) type=aumu ;; esac   # CH1CL3, 2SIX, 2VC0 and TR31NT4 are instruments
             auval -v $type "$code" Csro | tail -4
           done
 
