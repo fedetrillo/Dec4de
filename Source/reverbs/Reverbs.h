@@ -20,6 +20,7 @@
 #include "../dsp/PioneerSprings.h"
 #include "../dsp/TailReverb.h"
 #include "../dsp/ChipReverb.h"
+#include "../dsp/FogReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -40,6 +41,7 @@ enum Model
     fan,
     lizard,
     cathedral,
+    fog,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -57,6 +59,7 @@ inline const juce::StringArray& modelNames()
         "4B4N1C0",
         "L4G4RT1J4",
         "C4T3DR4L",
+        "N13BL4",
     };
     return n;
 }
@@ -75,12 +78,13 @@ inline const juce::StringArray& modelNotes()
         "a walnut box from Japan with a fan of light",
         "two echo chips, one knob, and a tail that goes on after you cut it",
         "a digital rack of one chip, with eight programs",
+        "four echo chips that feed one another",
     };
     return n;
 }
 
 enum class Kind { rooms, valves, transistors, digital, kKinds };
-inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
+inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "CHIPS" }; return n[(int) k]; }
 inline Kind kindOf (int m)
 {
     static const Kind k[kModels] {
@@ -96,6 +100,7 @@ inline Kind kindOf (int m)
         Kind::transistors,
         Kind::digital,
         Kind::digital,
+        Kind::digital,
     };
     return k[m];
 }
@@ -103,6 +108,7 @@ inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m)
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
 inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
+inline bool hasFog (int m) { return m == fog; }                                                                 // THE CHIPS: the wait before the four echo chips
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -405,6 +411,40 @@ private:
     Glide a, b, knobC, mix, clock, swirl; std::atomic<float> *program, *effect, *hold; decade::ChipReverb chip; double glide = 1.0, through = 1.0; bool clipping = false;
 };
 
+// four echo chips for each side. The straight sound goes round them
+class FogMachine : public Machine
+{
+public:
+    explicit FogMachine (State& s)
+    {
+        size.bind (s, "ni_size"); time.bind (s, "ni_time"); tone.bind (s, "ni_tone"); speed.bind (s, "ni_speed"); depth.bind (s, "ni_depth"); mix.bind (s, "ni_mix"); bloom = s.getRawParameterValue ("ni_bloom"); foot = s.getRawParameterValue ("ni_foot");
+    }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing ((size_t) kChunk);
+        rate = fs * (double) os->getOversamplingFactor(); glide = 1.0 - std::exp (-1.0 / (0.02 * rate)); unit[1].twin(); for (auto& u : unit) { u.set (params (c)); u.prepare (rate); } mix.go (1.0); through = c.original;
+    }
+    void reset (const Common& c) override { os->reset(); for (auto& u : unit) { u.set (params (c)); u.reset(); } mix.go (1.0); through = c.original; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) unit[k].set (params (c));
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i)
+        {
+            const double k = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * k), wet = 3.2 * std::min (1.0, 2.0 * k); through += glide * (c.original - through);      // both whole in the middle; 0 dBFS = 0.5 V
+            a[i] = (float) (through * dry * a[i] + wet * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (through * dry * b[i] + wet * unit[1].process (0.5 * b[i])) : a[i];
+        }
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, std::max (unit[0].tail(), unit[1].tail()) / 0.5))); }      // the last 40 dB
+private:
+    decade::FogReverb::Params params (const Common& c) const { return { size.want(), time.want(), tone.want(), speed.want(), depth.want(), c.preDelay, bloom->load() > 0.5f, foot->load() > 0.5f }; }
+    Glide size, time, tone, speed, depth, mix; std::atomic<float> *bloom, *foot; decade::FogReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -420,6 +460,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<FanMachine> (s),
         std::make_unique<LizardMachine> (s),
         std::make_unique<CathedralMachine> (s),
+        std::make_unique<FogMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

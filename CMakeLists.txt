@@ -608,6 +608,18 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/liz_knob.jpg
     Resources/reverbs/liz_eye_on.jpg
     Resources/reverbs/liz_tail_on.jpg
+    Resources/reverbs/cat_panel.jpg
+    Resources/reverbs/cat_knob.jpg
+    Resources/reverbs/cat_prog.jpg
+    Resources/reverbs/cat_led_on.jpg
+    Resources/reverbs/cat_clip_on.jpg
+    Resources/reverbs/cat_power_on.jpg
+    Resources/reverbs/fog_panel.jpg
+    Resources/reverbs/fog_knob.jpg
+    Resources/reverbs/fog_lit.jpg
+    Resources/reverbs/fog_bloom.jpg
+    Resources/reverbs/fog_tail_on.jpg
+    Resources/reverbs/fog_power_on.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg
