@@ -7,6 +7,7 @@ using namespace juce;
 namespace fx
 {
 static const double kEchoBeats[] { 0.0, 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.375, 0.5 };
+static const double kSweepBeats[] { 0.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25 };       // one whole sweep, there and back
 
 // Z4P4T34D0 without its treadle: the fuzz by itself
 struct FuzzHalf : PedalVoice
@@ -45,10 +46,27 @@ float echoKnob (double seconds)
     return 10.0f;
 }
 
+// BucketFlanger: a triangle between 4.38 and 8.74 V, as steep as its pot and 16.5 u let it
+float loverKnob (double seconds)
+{
+    const double ohms = seconds / (2.0 * 4.36 / 6.56 * 16.5e-6), pot = jlimit (0.0, 1.0, (ohms - 3.9e3) / 1.0e6);
+    return (float) (10.0 * (1.0 - std::log (1.0 + 29.0 * pot) / std::log (30.0)));
+}
+// TidePhaser: measured from SPEED 0 to 10, every half
+float tideKnob (double seconds)
+{
+    static constexpr double at[] { 7.5659, 6.0040, 4.7671, 3.7874, 3.0113, 2.3963, 1.9088, 1.5223, 1.2158, 0.9725, 0.7794, 0.6259, 0.5038, 0.4066, 0.3291, 0.2673, 0.2179, 0.1782, 0.1464, 0.1208, 0.1002 };
+    if (seconds >= at[0]) return 0.0f;
+    for (int i = 1; i < 21; ++i) if (seconds >= at[i]) return (float) (0.5 * (i - std::log (seconds / at[i]) / std::log (at[i - 1] / at[i])));
+    return 10.0f;
+}
+const char* syncParam (int pedal) { return pedal == champ ? "echosync" : pedal == lover ? "loversync" : pedal == tide ? "tidesync" : nullptr; }
+
 // ------------------------------------------------------------------ parameters, order and presets
 void PedalRow::addParameters (std::vector<std::unique_ptr<RangedAudioParameter>>& p)
 {
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "echosync", 1 }, "Echo Sync", StringArray { "Free", "1/32", "1/16T", "1/16", "1/8T", "1/16.", "1/8" }, 3));
+    for (auto& [id, name] : { std::pair { "loversync", "Flanger Sync" }, std::pair { "tidesync", "Phaser Sync" } }) p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, StringArray { "Free", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16" }, 0));
     auto label = [] (const char* t) { return String::fromUTF8 (t).upToFirstOccurrenceOf (":", false, false); };
     auto onoff = [&p] (const String& id, const String& name, bool def) { p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
     for (int i = 0; i < kPedals; ++i)
@@ -60,7 +78,7 @@ void PedalRow::addParameters (std::vector<std::unique_ptr<RangedAudioParameter>>
 }
 void PedalRow::bind (AudioProcessorValueTreeState& s, AudioProcessor& p)
 {
-    apvts = &s; owner = &p; auto value = [&s] (const String& id) { auto* v = s.getRawParameterValue (id); jassert (v != nullptr); return v; }; echo = value ("echosync");
+    apvts = &s; owner = &p; auto value = [&s] (const String& id) { auto* v = s.getRawParameterValue (id); jassert (v != nullptr); return v; }; echo = value ("echosync"); loverSync = value ("loversync"); tideSync = value ("tidesync");
     for (int i = 0; i < kPedals; ++i)
     {
         auto& sl = slots[(size_t) i]; const auto& d = pedals()[(size_t) i]; sl.on = value (slotParam (i, "on"));
@@ -88,7 +106,7 @@ void PedalRow::apply (const std::vector<On>& list, const std::vector<int>& w)
     auto one = [this] (const String& id, float x) { if (auto* q = apvts->getParameter (id)) q->setValueNotifyingHost (q->convertTo0to1 (x)); };
     Order o; for (int k = 0; k < kPedals; ++k) o[(size_t) k] = k;
     if (w.size() == o.size()) std::copy (w.begin(), w.end(), o.begin());
-    setOrder (o);
+    setOrder (o); one ("loversync", 0); one ("tidesync", 0);
     for (int k = 0; k < kPedals; ++k)
     {
         const auto& d = pedals()[(size_t) k]; const On* on = nullptr; for (auto& q : list) if (q.pedal == k) on = &q;
@@ -109,6 +127,8 @@ void PedalRow::run (int i, float* x, int n, float glide, double bpm)
     auto& s = slots[(size_t) i]; const bool on = s.on->load() > 0.5f; if (! on && s.gain <= 0.0f) return;
     PedalVoice::Controls want; for (size_t k = 0; k < s.knob.size(); ++k) want.knob[k] = s.knob[k]->load(); for (size_t k = 0; k < s.sw.size(); ++k) want.sw[k] = s.sw[k]->load() > 0.5f;
     if (const int e = (int) echo->load(); i == champ && e > 0) { double t = kEchoBeats[e] * 60.0 / bpm; while (t > 0.3) t *= 0.5; want.knob[0] = echoKnob (t); }      // what does not fit in its chip goes at half
+    if (const int e = (int) loverSync->load(); i == lover && e > 0) { double t = kSweepBeats[e] * 60.0 / bpm; while (t > 21.0) t *= 0.5; while (t < 0.09) t *= 2.0; want.knob[2] = loverKnob (t); }
+    if (const int e = (int) tideSync->load(); i == tide && e > 0) { double t = kSweepBeats[e] * 60.0 / bpm; while (t > 7.56) t *= 0.5; while (t < 0.101) t *= 2.0; want.knob[1] = tideKnob (t); }
     if (s.gain <= 0.0f) { s.now = want; s.voice->set (s.now); s.voice->reset(); }
     for (int k = 0; k < kKnobs; ++k) { const float d = want.knob[k] - s.now.knob[k]; s.now.knob[k] = std::abs (d) < 0.002f ? want.knob[k] : s.now.knob[k] + glide * d; }
     for (int k = 0; k < kSwitches; ++k) s.now.sw[k] = want.sw[k];

@@ -15,8 +15,8 @@ Font narrow (float h) { return ui::Fonts::get().interBold (h); }
 StepEditor::StepEditor (AcidProcessor& p) : proc (p) { refresh(); }
 Rectangle<float> StepEditor::area (Row r) const
 {
-    static constexpr float top[] { 2, 18, 42, 241, 262, 283, 306 }, high[] { 14, 22, 195, 19, 19, 21, 16 };
-    return r == outside ? Rectangle<float>() : Rectangle<float> (kLeft, top[r], (float) getWidth() - kLeft, high[r]);
+    static constexpr float top[] { 2, 18, 42, 46, 67, 88, 111 }, high[] { 14, 22, 46, 19, 19, 21, 16 };      // the notes take what the lanes leave
+    const float rest = (float) getHeight() - 131.0f; return r == outside ? Rectangle<float>() : Rectangle<float> (kLeft, top[r] + (r > notes ? rest : 0.0f), (float) getWidth() - kLeft, r == notes ? rest : high[r]);
 }
 Rectangle<float> StepEditor::cell (int step, Row r) const { const auto a = area (r); const float w = a.getWidth() / (float) stepsShown(); return { a.getX() + w * (float) step, a.getY(), w, a.getHeight() }; }
 Rectangle<float> StepEditor::noteCell (int step, int note) const { const auto c = cell (step, notes); const float h = c.getHeight() / kNotes; return { c.getX(), c.getBottom() - h * (float) (note + 1), c.getWidth(), h }; }
@@ -62,8 +62,13 @@ void StepEditor::shift (int steps, int semitones)
     {
         if (steps != 0) { const auto was = p.steps; for (int i = 0; i < p.length; ++i) p.steps[(size_t) ((i + steps + p.length) % p.length)] = was[(size_t) i]; if (p.steps[0].kind == Step::tie) p.steps[0] = {}; }
         if (semitones == 0) return;
-        for (const auto& s : p.steps) if (s.kind == Step::play && ! isPositiveAndBelow (s.note + semitones, kNotes) && std::abs (s.octave + semitones) > 1) return;      // it does not fit
-        for (auto& s : p.steps) if (s.kind == Step::play) { int n = s.note + semitones; if (n < 0) { n += 12; --s.octave; } else if (n > 12) { n -= 12; ++s.octave; } s.note = (int8) n; }
+        auto q = p.steps; for (auto& s : q) if (s.kind == Step::play)
+        {
+            int n = s.note + semitones, o = s.octave; if (n < 0) { n += 12; --o; } else if (n > 12) { n -= 12; ++o; }
+            if (std::abs (o) > 1) return;      // it does not fit
+            s.note = (int8) n; s.octave = (int8) o;
+        }
+        p.steps = q;
     });
 }
 void StepEditor::reverse()       // the notes in the opposite order, each as long as it was
@@ -79,10 +84,30 @@ void StepEditor::paste() { if (hasCopy) change ([this] (Pattern& p) { p = board;
 void StepEditor::clear() { change ([] (Pattern& p) { p.steps = {}; }); }
 void StepEditor::twice() { if (shown.length <= acid::kSteps / 2) change ([] (Pattern& p) { for (int i = 0; i < p.length; ++i) p.steps[(size_t) (i + p.length)] = p.steps[(size_t) i]; p.length *= 2; }); }
 void StepEditor::setLength (int n) { if (n != shown.length) change ([n] (Pattern& p) { p.length = jlimit (1, acid::kSteps, n); }); }
+
+// ------------------------------------------------------------------ writing from the keys
+void StepEditor::setWriting (bool w) { if (w == isWriting()) return; cursor = w ? 0 : -1; written = false; repaint(); }
+void StepEditor::go (int by) { if (cursor < 0) return; cursor = (cursor + by + shown.length) % shown.length; written = false; repaint(); }
+void StepEditor::nextPlace() { cursor = (cursor + (written ? 1 : 0)) % shown.length; written = true; repaint(); }
+Step StepEditor::atCursor() const { const int o = cursor < 0 || cursor >= shown.length ? -1 : owner (shown, cursor); return o < 0 ? Step() : shown.steps[(size_t) o]; }
+bool StepEditor::slides() const { const int o = cursor < 0 || cursor >= shown.length ? -1 : owner (shown, cursor); return o >= 0 && shown.steps[(size_t) endOf (shown, o) - 1].slide; }
+void StepEditor::sound() const { const auto s = atCursor(); if (s.kind == Step::play) proc.audition (s.pitch(), s.accent); }
+void StepEditor::key (int note)
+{
+    if (cursor < 0) return; nextPlace();
+    change ([this, note] (Pattern& p) { const auto was = p.steps[(size_t) cursor]; put (p, cursor, note); if (was.kind == Step::play) { auto& s = p.steps[(size_t) cursor]; s = was; s.note = (int8) note; } }); sound();      // over another one: only its pitch
+}
+void StepEditor::tie() { if (cursor < 0) return; nextPlace(); if (cursor > 0 && owner (shown, cursor - 1) >= 0) change ([this] (Pattern& p) { auto& before = p.steps[(size_t) cursor - 1]; auto& s = p.steps[(size_t) cursor]; s = {}; s.kind = Step::tie; s.slide = before.slide; before.slide = false; }); }
+void StepEditor::rest() { if (cursor < 0) return; nextPlace(); change ([this] (Pattern& p) { put (p, cursor, 0); p.steps[(size_t) cursor] = {}; }); }
+void StepEditor::octaveBy (int d) { if (atCursor().kind != Step::play) return; change ([this, d] (Pattern& p) { auto& o = p.steps[(size_t) owner (p, cursor)].octave; o = (int8) jlimit (-1, 1, o + d); }); sound(); }
+void StepEditor::flipAccent() { if (atCursor().kind != Step::play) return; change ([this] (Pattern& p) { auto& s = p.steps[(size_t) owner (p, cursor)]; s.accent = ! s.accent; }); sound(); }
+void StepEditor::flipSlide() { if (atCursor().kind != Step::play) return; change ([this] (Pattern& p) { auto& s = p.steps[(size_t) endOf (p, owner (p, cursor)) - 1]; s.slide = ! s.slide; }); }
+
 void StepEditor::refresh()
 {
     const int i = proc.chosen(), v = proc.bankVersion.load(), now = proc.running.load() && proc.nowPattern.load() == i ? proc.nowStep.load() : -1;
     if (i != shownIndex || v != shownVersion) { shownIndex = i; shownVersion = v; shown = proc.pattern (i); repaint(); }
+    if (cursor >= shown.length) { cursor = 0; written = false; repaint(); }
     if (now != playing) { playing = now; repaint(); }
 }
 
@@ -92,6 +117,7 @@ void StepEditor::mouseDown (const MouseEvent& e)
     refresh(); down = at (e.position); drag = none; moved = false; before = shown; if (down.row == outside) return;
     if (e.mods.isPopupMenu()) { if (down.row != ruler) menu (down.step); return; }
     remember();
+    if (cursor >= 0 && down.row != ruler) { cursor = down.step; written = true; repaint(); }
     if (down.row == ruler) { drag = lengths; mouseDrag (e); return; }
     if (down.row != notes) { drag = lanes; lane (down.step); return; }
     const int o = owner (shown, down.step);
@@ -228,6 +254,7 @@ void StepEditor::paint (Graphics& g)
     for (int r = ruler; r <= hits; ++r) { if (r == notes) continue; const auto a = area ((Row) r); g.setColour (over.row == r ? Colours::white : kInk); g.setFont (narrow (10.5f)); g.drawText (lanesNames[r], a.withX (0).withWidth (kLeft - 10.0f), Justification::centredRight); }
     // where it is, bars and beats
     if (playing >= 0) { const auto c = cell (playing, notes); g.setColour (kPink.withAlpha (0.20f)); g.fillRect (c.withTop (0).withBottom (area (hits).getBottom())); g.setColour (kPink); g.drawRoundedRectangle (c.withTop (area (octave).getY() - 1.0f).withBottom (area (hits).getBottom()), 3.0f, 1.4f); }
+    if (cursor >= 0) { g.setColour (Colour (0xffffe63a)); g.drawRoundedRectangle (cell (cursor, notes).withTop (area (ruler).getY()).withBottom (area (hits).getBottom()).reduced (0.8f), 3.0f, 1.8f); }
     for (int i = 0; i <= n; ++i) { const float x = i < n ? cell (i, notes).getX() : all.getRight() - 1.0f; if (x > end + 1) break; g.setColour (Colour (0xff5b3048)); if (i % 4 == 0) g.fillRect (x - 0.5f, area (octave).getY(), 1.2f, area (hits).getBottom() - area (octave).getY()); }
     for (int i = 0; i < n; ++i)
     {
