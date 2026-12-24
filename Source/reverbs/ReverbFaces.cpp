@@ -415,7 +415,7 @@ public:
             const String n (ms[t]); const float w = 10.0f, gap = 4.0f, all = (float) n.length() * (w + gap) - gap;
             for (int i = 0; i < n.length(); ++i) digit (g, { x - 0.5f * all + (float) i * (w + gap), 344.0f, w, 18.0f }, n[i] - '0');
         }
-        const auto c = kGlow.withAlpha (shining ? 0.55f : 0.08f); g.setColour (c); g.fillRect (at (0) - 40.0f, foot, at (5) - at (0) + 64.0f, 1.2f);
+        const auto c = kGlow.withAlpha (shining ? 0.45f : 0.08f); g.setColour (c); g.fillRect (at (0) - 40.0f, foot, at (5) - at (0) + 64.0f, 1.2f);
         for (int t = 0; t < kTaps; ++t) g.fillRect (at (t) - 0.6f, foot, 1.2f, 7.0f);
         g.setFont (ui::Fonts::get().interBold (11.0f)); g.drawText ("ms", Rectangle<float> (758, 346, 30, 16), Justification::centred);
     }
@@ -426,7 +426,7 @@ private:
     static void lit (Graphics& g, Rectangle<float> r, bool on, bool hot)
     {
         const auto c = hot ? kHot : kGlow; if (on) { g.setColour (c.withAlpha (0.10f)); g.fillRoundedRectangle (r.expanded (4.0f), 4.0f); g.setColour (c.withAlpha (0.16f)); g.fillRoundedRectangle (r.expanded (1.8f), 2.5f); }
-        g.setColour (c.withAlpha (on ? 0.95f : 0.07f)); g.fillRoundedRectangle (r, 1.0f);
+        g.setColour (c.withAlpha (on ? 0.78f : 0.07f)); g.fillRoundedRectangle (r, 1.0f);
     }
     void digit (Graphics& g, Rectangle<float> r, int n) const
     {
@@ -435,7 +435,7 @@ private:
         for (int k = 0; k < 7; ++k)
         {
             auto a = p[ends[k][0]], b = p[ends[k][1]]; const auto d = (b - a) / a.getDistanceFrom (b); a += d * 1.5f; b -= d * 1.5f; auto put = [&] (Point<float> q) { return Point<float> (r.getX() + q.x + s * (2 * h - q.y), r.getY() + q.y); };
-            const Line<float> l (put (a), put (b)); const bool yes = shining && (on[n] >> k & 1); if (yes) { g.setColour (kGlow.withAlpha (0.14f)); g.drawLine (l, t + 4.0f); } g.setColour (kGlow.withAlpha (yes ? 0.95f : 0.05f)); g.drawLine (l, t);
+            const Line<float> l (put (a), put (b)); const bool yes = shining && (on[n] >> k & 1); if (yes) { g.setColour (kGlow.withAlpha (0.14f)); g.drawLine (l, t + 4.0f); } g.setColour (kGlow.withAlpha (yes ? 0.78f : 0.05f)); g.drawLine (l, t);
         }
     }
     bool read()
