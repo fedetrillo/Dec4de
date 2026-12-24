@@ -18,6 +18,7 @@
 #include "../dsp/SurfReverb.h"
 #include "../dsp/SuproSprings.h"
 #include "../dsp/PioneerSprings.h"
+#include "../dsp/TailReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -36,6 +37,7 @@ enum Model
     jolt,
     rainbow,
     fan,
+    lizard,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -51,6 +53,7 @@ inline const juce::StringArray& modelNames()
         "CH1SP4",
         "4RC0 1R1S",
         "4B4N1C0",
+        "L4G4RT1J4",
     };
     return n;
 }
@@ -67,6 +70,7 @@ inline const juce::StringArray& modelNotes()
         "two valves of 1961 in grey cloth, and a pedal that lets the tail ring",
         "a hi-fi reverb in walnut, with a rainbow and a spring for each side",
         "a walnut box from Japan with a fan of light",
+        "two echo chips, one knob, and a tail that goes on after you cut it",
     };
     return n;
 }
@@ -85,11 +89,13 @@ inline Kind kindOf (int m)
         Kind::valves,
         Kind::valves,
         Kind::transistors,
+        Kind::digital,
     };
     return k[m];
 }
 inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
+inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -128,7 +134,7 @@ public:
     virtual void process (float* left, float* right, int n, const Common&) = 0;      // in place, n up to kChunk; +-1 = full scale
     virtual int latency() const = 0;
     virtual void kick (double /*strength*/) {}
-    virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1
+    virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1; without coils, how loud the tail is, 0..1
 };
 
 // a circuit with a spring tank at twice the sample rate, once or, in stereo, twice
@@ -323,6 +329,34 @@ protected:
     void stretch (decade::PioneerSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, 0.85 * other); }      // a shorter tank than the others'
 private:
     std::atomic<float> *time, *mode, *two;
+// two echo chips; no springs, so it shares only PRE-DELAY, DECAY and the outputs
+class LizardMachine : public Machine
+{
+public:
+    explicit LizardMachine (State& s) { mix.bind (s, "lt_mix"); size.bind (s, "lt_size"); tone.bind (s, "lt_tone"); wobble.bind (s, "lt_wobble"); foot = s.getRawParameterValue ("lt_foot"); }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        os->initProcessing ((size_t) kChunk); unit[1].twin(); for (auto& u : unit) { u.set (params (c)); u.prepare (fs * (double) os->getOversamplingFactor()); }
+    }
+    void reset (const Common& c) override { os->reset(); for (auto& u : unit) { u.set (params (c)); u.reset(); } }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) unit[k].set (params (c));
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i) { a[i] = (float) (2.0 * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (2.0 * unit[1].process (0.5 * b[i])) : a[i]; }      // 0 dBFS = 0.5 V
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, unit[0].tail() / 0.12))); }      // the last 40 dB
+private:
+    decade::TailReverb::Params params (const Common& c) const
+    {
+        return { mix.want(), c.original, size.want(), c.decay, tone.want(), wobble.want(), c.preDelay, foot->load() > 0.5f && c.send > 0.5 };
+    }
+    Glide mix, size, tone, wobble; std::atomic<float>* foot; decade::TailReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
 };
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
@@ -338,6 +372,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<JoltMachine> (s),
         std::make_unique<RainbowMachine> (s),
         std::make_unique<FanMachine> (s),
+        std::make_unique<LizardMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

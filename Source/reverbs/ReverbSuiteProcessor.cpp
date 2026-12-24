@@ -26,6 +26,7 @@ namespace
             { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
             { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
+            { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
         };
         return v[model];
     }
@@ -102,6 +103,12 @@ namespace
                 { "Hi-Fi Salon",      fan, 0.5f, { {"pi_time",7.5f},{"dry",CLEAN},{"predelay",28},{"highcut",6500} } },
                 { "Open Fan",         fan, -3, { {"pi_time",9},{"tension",3},{"decay",8},{"predelay",15},{"width",1.6f} } },
                 { "Tape Return",      fan, -2.5f, { {"pi_time",10},{"dry",OFF} } },
+                { "Siesta",           lizard, 0, {} },
+                { "White Wall",       lizard, 0, { {"lt_mix",8.5f},{"lt_size",1.5f},{"lt_tone",7},{"decay",4} } },
+                { "Hot Stones",       lizard, 0, { {"lt_mix",10},{"lt_tone",2.5f},{"decay",7},{"predelay",15} } },
+                { "Lizard Tremble",   lizard, 0, { {"lt_mix",9},{"lt_tone",7},{"lt_wobble",6},{"decay",7},{"width",1.3f} } },
+                { "Dry Well",         lizard, 0, { {"lt_mix",9},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
+                { "Only The Tail",    lizard, 0, { {"lt_mix",10},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -130,6 +137,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ri_time", "1R1S Reverberation Time", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_mode", 1 }, "1R1S Reverberation", StringArray { "On", "Off", "Record" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
     knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
+    knob ("lt_mix", "L4G4RT1J4 Mix", 8); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
