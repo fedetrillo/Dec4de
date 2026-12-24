@@ -32,7 +32,7 @@ void SpringWindow::paint (Graphics& g)
 BoxFace::BoxFace (ReverbSuiteProcessor& p, const char* picture, Rectangle<int> box) : ReverbFace (p), part (box), panel (reverbPicture (picture).getClippedImage (box * 2).createCopy().convertedToFormat (Image::ARGB))
 {
     setSize (box.getWidth(), box.getHeight());
-    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
+    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; if (box.getWidth() >= kStageW) return; constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
     for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
         if (const float in = (float) jmin (x, w - 1 - x, h - 1 - y) / fade; in < 1.0f) bits.setPixelColour (x, y, bits.getPixelColour (x, y).withMultipliedAlpha (in));
 }
@@ -121,17 +121,58 @@ private:
     SpringWindow springs;
 };
 
+class FaroFace : public BoxFace
+{
+public:
+    explicit FaroFace (ReverbSuiteProcessor& p) : BoxFace (p, "far_panel_jpg", { 0, 0, 420, 700 })
+    {
+        struct { const char *id, *tip; } k[] { { "fa_volume", "Volume: at the way out, after everything else" }, { "fa_bass", "Bass" }, { "fa_treble", "Treble" }, { "fa_reverb", "Reverb: how much of the springs joins the straight sound" } };
+        for (int i = 0; i < 4; ++i) knob (k[i].id, "far_knob_jpg", 84.0f + 84.0f * (float) i, 460, 70, k[i].tip);
+        lamp ("far_locked_jpg", { 64, 252, 74, 96 }, [this] { return on ("fa_lock"); }); lamp ("far_on_jpg", { 142, 534, 36, 52 }, [this] { return on ("power"); }); lamp ("far_led_jpg", { 122, 618, 48, 48 }, [this] { return on ("power"); });
+        press ({ 62, 240, 86, 118 }, "Locked: the lever that holds the springs still to carry the box. No reverb", [this] { toggle ("fa_lock"); });
+        press ({ 140, 530, 40, 60 }, "Off: the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+};
+
+class NeptuneFace : public BoxFace
+{
+public:
+    explicit NeptuneFace (ReverbSuiteProcessor& p) : BoxFace (p, "nep_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("ne_reverb", "nep_knob_jpg", 212, 298, 84, "Reverberation: 0 is only the straight sound, 10 only the springs. There is plenty from 1 on, as in the original");
+        lamp ("nep_strong_jpg", { 0, 190, 136, 178 }, [this] { return on ("ne_strong"); }); lamp ("nep_power_on_jpg", { 572, 260, 96, 84 }, [this] { return on ("power"); });
+        lamp ("nep_led_on_jpg", { 412, 250, 52, 52 }, [this] { return on ("power"); }); lamp ("nep_wet_on_jpg", { 334, 590, 32, 32 }, [this] { return on ("ne_foot"); });
+        press ({ 290, 540, 120, 150 }, "Foot switch: silences the springs, as the original's own", [this] { toggle ("ne_foot"); });
+        press ({ 50, 195, 90, 150 }, "Which jack you are plugged into: NORMAL, or STRONG for hot signals, which stays cleaner", [this] { toggle ("ne_strong"); });
+        press ({ 572, 260, 96, 84 }, "Mains: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+    }
+};
+
+class BreakerFace : public BoxFace
+{
+public:
+    explicit BreakerFace (ReverbSuiteProcessor& p) : BoxFace (p, "surf_panel_jpg", { 0, 0, 700, 700 })
+    {
+        knob ("fu_dwell", "surf_knob_dwell_jpg", 386, 98, 58, "Dwell: how hard the springs are driven");
+        knob ("fu_mixer", "surf_knob_mixer_jpg", 482, 98, 58, "Mixer: from the straight sound to the springs. At 10 the straight sound is still there, duller: the original is like that. DRY OFF takes it away");
+        knob ("fu_tone", "surf_knob_tone_jpg", 578, 98, 58, "Tone of the springs");
+        lamp ("surf_led_on_jpg", { 72, 72, 52, 52 }, [this] { return on ("power"); }); lamp ("surf_reverb_on_jpg", { 388, 598, 32, 32 }, [this] { return on ("fu_reverb"); });
+        press ({ 424, 574, 80, 80 }, "Reverb: silences the springs, as the original's own cut-off pedal", [this] { toggle ("fu_reverb"); });
+        press ({ 196, 574, 80, 80 }, kFootTip, [this] { toggle ("power"); });
+    }
+};
+
 class FanFace : public BoxFace
 {
 public:
-    explicit FanFace (ReverbSuiteProcessor& p) : BoxFace (p, "fan_panel_jpg", { 0, 172, 700, 360 }), film (reverbPicture ("fan_film_jpg"))
+    explicit FanFace (ReverbSuiteProcessor& p) : BoxFace (p, "fan_panel_jpg", { 0, 0, 1320, 540 }), film (reverbPicture ("fan_film_jpg"))
     {
-        knob ("pi_time", "fan_knob_jpg", 352, 439, 78, "Time: how loud the springs are, which is what the original's knob does. The fan of light opens with it. DECAY makes them longer");
-        lamp ("fan_on_jpg", { 66, 401, 76, 76 }, [this] { return on ("power"); }); lamp ("fan_mode_jpg", { 430, 401, 76, 76 }, [this] { return on ("pi_mode"); });
-        lamp ("fan_two_jpg", { 552, 401, 76, 76 }, [this] { return on ("pi_two"); }); lamp ("fan_led_jpg", { 92, 272, 26, 26 }, [this] { return on ("power"); });
-        press ({ 66, 392, 76, 80 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
-        press ({ 430, 392, 76, 80 }, "Mode: off silences the springs and puts out the fan", [this] { toggle ("pi_mode"); });
-        press ({ 552, 392, 76, 80 }, "Springs: ONE tank for both sides, as the original, or TWO, one for each", [this] { toggle ("pi_two"); });
+        knob ("pi_time", "fan_knob_jpg", 615, 413, 124, "Time: how loud the springs are, which is what the original's knob does. The fan of light opens with it. DECAY makes them longer");
+        lamp ("fan_on_jpg", { 138, 361, 104, 104 }, [this] { return on ("power"); }); lamp ("fan_mode_jpg", { 783, 361, 104, 104 }, [this] { return on ("pi_mode"); });
+        lamp ("fan_two_jpg", { 1028, 361, 104, 104 }, [this] { return on ("pi_two"); }); lamp ("fan_led_jpg", { 163, 144, 34, 34 }, [this] { return on ("power"); });
+        press ({ 134, 330, 112, 130 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        press ({ 779, 330, 112, 130 }, "Mode: off silences the springs and puts out the fan", [this] { toggle ("pi_mode"); });
+        press ({ 1024, 330, 112, 130 }, "Springs: ONE tank for both sides, as the original, or TWO, one for each", [this] { toggle ("pi_two"); });
         shown = frame();
     }
     void tick() override { BoxFace::tick(); if (const int f = frame(); f != shown) { shown = f; repaint (window); } }
@@ -142,7 +183,7 @@ public:
 private:
     static constexpr int kOut = 33;                      // 33 openings of the fan, and the window with its lamps out
     int frame() const { return on ("power") && on ("pi_mode") ? roundToInt (value ("pi_time") * 0.1f * (float) (kOut - 1)) : kOut; }
-    const Image film; const Rectangle<int> window { 229, 251 - 172, 226, 68 }; int shown = 0;
+    const Image film; const Rectangle<int> window { 411, 103, 408, 116 }; int shown = 0;
 };
 }
 
@@ -153,6 +194,9 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::surf:     return std::make_unique<SurfFace> (p);
         case reverbs::suitcase: return std::make_unique<SuitcaseFace> (p);
         case reverbs::kicker:   return std::make_unique<KickerFace> (p);
+        case reverbs::faro:     return std::make_unique<FaroFace> (p);
+        case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
+        case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
         case reverbs::fan:      return std::make_unique<FanFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }

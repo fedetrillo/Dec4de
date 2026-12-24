@@ -39,7 +39,7 @@ public:
     void reset()
     {
         drive.toRest (rest); tank.reset(); for (auto* f : { &inHp, &dryHp, &backHp, &potHp }) f->reset(); fold.reset();
-        core = amps = y0 = y1 = wet = guest = 0.0; count = 0; tick = 0; p = want; shut = p.off ? 0.0 : 1.0; joined = p.one ? 1.0 : 0.0; tune();
+        core = still; amps = y0 = y1 = wet = guest = 0.0; count = 0; tick = 0; p = want; shut = p.off ? 0.0 : 1.0; joined = p.one ? 1.0 : 0.0; tune();
     }
     void set (const Params& np) { want = np; }                  // every chunk; the pot glides by itself
     void share (PioneerSprings* first) { host = first; }        // the right channel leans on the left one's springs; the left has to be processed first
@@ -65,7 +65,7 @@ public:
 
 private:
     static constexpr double kFollow = 0.985, kDry = 10e3 / 5.72e3, kWet = 10e3 / 622.0, kSense = 0.01;      // 5k6 and what is left of the emitter; 680 // 5k6 and the emitter
-    static constexpr double kL = 1.25e-3, kR = 0.8, kCore = 0.3, kLoss = 0.05, kZin = 21e3;                 // kZin: 390k // 27k // the base
+    static constexpr double kL = 1.25e-3, kR = 0.8, kCore = 0.3, kLoss = 0.025, kZin = 21e3;                 // kZin: 390k // 27k // the base
     static double stop (double v, double down, double up)       // straight until three quarters of the way
     {
         const double lim = v < 0 ? down : up, a = std::abs (v), k = 0.75 * lim; return a < k ? v : std::copysign (k + 0.25 * lim * std::tanh ((a - k) / (0.25 * lim)), v);
@@ -96,10 +96,10 @@ private:
         k.addNPN ("u", "raw", "eu", 1e-13, 100, 4); k.addPNP ("l", "0", "el", 1e-13, 100, 4); k.addResistor ("eu", "m", 39); k.addResistor ("m", "el", 39);
         k.addCapacitor ("m", "p", 33e-6); k.addResistor ("p", "e", 3.9e3); k.addResistor ("p", "o", 47); k.addCapacitor ("o", "z", 20e-9); k.addResistor ("z", "0", 100);
         k.addResistor ("o", "t", kR); k.addCoupledInductors ({ { "t", "s" } }, { kL }); k.addResistor ("s", "0", kSense);
-        sense = k.node ("s"); k.finalise (fs); k.settle (fs, 6.0); for (int i = 0; i < (int) (0.3 * fs); ++i) k.process (0.0, sense); rest = k.rest();
+        sense = k.node ("s"); k.finalise (fs); k.settle (fs, 6.0); for (int i = 0; i < (int) (0.3 * fs); ++i) k.process (0.0, sense); rest = k.rest(); still = k.nodeVoltage (sense) / kSense;
     }
     CircuitStage drive; CircuitStage::Rest rest; SpringTank tank; Params p, want; PioneerSprings* host = nullptr; bool paired = false; int sense = 0, div = 2, count = 0; unsigned tick = 0;
     OnePole inHp, dryHp, backHp, potHp; Biquad fold;
-    double rate = 96000, fs = 48000, slew = 0.1, cut = 0.01, join = 0.001, core = 0, amps = 0, y0 = 0, y1 = 0, wet = 0, guest = 0, shut = 1, joined = 1, toOut = 1;
+    double rate = 96000, fs = 48000, slew = 0.1, cut = 0.01, join = 0.001, core = 0, amps = 0, still = 0, y0 = 0, y1 = 0, wet = 0, guest = 0, shut = 1, joined = 1, toOut = 1;
 };
 } // namespace decade

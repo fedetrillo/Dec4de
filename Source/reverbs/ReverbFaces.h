@@ -1,6 +1,6 @@
 #pragma once
-// ReverbFaces.h - the fronts of the reverb suite. A machine with springs is a box on the stage, up to 700 x 700 points, between the
-// columns the suite puts beside it; the room takes the whole width. Coordinates of a box are those of its picture (at 2x).
+// ReverbFaces.h - the fronts of the reverb suite. A front takes the whole stage, 1320 x 540 points, over the strip with the
+// suite's own controls (a smaller one is centred, a larger one drawn smaller); the room has no strip. Coordinates of a box are those of its picture (at 2x).
 #include "ReverbSuiteProcessor.h"
 #include "../echomini/EchoWidgets.h"
 #include "../vintageroom/VrBody.h"
@@ -37,6 +37,7 @@ public:
     void paint (juce::Graphics&) override;
     void tick() override;
 protected:
+    static constexpr int kStageW = 1320, kStageH = 540;
     void knob (const char* id, const char* film, float x, float y, float cell, const char* tip);
     void lamp (const char* picture, juce::Rectangle<int> at, std::function<bool()> lit);                       // a piece of the panel as it looks when lit, or thrown
     void press (juce::Rectangle<int> at, const char* tip, std::function<void()> action);                       // a switch, a foot, a pad
