@@ -91,18 +91,21 @@ namespace
                 { "Concert Hall Magic", jolt, 0, { {"sr_intensity",8},{"decay",7},{"predelay",20},{"width",1.3f} } },
                 { "Storm Far Away",   jolt, 0, { {"sr_intensity",10},{"sr_range",0},{"dry",CLEAN},{"decay",9},{"tension",2},{"predelay",60} } },
                 { "Lightning On A Send", jolt, 0, { {"sr_intensity",10},{"sr_range",2},{"dry",OFF} } },
+
                 { "Walnut Sideboard", rainbow, 0, {} },
                 { "End Of The Rainbow", rainbow, -2.5f, { {"ri_time",10} } },
                 { "Sunday Records",   rainbow, 1, { {"ri_time",3},{"decay",3.5f},{"predelay",12} } },
                 { "Dubbing A To B",   rainbow, -1.5f, { {"ri_time",8},{"ri_tape",3} } },
                 { "Dubbing B To A Slowly", rainbow, -2, { {"ri_time",10},{"ri_tape",4},{"tension",2},{"decay",8},{"predelay",60} } },
                 { "Record Button",    rainbow, 0, { {"ri_time",10},{"ri_mode",2} } },
+
                 { "Walnut Box",       fan, 0, {} },
                 { "Listening Room",   fan, 1, { {"pi_time",5},{"decay",3.5f},{"tension",7} } },
                 { "Two And A Half Seconds", fan, -5.5f, { {"pi_time",10},{"decay",7},{"width",1.3f} } },
                 { "Hi-Fi Salon",      fan, 0.5f, { {"pi_time",7.5f},{"dry",CLEAN},{"predelay",28},{"highcut",6500} } },
                 { "Open Fan",         fan, -3, { {"pi_time",9},{"tension",3},{"decay",8},{"predelay",15},{"width",1.6f} } },
                 { "Tape Return",      fan, -2.5f, { {"pi_time",10},{"dry",OFF} } },
+
                 { "Siesta",           lizard, 0, {} },
                 { "White Wall",       lizard, 0, { {"lt_mix",8.5f},{"lt_size",1.5f},{"lt_tone",7},{"decay",4} } },
                 { "Hot Stones",       lizard, 0, { {"lt_mix",10},{"lt_tone",2.5f},{"decay",7},{"predelay",15} } },

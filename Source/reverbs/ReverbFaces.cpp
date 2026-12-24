@@ -229,6 +229,8 @@ private:
     int mode() const { return roundToInt (value ("ri_mode")); }
     bool lit() const { return on ("power") && mode() != 1; }
     RainbowWindow window; StepKnob tape;
+};
+
 class FanFace : public BoxFace
 {
 public:
@@ -251,6 +253,8 @@ private:
     static constexpr int kOut = 33;                      // 33 openings of the fan, and the window with its lamps out
     int frame() const { return on ("power") && on ("pi_mode") ? roundToInt (value ("pi_time") * 0.1f * (float) (kOut - 1)) : kOut; }
     const Image film; const Rectangle<int> window { 411, 103, 408, 116 }; int shown = 0;
+};
+
 // what comes out of the chips runs down the lizard's tail, from the footswitch to the tip
 class LizardFace : public BoxFace
 {

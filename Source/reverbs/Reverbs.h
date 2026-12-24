@@ -89,6 +89,7 @@ inline Kind kindOf (int m)
         Kind::valves,
         Kind::valves,
         Kind::transistors,
+        Kind::transistors,
         Kind::digital,
     };
     return k[m];
@@ -278,6 +279,8 @@ protected:
     double kickWeight() const override { return 480.0; }
 private:
     std::atomic<float> *intensity, *range, *reverb;
+};
+
 // stereo as it was built: the straight sound of each side apart, one tank, and a spring for each side
 class RainbowMachine : public Machine
 {
@@ -317,6 +320,8 @@ private:
     }
     decade::RainbowSprings unit; std::atomic<float> *time, *mode, *tape; double straight = 0.0, turn = 0.01;
     std::unique_ptr<juce::dsp::Oversampling<float>> os;
+};
+
 class FanMachine : public SpringMachine<decade::PioneerSprings>
 {
 public:
@@ -329,6 +334,8 @@ protected:
     void stretch (decade::PioneerSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, 0.85 * other); }      // a shorter tank than the others'
 private:
     std::atomic<float> *time, *mode, *two;
+};
+
 // two echo chips; no springs, so it shares only PRE-DELAY, DECAY and the outputs
 class LizardMachine : public Machine
 {
