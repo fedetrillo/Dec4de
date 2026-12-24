@@ -596,6 +596,10 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/pedals/spring_1976.jpg
     Resources/pedals/spring_kill.jpg
     Resources/pedals/spring_window.jpg
+    Resources/reverbs/liz_panel.jpg
+    Resources/reverbs/liz_knob.jpg
+    Resources/reverbs/liz_eye_on.jpg
+    Resources/reverbs/liz_tail_on.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg

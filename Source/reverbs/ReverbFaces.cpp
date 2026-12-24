@@ -161,6 +161,51 @@ public:
         press ({ 196, 574, 80, 80 }, kFootTip, [this] { toggle ("power"); });
     }
 };
+
+// what comes out of the chips runs down the lizard's tail, from the footswitch to the tip
+class LizardFace : public BoxFace
+{
+public:
+    explicit LizardFace (ReverbSuiteProcessor& p) : BoxFace (p, "liz_panel_jpg", { 0, 0, kStageW, kStageH })
+    {
+        knob ("lt_mix", "liz_knob_jpg", 1166, 168, 112, "Mix: how much of the two echo chips joins the straight sound, which is always at full. The original has no other knob");
+        lamp ("liz_eye_on_jpg", { 948, 200, 66, 80 }, [this] { return on ("lt_foot"); });
+        press ({ 624, 312, 80, 80 }, "Step on the tail: nothing more goes into the reverb, and what is inside rings out", [this] { toggle ("lt_foot"); });
+        const auto lit = reverbPicture ("liz_tail_on_jpg").convertedToFormat (Image::ARGB); const int w = lit.getWidth(), h = lit.getHeight(); if (w == 0) return;
+        // the line of the tail, as in the picture, and which piece of it each point is nearest to: neighbours melt into each other
+        static const float line[][3] { { 664, 352, 31 }, { 600, 394, 30 }, { 555, 408, 29 }, { 510, 414, 28 }, { 463, 404, 27 }, { 418, 384, 26 }, { 373, 356, 25 }, { 330, 330, 23 }, { 284, 315, 22 }, { 238, 312, 20 }, { 192, 322, 18 }, { 150, 346, 16.5f }, { 118, 376, 15 }, { 104, 412, 13 }, { 112, 448, 11 }, { 136, 474, 9.5f }, { 168, 482, 8 }, { 194, 470, 6.5f }, { 210, 436, 4 } };
+        constexpr int kLine = (int) std::size (line);
+        for (auto& q : pieces) q = Image (Image::ARGB, w / 2, h / 2, true);
+        std::vector<std::unique_ptr<Image::BitmapData>> to; for (auto& q : pieces) to.push_back (std::make_unique<Image::BitmapData> (q, Image::BitmapData::readWrite));
+        const auto small = lit.rescaled (w / 2, h / 2, Graphics::highResamplingQuality); const Image::BitmapData from (small, Image::BitmapData::readOnly);
+        for (int y = 0; y < h / 2; ++y) for (int x = 0; x < w / 2; ++x)
+        {
+            const Point<float> at ((float) (x + kTail.getX()) + 0.5f, (float) (y + kTail.getY()) + 0.5f); float best = 1.0e9f, place = 0.0f;
+            for (int i = 0; i + 1 < kLine; ++i)
+            {
+                const Point<float> a (line[i][0], line[i][1]), d = Point<float> (line[i + 1][0], line[i + 1][1]) - a; const float t = jlimit (0.0f, 1.0f, (at - a).getDotProduct (d) / d.getDotProduct (d));
+                if (const float off = at.getDistanceFrom (a + d * t) - (line[i][2] + t * (line[i + 1][2] - line[i][2])); off < best) { best = off; place = ((float) i + t) / (float) (kLine - 1); }
+            }
+            const float in = jlimit (0.0f, 1.0f, 1.0f - (best - 1.0f) / 12.0f); if (in <= 0.0f || at.getDistanceFrom ({ 664, 352 }) < 41.0f) continue;      // the glow on the wall fades within a dozen points
+            const float f = place * (float) (kPieces - 1); const int k = jlimit (0, kPieces - 2, (int) f); const float r = f - (float) k; const auto c = from.getPixelColour (x, y);
+            to[(size_t) k]->setPixelColour (x, y, c.withAlpha (in * (1.0f - r))); to[(size_t) k + 1]->setPixelColour (x, y, c.withAlpha (in * r));
+        }
+    }
+    void tick() override
+    {
+        BoxFace::tick(); for (int i = kPieces - 1; i > 0; --i) level[i] = level[i - 1];
+        level[0] = jmax (proc.swing.load(), level[0] * 0.8f); bool moved = false; for (int i = 0; i < kPieces; ++i) if (std::abs (level[i] - drawn[i]) > 0.01f) moved = true;
+        if (moved) { for (int i = 0; i < kPieces; ++i) drawn[i] = level[i]; repaint (kTail); }
+    }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g);
+        for (int i = 0; i < kPieces; ++i) if (drawn[i] > 0.01f && pieces[i].isValid()) { g.setOpacity (drawn[i]); g.drawImage (pieces[i], kTail.toFloat()); }
+    }
+private:
+    static constexpr int kPieces = 12; inline static const Rectangle<int> kTail { 70, 270, 600, 240 };
+    Image pieces[kPieces]; float level[kPieces] {}, drawn[kPieces] {};
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -173,6 +218,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::faro:     return std::make_unique<FaroFace> (p);
         case reverbs::neptune:  return std::make_unique<NeptuneFace> (p);
         case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
+        case reverbs::lizard:   return std::make_unique<LizardFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }

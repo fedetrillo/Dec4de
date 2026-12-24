@@ -32,7 +32,7 @@ private:
     ReverbSuiteProcessor& proc;
     DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 700 };
-    MiniKnob inKnob, outKnob, lowCut, highCut;
+    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble;
     juce::ToggleButton limitToggle, powerToggle, sendToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
@@ -44,7 +44,7 @@ private:
     MiniKnob preDelay, tension, decay, kickAmt, width;
     EmSegmented dry, outMode;
     SpringWindow springs;
-    juce::Rectangle<int> topBar, row, stage, inMeter, outMeter, grRect, cSprings, cKick, cDry, cOut;
+    juce::Rectangle<int> topBar, row, stage, inMeter, outMeter, grRect, cSprings, cKick, cTail, cDry, cOut;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;

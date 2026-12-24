@@ -23,6 +23,7 @@ namespace
             { {"fa_volume",7},{"fa_bass",5},{"fa_treble",6},{"fa_reverb",7},{"fa_lock",0} },
             { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
             { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
+            { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
         };
         return v[model];
     }
@@ -80,6 +81,13 @@ namespace
                 { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
                 { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
                 { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} } },
+
+                { "Siesta",           lizard, 0, {} },
+                { "White Wall",       lizard, 0, { {"lt_mix",8.5f},{"lt_size",1.5f},{"lt_tone",7},{"decay",4} } },
+                { "Hot Stones",       lizard, 0, { {"lt_mix",10},{"lt_tone",2.5f},{"decay",7},{"predelay",15} } },
+                { "Lizard Tremble",   lizard, 0, { {"lt_mix",9},{"lt_tone",7},{"lt_wobble",6},{"decay",7},{"width",1.3f} } },
+                { "Dry Well",         lizard, 0, { {"lt_mix",9},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
+                { "Only The Tail",    lizard, 0, { {"lt_mix",10},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -104,6 +112,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("fa_volume", "F4R0 Volume", 7); knob ("fa_bass", "F4R0 Bass", 5); knob ("fa_treble", "F4R0 Treble", 6); knob ("fa_reverb", "F4R0 Reverb", 7); onoff ("fa_lock", "F4R0 Springs Locked", false);
     knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
     knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
+    knob ("lt_mix", "L4G4RT1J4 Mix", 8); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
