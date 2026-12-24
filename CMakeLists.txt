@@ -626,8 +626,21 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/slam_knob_right.jpg
     Resources/reverbs/slam_hot.jpg
     Resources/reverbs/slam_power_on.jpg
+    Resources/reverbs/sheet_panel.jpg
+    Resources/reverbs/sheet_knob.jpg
+    Resources/reverbs/sheet_small.jpg
+    Resources/reverbs/sheet_bass.jpg
+    Resources/reverbs/sheet_comp_on.jpg
+    Resources/reverbs/sheet_power_on.jpg
+    Resources/reverbs/sheet_led_on.jpg
     Resources/reverbs/slam_gate_on.jpg
     Resources/reverbs/slam_open.jpg
+    Resources/reverbs/aby_panel.jpg
+    Resources/reverbs/aby_knob.jpg
+    Resources/reverbs/aby_lit.jpg
+    Resources/reverbs/aby_fall.jpg
+    Resources/reverbs/aby_on.jpg
+    Resources/reverbs/aby_endless.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg

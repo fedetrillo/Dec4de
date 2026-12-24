@@ -125,7 +125,7 @@ void RoomView::paintPaths (Graphics& g, const Lens& lens, const std::vector<Poin
     g.setColour (kAmber.withAlpha (0.92f)); for (auto& m : mics) g.drawLine ({ from, m }, 1.7f);
 
     // how far, on the floor in front of them
-    const float near = jmin (depths.back() + 0.25f, now.Ly - 0.1f); const auto a = lens.at (sx, near, 0), b = lens.at (now.mx, near, 0); const float y = jmin (a.y + 6.0f, (float) getHeight() - 16.0f);
+    const float near = depths.back(); const auto a = lens.at (sx, near, 0), b = lens.at (now.mx, near, 0); const float y = jmin (a.y + 6.0f, (float) getHeight() - 16.0f);
     g.drawLine (a.x, y, b.x, y, 1.2f); for (float x : { a.x, b.x }) g.drawLine (x, y - 4.0f, x, y + 4.0f, 1.2f);
     const auto tag = Rectangle<float> (46.0f, 18.0f).withCentre ({ b.x - a.x > 60.0f ? 0.5f * (a.x + b.x) : a.x - 30.0f, y });
     g.setColour (Colour (0xe0180e08)); g.fillRoundedRectangle (tag, 4.0f); g.setColour (kAmber); g.setFont (bold (13.0f)); g.drawText (metres (now.mx - now.sx) + " m", tag, Justification::centred);

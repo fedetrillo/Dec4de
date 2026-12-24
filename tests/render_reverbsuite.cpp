@@ -1,5 +1,5 @@
 // Offline render (ZURR4 R3V3RB): a take through every preset, checks and pictures of the window.
-// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only, all of them, or with MACHINE=<n> those of one and with MACHINE=-1 what is common, to run them side by side
+// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one (FALL=1: 4B1SM0 falls at the end)   CHECK=1 for the checks only, all of them, or with MACHINE=<n> those of one and with MACHINE=-1 what is common, to run them side by side
 #include "../Source/reverbs/ReverbSuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
@@ -71,9 +71,16 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_well.png"), on (well)); shot (dir.getChildFile ("gui_well_off.png"), [&] (Proc& p) { on (well) (p); setP (p, "power", 0); setP (p, "we_delay", 0); });
         shot (dir.getChildFile ("gui_lizard.png"), on (lizard));
         for (int i = 0; i < 8; ++i) shot (dir.getChildFile ("gui_cathedral_" + juce::String (i + 1) + ".png"), [&] (Proc& p) { on (cathedral) (p); if (i) { setP (p, "ca_prog", (float) i); setP (p, "ca_a", 5); setP (p, "ca_b", 5); setP (p, "ca_c", 5); } });
+        for (int f = 0; f < 2; ++f)
+        {   // while it rings, and while it falls
+            Proc p; start (p); p.setCurrentProgram (firstOf (p, abyss)); if (f) { setP (p, "bk_fall", 1); setP (p, "bk_endless", 1); setP (p, "bk_decay", 7); } ReverbSuiteView v (p); run (p, noise (0.3f, 0.8), f ? 90000 : 50000);
+            for (auto* c : v.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 40; ++i) q->tick();
+            picture (dir.getChildFile (f ? "gui_abyss_fall.png" : "gui_abyss.png"), v);
+        }
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, fog)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400); for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 9; ++i) { run (p, Buffer (1, 0), 1600); f->tick(); } picture (dir.getChildFile ("gui_fog.png"), v); } shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, cathedral)); setP (p, "ca_comp", 6); setP (p, "ca_low", 180); setP (p, "ca_high", 7000); run (p, noise (0.5f, 1), 40000); ReverbSuiteView v (p); picture (dir.getChildFile ("gui_cathedral_comp.png"), v); }
         shot (dir.getChildFile ("gui_slam.png"), [&] (Proc& p) { on (slam) (p); p.gateOpen = 1; }); shot (dir.getChildFile ("gui_slam_off.png"), [&] (Proc& p) { on (slam) (p); setP (p, "power", 0); setP (p, "lm_gate", 0); });
+        shot (dir.getChildFile ("gui_sheet.png"), on (sheet)); shot (dir.getChildFile ("gui_sheet_off.png"), [&] (Proc& p) { on (sheet) (p); setP (p, "power", 0); setP (p, "pl_comp", 0); setP (p, "pl_bass", 3); });
         shot (dir.getChildFile ("gui_cathedral_off.png"), [&] (Proc& p) { on (cathedral) (p); setP (p, "power", 0); });
         {   // stepped on, a moment later: the eyes are out and the tail still glows
             Proc p; start (p); p.setCurrentProgram (firstOf (p, lizard)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400, [&] (int s) { if (s > 33000) setP (p, "lt_foot", 0); });
@@ -88,7 +95,7 @@ int main (int argc, char** argv)
         const int total = di.getNumSamples() + (int) (fs * 4); const double end = di.getNumSamples() / fs; Proc names;
         for (int i = one ? atoi (one) : 0; i < (one ? atoi (one) + 1 : names.getNumPrograms()); ++i)
         {
-            Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const auto out = run (p, di, total, {}, &cpu);
+            Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); double cpu = 0; const bool fall = std::getenv ("FALL") != nullptr; const auto out = run (p, di, total, [&] (int s) { if (fall) setP (p, "bk_fall", s > di.getNumSamples() - 48000 && s < total - 72000); }, &cpu);
             printf ("%02d %-20s peak %.3f  rms %.1f dB  output %.1f  finite %d  cpu %.1f%%\n", i, p.getProgramName (i).toRawUTF8(), out.getMagnitude (0, total), dB (out, 0, end), getP (p, "output"), (int) finite (out), cpu);
             save (dir.getChildFile (juce::String (i).paddedLeft ('0', 2) + "_" + p.getProgramName (i).toLowerCase().replaceCharacters (" -/", "___") + ".wav"), out);
         }
@@ -103,6 +110,19 @@ int main (int argc, char** argv)
         {   // POWER off is the input, later
             Proc p; p.setCurrentProgram (firstOf (p, m)); setP (p, "output", 0); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); double err = 0;
             for (int i = 4000; i < 24000; ++i) err = std::max (err, (double) std::abs (y.getSample (0, i) - x.getSample (0, i - p.getLatencySamples()))); expect (err < 1.0e-4, name + "POWER off is the input, error " + juce::String (err, 7));
+        }
+        if (m == room)
+        {   // every control of its front is there and moves its parameter, and nothing else: turned, or pressed on both ends
+            Proc p; start (p); p.setCurrentProgram (firstOf (p, room)); ReverbSuiteView v (p); juce::StringArray reached; bool single = true, drawer = false;
+            juce::StringArray ids; for (auto* id : VrEngine::sectionIds()) ids.add ("vr_" + juce::String (id)); ids.add ("vr_meter");
+            auto moved = [&] (std::function<void()> act) { std::vector<float> was; for (auto& id : ids) was.push_back (getP (p, id.toRawUTF8())); act(); drawer = drawer || (bool) p.apvts.state.getProperty ("advOpen", false); int n = 0; for (int i = 0; i < ids.size(); ++i) if (getP (p, ids[i].toRawUTF8()) != was[(size_t) i]) { reached.addIfNotAlreadyThere (ids[i]); ++n; } single = single && n <= 1; };
+            auto turn = [&] (juce::Slider& s) { for (double at : { 0.9, 0.1 }) moved ([&] { s.setValue (s.proportionOfLengthToValue (at), juce::sendNotificationSync); }); };
+            auto press = [&] (juce::Component& c) { for (float x : { (float) c.getWidth() - 3.0f, 3.0f }) moved ([&] { const auto now = juce::Time::getCurrentTime(); c.mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), { x, 5.0f }, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &c, &c, now, { x, 5.0f }, now, 1, false }); }); };
+            for (auto* f : v.getChildren()) if (dynamic_cast<RoomFace*> (f)) for (auto* c : f->getChildren())
+                if (auto* k = dynamic_cast<EmKnob*> (c)) turn (k->slider); else if (auto* s = dynamic_cast<juce::Slider*> (c)) turn (*s); else if (dynamic_cast<juce::SettableTooltipClient*> (c)) press (*c);
+            for (auto& id : reached) ids.removeString (id);
+            expect (single && ids.joinIntoString (" ") == "vr_modes", name + juce::String (reached.size()) + " parameters on its front, one per control; not on it: " + ids.joinIntoString (" "));
+            expect (drawer, name + "its ADVANCED key opens the drawer");
         }
         for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
         {   // loud, in stereo, at every rate; then it dies away
@@ -210,6 +230,37 @@ int main (int argc, char** argv)
                 expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "all its knobs moving: largest step " + juce::String (steepest (y, 4000, 190000), 4));
             }
         }
+        if (hasModule (m))
+        {
+            auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "dry", 2); setP (p, "bk_mix", 10); }; const auto x = noise (0.2f, 0.5);
+            {   // straight sound: with MIX at 0, or stepped on, it is the input
+                float level[4]; for (int d = 0; d < 4; ++d) { Proc p; fresh (p); setP (p, "dry", d == 2 ? 2.0f : 0.0f); setP (p, "bk_mix", d == 0 ? 0.0f : 5.0f); setP (p, "bk_foot", d == 3 ? 0.0f : 1.0f); setP (p, "predelay", 200); start (p); level[d] = dB (run (p, x, 48000), 0.05, 0.2); }
+                const float in = dB (x, 0.05, 0.2); expect (std::abs (level[0] - in) < 0.5f && std::abs (level[1] - in) < 0.5f && level[2] < in - 30 && std::abs (level[3] - in) < 0.5f, name + "in " + juce::String (in, 1) + ", MIX 0 " + juce::String (level[0], 1) + ", MIX 5 " + juce::String (level[1], 1) + ", DRY OFF " + juce::String (level[2], 1) + ", stepped on " + juce::String (level[3], 1) + " dB");
+            }
+            {
+                float d[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "outmode", k > 0); setP (p, "width", k == 2 ? 0.0f : 1.0f); start (p); d[k] = difference (run (p, x, 72000)); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f && d[2] < 1.0e-5f, name + "left - right: mono " + juce::String (d[0], 6) + ", stereo " + juce::String (d[1], 3) + ", WIDTH 0 " + juce::String (d[2], 6));
+            }
+            {   // when the first echo comes: as the module, with PRE-DELAY, small, large
+                int at[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); setP (p, "predelay", k == 1 ? 100.0f : 0.0f); setP (p, "bk_size", k == 2 ? 0.0f : k == 3 ? 10.0f : 5.0f); start (p); const auto y = run (p, sine (600, 0.8f, 0.01), 14400); const float top = y.getMagnitude (0, 14400); at[k] = 0; while (at[k] < 14399 && std::abs (y.getSample (0, at[k])) < 0.2f * top) ++at[k]; }
+                expect (std::abs (at[0] / 48.0 - 33) < 4 && std::abs (at[1] - at[0] - 4800) < 60 && std::abs (at[2] / 48.0 - 19) < 4 && std::abs (at[3] / 48.0 - 58) < 5, name + "first echo " + juce::String (at[0] / 48.0, 1) + " ms, PRE-DELAY 100 " + juce::String (at[1] / 48.0, 1) + ", SIZE 0 " + juce::String (at[2] / 48.0, 1) + ", SIZE 10 " + juce::String (at[3] / 48.0, 1));
+            }
+            {   // DEEP dies away even with DECAY at the top; ENDLESS sings there, and stays within bounds
+                float tail[3], top = 0; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "bk_decay", k ? 10.0f : 0.0f); setP (p, "bk_endless", k == 2); start (p); const auto y = run (p, noise (0.8f, 0.5), 48000 * 12); tail[k] = dB (y, 11, 12) - dB (y, 0.2, 0.5); top = y.getMagnitude (0, y.getNumSamples()); }
+                expect (tail[0] < -36 && tail[1] < -20 && tail[2] > 0 && top < 4.5f, name + "11 s later: DECAY 0 " + juce::String (tail[0], 1) + ", DEEP 10 " + juce::String (tail[1], 1) + ", ENDLESS 10 " + juce::String (tail[2], 1) + " dB, never over " + juce::String (top, 2));
+            }
+            {   // FALL: a note inside goes down an octave, and comes back; then the tail dies
+                Proc p; fresh (p); setP (p, "bk_damp", 10); start (p); const auto y = run (p, sine (440, 0.3f, 1), 48000 * 16, [&] (int s) { setP (p, "bk_fall", s / fs > 1 && s / fs < 7); });
+                auto hz = [&] (double from, double to) { int n = 0; for (int i = (int) (from * fs); i < (int) (to * fs); ++i) n += (y.getSample (0, i) > 0) != (y.getSample (0, i - 1) > 0); return 0.5 * n / (to - from); }; const double before = hz (0.7, 1), down = hz (6, 7);
+                expect (std::abs (before - 440) < 8 && down < 250 && down > 200 && dB (y, 15, 16) < dB (y, 6, 7) - 30, name + "FALL: " + juce::String (before, 0) + " Hz goes down to " + juce::String (down, 0) + "; " + juce::String (dB (y, 6, 7), 1) + " dB, 8 s after letting go " + juce::String (dB (y, 15, 16), 1));
+            }
+            {   // no clicks
+                Proc c; fresh (c); setP (c, "dry", 0); setP (c, "bk_mix", 5); start (c); const auto v = run (c, sine (110, 0.2f, 3), 144000, [&] (int s) { setP (c, "bk_foot", (float) ((int) (s / fs / 0.3) % 2)); setP (c, "bk_endless", (float) ((int) (s / fs / 0.5) % 2)); }); expect (steepest (v, 4000, 143000) < 0.05f, name + "stepping on it: largest step " + juce::String (steepest (v, 4000, 143000), 3));
+                Proc p; fresh (p); start (p); const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 5 + 5 * (float) std::sin (s / 9000.0); for (auto* id : { "bk_mix", "bk_damp", "bk_decay", "bk_volume", "bk_size", "bk_drift", "bk_lows" }) setP (p, id, a); });
+                expect (finite (y) && steepest (y, 4000, 190000) < 0.12f, name + "moving every knob: largest step " + juce::String (steepest (y, 4000, 190000), 3));
+                Proc q; fresh (q); start (q); const auto z = run (q, Buffer (1, 0), 96000); expect (dB (z, 1, 2) < -56, name + "its hiss alone: " + juce::String (dB (z, 1, 2), 1) + " dB");
+            }
+        }
         if (hasBuckets (m))
         {
             auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); }; const auto x = noise (0.2f, 0.5);
@@ -229,6 +280,47 @@ int main (int argc, char** argv)
                 Proc p; fresh (p); start (p); const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 5 + 5 * (float) std::sin (s / 9000.0); for (auto* id : { "we_reverb", "we_decay", "we_delay", "we_size", "we_tone", "we_drift" }) setP (p, id, a); });
                 expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "all its knobs moving: largest step " + juce::String (steepest (y, 4000, 190000), 4));
                 float h[3]; for (int k = 0; k < 3; ++k) { Proc q; fresh (q); setP (q, "we_hiss", 5.0f * (float) k); start (q); h[k] = dB (run (q, Buffer (1, 0), 96000), 1, 2); } expect (h[0] < -120 && h[1] < -60 && h[2] < -48, name + "hiss at 0 / 5 / 10: " + juce::String (h[0], 1) + " / " + juce::String (h[1], 1) + " / " + juce::String (h[2], 1) + " dB");
+            }
+        }
+        if (hasPlate (m))
+        {
+            auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "predelay", 0); setP (p, "dry", 2); setP (p, "pl_mix", 10); }; const auto x = noise (0.1f, 0.5);
+            {   // straight sound: there or not; before the plate answers
+                float level[2]; for (int d = 0; d < 2; ++d) { Proc p; fresh (p); setP (p, "dry", d ? 2.0f : 0.0f); setP (p, "pl_mix", 5); setP (p, "predelay", 200); start (p); level[d] = dB (run (p, x, 48000), 0.05, 0.15); }
+                expect (level[1] < level[0] - 40.0f, name + "dry on / OFF " + juce::String (level[0], 1) + " / " + juce::String (level[1], 1) + " dB");
+            }
+            {   // mono is mono; WIDTH 0 brings it back
+                float d[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "outmode", k > 0); setP (p, "width", k == 2 ? 0.0f : 1.0f); start (p); d[k] = difference (run (p, x, 72000)); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f && d[2] < 1.0e-5f, name + "left - right: mono " + juce::String (d[0], 6) + ", stereo " + juce::String (d[1], 3) + ", WIDTH 0 " + juce::String (d[2], 6));
+            }
+            {   // PRE-DELAY
+                int at[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "predelay", k * 100.0f); start (p); const auto y = run (p, noise (0.5f, 0.005), 48000); const float top = y.getMagnitude (0, 48000); at[k] = 0; while (at[k] < 47999 && std::abs (y.getSample (0, at[k])) < 0.2f * top) ++at[k]; }
+                expect (std::abs (at[1] - at[0] - 4800) < 60, name + "PRE-DELAY 100 ms: " + juce::String ((at[1] - at[0]) / 48.0, 1));
+            }
+            {   // REVERB TIME is what the meter says, at 500 Hz
+                float t[3]; const float meant[] { 0.9f, 2.08f, 4.8f }; bool ok = true; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "pl_time", 5.0f * (float) k); start (p); auto in = noise (0.3f, 0.6); juce::IIRFilter f; for (int i = 0; i < 4; ++i) { f.setCoefficients (juce::IIRCoefficients::makeBandPass (fs, 500, 3)); f.reset(); f.processSamples (in.getWritePointer (0), in.getNumSamples()); } in.applyGain (6);
+                    const auto y = run (p, in, 48000 * 5); const float span = 0.5f * meant[k]; t[k] = 60.0f * span / (dB (y, 0.7, 0.7 + 0.3 * meant[k]) - dB (y, 0.7 + span, 0.7 + span + 0.3 * meant[k])); ok = ok && std::abs (t[k] / meant[k] - 1) < 0.2f; }
+                expect (ok, name + "TIME 0 / 5 / 10, seconds at 500 Hz: " + juce::String (t[0], 2) + " / " + juce::String (t[1], 2) + " / " + juce::String (t[2], 2));
+            }
+            {   // the bass cut takes off at 100 Hz what is printed on it
+                float l[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); setP (p, "pl_time", 0); setP (p, "pl_comp", 0); setP (p, "pl_bass", (float) k); start (p); l[k] = dB (run (p, sine (100, 0.05f, 3), 144000), 1.5, 3); }
+                expect (std::abs (l[0] - l[1] - 4) < 1.5f && std::abs (l[0] - l[2] - 10) < 1.5f && std::abs (l[0] - l[3] - 16) < 2, name + "BASS CUT at 100 Hz: -" + juce::String (l[0] - l[1], 1) + " / -" + juce::String (l[0] - l[2], 1) + " / -" + juce::String (l[0] - l[3], 1) + " dB");
+            }
+            {   // the compressor leaves the quiet alone and holds the loud
+                float g[2]; for (int k = 0; k < 2; ++k) { float l[2]; for (int c = 0; c < 2; ++c) { Proc p; fresh (p); setP (p, "pl_comp", (float) c); start (p); l[c] = dB (run (p, sine (500, k ? 0.9f : 0.01f, 2), 96000), 1, 2); } g[k] = l[1] - l[0]; }
+                expect (std::abs (g[0]) < 0.3f && g[1] < -2, name + "COMP on something quiet / loud: " + juce::String (g[0], 1) + " / " + juce::String (g[1], 1) + " dB");
+            }
+            {   // two coils: a sound on the left is not the same thing as one on the right; one coil cannot tell
+                float d[2]; for (int two = 0; two < 2; ++two) { Buffer y[2]; for (int side = 0; side < 2; ++side) { Proc p; fresh (p); setP (p, "pl_coils", (float) two); start (p); Buffer in (2, 9600); in.clear(); in.copyFrom (side, 0, x, 0, 0, 9600); y[side] = run (p, in, 24000); } for (int i = 0; i < 24000; ++i) y[0].addSample (0, i, -y[1].getSample (0, i)); d[two] = y[0].getMagnitude (0, 0, 24000); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f, name + "left against right, one coil / two: " + juce::String (d[0], 6) + " / " + juce::String (d[1], 3));
+            }
+            {   // SEND off: it rings out. The knock is heard, and not too much
+                Proc p; fresh (p); start (p); const auto y = run (p, noise (0.3f, 8), 384000, [&] (int s) { if (s / fs > 2.0) setP (p, "send", 0); }); expect (dB (y, 2.1, 2.3) > dB (y, 1, 2) - 14 && dB (y, 7, 8) < dB (y, 1, 2) - 50, name + "SEND off: " + juce::String (dB (y, 1, 2), 1) + ", 0.2 s later " + juce::String (dB (y, 2.1, 2.3), 1) + ", 5 s later " + juce::String (dB (y, 7, 8), 1) + " dB");
+                float k[2]; for (int i = 0; i < 2; ++i) { Proc q; fresh (q); setP (q, "kickamt", i ? 10.0f : 3.0f); start (q); bool done = false; const auto z = run (q, Buffer (1, 0), 48000, [&] (int s) { if (! done && s > 4800) { q.kickNow(); done = true; } }); k[i] = z.getMagnitude (0, 48000); } expect (k[0] > 0.03f && k[1] > k[0] && k[1] < 1.5f, name + "hit softly / hard, peak " + juce::String (k[0], 3) + " / " + juce::String (k[1], 3));
+            }
+            {   // its knobs moving while it plays
+                Proc p; fresh (p); start (p); const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 5 + 5 * (float) std::sin (s / 9000.0); setP (p, "pl_time", a); setP (p, "pl_mix", 10 - a); setP (p, "pl_bass", (float) ((int) (s / fs / 0.4) % 4)); setP (p, "pl_comp", (float) ((int) (s / fs / 0.3) % 2)); setP (p, "pl_coils", (float) ((int) (s / fs / 0.5) % 2)); });
+                expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "all its knobs moving: largest step " + juce::String (steepest (y, 4000, 190000), 4));
             }
         }
         if (! hasSprings (m)) continue;
@@ -263,6 +355,7 @@ int main (int argc, char** argv)
         }
     }
     if (part >= 0) { printf ("%d failures\n", failures); return failures != 0; }
+    expect (modelNames().size() == kModels && modelNotes().size() == kModels, "one name and one note for each machine: " + juce::String (modelNames().size()) + ", " + juce::String (modelNotes().size()));
     {   // P0RT4Z0's gate: what is left of the tail after each HOLD, with both sides cut together, and nothing cut while it plays; what SATURATION adds
         auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
         const auto x = noise (0.2f, 0.5); juce::String d; bool ok = true; const double expected[] { 0.02, 0.173, 1.5 };
@@ -279,7 +372,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < Proc().getNumPrograms(); ++i)
         {
             const auto x = noise (0.2f, 0.4); Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); if (p.getProgramName (i) != "Mono Room Mic" /* one microphone, on purpose; its dry sound is stereo */ && difference (run (p, x, 24000)) < 0.01f) same << p.getProgramName (i) << ", ";
-            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
+            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && q.getProgramName (i) != "Steel On A Send" /* only the plate, whose one coil does the same */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
         }
         expect (same.isEmpty(), "every preset is stereo " + same); expect (spilt.isEmpty(), "left stays on the left " + spilt);
     }
@@ -321,6 +414,7 @@ int main (int argc, char** argv)
                                        { fog, 0, { { "ni_size", 150, 360, 60 }, { "ni_time", 298, 360, 60 }, { "ni_tone", 446, 360, -60 }, { "ni_speed", 604, 360, -60 }, { "ni_depth", 752, 360, -60 }, { "ni_mix", 906, 360, 60 }, { "ni_bloom", 1034, 360, 0 }, { "ni_foot", 1116, 360, 0 }, { "power", 1195, 360, 0 } } },
                                        { well, 0, { { "we_reverb", 1068, 190, 60 }, { "we_decay", 964, 412, 60 }, { "we_delay", 1172, 412, 60 }, { "power", 118, 457, 0 } } },
                                        { slam, 0, { { "lm_dwell", 232, 390, 60 }, { "lm_mix", 392, 390, 60 }, { "lm_sat", 558, 390, -60 }, { "lm_thresh", 846, 390, -60 }, { "lm_hold", 988, 390, -60 }, { "lm_release", 1130, 390, -60 }, { "lm_gate", 714, 390, 0 }, { "power", 112, 390, 0 } } },
+                                       { abyss, 0, { { "bk_mix", 590, 214, 60 }, { "bk_damp", 746, 214, -60 }, { "bk_decay", 902, 214, -60 }, { "bk_volume", 1058, 214, 60 }, { "bk_endless", 1206, 214, 0 }, { "bk_fall", 772, 414, 0 }, { "bk_foot", 1076, 414, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
