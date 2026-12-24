@@ -32,7 +32,7 @@ private:
     ReverbSuiteProcessor& proc;
     DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 700 };
-    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl;
+    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl, backLow, backHigh, backComp;
     juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
@@ -44,11 +44,11 @@ private:
     MiniKnob preDelay, tension, decay, kickAmt, width;
     EmSegmented dry, outMode;
     SpringWindow springs;
-    juce::Rectangle<int> topBar, row, stage, inMeter, outMeter, grRect, cSprings, cKick, cTail, cDry, cOut;
+    juce::Rectangle<int> topBar, row, stage, inMeter, outMeter, grRect, cSprings, cKick, cTail, cChip, cBack, reduceRect, cDry, cOut;
     AdvancedTab advButton;
     AdvancedPanel advPanel;
     bool advOpen = false;
-    float inLv = 0, outLv = 0, grLv = 0;
+    float inLv = 0, outLv = 0, grLv = 0, reduced = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReverbSuiteView)
 };
 

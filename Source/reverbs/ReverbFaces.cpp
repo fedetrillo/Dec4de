@@ -300,7 +300,8 @@ private:
     Image pieces[kPieces]; float level[kPieces] {}, drawn[kPieces] {};
 };
 
-// the window of the digital rack: the program, and what its three knobs do and say, in the glow of a fluorescent display
+// the window of the digital rack: a liquid crystal display of four rows of characters, each of 5 x 7 dots, as those of the racks of its time. The program,
+// what its three knobs do and say, and what the compressor takes off
 class ChipDisplay : public juce::Component
 {
 public:
@@ -309,35 +310,57 @@ public:
     {
         using Chip = decade::ChipReverb; auto get = [this] (const char* id) { return (double) proc.apvts.getRawParameterValue (id)->load(); };
         const int now = roundToInt (get ("ca_prog")); const double k[] { 0.1 * get ("ca_a"), 0.1 * get ("ca_b"), 0.1 * get ("ca_c") }, slower = Chip::kCrystal / Chip::clockAt (0.1 * get ("ca_clock"));      // a slow clock stretches every time
-        static const char* const names[][3] { { "TIME", "HIGHS", "LOWS" }, { "TIME", "HIGHS", "LOWS" }, { "REVERB", "RATE", "DEPTH" }, { "REVERB", "RATE", "DEPTH" }, { "REVERB", "RATE", "DEPTH" }, { "PITCH", "TIME", "ECHO" }, { "TIME", "SHIMMER", "TONE" }, { "LENGTH", "TONE", "REPEAT" } };
-        Lines next; next.title = String (now + 1) + "  " + proc.apvts.getParameter ("ca_prog")->getCurrentValueAsText().toUpperCase(); next.note = get ("ca_hold") > 0.5 ? "HOLD" : String (Chip::clockAt (0.1 * get ("ca_clock")) / 1000.0, 1) + " kHz";
-        next.lit = get ("power") > 0.5;
+        static const char* const names[][3] { { "TIME", "HIGHS", "LOWS" }, { "TIME", "HIGHS", "LOWS" }, { "REVERB", "RATE", "DEPTH" }, { "REVERB", "RATE", "DEPTH" }, { "REVERB", "RATE", "DEPTH" }, { "PITCH", "TIME", "ECHO" }, { "TIME", "SHINE", "TONE" }, { "LENGTH", "TONE", "REPEAT" } };
+        Screen next {}; next.lit = get ("power") > 0.5;
+        write (next, 0, 0, String (now + 1) + " " + proc.apvts.getParameter ("ca_prog")->getCurrentValueAsText().toUpperCase());
+        if (get ("ca_comp") >= 0.005) { write (next, 0, 14, "COMP"); bar (next, 0, 19, 8, jmin (1.0f, proc.squeeze.load() / 15.0f)); }      // the whole bar is 15 dB
+        else { const String s = get ("ca_hold") > 0.5 ? "HOLD" : String (Chip::clockAt (0.1 * get ("ca_clock")) / 1000.0, 1) + "kHz"; write (next, 0, kColumns - s.length(), s); }
         for (int i = 0; i < 3; ++i)
         {
             const String is (names[now][i]); auto seconds = [slower] (double s) { s *= slower; return s < 0.9995 ? String (roundToInt (1000.0 * s)) + " ms" : String (s, 1) + " s"; };
-            next.name[i] = is; next.level[i] = (float) k[i];
-            next.says[i] = is == "TIME" ? seconds (now == Chip::plate ? Chip::plateSeconds (k[i]) : now == Chip::pitchEcho ? Chip::echoSeconds (k[i]) : now == Chip::shimmer ? jmin (Chip::hallSeconds (k[i]), -0.516 / std::log10 (0.93 - 0.08 * k[1])) : Chip::hallSeconds (k[i])) : is == "LENGTH" ? seconds (Chip::reverseSeconds (k[i]))
-                         : is == "RATE" ? String (Chip::rateAt (k[i]), 2) + " Hz" : is == "PITCH" ? (Chip::semitones (k[i]) > 0 ? "+" : "") + String (Chip::semitones (k[i])) + " st" : String (10.0 * k[i], 1);
+            write (next, 1, 9 * i, String::charToString ((juce_wchar) ('A' + i)) + " " + is);
+            write (next, 2, 9 * i + 2, is == "TIME" ? seconds (now == Chip::plate ? Chip::plateSeconds (k[i]) : now == Chip::pitchEcho ? Chip::echoSeconds (k[i]) : now == Chip::shimmer ? jmin (Chip::hallSeconds (k[i]), -0.63 / std::log10 (0.93 - 0.08 * k[1])) : Chip::hallSeconds (k[i])) : is == "LENGTH" ? seconds (Chip::reverseSeconds (k[i]))
+                                     : is == "RATE" ? String (Chip::rateAt (k[i]), 2) + "Hz" : is == "PITCH" ? (Chip::semitones (k[i]) > 0 ? "+" : "") + String (Chip::semitones (k[i])) + " st" : String (10.0 * k[i], 1));
+            bar (next, 3, 9 * i, 8, (float) k[i]);
         }
-        if (next != shown) { shown = next; repaint(); }
+        if (next.differs (shown)) { shown = next; repaint(); }
     }
     void paint (Graphics& g) override
     {
-        if (! shown.lit) return;
-        const Colour glow (0xff7df5dc); const auto& type = ui::Fonts::get(); auto area = getLocalBounds().toFloat().reduced (20.0f, 10.0f);
-        auto text = [&] (const String& s, Rectangle<float> r, const Font& f, float strength, Justification at) { g.setFont (f); g.setColour (glow.withAlpha (0.10f * strength)); for (auto d : { Point<float> (-1.5f, 0), Point<float> (1.5f, 0), Point<float> (0, -1.5f), Point<float> (0, 1.5f) }) g.drawText (s, r + d, at, false); g.setColour (glow.withAlpha (strength)); g.drawText (s, r, at, false); };
-        auto top = area.removeFromTop (48.0f); text (shown.note, top, type.interMed (17.0f).withExtraKerningFactor (0.06f), 0.65f, Justification::centredRight); text (shown.title, top, type.interBold (34.0f).withExtraKerningFactor (0.08f), 1.0f, Justification::centredLeft);
-        area.removeFromTop (8.0f); const float w = area.getWidth() / 3.0f;
-        for (int i = 0; i < 3; ++i)
-        {
-            auto cell = area.withWidth (w - 18.0f).translated (w * (float) i, 0); text (String::charToString ((juce_wchar) ('A' + i)) + "  " + shown.name[i], cell.removeFromTop (20.0f), type.interMed (14.0f).withExtraKerningFactor (0.08f), 0.65f, Justification::centredLeft);
-            text (shown.says[i], cell.removeFromTop (28.0f), type.interBold (23.0f), 1.0f, Justification::centredLeft); auto bar = cell.removeFromTop (9.0f).withTrimmedTop (4.0f);
-            g.setColour (glow.withAlpha (0.18f)); g.fillRect (bar); g.setColour (glow); g.fillRect (bar.withWidth (bar.getWidth() * shown.level[i]));
-        }
+        const Colour glow (0xff7df5dc); const auto area = getLocalBounds().toFloat(); constexpr float dot = 3.2f, line = 9.4f * dot; const Point<float> from (0.5f * (area.getWidth() - (6 * kColumns - 1) * dot), 0.5f * (area.getHeight() - (3 * line + 7 * dot)));
+        if (shown.lit) { g.setGradientFill (ColourGradient (glow.withAlpha (0.10f), area.getCentre(), glow.withAlpha (0.03f), area.getTopLeft(), true)); g.fillRoundedRectangle (area.reduced (1.0f), 6.0f); }
+        RectangleList<float> dark, light;
+        for (int r = 0; r < kRows; ++r) for (int c = 0; c < kColumns; ++c) for (int y = 0; y < 7; ++y) for (int x = 0; x < 5; ++x)
+            ((shown.lit && (shown.cell[r][c][y] >> (4 - x) & 1)) ? light : dark).addWithoutMerging ({ from.x + (float) (6 * c + x) * dot, from.y + (float) r * line + (float) y * dot, dot - 0.5f, dot - 0.5f });
+        g.setColour (glow.withAlpha (shown.lit ? 0.055f : 0.03f)); g.fillRectList (dark); g.setColour (glow); g.fillRectList (light);
     }
 private:
-    struct Lines { String title, note, name[3], says[3]; float level[3] {}; bool lit = true; bool operator!= (const Lines& o) const { for (int i = 0; i < 3; ++i) if (name[i] != o.name[i] || says[i] != o.says[i] || level[i] != o.level[i]) return true; return title != o.title || note != o.note || lit != o.lit; } };
-    ReverbSuiteProcessor& proc; Lines shown;
+    static constexpr int kRows = 4, kColumns = 27;
+    struct Screen { uint8 cell[kRows][kColumns][7]; bool lit; bool differs (const Screen& o) const { return lit != o.lit || std::memcmp (cell, o.cell, sizeof (cell)) != 0; } };
+    static const uint8* dots (juce_wchar c)
+    {
+        struct Letter { char c; uint8 row[7]; }; static const Letter all[] {
+        { 'A', { 0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11 } }, { 'B', { 0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e } }, { 'C', { 0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e } }, { 'D', { 0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e } },
+        { 'E', { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f } }, { 'F', { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10 } }, { 'G', { 0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0e } }, { 'H', { 0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11 } },
+        { 'I', { 0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e } }, { 'J', { 0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c } }, { 'K', { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 } }, { 'L', { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f } },
+        { 'M', { 0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11 } }, { 'N', { 0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11 } }, { 'O', { 0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e } }, { 'P', { 0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10 } },
+        { 'Q', { 0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d } }, { 'R', { 0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11 } }, { 'S', { 0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e } }, { 'T', { 0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 } },
+        { 'U', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e } }, { 'V', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04 } }, { 'W', { 0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a } }, { 'X', { 0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11 } },
+        { 'Y', { 0x11, 0x11, 0x11, 0x0a, 0x04, 0x04, 0x04 } }, { 'Z', { 0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f } }, { '0', { 0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e } }, { '1', { 0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e } },
+        { '2', { 0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f } }, { '3', { 0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e } }, { '4', { 0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02 } }, { '5', { 0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e } },
+        { '6', { 0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e } }, { '7', { 0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 } }, { '8', { 0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e } }, { '9', { 0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c } },
+        { '.', { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x0c } }, { '-', { 0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00 } }, { '+', { 0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00 } }, { 's', { 0x00, 0x00, 0x0e, 0x10, 0x0e, 0x01, 0x1e } },
+        { 'm', { 0x00, 0x00, 0x1a, 0x15, 0x15, 0x11, 0x11 } }, { 'z', { 0x00, 0x00, 0x1f, 0x02, 0x04, 0x08, 0x1f } }, { 'k', { 0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12 } }, { 't', { 0x08, 0x08, 0x1c, 0x08, 0x08, 0x09, 0x06 } } };
+        for (const auto& l : all) if ((juce_wchar) l.c == c) return l.row;
+        static const uint8 none[7] {}; return none;
+    }
+    static void write (Screen& s, int row, int column, const String& text) { for (int i = 0; i < text.length() && column + i < kColumns; ++i) std::memcpy (s.cell[row][column + i], dots (text[i]), 7); }
+    static void bar (Screen& s, int row, int column, int cells, float level)      // it grows by columns of dots, with its end always marked
+    {
+        const int n = roundToInt (jlimit (0.0f, 1.0f, level) * (float) (5 * cells));
+        for (int i = 0; i < 5 * cells; ++i) for (int y = 1; y < 6; ++y) if (i < n || ((i == 0 || i == 5 * cells - 1) && y == 3)) s.cell[row][column + i / 5][y] |= (uint8) (1 << (4 - i % 5));
+    }
+    ReverbSuiteProcessor& proc; Screen shown {};
 };
 
 class CathedralFace : public BoxFace
@@ -363,8 +386,14 @@ private:
 class FogFace : public BoxFace
 {
 public:
-    explicit FogFace (ReverbSuiteProcessor& p) : BoxFace (p, "fog_panel_jpg", { 0, 0, kStageW, kStageH }), lit (reverbPicture ("fog_lit_jpg"))
+    explicit FogFace (ReverbSuiteProcessor& p) : BoxFace (p, "fog_panel_jpg", { 0, 0, kStageW, kStageH })
     {
+        const auto all = reverbPicture ("fog_lit_jpg").convertedToFormat (Image::ARGB);
+        for (int i = 0; i < 4 && all.isValid(); ++i)      // each lamp melts into the next
+        {
+            const auto r = window (i); lit[i] = all.getClippedImage ((r - kWindow.getPosition()) * 2).createCopy(); Image::BitmapData bits (lit[i], Image::BitmapData::readWrite); const float ramp = 4.0f * kMelt;
+            for (int x = 0; x < bits.width; ++x) { const float in = jmin (i > 0 ? ((float) x + 0.5f) / ramp : 1.0f, i < 3 ? ((float) (bits.width - x) - 0.5f) / ramp : 1.0f, 1.0f); if (in < 1.0f) for (int y = 0; y < bits.height; ++y) bits.setPixelColour (x, y, bits.getPixelColour (x, y).withAlpha (in)); }
+        }
         struct { const char *id, *tip; float x; } k[] { { "ni_size", "Size: how far apart the echoes of the four chips are, 31 to 229 ms", 150 }, { "ni_time", "Time: how long the tail is, from half a second to twelve", 298 }, { "ni_tone", "Tone of the tail", 446 }, { "ni_speed", "Speed of the modulation, 0.08 to 7 Hz", 604 }, { "ni_depth", "Depth of the modulation: how far the four chips bend the pitch, each its own way", 752 }, { "ni_mix", "Mix: from the straight sound to the fog. In the middle, both at full", 906 } };
         for (const auto& q : k) knob (q.id, "fog_knob_jpg", q.x, 360, 140, q.tip);
         lamp ("fog_bloom_jpg", { 994, 310, 80, 94 }, [this] { return on ("ni_bloom"); }); lamp ("fog_tail_on_jpg", { 1094, 276, 44, 44 }, [this] { return on ("power") && on ("ni_foot"); }); lamp ("fog_power_on_jpg", { 1162, 312, 66, 96 }, [this] { return on ("power"); });
@@ -379,16 +408,12 @@ public:
     }
     void paint (Graphics& g) override
     {
-        BoxFace::paint (g); if (! lit.isValid()) return;
-        for (int i = 0; i < 4; ++i) if (drawn[i] > 0.01f)
-        {
-            const auto r = window (i); g.setOpacity (drawn[i]); g.drawImage (lit.getClippedImage ((r - kWindow.getPosition()) * 2), r.toFloat());
-        }
+        BoxFace::paint (g); for (int i = 0; i < 4; ++i) if (drawn[i] > 0.01f && lit[i].isValid()) { g.setOpacity (drawn[i]); g.drawImage (lit[i], window (i).toFloat()); }
     }
 private:
-    static constexpr int kLater = 2; inline static const Rectangle<int> kWindow { 656, 42, 558, 164 };
-    static Rectangle<int> window (int i) { const int a[] { 674, 810, 945, 1080, 1196 }; return { a[i], 60, a[i + 1] - a[i], 128 }; }
-    Image lit; float level[3 * kLater + 1] {}, drawn[4] {};
+    static constexpr int kLater = 2, kMelt = 26; inline static const Rectangle<int> kWindow { 656, 42, 558, 164 };
+    static Rectangle<int> window (int i) { const int a[] { 674, 810, 945, 1080, 1196 }; const int from = a[i] - (i > 0 ? kMelt : 0), to = a[i + 1] + (i < 3 ? kMelt : 0); return { from, 60, to - from, 128 }; }
+    Image lit[4]; float level[3 * kLater + 1] {}, drawn[4] {};
 };
 }
 

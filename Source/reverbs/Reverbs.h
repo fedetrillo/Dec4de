@@ -83,8 +83,8 @@ inline const juce::StringArray& modelNotes()
     return n;
 }
 
-enum class Kind { rooms, valves, transistors, digital, kKinds };
-inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "CHIPS" }; return n[(int) k]; }
+enum class Kind { rooms, valves, transistors, digital, plates, kKinds };
+inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "CHIPS", "PLATES" }; return n[(int) k]; }
 inline Kind kindOf (int m)
 {
     static const Kind k[kModels] {
@@ -146,6 +146,7 @@ public:
     virtual void reset (const Common&) = 0;                       // quick enough for the audio thread
     virtual void process (float* left, float* right, int n, const Common&) = 0;      // in place, n up to kChunk; +-1 = full scale
     virtual int latency() const = 0;
+    virtual double reduction() const { return 0.0; }              // dB its compressor is taking off, if it has one
     virtual void kick (double /*strength*/) {}
     virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1; without coils, how loud the tail is, 0..1
 };
@@ -378,6 +379,38 @@ private:
     Glide mix, size, tone, wobble; std::atomic<float>* foot; decade::TailReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
 };
 
+// what a rack would have patched into the return of the reverb: a low cut, a high cut and a compressor of one knob, the same for both sides
+class Return
+{
+public:
+    void bind (State& s, const char* lowId, const char* highId, const char* compId) { low = s.getRawParameterValue (lowId); high = s.getRawParameterValue (highId); comp.bind (s, compId); }
+    void prepare (double rate) { fs = rate; attack = 1.0 - std::exp (-1.0 / (0.006 * fs)); release = 1.0 - std::exp (-1.0 / (0.22 * fs)); mean = 1.0 - std::exp (-1.0 / (0.004 * fs)); soft = 1.0 - std::exp (-1.0 / (0.02 * fs)); reset(); }
+    void reset() { for (auto& f : side) f = {}; power = down = 0.0; lowHz = low->load(); highHz = high->load(); lowIn = lowHz > 20.5; highIn = highHz < 19500.0; comp.go (1.0); }
+    void tune()      // once a block
+    {
+        const double k = 0.25; lowHz += k * (low->load() - lowHz); highHz += k * (high->load() - highHz); gl = std::tan (3.141592653589793 * lowHz / fs); gh = std::tan (3.141592653589793 * std::min (highHz, 0.45 * fs) / fs); toLow = low->load() > 20.5f; toHigh = high->load() < 19500.0f;
+    }
+    void process (double& l, double& r)
+    {
+        lowIn += soft * (toLow - lowIn); highIn += soft * (toHigh - highIn); double* x[] { &l, &r };
+        for (int c = 0; c < 2; ++c)
+        {
+            Side& f = side[c]; if (lowIn > 1.0e-6) *x[c] += lowIn * (pass (f.low, gl, *x[c], true) - *x[c]);
+            if (highIn > 1.0e-6) *x[c] += highIn * (pass (f.high, gh, *x[c], false) - *x[c]);
+        }
+        const double k = comp.go (soft); power += mean * (std::max (l * l, r * r) - power); if (k < 1.0e-4) { down = 0.0; return; }
+        // the more of it, the lower the threshold and the harder the ratio; what it takes from a loud reverb it gives back to all of it
+        const double over = 10.0 * std::log10 (power + 1.0e-12) - (-14.0 - 20.0 * k), slope = 1.0 - 1.0 / (2.0 + 3.0 * k), knee = 8.0, in = std::min (1.0, 10.0 * k);
+        const double want = in * slope * (over <= -0.5 * knee ? 0.0 : over >= 0.5 * knee ? over : (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee));
+        down += (want > down ? attack : release) * (want - down); const double g = std::pow (10.0, 0.05 * (in * slope * 0.6 * 20.0 * k - down)); l *= g; r *= g;
+    }
+    double reduction() const { return down; }      // dB
+private:
+    struct Two { double a = 0, b = 0; }; struct Side { Two low, high; };
+    static double pass (Two& s, double g, double x, bool above) { constexpr double k = 1.4142135623730951; const double hp = (x - (g + k) * s.a - s.b) / (1.0 + g * (g + k)), bp = g * hp + s.a, lp = g * bp + s.b; s.a = g * hp + bp; s.b = g * bp + lp; return above ? hp : lp; }
+    std::atomic<float> *low = nullptr, *high = nullptr; Glide comp; Side side[2]; double fs = 48000, attack = 1, release = 1, mean = 1, soft = 1, power = 0, down = 0, lowHz = 20, highHz = 20000, lowIn = 0, highIn = 0, toLow = 0, toHigh = 0, gl = 0, gh = 1;
+};
+
 // one chip with a converter for each side: it is stereo by itself. The straight sound goes round it
 class CathedralMachine : public Machine
 {
@@ -385,30 +418,31 @@ public:
     explicit CathedralMachine (State& s)
     {
         a.bind (s, "ca_a"); b.bind (s, "ca_b"); knobC.bind (s, "ca_c"); mix.bind (s, "ca_mix"); clock.bind (s, "ca_clock"); swirl.bind (s, "ca_swirl");
-        program = s.getRawParameterValue ("ca_prog"); effect = s.getRawParameterValue ("ca_effect"); hold = s.getRawParameterValue ("ca_hold");
+        program = s.getRawParameterValue ("ca_prog"); effect = s.getRawParameterValue ("ca_effect"); hold = s.getRawParameterValue ("ca_hold"); back.bind (s, "ca_low", "ca_high", "ca_comp");
     }
-    void prepare (double fs, int, const Common& c) override { glide = 1.0 - std::exp (-1.0 / (0.02 * fs)); chip.set (params (c)); chip.prepare (fs); reset (c); }
-    void reset (const Common& c) override { chip.set (params (c)); chip.reset(); mix.go (1.0); through = c.original; }
+    void prepare (double fs, int, const Common& c) override { glide = 1.0 - std::exp (-1.0 / (0.02 * fs)); chip.set (params (c)); chip.prepare (fs); back.prepare (fs); reset (c); }
+    void reset (const Common& c) override { chip.set (params (c)); chip.reset(); back.reset(); mix.go (1.0); through = c.original; }
     void process (float* left, float* right, int n, const Common& c) override
     {
-        chip.set (params (c));
+        chip.set (params (c)); back.tune();
         for (int i = 0; i < n; ++i)
         {
             if (! c.stereo) left[i] = right[i] = 0.5f * (left[i] + right[i]);
             const double m = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * m), wet = std::min (1.0, 2.0 * m); through += glide * (c.original - through);      // both whole in the middle
-            double l = left[i], r = right[i]; chip.process (l, r); if (! c.stereo) l = r = 0.5 * (l + r);
+            double l = left[i], r = right[i]; chip.process (l, r); if (! c.stereo) l = r = 0.5 * (l + r); back.process (l, r);
             left[i] = (float) (through * dry * left[i] + wet * l); right[i] = (float) (through * dry * right[i] + wet * r);
         }
         clipping = chip.clipping();
     }
     int latency() const override { return 0; }
+    double reduction() const override { return back.reduction(); }
     double swinging() const override { return clipping ? 1.0 : 0.0; }          // the CLIP lamp
 private:
     decade::ChipReverb::Params params (const Common& c) const
     {
         return { juce::roundToInt (program->load()), a.want(), b.want(), knobC.want(), clock.want(), swirl.want(), c.preDelay, effect->load() > 0.5f, hold->load() > 0.5f };
     }
-    Glide a, b, knobC, mix, clock, swirl; std::atomic<float> *program, *effect, *hold; decade::ChipReverb chip; double glide = 1.0, through = 1.0; bool clipping = false;
+    Glide a, b, knobC, mix, clock, swirl; std::atomic<float> *program, *effect, *hold; decade::ChipReverb chip; Return back; double glide = 1.0, through = 1.0; bool clipping = false;
 };
 
 // four echo chips for each side. The straight sound goes round them

@@ -24,7 +24,7 @@ public:
     static constexpr double kCrystal = 32768.0;
     static double clockAt (double knob) { return kCrystal * (knob < 0.5 ? std::pow (2.0, 2.0 * knob - 1.0) : std::pow (48000.0 / kCrystal, 2.0 * knob - 1.0)); }      // 16384 .. 32768 .. 48000 Hz
     // what the knobs of a program say, in seconds, hertz and semitones
-    static double hallSeconds (double k) { return 1.5 * std::pow (10.0, k); }
+    static double hallSeconds (double k) { return 1.83 * std::pow (10.0, k); }
     static double plateSeconds (double k) { return 0.35 * std::pow (16.0, k); }
     static double rateAt (double k) { return 0.1 * std::pow (80.0, k); }
     static int semitones (double k) { return (int) std::lround (24.0 * k) - 12; }
@@ -199,7 +199,7 @@ private:
         hz = clockAt (p.clock); pull = 0.945 * std::min (1.0, hz / fs); push = 0.945 * std::min (1.0, fs / hz); fall = std::exp (-1.0 / (0.06 * fs));
         const bool rings = now == hall || now == shimmer || now == plate, mixes = now == chorus || now == flange || now == tremolo, held = want.hold && now != pitchEcho && now != reverse;
         gate += (float) c * ((want.on && ! held ? 1.0f : 0.0f) - gate);
-        const double T = now == plate ? plateSeconds (p.a) : rings ? hallSeconds (p.a) : 2.2, turnTime = now == plate ? 0.071 : rings ? 0.172 : 0.215;      // seconds a stage takes
+        const double T = now == plate ? plateSeconds (p.a) : rings ? hallSeconds (p.a) : 2.2, turnTime = now == plate ? 0.071 : rings ? 0.2098 : 0.215;      // seconds a stage takes
         const double b = std::pow (10.0, -3.0 * turnTime / T); back += (float) (c * ((held ? 1.0 : now == shimmer ? std::min (b, 0.93 - 0.08 * p.b) : b) - back));      // SHIMMER adds to the ring: less may go round
         const double hf = now == reverse ? p.b : now == shimmer ? p.c : rings ? p.b : 0.55, lf = rings && now != shimmer ? p.c : 0.6;
         dull += (float) c * ((held ? 0.0f : (float) (0.85 * std::pow (1.0 - hf, 1.5))) - dull); thin += (float) c * ((held ? 0.0f : (float) (0.55 * std::pow (1.0 - lf, 1.5))) - thin); shine += (float) c * ((float) (now == shimmer && ! held ? 0.95 * p.b : 0.0) - shine);

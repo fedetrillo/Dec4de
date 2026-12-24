@@ -9,7 +9,7 @@
 //   sway    one oscillator with four outputs a quarter of a turn apart bends the four clocks, one up while its neighbour goes down. SPEED is its rate,
 //           DEPTH how far: at the most 4.5 % of pitch each time round, or 5 % of the shortest time when it goes slowly
 //   bloom   the sound goes into two of the chips and is heard at the other two: it comes in slowly
-//   hush    the chips hiss: under 10 mV or so the last op-amp turns itself down as the tail goes, and with it the hiss
+//   hush    the chips hiss: under 12 mV or so the last op-amp turns itself down as the tail goes, and with it the hiss
 //   tails   the footswitch cuts the way in; what is inside rings out
 #pragma once
 #include "TailReverb.h"
@@ -49,7 +49,7 @@ public:
             c.dark += dark * (v - c.dark); c.slow += thin * (c.dark - c.slow); echo[k] = c.dark - c.slow;                    // TONE, then the coupling capacitor
             heard += kEar[k] * (k < 2 ? 1.0 - bloom : 1.0 + 0.41 * bloom) * echo[k];
         }
-        loud = std::max (std::abs (heard), loud * fall); follow = std::max (std::abs (heard), follow * sink); hush += quick * (std::min (1.0, follow / kFloor) - hush); return kOut * hush * heard;
+        loud = std::max (std::abs (heard), loud * fall); follow = std::max (std::abs (heard), follow * sink); const double up = std::min (1.0, follow / kFloor); hush += quick * (up * up - hush); return kOut * hush * heard;
     }
     double tail() const { return loud; }
 private:
@@ -72,7 +72,7 @@ private:
         }
         dark = 1.0 - std::exp (-6.283185307179586 * 1100.0 * std::pow (9.0, p.tone) / fs); thin = 1.0 - std::exp (-6.283185307179586 * 45.0 / fs);
     }
-    static constexpr int kEvery = 32; static constexpr double kIn = 1.4, kOut = 0.36, kFloor = 0.010; static constexpr std::array<double, kChips> kSign { 1, -1, 1, 1 }, kEar { 1, 1, -1, 1 };
+    static constexpr int kEvery = 32; static constexpr double kIn = 1.4, kOut = 0.36, kFloor = 0.012; static constexpr std::array<double, kChips> kSign { 1, -1, 1, 1 }, kEar { 1, 1, -1, 1 };
     std::array<EchoChip, kChips> chip; std::array<Cell, kChips> cell {}; std::array<double, kChips> echo {}, back {}, parts { 1, 1, 1, 1 }; LowPass smooth[2]; Params p, want; std::vector<float> early; int head = 0, tick = 0;
     double follow = 0, hush = 0, sink = 0, quick = 1, fs = 96000, soft = 1, slide = 1, fall = 0, waited = 0, open = 1, bloom = 0, turn = 0, turn0 = 0, dark = 1, thin = 0, loud = 0; std::uint32_t seed = 2463534242u;
 };

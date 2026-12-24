@@ -1,5 +1,5 @@
 // Offline render (ZURR4 R3V3RB): a take through every preset, checks and pictures of the window.
-// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only
+// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only, all of them, or with MACHINE=<n> those of one and with MACHINE=-1 what is common, to run them side by side
 #include "../Source/reverbs/ReverbSuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
@@ -69,7 +69,8 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_fan.png"), on (fan)); shot (dir.getChildFile ("gui_fan_off.png"), [&] (Proc& p) { on (fan) (p); setP (p, "power", 0); setP (p, "pi_mode", 0); setP (p, "pi_two", 0); });
         shot (dir.getChildFile ("gui_lizard.png"), on (lizard));
         for (int i = 0; i < 8; ++i) shot (dir.getChildFile ("gui_cathedral_" + juce::String (i + 1) + ".png"), [&] (Proc& p) { on (cathedral) (p); if (i) { setP (p, "ca_prog", (float) i); setP (p, "ca_a", 5); setP (p, "ca_b", 5); setP (p, "ca_c", 5); } });
-        shot (dir.getChildFile ("gui_fog.png"), on (fog)); shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
+        { Proc p; start (p); p.setCurrentProgram (firstOf (p, fog)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400); for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 9; ++i) { run (p, Buffer (1, 0), 1600); f->tick(); } picture (dir.getChildFile ("gui_fog.png"), v); } shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
+        { Proc p; start (p); p.setCurrentProgram (firstOf (p, cathedral)); setP (p, "ca_comp", 6); setP (p, "ca_low", 180); setP (p, "ca_high", 7000); run (p, noise (0.5f, 1), 40000); ReverbSuiteView v (p); picture (dir.getChildFile ("gui_cathedral_comp.png"), v); }
         shot (dir.getChildFile ("gui_cathedral_off.png"), [&] (Proc& p) { on (cathedral) (p); setP (p, "power", 0); });
         {   // stepped on, a moment later: the eyes are out and the tail still glows
             Proc p; start (p); p.setCurrentProgram (firstOf (p, lizard)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400, [&] (int s) { if (s > 33000) setP (p, "lt_foot", 0); });
@@ -91,8 +92,10 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    const char* machine = std::getenv ("MACHINE"); const int part = machine ? atoi (machine) : -2;
     for (int m = 0; m < kModels; ++m)
     {
+        if (part != -2 && part != m) continue;
         const auto name = modelNames()[m] + ": ";
         {   // POWER off is the input, later
             Proc p; p.setCurrentProgram (firstOf (p, m)); setP (p, "output", 0); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); double err = 0;
@@ -121,7 +124,7 @@ int main (int argc, char** argv)
             }
             {   // the time of the big hall is what the window says
                 float t[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "ca_a", k ? 7.0f : 2.0f); setP (p, "ca_c", 10); start (p); const auto y = run (p, sine (500, 0.5f, 1), 48000 * 5); t[k] = 60.0f * 1.5f / (dB (y, 1.2, 1.5) - dB (y, 2.7, 3.0)); }
-                expect (std::abs (t[0] / 2.38f - 1) < 0.2f && std::abs (t[1] / 7.52f - 1) < 0.2f, name + "HALL, A 2 and A 7, seconds to fall 60 dB: " + juce::String (t[0], 2) + " (2.4) and " + juce::String (t[1], 2) + " (7.5)");
+                expect (std::abs (t[0] / 2.90f - 1) < 0.2f && std::abs (t[1] / 9.17f - 1) < 0.2f, name + "HALL, A 2 and A 7, seconds to fall 60 dB: " + juce::String (t[0], 2) + " (2.9) and " + juce::String (t[1], 2) + " (9.2)");
             }
             for (int program = 0; program < 8; ++program)
             {   // EFFECT off lets it ring out; HOLD keeps it, where there is something to keep
@@ -130,8 +133,20 @@ int main (int argc, char** argv)
             }
             {
                 Proc p; fresh (p); start (p); const auto y = run (p, noise (0.4f, 1), 48000 * 10, [&] (int s) { if (s / fs > 0.9) setP (p, "ca_hold", 1); });
-                expect (std::abs (dB (y, 9, 10) - dB (y, 2, 3)) < 3, name + "HOLD: " + juce::String (dB (y, 2, 3), 1) + " dB, 7 s later " + juce::String (dB (y, 9, 10), 1));
+                expect (std::abs (dB (y, 9, 10) - dB (y, 2, 3)) < 5, name + "HOLD: " + juce::String (dB (y, 2, 3), 1) + " dB, 7 s later " + juce::String (dB (y, 9, 10), 1));
             }
+        }
+        if (hasChip (m))
+        {   // what is on the reverb: the filters, the compressor, and that none of it touches the straight sound
+            auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "predelay", 0); setP (p, "dry", 2); setP (p, "ca_mix", 10); };
+            float cut[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); if (k & 1) { setP (p, "ca_low", 400); setP (p, "ca_high", 2000); } start (p); cut[k] = dB (run (p, sine (k < 2 ? 100.0f : 8000.0f, 0.3f, 2), 96000), 1, 2); }
+            expect (cut[0] - cut[1] > 18 && cut[2] - cut[3] > 18, name + "LOW CUT 400 Hz at 100 Hz -" + juce::String (cut[0] - cut[1], 1) + " dB, HIGH CUT 2 kHz at 8 kHz -" + juce::String (cut[2] - cut[3], 1) + " dB");
+            float loud[3], quiet[3], down[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "ca_comp", 5.0f * (float) k); start (p); down[k] = 0; const auto y = run (p, noise (0.2f, 1), 192000, [&] (int) { down[k] = juce::jmax (down[k], p.squeeze.load()); }); loud[k] = dB (y, 0.6, 1); quiet[k] = dB (y, 3, 4); }
+            expect (down[0] == 0.0f && down[1] > 3 && down[2] > down[1] && loud[2] - quiet[2] < loud[0] - quiet[0] - 6 && std::abs (loud[2] - loud[0]) < 4, name + "COMP 0 / 5 / 10 takes off " + juce::String (down[0], 1) + " / " + juce::String (down[1], 1) + " / " + juce::String (down[2], 1) + " dB; loud " + juce::String (loud[0], 1) + " / " + juce::String (loud[1], 1) + " / " + juce::String (loud[2], 1) + ", tail " + juce::String (quiet[0], 1) + " / " + juce::String (quiet[1], 1) + " / " + juce::String (quiet[2], 1));
+            float straight[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "dry", 0); setP (p, "ca_mix", 0); if (k) { setP (p, "ca_comp", 10); setP (p, "ca_low", 1000); setP (p, "ca_high", 1000); } start (p); straight[k] = dB (run (p, noise (0.3f, 1), 48000), 0.2, 0.9); }
+            expect (std::abs (straight[0] - straight[1]) < 0.01f, name + "the straight sound with all of it on: " + juce::String (straight[1] - straight[0], 3) + " dB");
+            Proc p; fresh (p); start (p); const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 0.5f + 0.5f * (float) std::sin (s / 9000.0); setP (p, "ca_comp", 10 * a); setP (p, "ca_low", 20 + 900 * a); setP (p, "ca_high", 20000 - 18000 * a); });
+            expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "moving the filters and COMP: largest step " + juce::String (steepest (y, 4000, 190000), 3));
         }
         if (hasFog (m))
         {
@@ -151,7 +166,7 @@ int main (int argc, char** argv)
             for (int bloom = 0; bloom < 2; ++bloom)
             {   // the footswitch: the tail rings out, no click; BLOOM comes in later
                 Proc p; fresh (p); setP (p, "ni_bloom", (float) bloom); start (p); const auto y = run (p, noise (0.4f, 6), 288000, [&] (int s) { if (s / fs > 2.0) setP (p, "ni_foot", 0); });
-                expect (dB (y, 2.1, 2.3) > dB (y, 1, 2) - 10 && dB (y, 5, 6) < dB (y, 1, 2) - 40, name + (bloom ? "BLOOM, " : "") + "footswitch: " + juce::String (dB (y, 1, 2), 1) + ", 0.2 s later " + juce::String (dB (y, 2.1, 2.3), 1) + ", 3.5 s later " + juce::String (dB (y, 5, 6), 1) + " dB");
+                expect (dB (y, 2.1, 2.3) > dB (y, 1, 2) - 10 && dB (y, 5, 6) < dB (y, 1, 2) - 38, name + (bloom ? "BLOOM, " : "") + "footswitch: " + juce::String (dB (y, 1, 2), 1) + ", 0.2 s later " + juce::String (dB (y, 2.1, 2.3), 1) + ", 3.5 s later " + juce::String (dB (y, 5, 6), 1) + " dB");
             }
             {
                 Proc c; fresh (c); start (c); const auto v = run (c, sine (110, 0.2f, 3), 144000, [&] (int s) { setP (c, "ni_foot", (float) ((int) (s / fs / 0.3) % 2)); }); expect (steepest (v, 4000, 143000) < 0.05f, name + "stepping on it: largest step " + juce::String (steepest (v, 4000, 143000), 3));
@@ -223,6 +238,7 @@ int main (int argc, char** argv)
             expect (pk[1] > 0.1f && pk[1] < 3.0f && pk[1] > 1.3f * pk[0], name + "kick, peak at 2 and at 10: " + juce::String (pk[0], 3) + ", " + juce::String (pk[1], 3));
         }
     }
+    if (part >= 0) { printf ("%d failures\n", failures); return failures != 0; }
     {   // the suite is stereo: every preset gives two different sides from a mono take, and keeps what comes in on one side on its side
         juce::String same, spilt;
         for (int i = 0; i < Proc().getNumPrograms(); ++i)

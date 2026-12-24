@@ -27,7 +27,7 @@ namespace
             { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
-            { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0} },
+            { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0},{"ca_low",20},{"ca_high",20000},{"ca_comp",0} },
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
         };
         return v[model];
@@ -125,6 +125,7 @@ namespace
                 { "Jet Over The Dome", cathedral, -1.5f, { {"ca_prog",3},{"ca_a",6},{"ca_b",1.5f},{"ca_c",8},{"ca_mix",7} } },
                 { "Crypt",            cathedral, -1.5f, { {"ca_a",8},{"ca_b",2},{"ca_c",9},{"ca_clock",0},{"predelay",40} } },
                 { "Rose Window On A Send", cathedral, -1, { {"ca_a",7},{"ca_b",8},{"ca_c",3},{"ca_mix",10},{"dry",OFF} } },
+                { "Held Breath",      cathedral, -3.5f, { {"predelay",35},{"ca_low",180},{"ca_high",6000},{"ca_comp",7} } },
                 { "First Fog",        fog, -5.5f, {} },
                 { "Breath On Glass",  fog, -4, { {"ni_size",1.5f},{"ni_time",2.5f},{"ni_tone",7},{"ni_depth",2.5f},{"ni_mix",4.5f} } },
                 { "Harbour At Six",   fog, -1, { {"ni_size",7},{"ni_time",7},{"ni_tone",4},{"ni_speed",1.5f},{"ni_depth",5},{"ni_bloom",1},{"ni_mix",6} } },
@@ -163,6 +164,10 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ca_prog", 1 }, "C4T3DR4L Program", StringArray { "Hall", "Plate", "Chorus", "Flange", "Tremolo", "Pitch Echo", "Shimmer", "Reverse" }, 0));
     knob ("ca_a", "C4T3DR4L Knob A", 7); knob ("ca_b", "C4T3DR4L Knob B", 4); knob ("ca_c", "C4T3DR4L Knob C", 7); knob ("ca_mix", "C4T3DR4L Mix", 4.5f); onoff ("ca_effect", "C4T3DR4L Effect", true);
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
+    auto hertz = [&] (const char* id, const char* name, float from, float to, float middle, float def, auto&& says) { NormalisableRange<float> r (from, to, 1.0f); r.setSkewForCentre (middle); p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def, AudioParameterFloatAttributes().withStringFromValueFunction (says))); };
+    hertz ("ca_low", "C4T3DR4L Reverb Low Cut", 20.0f, 1000.0f, 200.0f, 20.0f, [] (float v, int) { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; });
+    hertz ("ca_high", "C4T3DR4L Reverb High Cut", 1000.0f, 20000.0f, 5000.0f, 20000.0f, [] (float v, int) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; });
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "ca_comp", 1 }, "C4T3DR4L Reverb Compressor", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return v < 0.005f ? String ("OFF") : String (v, 1); })));
     knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
     onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
@@ -308,7 +313,7 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const float step = (float) (1.0 / (0.02 * sr));
         for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + (changing && (wantModel != playing || (wantStereo != stereo && shared)) ? -step : step)); x[0][i] *= fade; x[1][i] *= fade; }
     }
-    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging());
+    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging()); squeeze.store ((float) machines[(size_t) playing]->reduction());
 
     const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update();
     for (int i = 0; i < numSamples; ++i)

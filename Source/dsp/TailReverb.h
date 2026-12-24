@@ -38,13 +38,13 @@ public:
     double process (double x)
     {
         x = std::clamp (x, -kRoom, kRoom);
-        const double was = ph; ph += step; const int n = (int) ph; ph -= n; double sum = 0.0, y = out;
+        const double was = ph; ph += step; const int n = (int) ph; ph -= n; double sum = 0.0, y = out; const double slope = (x - last) / step; const double go[2] { -up, up };
         for (int k = 0; k < n; ++k)
         {
-            const double t = ((double) (k + 1) - was) / step, in = last + (x - last) * t;
+            const double in = last + slope * ((double) (k + 1) - was);
             const bool heard = bits[(size_t) at] != 0, now = in + kHiss * noise() > follow;
-            follow = leak * follow + (now ? up : -up); bits[(size_t) at] = now; if (++at == kBits) at = 0;
-            sum += y; y = leak * y + (heard ? up : -up);
+            follow = leak * follow + go[now]; bits[(size_t) at] = now; if (++at == kBits) at = 0;
+            sum += y; y = leak * y + go[heard];
         }
         last = x; const double mean = n > 0 ? 0.5 * (sum / n + (sum - out + y) / n) : y; out = y; return mean;      // over the whole of our sample
     }
