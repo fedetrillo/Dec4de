@@ -35,6 +35,7 @@ public:
     void prepare (double rate, std::uint32_t s) { fs = rate; seed0 = s; bits.assign ((size_t) kBits, 0); reset(); }
     void reset() { for (int i = 0; i < kBits; ++i) bits[(size_t) i] = (std::uint8_t) (i & 1); at = 0; ph = follow = out = last = 0.0; seed = seed0; }
     void clock (double seconds) { step = kBits / (seconds * fs); leak = std::exp (-seconds / (kBits * kTau)); up = kSupply * (1.0 - leak); }
+    void quiet (double volts) { hiss = volts; }                                       // a comparator with less noise than the one we measured against
     double process (double x)
     {
         x = std::clamp (x, -kRoom, kRoom);
@@ -42,7 +43,7 @@ public:
         for (int k = 0; k < n; ++k)
         {
             const double t = ((double) (k + 1) - was) / step, in = last + (x - last) * t;
-            const bool heard = bits[(size_t) at] != 0, now = in + kHiss * noise() > follow;
+            const bool heard = bits[(size_t) at] != 0, now = in + hiss * noise() > follow;
             follow = leak * follow + (now ? up : -up); bits[(size_t) at] = now; if (++at == kBits) at = 0;
             sum += y; y = leak * y + (heard ? up : -up);
         }
@@ -51,7 +52,7 @@ public:
     static constexpr double kSupply = 2.5, kRoom = 1.75, kTau = 5.6e3 * 100e-9, kHiss = 0.006;      // V, V, s, V
 private:
     double noise() { double s = 0; for (int i = 0; i < 2; ++i) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; s += (double) seed * (2.0 / 4294967296.0) - 1.0; } return s; }
-    std::vector<std::uint8_t> bits; int at = 0; double fs = 96000, step = 1, up = 0.02, leak = 1, ph = 0, follow = 0, out = 0, last = 0; std::uint32_t seed = 1, seed0 = 1;
+    std::vector<std::uint8_t> bits; int at = 0; double fs = 96000, step = 1, up = 0.02, leak = 1, ph = 0, follow = 0, out = 0, last = 0, hiss = kHiss; std::uint32_t seed = 1, seed0 = 1;
 };
 
 class TailReverb
