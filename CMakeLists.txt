@@ -551,6 +551,7 @@ target_sources(BassSuite PRIVATE ${BASS_SOURCES})
 set(PEDAL_SOURCES
     Source/pedals/PedalProcessor.cpp
     Source/pedals/PedalEditor.cpp
+    Source/pedals/PedalView.cpp
     Source/pedals/Pedals.cpp
     Source/pedals/PedalPresets.cpp
     Source/ui/Common.cpp)
@@ -574,6 +575,38 @@ function(zurra_pedal target code bundle product config)
 endfunction()
 zurra_pedal(PedalBoard Pb01 pedalboard "ZURR4 P3D4LS" PedalBoard)
 zurra_pedal(Gold51 Gd51 gold51 "G0LD 51" Gold51)
+
+# ---- CH1CL3: the silver bass line box in fuchsia (an instrument: MIDI in), with some of the pedals' circuits as its distortion
+# ---- what every synth shares: the row of eight pedals (Source/synthfx/PedalRow.h says how to use it). Link SynthFxImg too
+set(SYNTH_FX_SOURCES
+    Source/synthfx/PedalRow.cpp
+    Source/synthfx/PedalRowView.cpp
+    Source/synthfx/ScreenField.cpp
+    Source/pedals/PedalView.cpp
+    Source/pedals/Pedals.cpp)
+set(ACID_SOURCES
+    ${SYNTH_FX_SOURCES}
+    Source/acidbox/AcidProcessor.cpp
+    Source/acidbox/AcidEditor.cpp
+    Source/acidbox/StepEditor.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+juce_add_plugin(AcidBox
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.acidbox"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Ac03
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "CH1CL3"
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    VST3_CATEGORIES Instrument Synth)
+target_sources(AcidBox PRIVATE ${ACID_SOURCES})
 
 # ---- 3CH0 M1N1: German transistor tape echo with a sliding record head
 juce_add_plugin(EchoMini
@@ -1016,6 +1049,17 @@ set_target_properties(SupremImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 file(GLOB PEDAL_IMAGES CONFIGURE_DEPENDS Resources/pedals/*.jpg)
 juce_add_binary_data(PedalImg HEADER_NAME PedalImg.h NAMESPACE PedalImg SOURCES ${PEDAL_IMAGES})
 set_target_properties(PedalImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# the synths carry eight of them: the same names, only their pictures
+file(GLOB SYNTH_FX_IMAGES CONFIGURE_DEPENDS Resources/pedals/rat_*.jpg Resources/pedals/foot_*.jpg Resources/pedals/saw_*.jpg Resources/pedals/beat_*.jpg
+    Resources/pedals/lover_*.jpg Resources/pedals/tide_*.jpg Resources/pedals/champ_*.jpg Resources/pedals/blend_*.jpg)
+list(FILTER SYNTH_FX_IMAGES EXCLUDE REGEX "beat_(treadle|panel|touch|sine|spikes|fuzz_on|wah_on)")
+file(GLOB SYNTH_FX_OWN CONFIGURE_DEPENDS Resources/synthfx/*.jpg)      # Z4P4T34D0 without its treadle
+juce_add_binary_data(SynthFxImg HEADER_NAME PedalImg.h NAMESPACE PedalImg SOURCES ${SYNTH_FX_IMAGES} ${SYNTH_FX_OWN})
+set_target_properties(SynthFxImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+juce_add_binary_data(AcidImg HEADER_NAME AcidImg.h NAMESPACE AcidImg SOURCES
+    Resources/acidbox/face.jpg Resources/acidbox/lit.jpg Resources/acidbox/square.jpg Resources/acidbox/neg2.jpg
+    Resources/acidbox/mid.jpg Resources/acidbox/big.jpg Resources/acidbox/small.jpg)
+set_target_properties(AcidImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_binary_data(EchoMiniImg HEADER_NAME EchoMiniImg.h NAMESPACE EchoMiniImg SOURCES
     Resources/echomini/panel.jpg
@@ -1262,7 +1306,7 @@ juce_add_binary_data(B115Img HEADER_NAME B115Img.h NAMESPACE B115Img SOURCES
     Resources/b115/jewel_off.jpg)
 set_target_properties(B115Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite AcidBox)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -1305,6 +1349,7 @@ target_link_libraries(VintageRoom PRIVATE Tk46Data)
 target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
+target_link_libraries(AcidBox PRIVATE SynthFxImg AcidImg)
 target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
 target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
 
@@ -1451,6 +1496,12 @@ if(DECADE_BUILD_TESTS)
         target_link_libraries(Render${p} PRIVATE PedalImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
             PUBLIC juce::juce_recommended_config_flags)
     endforeach()
+    juce_add_console_app(RenderAcidBox PRODUCT_NAME "RenderAcidBox")
+    target_sources(RenderAcidBox PRIVATE tests/render_acidbox.cpp ${ACID_SOURCES})
+    target_compile_options(RenderAcidBox PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderAcidBox PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="CH1CL3")
+    target_link_libraries(RenderAcidBox PRIVATE SynthFxImg AcidImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoMini PRODUCT_NAME "RenderEchoMini")
     target_sources(RenderEchoMini PRIVATE tests/render_echomini.cpp Source/echomini/EchoMiniProcessor.cpp Source/echomini/EchoMiniEditor.cpp Source/echomini/EchoWidgets.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderEchoMini PRIVATE -fno-math-errno -ffp-contract=fast)

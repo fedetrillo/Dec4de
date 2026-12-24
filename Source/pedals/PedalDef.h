@@ -7,6 +7,10 @@
 
 constexpr int kKnobs = 12, kSwitches = 7;
 
+// The parameters of a pedal belong to its place: "s1type", "s1on", "s1k1".."s1k12", and its switches "s1a", "s1b"...
+inline juce::String slotParam (int slot, const juce::String& what) { return "s" + juce::String (slot + 1) + what; }
+inline juce::String switchParam (int k) { return juce::String::charToString ((juce::juce_wchar) ('a' + k)); }
+
 // One pedal's circuit at the oversampled rate, full scale in and out
 class PedalVoice
 {
