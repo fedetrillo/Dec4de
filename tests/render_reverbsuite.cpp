@@ -50,7 +50,8 @@ int main (int argc, char** argv)
     {
         auto on = [] (int model) { return [model] (Proc& p) { p.setCurrentProgram (firstOf (p, model)); }; };
         shot (dir.getChildFile ("gui_room.png"), on (room));
-        shot (dir.getChildFile ("gui_room_2.png"), [&] (Proc& p) { on (room) (p); p.apvts.state.setProperty ("roomPage", 1, nullptr); });
+        for (int i = 1; i < 12; ++i) shot (dir.getChildFile ("gui_room_" + juce::String (i + 1) + ".png"), [i] (Proc& p) { p.setCurrentProgram (firstOf (p, room) + i); });
+        shot (dir.getChildFile ("gui_room_off.png"), [&] (Proc& p) { on (room) (p); for (auto* id : { "vr_spkon", "vr_roomon", "vr_micon", "vr_preon", "vr_compon" }) setP (p, id, 0); p.apvts.state.setProperty ("advOpen", true, nullptr); });
         shot (dir.getChildFile ("gui_surf.png"), on (surf)); shot (dir.getChildFile ("gui_suitcase.png"), on (suitcase)); shot (dir.getChildFile ("gui_kicker.png"), on (kicker));
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
@@ -114,6 +115,19 @@ int main (int argc, char** argv)
         {   // POWER off is the input, later
             Proc p; p.setCurrentProgram (firstOf (p, m)); setP (p, "output", 0); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); double err = 0;
             for (int i = 4000; i < 24000; ++i) err = std::max (err, (double) std::abs (y.getSample (0, i) - x.getSample (0, i - p.getLatencySamples()))); expect (err < 1.0e-4, name + "POWER off is the input, error " + juce::String (err, 7));
+        }
+        if (m == room)
+        {   // every control of its front is there and moves its parameter, and nothing else: turned, or pressed on both ends
+            Proc p; start (p); p.setCurrentProgram (firstOf (p, room)); ReverbSuiteView v (p); juce::StringArray reached; bool single = true, drawer = false;
+            juce::StringArray ids; for (auto* id : VrEngine::sectionIds()) ids.add ("vr_" + juce::String (id)); ids.add ("vr_meter");
+            auto moved = [&] (std::function<void()> act) { std::vector<float> was; for (auto& id : ids) was.push_back (getP (p, id.toRawUTF8())); act(); drawer = drawer || (bool) p.apvts.state.getProperty ("advOpen", false); int n = 0; for (int i = 0; i < ids.size(); ++i) if (getP (p, ids[i].toRawUTF8()) != was[(size_t) i]) { reached.addIfNotAlreadyThere (ids[i]); ++n; } single = single && n <= 1; };
+            auto turn = [&] (juce::Slider& s) { for (double at : { 0.9, 0.1 }) moved ([&] { s.setValue (s.proportionOfLengthToValue (at), juce::sendNotificationSync); }); };
+            auto press = [&] (juce::Component& c) { for (float x : { (float) c.getWidth() - 3.0f, 3.0f }) moved ([&] { const auto now = juce::Time::getCurrentTime(); c.mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), { x, 5.0f }, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &c, &c, now, { x, 5.0f }, now, 1, false }); }); };
+            for (auto* f : v.getChildren()) if (dynamic_cast<RoomFace*> (f)) for (auto* c : f->getChildren())
+                if (auto* k = dynamic_cast<EmKnob*> (c)) turn (k->slider); else if (auto* s = dynamic_cast<juce::Slider*> (c)) turn (*s); else if (dynamic_cast<juce::SettableTooltipClient*> (c)) press (*c);
+            for (auto& id : reached) ids.removeString (id);
+            expect (single && ids.joinIntoString (" ") == "vr_modes", name + juce::String (reached.size()) + " parameters on its front, one per control; not on it: " + ids.joinIntoString (" "));
+            expect (drawer, name + "its ADVANCED key opens the drawer");
         }
         for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
         {   // loud, in stereo, at every rate; then it dies away

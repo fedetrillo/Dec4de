@@ -3,7 +3,6 @@
 // suite's own controls (a smaller one is centred, a larger one drawn smaller); the room has no strip. Coordinates of a box are those of its picture (at 2x).
 #include "ReverbSuiteProcessor.h"
 #include "../echomini/EchoWidgets.h"
-#include "../vintageroom/VrBody.h"
 
 class ReverbFace : public juce::Component
 {
@@ -46,16 +45,6 @@ private:
     struct Lamp { juce::Image picture; juce::Rectangle<int> at; std::function<bool()> lit; bool shown = false; };
     struct Press : juce::Component, juce::SettableTooltipClient { void mouseDown (const juce::MouseEvent&) override { act(); } std::function<void()> act; };
     juce::Image panel; std::vector<Lamp> lamps; juce::OwnedArray<EmKnob> knobs; juce::OwnedArray<Press> presses;
-};
-
-class RoomFace : public ReverbFace
-{
-public:
-    explicit RoomFace (ReverbSuiteProcessor&);
-    void tick() override { body.tick (proc.outLevel.load()); }
-    void resized() override {}
-    static constexpr int kW = 1320, kH = 584;
-    VrBody body;
 };
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor&);

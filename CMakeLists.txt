@@ -549,13 +549,11 @@ juce_add_plugin(VintageRoom
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Reverb)
 
-set(ROOM_SOURCES
-    Source/vintageroom/VrEngine.cpp
-    Source/vintageroom/VrBody.cpp)
 target_sources(VintageRoom PRIVATE
     Source/vintageroom/VrProcessor.cpp
     Source/vintageroom/VrEditor.cpp
-    ${ROOM_SOURCES}
+    Source/vintageroom/VrEngine.cpp
+    Source/vintageroom/VrBody.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 
@@ -681,6 +679,46 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/fan_mode.jpg
     Resources/reverbs/fan_two.jpg
     Resources/reverbs/fan_led.jpg
+    Resources/reverbs/room_panel.jpg
+    Resources/reverbs/room_lit.jpg
+    Resources/reverbs/room_cap.jpg
+    Resources/reverbs/room_knob_amber.jpg
+    Resources/reverbs/room_knob_cream.jpg
+    Resources/reverbs/room_knob_blue.jpg
+    Resources/reverbs/room_knob_red.jpg
+    Resources/reverbs/room_knob_grey.jpg
+    Resources/reverbs/room_knob_green.jpg
+    Resources/reverbs/room_knob_big.jpg
+    Resources/reverbs/room_monitor.png
+    Resources/reverbs/room_combo.png
+    Resources/reverbs/room_radio.png
+    Resources/reverbs/room_feet.png
+    Resources/reverbs/room_dynamic.png
+    Resources/reverbs/room_condenser.png
+    Resources/reverbs/room_r121.png
+    Resources/reverbs/room_r4038.png
+    Resources/reverbs/room_small_00.jpg
+    Resources/reverbs/room_small_01.jpg
+    Resources/reverbs/room_small_02.jpg
+    Resources/reverbs/room_small_03.jpg
+    Resources/reverbs/room_small_04.jpg
+    Resources/reverbs/room_small_05.jpg
+    Resources/reverbs/room_small_06.jpg
+    Resources/reverbs/room_small_07.jpg
+    Resources/reverbs/room_small_08.jpg
+    Resources/reverbs/room_small_09.jpg
+    Resources/reverbs/room_small_10.jpg
+    Resources/reverbs/room_medium_00.jpg
+    Resources/reverbs/room_medium_01.jpg
+    Resources/reverbs/room_medium_02.jpg
+    Resources/reverbs/room_medium_03.jpg
+    Resources/reverbs/room_medium_04.jpg
+    Resources/reverbs/room_medium_05.jpg
+    Resources/reverbs/room_medium_06.jpg
+    Resources/reverbs/room_medium_07.jpg
+    Resources/reverbs/room_medium_08.jpg
+    Resources/reverbs/room_medium_09.jpg
+    Resources/reverbs/room_medium_10.jpg
     )
 set_target_properties(ReverbSuiteImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -688,8 +726,9 @@ set(REVERB_SOURCES
     Source/reverbs/ReverbSuiteProcessor.cpp
     Source/reverbs/ReverbSuiteEditor.cpp
     Source/reverbs/ReverbFaces.cpp
+    Source/reverbs/RoomFace.cpp
     Source/echomini/EchoWidgets.cpp
-    ${ROOM_SOURCES}
+    Source/vintageroom/VrEngine.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 target_sources(ReverbSuite PRIVATE ${REVERB_SOURCES})
@@ -908,7 +947,7 @@ target_link_libraries(Sportsman PRIVATE SportsmanImg)
 target_link_libraries(EchoMini PRIVATE EchoMiniImg)
 target_link_libraries(EchoSuite PRIVATE EchoSuiteImg EchoMiniImg)
 target_link_libraries(VintageRoom PRIVATE Tk46Data)
-target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg Tk46Data)
+target_link_libraries(ReverbSuite PRIVATE ReverbSuiteImg)
 target_link_libraries(PedalBoard PRIVATE PedalImg)
 target_link_libraries(Gold51 PRIVATE PedalImg)
 target_link_libraries(GuitarSuite PRIVATE SuiteImg ThunderImg SportsmanImg SupremImg DecadeImg)
@@ -1057,7 +1096,7 @@ if(DECADE_BUILD_TESTS)
     target_link_libraries(RenderEchoMini PRIVATE EchoMiniImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderVintageRoom PRODUCT_NAME "RenderVintageRoom")
-    target_sources(RenderVintageRoom PRIVATE tests/render_vintageroom.cpp Source/vintageroom/VrProcessor.cpp Source/vintageroom/VrEditor.cpp ${ROOM_SOURCES} Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
+    target_sources(RenderVintageRoom PRIVATE tests/render_vintageroom.cpp Source/vintageroom/VrProcessor.cpp Source/vintageroom/VrEditor.cpp Source/vintageroom/VrEngine.cpp Source/vintageroom/VrBody.cpp Source/ui/Common.cpp Source/ui/AdvancedPanel.cpp)
     target_compile_options(RenderVintageRoom PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderVintageRoom PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="V1NT4GE R00M")
     target_link_libraries(RenderVintageRoom PRIVATE Tk46Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
@@ -1066,7 +1105,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderReverbSuite PRIVATE tests/render_reverbsuite.cpp ${REVERB_SOURCES})
     target_compile_options(RenderReverbSuite PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderReverbSuite PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="ZURR4 R3V3RB")
-    target_link_libraries(RenderReverbSuite PRIVATE ReverbSuiteImg Tk46Data DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderReverbSuite PRIVATE ReverbSuiteImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderEchoSuite PRODUCT_NAME "RenderEchoSuite")
     target_sources(RenderEchoSuite PRIVATE tests/render_echosuite.cpp ${ECHO_SOURCES})

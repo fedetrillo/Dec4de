@@ -43,9 +43,8 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
     width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
-             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &coilsToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &modSize, &drift, &lows, &tiles, &ripple })
+             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &coilsToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &modSize, &drift, &lows, &tiles, &ripple })
         addAndMakeVisible (c);
-    pages.setMouseCursor (MouseCursor::PointingHandCursor); pages.onPick = [this] (int n) { setRoomPage (n); };
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
 
     machineBar.onStep = [this] (int d) { const auto& o = reverbs::menuOrder(); const int at = (int) (std::find (o.begin(), o.end(), proc.model()) - o.begin()); proc.setParam ("model", (float) o[(size_t) ((at + d + reverbs::kModels) % reverbs::kModels)]); showMachine(); };
@@ -67,21 +66,6 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
 }
 ReverbSuiteView::~ReverbSuiteView() { setLookAndFeel (nullptr); }
 
-void ReverbSuiteView::Pages::paint (Graphics& g)
-{
-    const auto r = getLocalBounds().toFloat().reduced (0.5f); const auto half = r.withWidth (0.5f * r.getWidth());
-    g.setColour (Colour (0xff1d1e21)); g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (ui::accent); g.fillRoundedRectangle (page == 0 ? half : half.translated (half.getWidth(), 0), 6.0f);
-    g.setColour (Colour (0xff3a3c42)); g.drawRoundedRectangle (r, 6.0f, 1.0f);
-    const char* names[] { "SPEAKER / ROOM / MICS", "PREAMP / COMPRESSOR / GATE" };
-    for (int i = 0; i < 2; ++i) { g.setColour (i == page ? Colour (0xff0d0e10) : ui::text); drawTracked (g, names[i], i == 0 ? half : half.translated (half.getWidth(), 0), ui::Fonts::get().interBold (12.0f), 0.1f, Justification::centred); }
-}
-void ReverbSuiteView::setRoomPage (int n)
-{
-    pages.page = n; pages.repaint(); proc.apvts.state.setProperty ("roomPage", n, nullptr);
-    if (auto* f = static_cast<RoomFace*> (faces[reverbs::room].get())) f->body.setPage (n);
-}
-
 void ReverbSuiteView::showMachine()
 {
     const int m = proc.model(); if (m == shown) return;
@@ -92,7 +76,7 @@ void ReverbSuiteView::showMachine()
         f = makeReverbFace (m, proc); addChildComponent (*f);
         const float k = hasOutput ? jmin (1.0f, (float) kStageH / (float) f->getHeight(), (float) kW / (float) f->getWidth()) : 1.0f;      // the room is taller: it has no strip under it
         f->setTransform (AffineTransform::scale (k).translated (0.5f * ((float) kW - k * (float) f->getWidth()), (float) stage.getY() + (hasOutput ? 0.5f * ((float) kStageH - k * (float) f->getHeight()) : 0.0f)));
-        if (! hasOutput) setRoomPage ((int) proc.apvts.state.getProperty ("roomPage", 0));
+        if (auto* console = dynamic_cast<RoomFace*> (f.get())) console->onAdvanced = [this] { setAdvanced (! advOpen); };
     }
     for (auto& o : faces) if (o) o->setVisible (o == f);
     for (Component* c : std::initializer_list<Component*> { &tension, &springs }) c->setVisible (hasSprings);
@@ -121,7 +105,8 @@ void ReverbSuiteView::showMachine()
     preDelay.slider.setTooltip (tiled ? "A tape before the loudspeaker: time before the room hears you, up to 200 ms" : plate ? "Time before the plate hears you, up to 200 ms. 0 = the original" : hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasModule ? "Time before the module hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
     decay.slider.setTooltip (tiled ? "How long the room rings, from a quarter to twice. 5 = what a room of that size with those walls does" : hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
-    pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).withTrimmedTop (hasOutput ? 10 : 47).withTrimmedBottom (hasOutput ? 10 : 4)); f->tick(); repaint();
+    advButton.setVisible (hasOutput);      // the room has its own
+    f->tick(); repaint();
 }
 void ReverbSuiteView::machineMenu()
 {
@@ -212,6 +197,5 @@ void ReverbSuiteView::resized()
     placeSprings();
     dry.setBounds (cDry.reduced (12, 0).withTrimmedTop (58).withHeight (30));
     auto o = cOut.reduced (12, 0).withTrimmedTop (32); width.setBounds (o.removeFromRight (78).withHeight (88)); outMode.setBounds (o.withTrimmedRight (12).withTrimmedTop (26).withHeight (30));
-    pages.setBounds (Rectangle<int> (560, 36).withCentre ({ kW / 2, stage.getY() + RoomFace::kH + (kStageH + kStripH - RoomFace::kH) / 2 }));
     advPanel.setBounds (getLocalBounds().withTop (kClosedH));
 }

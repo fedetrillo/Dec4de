@@ -1,4 +1,4 @@
-#include "ReverbFaces.h"
+#include "RoomFace.h"
 #include "ReverbSuiteImg.h"
 
 using namespace juce;
@@ -56,14 +56,6 @@ void BoxFace::paint (Graphics& g)
 {
     g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (panel, getLocalBounds().toFloat());
     for (auto& l : lamps) if (l.shown) g.drawImage (l.picture, l.at.toFloat());
-}
-
-// ---------------------------------------------------------------------------------------------- RoomFace
-RoomFace::RoomFace (ReverbSuiteProcessor& p) : ReverbFace (p), body (p.apvts, "vr_", p.roomEngine(), true)
-{
-    constexpr float k = (float) kW / (float) VrBody::kW;      // what it leaves empty for a bar of its own stays above, out of sight
-    body.setBounds (0, 0, VrBody::kW, VrBody::kPagedH); body.setTransform (AffineTransform::scale (k).translated (0.0f, -k * (float) VrBody::kTop));
-    addAndMakeVisible (body); setSize (kW, kH);
 }
 
 namespace

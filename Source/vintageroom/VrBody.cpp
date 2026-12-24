@@ -438,8 +438,8 @@ namespace
     }
 }
 
-VrBody::VrBody (AudioProcessorValueTreeState& s, const String& idPrefix, VrEngine& e, bool inPages)
-    : apvts (s), prefix (idPrefix), engine (e), paged (inPages),
+VrBody::VrBody (AudioProcessorValueTreeState& s, const String& idPrefix, VrEngine& e)
+    : apvts (s), prefix (idPrefix), engine (e),
       character (s, id ("character"), "CHARACTER", true, 150), decay (s, id ("decay"), "DECAY", true, 150),
       push (s, id ("push"), "PUSH", false, kSmall), spkTone (s, id ("spktone"), "TONE", false, kSmall), aim (s, id ("aim"), "AIM", false, kSmall),
       size (s, id ("size"), "SIZE", false, kSmall), early (s, id ("early"), "EARLY", false, kSmall), diffusion (s, id ("diffusion"), "DIFFUSION", false, kSmall),
@@ -486,21 +486,10 @@ VrBody::VrBody (AudioProcessorValueTreeState& s, const String& idPrefix, VrEngin
     mixFader.onValueChange = [this] { repaint (meterBox.getX(), 320, meterBox.getWidth(), 80); };
     addAndMakeVisible (mixFader);
 
-    setSize (kW, paged ? kPagedH : kH);
-    setPage (0);
+    setSize (kW, kH);
 }
 
 VrBody::~VrBody() { setLookAndFeel (nullptr); }
-
-void VrBody::setPage (int p)
-{
-    page = p;
-    for (auto* c : std::initializer_list<Component*> { &push, &spkTone, &aim, &size, &early, &diffusion, &predelay, &loDecay, &hiDecay, &distance, &height, &spread, &closeMic, &width,
-                                                       &cabSeg, &micSeg, &monoSeg, &spkToggle, &roomToggle, &micToggle }) c->setVisible (shows (0));
-    for (auto* c : std::initializer_list<Component*> { &drive, &tone, &bias, &level, &compIn, &compOut, &attack, &release, &knee, &grit, &compMix, &gThresh, &gHold, &gRelease, &gRange,
-                                                       &inputSeg, &orderSeg, &hpfSeg, &posSeg, &keySeg, &ratio, &preToggle, &compToggle, &gateToggle }) c->setVisible (shows (1));
-    repaint();
-}
 
 void VrBody::tick (float outPeak)
 {
@@ -891,24 +880,17 @@ void VrBody::paintPanels (Graphics& g)
         }
     };
     const String cabs[] { "70s MONITOR", String (CharPointer_UTF8 ("1\xc3\x97" "12 COMBO")), "RADIO" };
-    if (shows (0))
-    {
     panel (pSpk, "SPEAKER", cabs[jlimit (0, 2, (int) pv ("cab"))], pv ("spkon") > 0.5f);
     panel (pRoom, "ROOM", {}, pv ("roomon") > 0.5f);
     panel (pMic, "MICS", "PAIR", pv ("micon") > 0.5f);
-    }
-    if (shows (1))
-    {
     panel (pPre, "TK46 PREAMP", String (CharPointer_UTF8 ("EF86 \xe2\x86\x92 ECC81")), pv ("preon") > 0.5f);
     panel (pComp, "FET COMP", "FET, 1176 STYLE", pv ("compon") > 0.5f);
     panel (pGate, "GATE", "AFTER THE COMP", pv ("gateon") > 0.5f);
-    }
 
     g.setColour (col::dim);
     g.setFont (F.value (12.5f));
-    if (shows (0)) g.drawText (String (CharPointer_UTF8 ("DECAY = the mids \xc2\xb7 LO / HI DECAY: \xc3\x97 the room's own (1.0 = as it is)")),
+    g.drawText (String (CharPointer_UTF8 ("DECAY = the mids \xc2\xb7 LO / HI DECAY: \xc3\x97 the room's own (1.0 = as it is)")),
                 Rectangle<float> (382.0f, 538.0f, 500.0f, 18.0f), Justification::centredLeft);
-    if (! shows (1)) return;
     g.setColour (col::dim);
     text (g, "SC HPF", { 714.0f, (float) pComp.getY() + 70.0f, 60.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
     text (g, "KEY", { 1080.0f, (float) pGate.getY() + 70.0f, 40.0f, 34.0f }, F.label (11.0f), 0.22f, Justification::centredLeft);
