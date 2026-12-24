@@ -1,5 +1,5 @@
 #pragma once
-#include "ReverbFaces.h"
+#include "RoomFace.h"
 #include "../ui/AdvancedPanel.h"
 #include "../ui/SuiteKit.h"
 
@@ -13,21 +13,12 @@ public:
     void resized() override;
     std::function<void()> onHeight;      // the ADVANCED drawer opened or closed
     SizeButton sizeBtn;
-    void setRoomPage (int);              // 0: the room; 1: what comes after it
 
 private:
     void timerCallback() override;
     void showMachine();
     void machineMenu();
     void setAdvanced (bool open);
-
-    // the room's two pages
-    struct Pages : juce::Component
-    {
-        void paint (juce::Graphics&) override;
-        void mouseDown (const juce::MouseEvent& e) override { if (onPick) onPick (e.x < getWidth() / 2 ? 0 : 1); }
-        std::function<void (int)> onPick; int page = 0;
-    } pages;
 
     ReverbSuiteProcessor& proc;
     DecadeLookAndFeel lnf;

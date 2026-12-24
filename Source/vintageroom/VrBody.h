@@ -5,7 +5,7 @@
 
 // The front of V1NT4GE R00M without its top bar: black plate with a light edge, the room drawn from above on the left screen,
 // CHARACTER and DECAY as the big knobs, a gain-reduction VU and the WET / DRY fader; SPEAKER, ROOM, MICS, TK46 PREAMP, FET
-// COMPRESSOR and GATE panels below. The plugin shows it whole; the reverb suite in two pages, with one row of panels at a time.
+// COMPRESSOR and GATE panels below. The reverb suite has a front of its own, reverbs/RoomFace.h.
 namespace vrui
 {
     namespace col
@@ -127,15 +127,13 @@ namespace vrui
 class VrBody : public juce::Component
 {
 public:
-    VrBody (juce::AudioProcessorValueTreeState&, const juce::String& prefix, VrEngine&, bool paged);
+    VrBody (juce::AudioProcessorValueTreeState&, const juce::String& prefix, VrEngine&);
     ~VrBody() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     void tick (float outPeak);       // from the window's timer, 30 times a second
-    void setPage (int);              // 0: speaker, room, mics; 1: preamp, compressor, gate
-    int getPage() const { return page; }
 
-    static constexpr int kW = 1440, kTop = 104, kH = 1016, kPagedH = 740;      // what is above kTop is left empty, for the plugin's bar
+    static constexpr int kW = 1440, kTop = 104, kH = 1016;      // what is above kTop is left empty, for the plugin's bar
 
 private:
     void paintPlate (juce::Graphics&);
@@ -145,14 +143,11 @@ private:
     float pv (const char* id) const { return apvts.getRawParameterValue (prefix + id)->load(); }
 
     juce::String id (const char* name) const { return prefix + name; }
-    bool shows (int p) const { return ! paged || page == p; }
 
     juce::AudioProcessorValueTreeState& apvts;
     const juce::String prefix;
     VrEngine& engine;
-    const bool paged;
-    int page = 0;
-    const juce::Rectangle<int> pPre { 26, paged ? 462 : 738, 372, 262 }, pComp { 412, paged ? 462 : 738, 628, 262 }, pGate { 1054, paged ? 462 : 738, 360, 262 };
+    const juce::Rectangle<int> pPre { 26, 738, 372, 262 }, pComp { 412, 738, 628, 262 }, pGate { 1054, 738, 360, 262 };
     vrui::LookAndFeel lnf;
 
     vrui::Knob character, decay;

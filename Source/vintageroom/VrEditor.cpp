@@ -9,7 +9,7 @@ namespace
 }
 
 VrView::VrView (VrProcessor& p)
-    : proc (p), body (p.apvts, {}, p.engine, false),
+    : proc (p), body (p.apvts, {}, p.engine),
       inKnob (p.apvts, "input", "INPUT", false, 48), outKnob (p.apvts, "output", "OUTPUT", false, 48),
       limitToggle (p.apvts, "limiton"), advPanel (p.apvts, p.adv, p.limitGR)
 {

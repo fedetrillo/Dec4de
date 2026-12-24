@@ -50,7 +50,8 @@ int main (int argc, char** argv)
     {
         auto on = [] (int model) { return [model] (Proc& p) { p.setCurrentProgram (firstOf (p, model)); }; };
         shot (dir.getChildFile ("gui_room.png"), on (room));
-        shot (dir.getChildFile ("gui_room_2.png"), [&] (Proc& p) { on (room) (p); p.apvts.state.setProperty ("roomPage", 1, nullptr); });
+        for (int i = 1; i < 12; ++i) shot (dir.getChildFile ("gui_room_" + juce::String (i + 1) + ".png"), [i] (Proc& p) { p.setCurrentProgram (firstOf (p, room) + i); });
+        shot (dir.getChildFile ("gui_room_off.png"), [&] (Proc& p) { on (room) (p); for (auto* id : { "vr_spkon", "vr_roomon", "vr_micon", "vr_preon", "vr_compon" }) setP (p, id, 0); p.apvts.state.setProperty ("advOpen", true, nullptr); });
         shot (dir.getChildFile ("gui_surf.png"), on (surf)); shot (dir.getChildFile ("gui_suitcase.png"), on (suitcase)); shot (dir.getChildFile ("gui_kicker.png"), on (kicker));
         shot (dir.getChildFile ("gui_surf_off.png"), [&] (Proc& p) { on (surf) (p); setP (p, "power", 0); setP (p, "sf_reverb", 0); });
         shot (dir.getChildFile ("gui_suitcase_mike.png"), [&] (Proc& p) { on (suitcase) (p); setP (p, "ma_mike", 1); setP (p, "outmode", 1); setP (p, "ma_reverb", 0); });
