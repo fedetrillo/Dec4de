@@ -522,6 +522,8 @@ private:
         return { reverb.want(), feedback.want(), delay.want(), c.original, size.want(), tone.want(), drift.want(), hiss.want(), c.preDelay };
     }
     Glide reverb, feedback, delay, size, tone, drift, hiss; decade::BucketReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
+};
+
 // two units side by side share the first one's gate, so the two sides are cut together
 class SlamMachine : public SpringMachine<decade::SlamReverb>
 {
