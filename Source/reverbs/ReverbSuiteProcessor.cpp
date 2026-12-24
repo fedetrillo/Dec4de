@@ -31,6 +31,7 @@ namespace
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
             { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
             { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
+            { {"bk_mix",4.5f},{"bk_damp",5},{"bk_decay",4},{"bk_volume",5},{"bk_endless",0},{"bk_foot",1},{"bk_fall",0},{"bk_size",5},{"bk_drift",3},{"bk_lows",5} },
             { {"az_room",1},{"az_send",5},{"az_bass",5},{"az_top",10},{"az_mics",5},{"az_steam",5},{"az_mix",4},{"az_tiles",10},{"az_ripple",0} },
         };
         return v[model];
@@ -148,6 +149,13 @@ namespace
                 { "Burnt Springs",    slam, -1, { {"lm_dwell",8},{"lm_mix",6.5f},{"lm_sat",8.5f},{"lm_gate",0},{"decay",4} } },
                 { "Short Leash",      slam, -3, { {"lm_dwell",6},{"lm_mix",6.5f},{"lm_sat",3},{"lm_thresh",6.5f},{"lm_hold",2},{"lm_release",5},{"tension",7} } },
                 { "Next Door Neighbour", slam, -15.5f, { {"lm_dwell",8},{"lm_mix",10},{"lm_sat",6},{"lm_hold",7},{"lm_release",3},{"dry",OFF},{"predelay",30} } },
+                { "Look Down",        abyss, -5.9f, {} },
+                { "Steps Of Wet Stone", abyss, -6.7f, { {"bk_mix",4},{"bk_damp",7.5f},{"bk_decay",1},{"bk_size",1.5f} } },
+                { "No Floor",         abyss, -5.7f, { {"bk_mix",4},{"bk_endless",1},{"bk_decay",5},{"bk_lows",6} } },
+                { "Black Water",      abyss, -9, { {"bk_mix",5},{"bk_damp",1.5f},{"bk_decay",8},{"bk_size",8},{"bk_lows",6},{"predelay",40} } },
+                { "Rockslide",        abyss, -11, { {"bk_damp",6},{"bk_decay",7},{"bk_size",6.5f},{"bk_drift",8.5f} } },
+                { "Edge Of The Howl", abyss, -5.6f, { {"bk_mix",3.5f},{"bk_damp",6.5f},{"bk_endless",1},{"bk_decay",5.8f},{"bk_lows",5},{"predelay",20} } },
+                { "Only The Echo Below", abyss, -6.1f, { {"bk_mix",10},{"bk_damp",4},{"bk_decay",9},{"bk_size",7},{"dry",OFF} } },
                 { "Taking The Waters", baths, 0, {} },
                 { "Singing In The Shower", baths, 0, { {"az_room",0},{"az_mics",3},{"az_steam",9} } },
                 { "Empty Pool",       baths, 0, { {"az_room",2},{"az_mix",3.5f},{"az_steam",3} } },
@@ -200,6 +208,8 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("lm_dwell", "P0RT4Z0 Dwell", 6); knob ("lm_mix", "P0RT4Z0 Mix", 6); knob ("lm_sat", "P0RT4Z0 Saturation", 4); onoff ("lm_gate", "P0RT4Z0 Gate", true);
     unit ("lm_thresh", "P0RT4Z0 Gate Threshold", 5, [] (float v, int) { return String (SlamMachine::thresholdDb (v), 1) + " dB"; }); unit ("lm_hold", "P0RT4Z0 Gate Hold", 5, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::holdTime (v))) + " ms"; });
     unit ("lm_release", "P0RT4Z0 Gate Release", 2.5f, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::releaseTime (v))) + " ms"; });
+    knob ("bk_mix", "4B1SM0 Mix", 4.5f); knob ("bk_damp", "4B1SM0 Damp", 5); knob ("bk_decay", "4B1SM0 Decay", 4); knob ("bk_volume", "4B1SM0 Volume", 5); onoff ("bk_endless", "4B1SM0 Endless Loop", false);
+    onoff ("bk_foot", "4B1SM0 On (footswitch)", true); onoff ("bk_fall", "4B1SM0 Fall (footswitch)", false); knob ("bk_size", "4B1SM0 Size", 5); knob ("bk_drift", "4B1SM0 Drift", 3); knob ("bk_lows", "4B1SM0 Lows", 5);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "az_room", 1 }, "B4LN34R10 Room", StringArray { "Bath", "Chamber", "Pool" }, 1));
     knob ("az_send", "B4LN34R10 Send", 5); knob ("az_bass", "B4LN34R10 Bass Cut", 5); knob ("az_top", "B4LN34R10 Top Cut", 10); knob ("az_mics", "B4LN34R10 Mics", 5); knob ("az_mix", "B4LN34R10 Mix", 4);
     unit ("az_steam", "B4LN34R10 Steam", 5, [] (float v, int) { return String (roundToInt (decade::TiledChamber::humidity (0.1 * v))) + " %"; }); knob ("az_tiles", "B4LN34R10 Tiles", 10); knob ("az_ripple", "B4LN34R10 Ripple", 0);

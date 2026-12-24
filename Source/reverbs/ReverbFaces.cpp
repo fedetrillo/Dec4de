@@ -410,6 +410,50 @@ private:
     ChipDisplay display; StepKnob program;
 };
 
+// down the shaft: nine frames of light, one inside the other. The tail lights them from the edge inwards; as it falls, the light goes down with it
+class AbyssFace : public BoxFace
+{
+public:
+    explicit AbyssFace (ReverbSuiteProcessor& p) : BoxFace (p, "aby_panel_jpg", { 0, 0, kStageW, kStageH }), lit (reverbPicture ("aby_lit_jpg"))
+    {
+        struct { const char *id, *tip; float x; } k[] { { "bk_mix", "Mix: from the straight sound to the module. In the middle, both at full", 590 }, { "bk_damp", "Damp: how much treble the reverb has, and keeps on every turn of the loop", 746 }, { "bk_decay", "Decay: how much of the reverb goes back into the module. With the lever at ENDLESS it holds, and in the red it sings by itself", 902 }, { "bk_volume", "Volume of everything. 5 = as it came in", 1058 } };
+        for (const auto& q : k) knob (q.id, "aby_knob_jpg", q.x, 214, 116, q.tip);
+        lamp ("aby_endless_jpg", { 1166, 160, 80, 108 }, [this] { return on ("bk_endless"); }); lamp ("aby_fall_jpg", { 648, 382, 64, 64 }, [this] { return on ("bk_fall"); }); lamp ("aby_on_jpg", { 952, 382, 64, 64 }, [this] { return on ("bk_foot"); });
+        press ({ 1162, 140, 88, 148 }, "Loop: DEEP rings long and always dies away. ENDLESS lets DECAY hold it for ever: watch your level", [this] { toggle ("bk_endless"); });
+        press ({ 724, 366, 96, 96 }, "Fall: the loop opens over the edge and everything inside slides down an octave. Press it again and it climbs back", [this] { toggle ("bk_fall"); });
+        press ({ 1028, 366, 96, 96 }, "On: step on it and nothing more goes into the reverb, but what is inside rings out", [this] { toggle ("bk_foot"); });
+    }
+    void tick() override
+    {
+        BoxFace::tick(); heard = jmax (proc.swing.load(), heard * 0.85f); sunk += 0.04f * ((on ("bk_fall") ? 1.0f : 0.0f) - sunk); at = std::fmod (at + 0.22f * sunk, 3.0f); bool moved = false;
+        for (int i = 0; i < kRings; ++i)
+        {
+            const float reach = jlimit (0.0f, 1.0f, heard * ((float) kRings + 0.5f) - (float) i), wave = 0.5f + 0.5f * std::cos (MathConstants<float>::twoPi * ((float) i - at) / 3.0f);      // three frames apart, going down
+            const float want = jmax (on ("bk_foot") && i == 0 ? 0.25f : 0.0f, reach * (1.0f - 0.8f * sunk * (1.0f - wave))); if (std::abs (want - drawn[i]) > 0.01f) { drawn[i] = want; moved = true; }
+        }
+        if (moved) repaint (kGlass);
+    }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); if (! lit.isValid()) return;
+        for (int i = 0; i < kRings; ++i) if (drawn[i] > 0.01f)
+        {   // each frame with its own glow: from halfway to the one outside it to halfway to the one inside
+            Path p; p.addRectangle (i == 0 ? kGlass.toFloat() : between (i - 1)); if (i < kRings - 1) p.addRectangle (between (i));
+            p.setUsingNonZeroWinding (false); Graphics::ScopedSaveState keep (g); g.reduceClipRegion (p); g.setOpacity (drawn[i]); g.drawImage (lit, kGlass.toFloat());
+        }
+    }
+private:
+    static constexpr int kRings = 9; inline static const Rectangle<int> kGlass { 92, 166, 380, 296 };
+    static float narrow (int k) { return std::pow (0.765f, (float) k); }      // the frames, as abyss_front.py draws them
+    static Rectangle<float> frame (int k) { const float d = narrow (k); return Rectangle<float> (344.0f * d, 260.0f * d).withCentre ({ 282.0f, 314.0f + 26.0f * (1.0f - d) }); }
+    static Rectangle<float> between (int k)
+    {
+        const auto a = frame (k).reduced (6.4f * std::pow (narrow (k), 0.62f)), b = frame (k + 1);
+        return Rectangle<float>::leftTopRightBottom (0.5f * (a.getX() + b.getX()), 0.5f * (a.getY() + b.getY()), 0.5f * (a.getRight() + b.getRight()), 0.5f * (a.getBottom() + b.getBottom()));
+    }
+    Image lit; float drawn[kRings] {}, heard = 0, sunk = 0, at = 0;
+};
+
 // four echo chips in a grey box: behind the frosted glass there is a lamp for each, and they glow with the tail, one after the other
 class FogFace : public BoxFace
 {
@@ -587,6 +631,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::fog:      return std::make_unique<FogFace> (p);
         case reverbs::well:     return std::make_unique<WellFace> (p);
         case reverbs::slam:     return std::make_unique<SlamFace> (p);
+        case reverbs::abyss:    return std::make_unique<AbyssFace> (p);
         case reverbs::baths:    return std::make_unique<BathsFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
