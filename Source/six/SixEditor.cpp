@@ -42,6 +42,11 @@ void SixWindow::Wheel::paint (Graphics& g)
     g.setColour (kBlue); g.fillRoundedRectangle (w.getX() + 1.0f, y (turn) - 1.8f, w.getWidth() - 2.0f, 3.6f, 1.5f);
 }
 
+void SixWindow::Keyboard::drawBlackNote (int, Graphics& g, Rectangle<float> r, bool down, bool over, Colour)
+{
+    g.setColour (Colour (0xff020306)); g.fillRoundedRectangle (r.withTrimmedTop (-4.0f), 2.5f); const auto top = r.reduced (2.5f, 0.0f).withTrimmedBottom (down ? 4.0f : 7.0f).withTrimmedTop (-4.0f);
+    g.setGradientFill ({ down ? kBlue.darker (0.6f) : Colour (0xff0d1119), 0, r.getY(), down ? kBlue : Colour (over ? 0xff34465f : 0xff2b313c), 0, r.getBottom(), false }); g.fillRoundedRectangle (top, 2.0f);
+}
 void SixWindow::Pad::paint (Graphics& g)
 {
     const auto r = getLocalBounds().toFloat().reduced (1.5f); const bool down = isMouseButtonDown(), hover = isMouseOver();
@@ -83,7 +88,7 @@ void SixWindow::choices (int x, int y, int w, int step, const char* id, int firs
 SixWindow::SixWindow (SixProcessor& p) : proc (p), roll (p), keyboard (p.keyboard, MidiKeyboardComponent::horizontalKeyboard), pedals (p.apvts, p.row, kBlue), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf); getProperties().set ("accent", kBlue.toString()); face = picture ("panel_jpg"); lit = picture ("lit_jpg");
-    addAndMakeVisible (presets); addAndMakeVisible (compare); addAndMakeVisible (sizeBtn); for (auto* c : std::initializer_list<Component*> { &arpBox, &seqBox, &keyBox, &pedals, &advPanel }) addChildComponent (c); advPanel.setWaveView (true);
+    addAndMakeVisible (presets); addAndMakeVisible (compare); addAndMakeVisible (sizeBtn); for (auto* c : std::initializer_list<Component*> { &arpBox, &seqBox, &keyBox, &advPanel }) addChildComponent (c); addAndMakeVisible (pedals); advPanel.setWaveView (true);
     presets.onStep = [this] (int d) { const int n = proc.getNumPrograms(); proc.setCurrentProgram ((proc.getCurrentProgram() + d + n) % n); showPreset(); }; presets.onOpen = [this] { presetMenu(); };
 
     // ---- first row: the slow triangles and the two oscillators. The knob of the strip has a radius of 32 in a cell of 86
@@ -116,7 +121,7 @@ SixWindow::SixWindow (SixProcessor& p) : proc (p), roll (p), keyboard (p.keyboar
     // ---- the glass: what there is under the front, and what the arpeggiator and the sequencer share
     struct D { const char *text, *tip; std::function<bool()> lit; }; const D doors[kDrawers] {
         { "ARP", "The arpeggiator. The lamp: it has the keys", [this] { return choice ("arp") > 0; } }, { "SEQ", "The sequencer. The lamp: it is on", [this] { return choice ("seq") > 0; } },
-        { "FX", "The row of pedals. The lamp: one of them is on", [this] { for (int i = 1; i <= 8; ++i) if (choice (("s" + String (i) + "on").toRawUTF8()) > 0) return true; return false; } },
+        { "FX", "The pedals. Hidden, they keep working. The lamp: one of them is on", [this] { for (int i = 1; i <= 8; ++i) if (choice (("s" + String (i) + "on").toRawUTF8()) > 0) return true; return false; } },
         { "KEYS", "The keyboard and its two wheels", {} }, { "ADVANCED", "Analyser, six-band EQ and limiter. The lamp: the limiter is holding it back", [this] { return proc.limitGR.load() < -0.1f || proc.limitGR.load() > 0.1f; } } };
     const int wide[] { 98, 98, 98, 98, 146 }; int x = 869; for (int i = 0; i < kDrawers; ++i) { auto& k = pad (*this, { x, kHead + 387, wide[i], 40 }, doors[i].text, doors[i].tip, [this, i] { open ((Drawer) i, ! isOpen (i)); }, [this, i] { return isOpen (i); }); k.isLit = doors[i].lit; k.hasLamp = k.isLit != nullptr; k.big = true; x += wide[i]; }
     auto shared = [this] (int i, const char* id, const char* name, const char* tip) { field (*this, { 869 + 135 * i, kHead + 431, 133, 38 }, id, name, tip); };
@@ -130,8 +135,8 @@ SixWindow::SixWindow (SixProcessor& p) : proc (p), roll (p), keyboard (p.keyboar
     keyboard.setColour (MidiKeyboardComponent::keyDownOverlayColourId, kBlue); keyboard.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, kBlue.withAlpha (0.3f)); keyboard.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffe6eaf0)); keyboard.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff0b0e15));
     keyBox.addAndMakeVisible (keyboard);
 
-    const int was = proc.apvts.state.getProperty ("drawers", (1 << Keys) | (1 << Fx)); for (int i = 0; i < kDrawers; ++i) shownDrawer[(size_t) i] = (was >> i & 1) != 0;
-    lay(); refresh(); startTimerHz (30);
+    const int was = proc.apvts.state.getProperty ("drawers", 1 << Keys); for (int i = 0; i < kDrawers; ++i) shownDrawer[(size_t) i] = (was >> i & 1) != 0;
+    pedals.onSize = [this] { lay(); if (changedSize) changedSize(); }; lay(); refresh(); startTimerHz (30);
 }
 SixWindow::~SixWindow() { proc.recording.store (false); setLookAndFeel (nullptr); }
 
@@ -165,13 +170,16 @@ void SixWindow::lay()
     int y = kHead + kFace, flags = 0; Component* const boxes[kDrawers] { &arpBox, &seqBox, &pedals, &keyBox, &advPanel };
     for (int d : { (int) Keys, (int) Arp, (int) Seq, (int) Fx, (int) Advanced })
     {
-        auto* c = boxes[d]; c->setVisible (isOpen (d)); if (! isOpen (d)) continue;
-        if (d == Fx) c->setTopLeftPosition ((kW - c->getWidth()) / 2, y + 6); else c->setBounds (0, y, kW, kTall[d]);
-        y += kTall[d]; flags |= 1 << d;
+        auto* c = boxes[d]; if (d == Fx) { c->setTopLeftPosition ((kW - c->getWidth()) / 2, y + 6); y += c->getHeight() + 14; continue; }      // hidden, their names stay
+        c->setVisible (isOpen (d)); if (! isOpen (d)) continue;
+        c->setBounds (0, y, kW, kTall[d]); y += kTall[d]; flags |= 1 << d;
     }
     proc.apvts.state.setProperty ("drawers", flags, nullptr); setSize (kW, y); repaint();
 }
-void SixWindow::open (Drawer d, bool now) { if (d == Seq && ! now && roll.isRecording()) roll.record (false); shownDrawer[(size_t) d] = now; lay(); if (changedSize) changedSize(); }
+void SixWindow::open (Drawer d, bool now) {
+    if (d == Fx) { pedals.setOpen (now); return; }
+    if (d == Seq && ! now && roll.isRecording()) roll.record (false); shownDrawer[(size_t) d] = now; lay(); if (changedSize) changedSize();
+}
 void SixWindow::resized()
 {
     auto h = Rectangle<int> (0, 0, kW, kHead).reduced (14, 8); h.removeFromLeft (126);

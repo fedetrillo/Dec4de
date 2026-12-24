@@ -63,6 +63,12 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui; const double fs = 48000.0; const juce::File dir (argc > 1 ? juce::String (argv[1]) : juce::String ("/tmp/six")); dir.createDirectory();
     if (juce::SystemStats::getEnvironmentVariable ("GUI", "").isNotEmpty()) { window (dir, fs); return 0; }
+    if (juce::SystemStats::getEnvironmentVariable ("SEQ", "").isNotEmpty())      // the bank of patterns, each with a sound for it
+    {
+        const char* with[] { "Cloakroom Keys", "Opening Night", "Six Little Steps", "Stage Door Riot", "Glass Slipper", "Tight Shoes Funk", "Adriatic Brass" };
+        for (int i = 0; i < 7; ++i) { SixProcessor p; Host h; p.setPlayHead (&h); for (int k = 0; k < p.getNumPrograms(); ++k) if (p.getProgramName (k) == with[i]) p.setCurrentProgram (k); put (p, "arp", 0); put (p, "seq", 1); put (p, "seqpat", (float) i); p.prepareToPlay (fs, 256); const auto b = play (p, h, { { 0, 15.9, 60, 1 } }, 18, fs); printf ("pattern %d  rms %.1f dB peak %.1f\n", i + 1, juce::Decibels::gainToDecibels (rms (b, fs)), juce::Decibels::gainToDecibels (b.getMagnitude (0, b.getNumSamples()))); save (dir.getChildFile ("seq_" + juce::String (i + 1) + ".wav"), b, fs); }
+        return 0;
+    }
     int bad = 0; auto check = [&bad] (bool ok, const char* what) { printf ("%s  %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     {
         SixProcessor p; Host h; h.on = false; p.setPlayHead (&h); p.prepareToPlay (fs, 256); put (p, "voices", 0); auto quiet = [&] { return play (p, h, {}, 6.0, fs); };
@@ -73,6 +79,14 @@ int main (int argc, char** argv)
         p.prepareToPlay (fs, 256); put (p, "arp", 1); put (p, "hold", 1); auto r = play (p, h, { { 0, 0.5, 57, 1 }, { 0, 0.5, 64, 1 } }, 8.0, fs); check (r.getMagnitude (0, r.getNumSamples() - (int) fs, (int) fs) > 0.01f, "HOLD keeps the arpeggio"); put (p, "hold", 0); quiet(); check (quiet().getMagnitude (0, 0, (int) fs) < 1.0e-4f, "and lets it go");
         put (p, "arp", 0); put (p, "cutoff", 3.3f); juce::MemoryBlock mb; p.row.move (0, 5); const auto order = p.row.orderText(); p.getStateInformation (mb); p.setCurrentProgram (5); p.setStateInformation (mb.getData(), (int) mb.getSize());
         check (std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 3.3f) < 0.02f && p.row.orderText() == order, "the session keeps knobs and order");
+        {
+            SixProcessor q; Host g; g.on = false; q.setPlayHead (&g); q.prepareToPlay (fs, 256); put (q, "seq", 1); put (q, "release", 0); seq::Pattern a; a.length = 4; a.put ({ 60, 0, 2, 100 }); a.put ({ 64, 0, 1, 100 }); q.setPattern (0, a); check (seq::Pattern::fromText (a.toText()) == a, "a pattern comes back from its text");
+            const auto last = [&fs] (const juce::AudioBuffer<float>& b) { return b.getMagnitude (0, b.getNumSamples() - (int) (0.1 * fs), (int) (0.1 * fs)); };
+            check (last (play (q, g, {}, 2, fs)) < 1e-5f, "the sequencer waits for a key"); check (rms (play (q, g, { { 0, 7.5, 60, 1 } }, 7, fs), fs) > 0.01, "and plays with it"); play (q, g, {}, 3, fs); check (last (play (q, g, {}, 2, fs)) < 1e-4f, "and stops with it");
+            put (q, "seqmode", 1); g.on = true; g.ppq = 0; check (rms (play (q, g, {}, 4, fs), fs) > 0.01, "WITH HOST it runs with the host"); g.on = false; play (q, g, {}, 3, fs); check (last (play (q, g, {}, 1, fs)) < 1e-4f, "and stops with it"); put (q, "seqrun", 1); check (rms (play (q, g, {}, 4, fs), fs) > 0.01, "RUN");
+            put (q, "seqgate", 100); q.setPattern (1, a); check (q.importMidi (2, q.exportMidi (0)) && q.pattern (2).count == 2 && q.pattern (2).at (60, 1) >= 0, "out as MIDI and in again"); juce::MemoryBlock m2; q.getStateInformation (m2); SixProcessor w; w.setStateInformation (m2.getData(), (int) m2.getSize()); check (w.pattern (0) == a, "the session keeps the patterns");
+            SeqEditor e (q); e.setSize (1160, 366); e.clear(); e.record (true); play (q, g, { { 0, 0.5, 60, 1 }, { 0.1, 0.5, 67, 1 }, { 1, 0.5, 62, 1 } }, 2, fs); e.refresh(); const auto z = q.pattern (0); check (z.count == 3 && z.at (67, 0) >= 0 && z.at (62, 1) >= 0 && e.cursor == 2, "REC writes a chord to a step"); e.tie(); check (q.pattern (0).at (62, 2) >= 0, "TIE"); e.record (false); e.undo(); check (q.pattern (0).at (62, 2) < 0, "UNDO");
+        }
         p.compare.go (1); put (p, "cutoff", 9); p.compare.go (0); check (std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 3.3f) < 0.02f, "A / B");
         for (double rate : { 44100.0, 96000.0 }) for (int block : { 1, 64, 1024 }) { SixProcessor q; Host g; q.setPlayHead (&g); q.prepareToPlay (rate, block); q.setCurrentProgram (15); const auto x = play (q, g, chords (1, 0.9, 1, true), 4.0, rate, block); check (finite (x) && rms (x, rate) > 0.01, "other rates and blocks"); }
     }

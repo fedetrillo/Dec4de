@@ -9,11 +9,11 @@ class SixWindow : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int kW = 1440, kHead = 50, kFace = 500;
-    enum Drawer { Arp, Seq, Fx, Keys, Advanced, kDrawers }; static constexpr int kTall[] { 52, 378, 318, 104, 480 };      // as they stand in the glass
+    enum Drawer { Arp, Seq, Fx, Keys, Advanced, kDrawers }; static constexpr int kTall[] { 52, 378, 0, 104, 480 };      // as they stand in the glass; the pedals know their own height
     explicit SixWindow (SixProcessor&);
     ~SixWindow() override;
     void paint (juce::Graphics&) override; void resized() override;
-    void open (Drawer, bool); bool isOpen (int d) const { return shownDrawer[(size_t) d]; } void refresh();              // from its timer
+    void open (Drawer, bool); bool isOpen (int d) const { return d == Fx ? pedals.isOpen() : shownDrawer[(size_t) d]; } void refresh();              // from its timer
     std::function<void()> changedSize; SizeButton sizeBtn;
 private:
     // a knob of the rendered front: one picture of its strip for each place
@@ -45,6 +45,10 @@ private:
         void mouseDown (const juce::MouseEvent&) override { from = value; } void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void paint (juce::Graphics&) override;
     };
     void knob (int x, int y, bool small, int half, const char* id, const char* tip); void field (juce::Component& on, juce::Rectangle<int>, const char* id, const char* name, const char* tip); Pad& pad (juce::Component& on, juce::Rectangle<int>, const juce::String& text, const juce::String& tip, std::function<void()> press, std::function<bool()> isOn = {});
+    struct Keyboard : juce::MidiKeyboardComponent
+    {
+        using MidiKeyboardComponent::MidiKeyboardComponent; void drawBlackNote (int, juce::Graphics&, juce::Rectangle<float>, bool down, bool over, juce::Colour) override;
+    };
     void buildArp(); void buildSeq(); void lay();
     void key (int x, int y, int w, int lamps, int step, const char* tip, std::function<void()> press, std::function<int()> lit);
     void toggle (int x, int y, int w, const char* id, const char* tip); void choices (int x, int y, int w, int step, const char* id, int first, const char* tip);      // lamps for the choices from the first on
@@ -53,7 +57,7 @@ private:
 
     SixProcessor& proc; DecadeLookAndFeel lnf; juce::TooltipWindow tips { this, 700 };
     juce::Image face, lit; juce::OwnedArray<FilmKnob> knobs; juce::OwnedArray<Key> keys; juce::OwnedArray<ScreenField> fields; juce::OwnedArray<Pad> pads; SeqEditor roll; juce::Component arpBox, seqBox, keyBox; std::array<bool, kDrawers> shownDrawer {}; std::array<int, decade::SixVoices::kVoices> voices {};
-    juce::MidiKeyboardComponent keyboard; Wheel bend, mod; fx::PedalRowView pedals;
+    Keyboard keyboard; Wheel bend, mod; fx::PedalRowView pedals;
     suite::Picker presets { "Previous sound", "Next sound", "Click for every sound" }; int shownPreset = -1; suite::CompareBar compare { proc.compare, nullptr };
     AdvancedPanel advPanel; float outLv = 0.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SixWindow)
