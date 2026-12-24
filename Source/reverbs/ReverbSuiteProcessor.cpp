@@ -29,6 +29,7 @@ namespace
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
             { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0} },
             { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
+            { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
         };
         return v[model];
     }
@@ -131,6 +132,13 @@ namespace
                 { "Low Cloud",        fog, -4, { {"ni_size",6},{"ni_time",6},{"ni_tone",1.5f},{"ni_depth",3},{"predelay",25} } },
                 { "Seasick",          fog, -5, { {"ni_size",6},{"ni_time",5},{"ni_tone",6},{"ni_speed",6.5f},{"ni_depth",7},{"ni_mix",5.5f} } },
                 { "Lost Ship",        fog, -0.5f, { {"ni_size",8},{"ni_time",9},{"ni_tone",3.5f},{"ni_speed",2},{"ni_depth",7.5f},{"ni_bloom",1},{"ni_mix",10},{"dry",OFF} } },
+
+                { "Slam The Door",    slam, 0, {} },
+                { "Sponge Cake",      slam, 0, { {"lm_dwell",5},{"lm_mix",7},{"lm_sat",0},{"lm_gate",0} } },
+                { "Hallway In 1984",  slam, 0, { {"lm_dwell",7.5f},{"lm_mix",7},{"lm_sat",7},{"lm_hold",6},{"lm_release",0} } },
+                { "Burnt Springs",    slam, 0, { {"lm_dwell",8},{"lm_mix",6.5f},{"lm_sat",8.5f},{"lm_gate",0},{"decay",4} } },
+                { "Short Leash",      slam, 0, { {"lm_dwell",6},{"lm_mix",6.5f},{"lm_sat",3},{"lm_thresh",6.5f},{"lm_hold",2},{"lm_release",5},{"tension",7} } },
+                { "Next Door Neighbour", slam, 0, { {"lm_dwell",8},{"lm_mix",10},{"lm_sat",6},{"lm_hold",7},{"lm_release",3},{"dry",OFF},{"predelay",30} } },
             })
                 v.push_back (p);
             return v;
@@ -165,6 +173,10 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
     knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
     onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
+    auto unit = [&] (const char* id, const char* name, float def, String (*text) (float, int)) { p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def, AudioParameterFloatAttributes().withStringFromValueFunction (text))); };
+    knob ("lm_dwell", "P0RT4Z0 Dwell", 6); knob ("lm_mix", "P0RT4Z0 Mix", 6); knob ("lm_sat", "P0RT4Z0 Saturation", 4); onoff ("lm_gate", "P0RT4Z0 Gate", true);
+    unit ("lm_thresh", "P0RT4Z0 Gate Threshold", 5, [] (float v, int) { return String (SlamMachine::thresholdDb (v), 1) + " dB"; }); unit ("lm_hold", "P0RT4Z0 Gate Hold", 5, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::holdTime (v))) + " ms"; });
+    unit ("lm_release", "P0RT4Z0 Gate Release", 2.5f, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::releaseTime (v))) + " ms"; });
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
@@ -308,7 +320,7 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const float step = (float) (1.0 / (0.02 * sr));
         for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + (changing && (wantModel != playing || (wantStereo != stereo && shared)) ? -step : step)); x[0][i] *= fade; x[1][i] *= fade; }
     }
-    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging());
+    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging()); gateOpen.store ((float) machines[(size_t) playing]->open());
 
     const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update();
     for (int i = 0; i < numSamples; ++i)

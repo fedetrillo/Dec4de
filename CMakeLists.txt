@@ -620,6 +620,13 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/fog_bloom.jpg
     Resources/reverbs/fog_tail_on.jpg
     Resources/reverbs/fog_power_on.jpg
+    Resources/reverbs/slam_panel.jpg
+    Resources/reverbs/slam_knob_left.jpg
+    Resources/reverbs/slam_knob_right.jpg
+    Resources/reverbs/slam_hot.jpg
+    Resources/reverbs/slam_power_on.jpg
+    Resources/reverbs/slam_gate_on.jpg
+    Resources/reverbs/slam_open.jpg
     Resources/reverbs/far_panel.jpg
     Resources/reverbs/far_knob.jpg
     Resources/reverbs/far_led.jpg

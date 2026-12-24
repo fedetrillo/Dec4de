@@ -1,5 +1,5 @@
 // Offline render (ZURR4 R3V3RB): a take through every preset, checks and pictures of the window.
-// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only
+// RenderReverbSuite <out dir>   DI=<mono 48 kHz wav>   GUI=1 for the pictures only   PRESET=<n> for one   CHECK=1 for the checks only, MODEL=<n> to check one machine
 #include "../Source/reverbs/ReverbSuiteEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
@@ -70,6 +70,7 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_lizard.png"), on (lizard));
         for (int i = 0; i < 8; ++i) shot (dir.getChildFile ("gui_cathedral_" + juce::String (i + 1) + ".png"), [&] (Proc& p) { on (cathedral) (p); if (i) { setP (p, "ca_prog", (float) i); setP (p, "ca_a", 5); setP (p, "ca_b", 5); setP (p, "ca_c", 5); } });
         shot (dir.getChildFile ("gui_fog.png"), on (fog)); shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
+        shot (dir.getChildFile ("gui_slam.png"), [&] (Proc& p) { on (slam) (p); p.gateOpen = 1; }); shot (dir.getChildFile ("gui_slam_off.png"), [&] (Proc& p) { on (slam) (p); setP (p, "power", 0); setP (p, "lm_gate", 0); });
         shot (dir.getChildFile ("gui_cathedral_off.png"), [&] (Proc& p) { on (cathedral) (p); setP (p, "power", 0); });
         {   // stepped on, a moment later: the eyes are out and the tail still glows
             Proc p; start (p); p.setCurrentProgram (firstOf (p, lizard)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400, [&] (int s) { if (s > 33000) setP (p, "lt_foot", 0); });
@@ -93,6 +94,7 @@ int main (int argc, char** argv)
 
     for (int m = 0; m < kModels; ++m)
     {
+        if (const char* only = std::getenv ("MODEL"); only != nullptr && atoi (only) != m) continue;
         const auto name = modelNames()[m] + ": ";
         {   // POWER off is the input, later
             Proc p; p.setCurrentProgram (firstOf (p, m)); setP (p, "output", 0); setP (p, "power", 0); setP (p, "limiton", 0); start (p); const auto x = sine (380, 0.2f, 0.5), y = run (p, x, 24000); double err = 0;
@@ -193,7 +195,7 @@ int main (int argc, char** argv)
             }
         }
         if (! hasSprings (m)) continue;
-        auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); };
+        auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "lm_gate", 0); };
         const auto x = noise (0.2f, 0.5);
         {   // straight sound: the preamp's, the input's, none. Measured before the springs answer
             float level[3]; for (int d = 0; d < 3; ++d) { Proc p; fresh (p); setP (p, "dry", (float) d); setP (p, "predelay", 200); start (p); level[d] = dB (run (p, x, 48000), 0.05, 0.2); }
@@ -222,6 +224,17 @@ int main (int argc, char** argv)
             float pk[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "kickamt", k ? 10.0f : 2.0f); start (p); const auto y = run (p, Buffer (1, 0), 96000, [&, done = false] (int s) mutable { if (s > 20000 && ! done) { done = true; p.kickNow(); } }); pk[k] = y.getMagnitude (20000, 70000); }
             expect (pk[1] > 0.1f && pk[1] < 3.0f && pk[1] > 1.3f * pk[0], name + "kick, peak at 2 and at 10: " + juce::String (pk[0], 3) + ", " + juce::String (pk[1], 3));
         }
+    }
+    {   // P0RT4Z0's gate: what is left of the tail after each HOLD, with both sides cut together, and nothing cut while it plays; what SATURATION adds
+        auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
+        const auto x = noise (0.2f, 0.5); juce::String d; bool ok = true; const double expected[] { 0.02, 0.173, 1.5 };
+        for (int k = 0; k < 3; ++k) { const auto y = with (true, 5.0f * (float) k, 4, x); int last = 143999; while (last > 0 && std::abs (y.getSample (0, last)) < 0.0003f) --last; const double t = last / fs - 0.5; ok = ok && t > expected[k] && t < expected[k] + 0.17; d << juce::String (1000 * t, 0) << " ms  "; }
+        expect (ok, "P0RT4Z0: the tail ends after the last note, HOLD 20, 173, 1500 ms: " + d);
+        const auto a = with (true, 5, 4, x), b = with (false, 5, 4, x); expect (std::abs (dB (a, 0.1, 0.5) - dB (b, 0.1, 0.5)) < 0.1f && dB (a, 0.9, 1.4) < dB (b, 0.9, 1.4) - 40, "P0RT4Z0: gate on and off, playing " + juce::String (dB (a, 0.1, 0.5), 1) + " / " + juce::String (dB (b, 0.1, 0.5), 1) + ", 0.4 s later " + juce::String (dB (a, 0.9, 1.4), 1) + " / " + juce::String (dB (b, 0.9, 1.4), 1) + " dB");
+        d.clear(); ok = true; float first = 0; for (float q : { 0.0f, 0.5f, 2.0f, 5.0f, 8.0f, 10.0f }) { const auto y = with (false, 5, q, x); const float now = dB (y, 0.1, 0.5); if (q == 0) first = now; ok = ok && std::abs (now - first) < 9; d << juce::String (now, 1) << " (tail " << juce::String (dB (y, 1.0, 1.5) - now, 1) << ")  "; }
+        expect (ok, "P0RT4Z0: SATURATION 0, 0.5, 2, 5, 8, 10: " + d + "dB");
+        Proc c; c.setCurrentProgram (firstOf (c, slam)); setP (c, "limiton", 0); setP (c, "dry", 2); start (c); const auto v = run (c, sine (110, 0.2f, 4), 192000, [&] (int s) { const float k = 5 + 5 * (float) std::sin (s / 9000.0); setP (c, "lm_sat", k); setP (c, "lm_mix", 10 - k); setP (c, "lm_dwell", k); setP (c, "lm_gate", (float) ((int) (s / fs / 0.3) % 2)); });
+        expect (finite (v) && steepest (v, 4000, 190000) < 0.12f, "P0RT4Z0: everything moving: largest step " + juce::String (steepest (v, 4000, 190000), 4));
     }
     {   // the suite is stereo: every preset gives two different sides from a mono take, and keeps what comes in on one side on its side
         juce::String same, spilt;
@@ -268,6 +281,7 @@ int main (int argc, char** argv)
                                        { lizard, 0, { { "lt_mix", 1166, 168, 60 }, { "lt_foot", 664, 352, 0 } } },
                                        { cathedral, 0, { { "ca_prog", 141, 377, 0 }, { "ca_prog", 240, 366, -80 }, { "ca_a", 462, 354, 60 }, { "ca_b", 626, 354, -60 }, { "ca_c", 790, 354, 60 }, { "ca_mix", 972, 354, -60 }, { "ca_effect", 1114, 339, 0 }, { "power", 1114, 438, 0 } } },
                                        { fog, 0, { { "ni_size", 150, 360, 60 }, { "ni_time", 298, 360, 60 }, { "ni_tone", 446, 360, -60 }, { "ni_speed", 604, 360, -60 }, { "ni_depth", 752, 360, -60 }, { "ni_mix", 906, 360, 60 }, { "ni_bloom", 1034, 360, 0 }, { "ni_foot", 1116, 360, 0 }, { "power", 1195, 360, 0 } } },
+                                       { slam, 0, { { "lm_dwell", 232, 390, 60 }, { "lm_mix", 392, 390, 60 }, { "lm_sat", 558, 390, -60 }, { "lm_thresh", 846, 390, -60 }, { "lm_hold", 988, 390, -60 }, { "lm_release", 1130, 390, -60 }, { "lm_gate", 714, 390, 0 }, { "power", 112, 390, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
