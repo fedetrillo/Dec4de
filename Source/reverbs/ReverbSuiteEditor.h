@@ -18,6 +18,7 @@ public:
 private:
     void timerCallback() override;
     void showMachine();
+    void placeSprings();
     void machineMenu();
     void setAdvanced (bool open);
 
@@ -36,8 +37,8 @@ private:
     MiniKnob weSize, weTone, weDrift, weHiss;
     MiniKnob modSize, drift, lows;
     MiniKnob tiles, ripple;
-    juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt;
+    juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle, coilsToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt, coilsAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
     juce::ComboBox presetBox; std::vector<int> presetOrder;
     suite::Title title { "R3V3RB" };

@@ -290,14 +290,14 @@ private:
     {
         const int w = lit.getWidth(), h = lit.getHeight(); if (w == 0) return;
         static const float line[][3] {
-            { 539.1f, 347.0f, 18.5f }, { 532.8f, 352.1f, 18.6f }, { 523.8f, 359.6f, 18.8f }, { 512.9f, 367.7f, 19.0f }, { 500.9f, 375.0f, 19.0f }, { 487.5f, 381.9f, 18.9f },
-            { 472.3f, 389.0f, 18.6f }, { 456.4f, 394.8f, 18.3f }, { 440.8f, 398.0f, 18.0f }, { 425.2f, 398.3f, 17.8f }, { 409.4f, 396.3f, 17.5f }, { 394.0f, 392.2f, 17.2f },
-            { 379.6f, 386.0f, 17.0f }, { 366.6f, 377.0f, 16.8f }, { 354.5f, 365.5f, 16.5f }, { 343.0f, 352.7f, 16.2f }, { 331.9f, 340.0f, 16.0f }, { 321.6f, 326.8f, 15.8f },
-            { 312.2f, 312.6f, 15.5f }, { 302.6f, 299.2f, 15.3f }, { 291.8f, 288.0f, 15.0f }, { 279.3f, 278.9f, 14.7f }, { 265.6f, 271.2f, 14.3f }, { 251.7f, 266.0f, 13.9f },
-            { 238.3f, 264.0f, 13.5f }, { 224.9f, 265.9f, 13.1f }, { 211.3f, 271.0f, 12.8f }, { 198.8f, 278.6f, 12.4f }, { 188.7f, 288.0f, 12.0f }, { 180.7f, 299.8f, 11.5f },
-            { 174.4f, 314.2f, 11.0f }, { 170.5f, 329.5f, 10.5f }, { 169.6f, 344.0f, 10.0f }, { 172.1f, 358.3f, 9.5f }, { 177.8f, 372.9f, 9.0f }, { 185.5f, 386.0f, 8.5f },
-            { 194.4f, 396.0f, 8.0f }, { 205.0f, 402.3f, 7.5f }, { 217.7f, 405.9f, 7.0f }, { 230.6f, 407.0f, 6.5f }, { 242.1f, 406.0f, 6.0f }, { 252.5f, 401.4f, 5.5f },
-            { 262.3f, 393.6f, 4.9f }, { 270.6f, 385.5f, 4.4f }, { 276.5f, 380.0f, 4.0f }
+            { 548.7f, 341.9f, 14.2f }, { 542.6f, 346.2f, 14.2f }, { 534.1f, 352.2f, 14.2f }, { 523.4f, 359.0f, 14.2f }, { 510.7f, 365.7f, 14.1f }, { 495.3f, 373.0f, 13.9f },
+            { 477.3f, 381.1f, 13.7f }, { 458.5f, 388.1f, 13.5f }, { 440.4f, 392.3f, 13.3f }, { 423.1f, 393.2f, 13.1f }, { 405.7f, 391.8f, 12.8f }, { 389.1f, 388.3f, 12.6f },
+            { 373.9f, 382.8f, 12.3f }, { 360.5f, 374.7f, 12.1f }, { 348.5f, 364.2f, 11.8f }, { 337.3f, 352.5f, 11.5f }, { 326.4f, 341.0f, 11.2f }, { 316.2f, 329.3f, 10.9f },
+            { 306.7f, 316.9f, 10.7f }, { 297.1f, 305.2f, 10.4f }, { 286.5f, 295.4f, 10.1f }, { 274.4f, 287.5f, 9.8f }, { 261.3f, 280.9f, 9.4f }, { 248.0f, 276.3f, 9.1f },
+            { 235.2f, 274.5f, 8.7f }, { 222.4f, 275.8f, 8.4f }, { 209.4f, 279.7f, 8.0f }, { 197.5f, 285.8f, 7.6f }, { 187.7f, 293.5f, 7.2f }, { 180.0f, 303.4f, 6.8f },
+            { 173.9f, 315.6f, 6.4f }, { 170.0f, 328.6f, 6.1f }, { 168.7f, 341.0f, 5.7f }, { 170.5f, 353.3f, 5.3f }, { 175.1f, 366.1f, 5.0f }, { 181.7f, 377.6f, 4.7f },
+            { 189.6f, 386.6f, 4.4f }, { 199.5f, 392.7f, 4.1f }, { 211.4f, 396.7f, 3.8f }, { 223.9f, 398.5f, 3.5f }, { 235.2f, 398.0f, 3.2f }, { 245.7f, 393.8f, 2.9f },
+            { 256.1f, 386.4f, 2.5f }, { 265.0f, 378.6f, 2.1f }, { 271.3f, 373.3f, 1.9f }
         };
         constexpr int kLine = (int) std::size (line); float along[kLine] {}; for (int i = 1; i < kLine; ++i) along[i] = along[i - 1] + std::hypot (line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
         std::vector<uint8> whose ((size_t) (w * h), 255), much ((size_t) (w * h), 0); constexpr float glow = 16.0f;
@@ -324,7 +324,7 @@ private:
                 if (const int fx = x + at[k].getX(), fy = y + at[k].getY(); whose[(size_t) (fy * w + fx)] == k) to.setPixelColour (x, y, from.getPixelColour (fx, fy).withAlpha (much[(size_t) (fy * w + fx)]));
         }
     }
-    static constexpr int kTail = 22; inline static const Rectangle<int> kGlass { 138, 184, 624, 280 };
+    static constexpr int kTail = 22; inline static const Rectangle<int> kGlass { 136, 180, 632, 284 };
     Image pieces[kTail + 1]; Rectangle<int> at[kTail + 1]; float level[kTail] {}, drawn[kTail + 1] {}, shine = 0;
 };
 
@@ -613,6 +613,34 @@ private:
 };
 }
 
+// the case with its door off: the sheet of steel in its frame, and the amplifier beside it. Its meter says how long it rings; hitting the steel is heard
+class SheetFace : public BoxFace
+{
+public:
+    explicit SheetFace (ReverbSuiteProcessor& p) : BoxFace (p, "sheet_panel_jpg", { 0, 0, kStageW, kStageH }), bass (p.apvts, "pl_bass")
+    {
+        press (kSteel, "The steel, two metres by one. Press it: it is hit, and it rings. KICK sets how hard. It can be automated: every change of the Kick parameter is one", [this] { proc.kickNow(); });
+        knob ("pl_time", "sheet_knob_jpg", 1130, 226, 136, "Reverberation time: how close the damper is to the steel, from 0.9 to 4.8 seconds at 500 Hz. The bass rings longer the further it is");
+        const auto src = reverbPicture ("sheet_bass_jpg"); bass.film = fadeCells (src, src.getWidth(), true); bass.setBounds (1053 - 46, 372 - 46, 92, 92); addAndMakeVisible (bass); bass.slider.setTooltip ("Bass cut, before the steel: what it takes off at 100 Hz, as printed on the original");
+        knob ("pl_mix", "sheet_small_jpg", 1207, 372, 92, "Mix: from the straight sound to the plate. In the middle, both at full");
+        lamp ("sheet_comp_on_jpg", { 1028, 455, 50, 46 }, [this] { return on ("pl_comp"); }); lamp ("sheet_power_on_jpg", { 1182, 455, 50, 46 }, [this] { return on ("power"); }); lamp ("sheet_led_on_jpg", { 1111, 459, 38, 38 }, [this] { return on ("power"); });
+        press ({ 1022, 450, 62, 62 }, "Compressor: a lamp that holds the drive when it gets loud, 2:1, so that the coil is not overloaded", [this] { toggle ("pl_comp"); });
+        press ({ 1176, 450, 62, 62 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        needle = want();
+    }
+    void tick() override { BoxFace::tick(); if (const float to = want(); std::abs (to - needle) > 0.0005f) { needle += 0.35f * (to - needle); repaint (kMeter); } }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const float a = degreesToRadians (-42.0f + 84.0f * needle); const Point<float> pivot { 1130.0f, 150.0f };
+        Graphics::ScopedSaveState keep (g); g.reduceClipRegion (kMeter); const auto tip = [&] (float r, float dx) { return Point<float> (pivot.x + dx + r * std::sin (a), pivot.y + dx - r * std::cos (a)); };
+        g.setColour (Colours::black.withAlpha (0.22f)); g.drawLine ({ tip (20, 1.6f), tip (84, 1.6f) }, 2.0f); g.setColour (Colour (0xffa01c14)); g.drawLine ({ tip (20, 0), tip (84, 0) }, 1.7f);
+    }
+private:
+    inline static const Rectangle<int> kSteel { 96, 92, 768, 356 }, kMeter { 1050, 44, 160, 88 };
+    float want() const { return on ("power") ? value ("pl_time") * 0.1f : 0.0f; }
+    StepKnob bass; float needle = 0;
+};
+
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
 {
     switch (model)
@@ -630,6 +658,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::cathedral: return std::make_unique<CathedralFace> (p);
         case reverbs::fog:      return std::make_unique<FogFace> (p);
         case reverbs::well:     return std::make_unique<WellFace> (p);
+        case reverbs::sheet:    return std::make_unique<SheetFace> (p);
         case reverbs::slam:     return std::make_unique<SlamFace> (p);
         case reverbs::abyss:    return std::make_unique<AbyssFace> (p);
         case reverbs::baths:    return std::make_unique<BathsFace> (p);
