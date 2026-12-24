@@ -66,6 +66,7 @@ int main (int argc, char** argv)
         shot (dir.getChildFile ("gui_breaker.png"), on (breaker));
         shot (dir.getChildFile ("gui_jolt.png"), on (jolt));
         shot (dir.getChildFile ("gui_jolt_off.png"), [&] (Proc& p) { on (jolt) (p); setP (p, "power", 0); setP (p, "sr_reverb", 0); setP (p, "sr_range", 2); setP (p, "sr_intensity", 8); });
+        shot (dir.getChildFile ("gui_fan.png"), on (fan)); shot (dir.getChildFile ("gui_fan_off.png"), [&] (Proc& p) { on (fan) (p); setP (p, "power", 0); setP (p, "pi_mode", 0); setP (p, "pi_two", 0); });
         if (std::getenv ("GUI")) return 0;
     }
     if (! check)
@@ -169,6 +170,7 @@ int main (int argc, char** argv)
                                        { breaker, 0, { { "fu_dwell", 704, 124, 60 }, { "fu_mixer", 884, 124, 60 }, { "fu_tone", 1064, 124, 60 }, { "fu_reverb", 1212, 124, 0 }, { "power", 108, 124, 0 } } },
                                        { jolt, 0, { { "sr_range", 410, 199, -80 }, { "sr_intensity", 620, 199, -60 }, { "sr_reverb", 1090, 430, 0 }, { "power", 226, 199, 0 } } },
                                        { rainbow, 0, { { "ri_time", 1090, 182, -60 }, { "ri_tape", 1150, 346, 0 }, { "ri_tape", 1090, 402, 80 }, { "ri_mode", 756, 395, 0 }, { "power", 180, 396, 0 } } },
+                                       { fan, 0, { { "pi_time", 615, 413, 60 }, { "pi_mode", 835, 400, 0 }, { "pi_two", 1080, 400, 0 }, { "power", 190, 400, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;

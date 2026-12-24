@@ -25,6 +25,7 @@ namespace
             { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
             { {"sr_intensity",5},{"sr_range",1},{"sr_reverb",1} },
             { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
+            { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
         };
         return v[model];
     }
@@ -95,6 +96,12 @@ namespace
                 { "Dubbing A To B",   rainbow, -1.5f, { {"ri_time",8},{"ri_tape",3} } },
                 { "Dubbing B To A Slowly", rainbow, -2, { {"ri_time",10},{"ri_tape",4},{"tension",2},{"decay",8},{"predelay",60} } },
                 { "Record Button",    rainbow, 0, { {"ri_time",10},{"ri_mode",2} } },
+                { "Walnut Box",       fan, 0, {} },
+                { "Listening Room",   fan, 1, { {"pi_time",5},{"decay",3.5f},{"tension",7} } },
+                { "Two And A Half Seconds", fan, -5.5f, { {"pi_time",10},{"decay",7},{"width",1.3f} } },
+                { "Hi-Fi Salon",      fan, 0.5f, { {"pi_time",7.5f},{"dry",CLEAN},{"predelay",28},{"highcut",6500} } },
+                { "Open Fan",         fan, -3, { {"pi_time",9},{"tension",3},{"decay",8},{"predelay",15},{"width",1.6f} } },
+                { "Tape Return",      fan, -2.5f, { {"pi_time",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -122,6 +129,7 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     knob ("sr_intensity", "CH1SP4 Intensity", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "sr_range", 1 }, "CH1SP4 Range", StringArray { "Bass", "Normal", "Treble" }, 1)); onoff ("sr_reverb", "CH1SP4 Reverb (foot pedal)", true);
     knob ("ri_time", "1R1S Reverberation Time", 5); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_mode", 1 }, "1R1S Reverberation", StringArray { "On", "Off", "Record" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
+    knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 

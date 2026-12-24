@@ -17,6 +17,7 @@
 #include "../dsp/CeramicSprings.h"
 #include "../dsp/SurfReverb.h"
 #include "../dsp/SuproSprings.h"
+#include "../dsp/PioneerSprings.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -34,6 +35,7 @@ enum Model
     breaker,
     jolt,
     rainbow,
+    fan,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -48,6 +50,7 @@ inline const juce::StringArray& modelNames()
         "R0MP30L4S",
         "CH1SP4",
         "4RC0 1R1S",
+        "4B4N1C0",
     };
     return n;
 }
@@ -63,6 +66,7 @@ inline const juce::StringArray& modelNotes()
         "the valve box of the surf records, between the guitar and the amplifier",
         "two valves of 1961 in grey cloth, and a pedal that lets the tail ring",
         "a hi-fi reverb in walnut, with a rainbow and a spring for each side",
+        "a walnut box from Japan with a fan of light",
     };
     return n;
 }
@@ -307,6 +311,18 @@ private:
     }
     decade::RainbowSprings unit; std::atomic<float> *time, *mode, *tape; double straight = 0.0, turn = 0.01;
     std::unique_ptr<juce::dsp::Oversampling<float>> os;
+class FanMachine : public SpringMachine<decade::PioneerSprings>
+{
+public:
+    explicit FanMachine (State& s) { time = s.getRawParameterValue ("pi_time"); mode = s.getRawParameterValue ("pi_mode"); two = s.getRawParameterValue ("pi_two"); unit[1].share (&unit[0]); }
+    void process (float* left, float* right, int n, const Common& c) override { unit[0].pair (c.stereo); SpringMachine::process (left, right, n, c); }
+protected:
+    decade::PioneerSprings::Params params (const Common& c) const override { return { time->load() * 0.1, mode->load() < 0.5f, two->load() < 0.5f, c.original }; }
+    double makeUp() const override { return 1.16; }
+    double kickWeight() const override { return 2.0; }
+    void stretch (decade::PioneerSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, 0.85 * other); }      // a shorter tank than the others'
+private:
+    std::atomic<float> *time, *mode, *two;
 };
 
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
@@ -321,6 +337,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<BreakerMachine> (s),
         std::make_unique<JoltMachine> (s),
         std::make_unique<RainbowMachine> (s),
+        std::make_unique<FanMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

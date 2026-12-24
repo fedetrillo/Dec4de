@@ -229,6 +229,28 @@ private:
     int mode() const { return roundToInt (value ("ri_mode")); }
     bool lit() const { return on ("power") && mode() != 1; }
     RainbowWindow window; StepKnob tape;
+class FanFace : public BoxFace
+{
+public:
+    explicit FanFace (ReverbSuiteProcessor& p) : BoxFace (p, "fan_panel_jpg", { 0, 0, 1320, 540 }), film (reverbPicture ("fan_film_jpg"))
+    {
+        knob ("pi_time", "fan_knob_jpg", 615, 413, 124, "Time: how loud the springs are, which is what the original's knob does. The fan of light opens with it. DECAY makes them longer");
+        lamp ("fan_on_jpg", { 138, 361, 104, 104 }, [this] { return on ("power"); }); lamp ("fan_mode_jpg", { 783, 361, 104, 104 }, [this] { return on ("pi_mode"); });
+        lamp ("fan_two_jpg", { 1028, 361, 104, 104 }, [this] { return on ("pi_two"); }); lamp ("fan_led_jpg", { 163, 144, 34, 34 }, [this] { return on ("power"); });
+        press ({ 134, 330, 112, 130 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        press ({ 779, 330, 112, 130 }, "Mode: off silences the springs and puts out the fan", [this] { toggle ("pi_mode"); });
+        press ({ 1024, 330, 112, 130 }, "Springs: ONE tank for both sides, as the original, or TWO, one for each", [this] { toggle ("pi_two"); });
+        shown = frame();
+    }
+    void tick() override { BoxFace::tick(); if (const int f = frame(); f != shown) { shown = f; repaint (window); } }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const int h = film.getHeight() / (kOut + 1); g.drawImage (film.getClippedImage ({ 0, shown * h, film.getWidth(), h }), window.toFloat());
+    }
+private:
+    static constexpr int kOut = 33;                      // 33 openings of the fan, and the window with its lamps out
+    int frame() const { return on ("power") && on ("pi_mode") ? roundToInt (value ("pi_time") * 0.1f * (float) (kOut - 1)) : kOut; }
+    const Image film; const Rectangle<int> window { 411, 103, 408, 116 }; int shown = 0;
 };
 }
 
@@ -244,6 +266,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::breaker:  return std::make_unique<BreakerFace> (p);
         case reverbs::jolt:     return std::make_unique<JoltFace> (p);
         case reverbs::rainbow:  return std::make_unique<RainbowFace> (p);
+        case reverbs::fan:      return std::make_unique<FanFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
