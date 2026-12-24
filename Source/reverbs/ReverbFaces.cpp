@@ -577,6 +577,34 @@ private:
 };
 }
 
+// the case with its door off: the sheet of steel in its frame, and the amplifier beside it. Its meter says how long it rings; hitting the steel is heard
+class SheetFace : public BoxFace
+{
+public:
+    explicit SheetFace (ReverbSuiteProcessor& p) : BoxFace (p, "sheet_panel_jpg", { 0, 0, kStageW, kStageH }), bass (p.apvts, "pl_bass")
+    {
+        press (kSteel, "The steel, two metres by one. Press it: it is hit, and it rings. KICK sets how hard. It can be automated: every change of the Kick parameter is one", [this] { proc.kickNow(); });
+        knob ("pl_time", "sheet_knob_jpg", 1130, 226, 136, "Reverberation time: how close the damper is to the steel, from 0.9 to 4.8 seconds at 500 Hz. The bass rings longer the further it is");
+        const auto src = reverbPicture ("sheet_bass_jpg"); bass.film = fadeCells (src, src.getWidth(), true); bass.setBounds (1053 - 46, 372 - 46, 92, 92); addAndMakeVisible (bass); bass.slider.setTooltip ("Bass cut, before the steel: what it takes off at 100 Hz, as printed on the original");
+        knob ("pl_mix", "sheet_small_jpg", 1207, 372, 92, "Mix: from the straight sound to the plate. In the middle, both at full");
+        lamp ("sheet_comp_on_jpg", { 1028, 455, 50, 46 }, [this] { return on ("pl_comp"); }); lamp ("sheet_power_on_jpg", { 1182, 455, 50, 46 }, [this] { return on ("power"); }); lamp ("sheet_led_on_jpg", { 1111, 459, 38, 38 }, [this] { return on ("power"); });
+        press ({ 1022, 450, 62, 62 }, "Compressor: a lamp that holds the drive when it gets loud, 2:1, so that the coil is not overloaded", [this] { toggle ("pl_comp"); });
+        press ({ 1176, 450, 62, 62 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        needle = want();
+    }
+    void tick() override { BoxFace::tick(); if (const float to = want(); std::abs (to - needle) > 0.0005f) { needle += 0.35f * (to - needle); repaint (kMeter); } }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const float a = degreesToRadians (-42.0f + 84.0f * needle); const Point<float> pivot { 1130.0f, 150.0f };
+        Graphics::ScopedSaveState keep (g); g.reduceClipRegion (kMeter); const auto tip = [&] (float r, float dx) { return Point<float> (pivot.x + dx + r * std::sin (a), pivot.y + dx - r * std::cos (a)); };
+        g.setColour (Colours::black.withAlpha (0.22f)); g.drawLine ({ tip (20, 1.6f), tip (84, 1.6f) }, 2.0f); g.setColour (Colour (0xffa01c14)); g.drawLine ({ tip (20, 0), tip (84, 0) }, 1.7f);
+    }
+private:
+    inline static const Rectangle<int> kSteel { 96, 92, 768, 356 }, kMeter { 1050, 44, 160, 88 };
+    float want() const { return on ("power") ? value ("pl_time") * 0.1f : 0.0f; }
+    StepKnob bass; float needle = 0;
+};
+
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
 {
     switch (model)
@@ -594,6 +622,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::cathedral: return std::make_unique<CathedralFace> (p);
         case reverbs::fog:      return std::make_unique<FogFace> (p);
         case reverbs::well:     return std::make_unique<WellFace> (p);
+        case reverbs::sheet:    return std::make_unique<SheetFace> (p);
         case reverbs::slam:     return std::make_unique<SlamFace> (p);
         case reverbs::abyss:    return std::make_unique<AbyssFace> (p);
         default:                return std::make_unique<RoomFace> (p);

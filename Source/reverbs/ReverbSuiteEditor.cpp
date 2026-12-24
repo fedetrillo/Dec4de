@@ -6,14 +6,14 @@ namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStri
 
 ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
-      size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), clock (p.apvts, "ca_clock", "CLOCK"), swirl (p.apvts, "ca_swirl", "SWIRL"), backLow (p.apvts, "ca_low", "LOW CUT"), backHigh (p.apvts, "ca_high", "HIGH CUT"), backComp (p.apvts, "ca_comp", "COMP"), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle), holdAtt (p.apvts, "ca_hold", holdToggle),
+      size (p.apvts, "lt_size", "SIZE"), tailTone (p.apvts, "lt_tone", "TONE"), wobble (p.apvts, "lt_wobble", "WOBBLE"), clock (p.apvts, "ca_clock", "CLOCK"), swirl (p.apvts, "ca_swirl", "SWIRL"), backLow (p.apvts, "ca_low", "LOW CUT"), backHigh (p.apvts, "ca_high", "HIGH CUT"), backComp (p.apvts, "ca_comp", "COMP"), limitAtt (p.apvts, "limiton", limitToggle), powerAtt (p.apvts, "power", powerToggle), sendAtt (p.apvts, "send", sendToggle), holdAtt (p.apvts, "ca_hold", holdToggle), coilsAtt (p.apvts, "pl_coils", coilsToggle),
       weSize (p.apvts, "we_size", "SIZE"), weTone (p.apvts, "we_tone", "TONE"), weDrift (p.apvts, "we_drift", "DRIFT"), weHiss (p.apvts, "we_hiss", "HISS"),
       modSize (p.apvts, "bk_size", "SIZE"), drift (p.apvts, "bk_drift", "DRIFT"), lows (p.apvts, "bk_lows", "LOWS"),
       preDelay (p.apvts, "predelay", "PRE-DELAY"), tension (p.apvts, "tension", "TENSION"), decay (p.apvts, "decay", "DECAY"), kickAmt (p.apvts, "kickamt", "KICK"), width (p.apvts, "width", "WIDTH"),
       dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), springs (p, "spring_window_jpg", true), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
-    limitToggle.setButtonText ("LIMIT"); powerToggle.setButtonText ("POWER"); sendToggle.setButtonText ("SEND"); holdToggle.setButtonText ("HOLD");
+    limitToggle.setButtonText ("LIMIT"); powerToggle.setButtonText ("POWER"); sendToggle.setButtonText ("SEND"); holdToggle.setButtonText ("HOLD"); coilsToggle.setButtonText ("TWO COILS");
     powerToggle.setTooltip ("Off = the untouched input goes through (ADVANCED and OUTPUT stay on)");
     sendToggle.setTooltip ("What goes into the springs. Off = nothing more goes in and the tail rings out");
     preDelay.slider.setTooltip ("Time before the springs hear you, up to 200 ms. 0 = as the machine");
@@ -35,11 +35,12 @@ ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     modSize.slider.setTooltip ("The clocks of the three chips, from half to nearly twice. Larger is also longer: turn it while it rings and the pitch follows. 5 = the module as it is sold");
     drift.slider.setTooltip ("How much the clocks wander: less metal, and at the top seasick");
     lows.slider.setTooltip ("How much bass goes round the loop. Less keeps a long tail clear, more makes it rumble");
+    coilsToggle.setTooltip ("Off = as the original: one coil takes left and right together. On = a coil for each side, so a sound on the left starts on the left");
     dry.setTooltip ("The original sound: through the machine's preamp, untouched, or off (for an aux send)");
     outMode.setTooltip ("Mono as the machine, or two machines side by side whose springs are not quite the same");
     width.slider.setTooltip ("Width of the stereo reverb. 0 % = mono");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &powerToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar,
-             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &modSize, &drift, &lows })
+             &sendToggle, &preDelay, &tension, &decay, &kickAmt, &width, &dry, &outMode, &springs, &pages, &advButton, &size, &tailTone, &wobble, &clock, &swirl, &holdToggle, &coilsToggle, &backLow, &backHigh, &backComp, &weSize, &weTone, &weDrift, &weHiss, &modSize, &drift, &lows })
         addAndMakeVisible (c);
     pages.setMouseCursor (MouseCursor::PointingHandCursor); pages.onPick = [this] (int n) { setRoomPage (n); };
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -91,19 +92,28 @@ void ReverbSuiteView::showMachine()
         if (! hasOutput) setRoomPage ((int) proc.apvts.state.getProperty ("roomPage", 0));
     }
     for (auto& o : faces) if (o) o->setVisible (o == f);
-    for (Component* c : std::initializer_list<Component*> { &sendToggle, &tension, &kickAmt, &springs }) c->setVisible (hasSprings);
+    for (Component* c : std::initializer_list<Component*> { &tension, &springs }) c->setVisible (hasSprings);
+    const bool plate = reverbs::hasPlate (m); coilsToggle.setVisible (plate); for (Component* c : std::initializer_list<Component*> { &sendToggle, &kickAmt }) c->setVisible (hasSprings || plate);
     const bool hasTail = reverbs::hasTail (m); for (Component* c : std::initializer_list<Component*> { &size, &tailTone, &wobble }) c->setVisible (hasTail);
     const bool hasFog = reverbs::hasFog (m), hasChip = reverbs::hasChip (m); for (Component* c : std::initializer_list<Component*> { &clock, &swirl, &holdToggle, &backLow, &backHigh, &backComp }) c->setVisible (hasChip);
     const bool buckets = reverbs::hasBuckets (m); for (Component* c : std::initializer_list<Component*> { &weSize, &weTone, &weDrift, &weHiss }) c->setVisible (buckets);
     const bool hasModule = reverbs::hasModule (m); for (Component* c : std::initializer_list<Component*> { &modSize, &drift, &lows }) c->setVisible (hasModule);
-    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog || buckets || hasModule); decay.setVisible (hasSprings || hasTail);
+    preDelay.setVisible (hasSprings || hasTail || hasChip || hasFog || buckets || plate || hasModule); decay.setVisible (hasSprings || hasTail);
     if (hasTail) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &size, &decay, &tailTone, &wobble }, 74, 88);
     else if (hasChip) { layoutRow (cChip.withTrimmedRight (108).reduced (8, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &clock, &swirl }, 74, 88); layoutRow (cBack.withTrimmedRight (62).reduced (8, 0).withTrimmedTop (32).withHeight (92), { &backLow, &backHigh, &backComp }, 74, 88); }
     else if (hasModule) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &modSize, &drift, &lows }, 74, 88);
+    else if (plate)
+    {
+        auto a = cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92); layoutRow (a.removeFromLeft (190), { &preDelay, &kickAmt }, 74, 88);
+        coilsToggle.setBounds (a.removeFromRight (128).withSizeKeepingCentre (128, 28)); a.removeFromRight (20); sendToggle.setBounds (a.removeFromRight (82).withSizeKeepingCentre (82, 28));
+    }
     else if (hasFog) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay }, 74, 88);
     else if (buckets) layoutRow (cTail.reduced (24, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &weSize, &weTone, &weDrift, &weHiss }, 74, 88);
     else layoutRow (cSprings.withTrimmedRight (82).reduced (10, 0).withTrimmedTop (32).withHeight (92), { &preDelay, &tension, &decay }, 74, 88);
-    preDelay.slider.setTooltip (hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasModule ? "Time before the module hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
+    if (hasSprings) placeSprings();
+    sendToggle.setTooltip (plate ? "What goes to the plate. Off = nothing more goes in and the tail rings out" : "What goes into the springs. Off = nothing more goes in and the tail rings out");
+    kickAmt.slider.setTooltip (plate ? "How hard the steel is hit when you press it" : "How hard the springs are hit when you press their window");
+    preDelay.slider.setTooltip (plate ? "Time before the plate hears you, up to 200 ms. 0 = the original" : hasChip || buckets ? "Time before the chip hears you, up to 200 ms" : hasModule ? "Time before the module hears you, up to 200 ms" : hasFog ? "Time before the chips hear you, up to 200 ms" : hasTail ? "Time before the chips hear you, up to 200 ms. 0 = the original" : "Time before the springs hear you, up to 200 ms. 0 = as the machine");
     decay.slider.setTooltip (hasTail ? "How much of the echoes goes back in: how long the tail is. 5 = the original" : "How long the springs ring. 5 = the tank as it is");
     for (Component* c : std::initializer_list<Component*> { &width, &dry, &outMode }) c->setVisible (hasOutput);
     pages.setVisible (! hasOutput); advButton.setBounds (Rectangle<int> (kW - 54, stage.getBottom(), 40, kStripH).withTrimmedTop (hasOutput ? 10 : 47).withTrimmedBottom (hasOutput ? 10 : 4)); f->tick(); repaint();
@@ -163,10 +173,16 @@ void ReverbSuiteView::paint (Graphics& g)
     }
     if (reverbs::hasModule (shown)) paintCard (g, cTail, "THE MODULE", true, false);
     if (reverbs::hasFog (shown)) paintCard (g, cTail, "THE CHIPS", true, false);
+    if (reverbs::hasPlate (shown)) paintCard (g, cTail, "THE PLATE", true, false);
     if (reverbs::hasBuckets (shown)) paintCard (g, cTail, "THE BUCKETS", true, false);
     if (reverbs::hasOutput (shown)) { paintCard (g, cDry, "DRY", true, false); paintCard (g, cOut, "STEREO", true, false); }
 }
 
+void ReverbSuiteView::placeSprings()      // SEND and KICK are lent to the plate
+{
+    auto a = cSprings.reduced (10, 0).withTrimmedTop (32); sendToggle.setBounds (a.removeFromRight (82).withSizeKeepingCentre (82, 28));
+    auto k = cKick.reduced (14, 0).withTrimmedTop (32); kickAmt.setBounds (k.removeFromRight (78).withHeight (88)); springs.setBounds (k.withTrimmedRight (10).withHeight (84));
+}
 void ReverbSuiteView::resized()
 {
     auto r = getLocalBounds(); topBar = r.removeFromTop (kBar); row = r.removeFromTop (kRowH); stage = r.removeFromTop (kStageH);
@@ -185,10 +201,9 @@ void ReverbSuiteView::resized()
     // ---- strip: SPRINGS | HIT THE SPRINGS | DRY | STEREO | ADVANCED tab, the drawer under it
     auto s = Rectangle<int> (0, stage.getBottom(), kW, kStripH).reduced (14, 10); advButton.setBounds (s.removeFromRight (40)); s.removeFromRight (10);
     cOut = s.removeFromRight (304); s.removeFromRight (10); cDry = s.removeFromRight (214); s.removeFromRight (10); cTail = s; cSprings = s.removeFromLeft (342); s.removeFromLeft (10); cKick = s;
-    auto a = cSprings.reduced (10, 0).withTrimmedTop (32); sendToggle.setBounds (a.removeFromRight (82).withSizeKeepingCentre (82, 28)); 
     cBack = cTail; cChip = cBack.removeFromLeft (374); cBack.removeFromLeft (10); reduceRect = cBack.withTrimmedLeft (cBack.getWidth() - 44).withWidth (16).withTrimmedTop (48).withHeight (70);
     holdToggle.setBounds (cChip.withTrimmedLeft (cChip.getWidth() - 108).withTrimmedTop (32).withHeight (92).withSizeKeepingCentre (86, 28));
-    auto k = cKick.reduced (14, 0).withTrimmedTop (32); kickAmt.setBounds (k.removeFromRight (78).withHeight (88)); springs.setBounds (k.withTrimmedRight (10).withHeight (84));
+    placeSprings();
     dry.setBounds (cDry.reduced (12, 0).withTrimmedTop (58).withHeight (30));
     auto o = cOut.reduced (12, 0).withTrimmedTop (32); width.setBounds (o.removeFromRight (78).withHeight (88)); outMode.setBounds (o.withTrimmedRight (12).withTrimmedTop (26).withHeight (30));
     pages.setBounds (Rectangle<int> (560, 36).withCentre ({ kW / 2, stage.getY() + RoomFace::kH + (kStageH + kStripH - RoomFace::kH) / 2 }));

@@ -79,6 +79,7 @@ int main (int argc, char** argv)
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, fog)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400); for (auto* c : v.getChildren()) if (auto* f = dynamic_cast<ReverbFace*> (c)) for (int i = 0; i < 9; ++i) { run (p, Buffer (1, 0), 1600); f->tick(); } picture (dir.getChildFile ("gui_fog.png"), v); } shot (dir.getChildFile ("gui_fog_off.png"), [&] (Proc& p) { on (fog) (p); setP (p, "power", 0); setP (p, "ni_bloom", 1); setP (p, "ni_foot", 0); });
         { Proc p; start (p); p.setCurrentProgram (firstOf (p, cathedral)); setP (p, "ca_comp", 6); setP (p, "ca_low", 180); setP (p, "ca_high", 7000); run (p, noise (0.5f, 1), 40000); ReverbSuiteView v (p); picture (dir.getChildFile ("gui_cathedral_comp.png"), v); }
         shot (dir.getChildFile ("gui_slam.png"), [&] (Proc& p) { on (slam) (p); p.gateOpen = 1; }); shot (dir.getChildFile ("gui_slam_off.png"), [&] (Proc& p) { on (slam) (p); setP (p, "power", 0); setP (p, "lm_gate", 0); });
+        shot (dir.getChildFile ("gui_sheet.png"), on (sheet)); shot (dir.getChildFile ("gui_sheet_off.png"), [&] (Proc& p) { on (sheet) (p); setP (p, "power", 0); setP (p, "pl_comp", 0); setP (p, "pl_bass", 3); });
         shot (dir.getChildFile ("gui_cathedral_off.png"), [&] (Proc& p) { on (cathedral) (p); setP (p, "power", 0); });
         {   // stepped on, a moment later: the eyes are out and the tail still glows
             Proc p; start (p); p.setCurrentProgram (firstOf (p, lizard)); ReverbSuiteView v (p); run (p, noise (0.4f, 0.8), 38400, [&] (int s) { if (s > 33000) setP (p, "lt_foot", 0); });
@@ -267,6 +268,47 @@ int main (int argc, char** argv)
                 float h[3]; for (int k = 0; k < 3; ++k) { Proc q; fresh (q); setP (q, "we_hiss", 5.0f * (float) k); start (q); h[k] = dB (run (q, Buffer (1, 0), 96000), 1, 2); } expect (h[0] < -120 && h[1] < -60 && h[2] < -48, name + "hiss at 0 / 5 / 10: " + juce::String (h[0], 1) + " / " + juce::String (h[1], 1) + " / " + juce::String (h[2], 1) + " dB");
             }
         }
+        if (hasPlate (m))
+        {
+            auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "predelay", 0); setP (p, "dry", 2); setP (p, "pl_mix", 10); }; const auto x = noise (0.1f, 0.5);
+            {   // straight sound: there or not; before the plate answers
+                float level[2]; for (int d = 0; d < 2; ++d) { Proc p; fresh (p); setP (p, "dry", d ? 2.0f : 0.0f); setP (p, "pl_mix", 5); setP (p, "predelay", 200); start (p); level[d] = dB (run (p, x, 48000), 0.05, 0.15); }
+                expect (level[1] < level[0] - 40.0f, name + "dry on / OFF " + juce::String (level[0], 1) + " / " + juce::String (level[1], 1) + " dB");
+            }
+            {   // mono is mono; WIDTH 0 brings it back
+                float d[3]; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "outmode", k > 0); setP (p, "width", k == 2 ? 0.0f : 1.0f); start (p); d[k] = difference (run (p, x, 72000)); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f && d[2] < 1.0e-5f, name + "left - right: mono " + juce::String (d[0], 6) + ", stereo " + juce::String (d[1], 3) + ", WIDTH 0 " + juce::String (d[2], 6));
+            }
+            {   // PRE-DELAY
+                int at[2]; for (int k = 0; k < 2; ++k) { Proc p; fresh (p); setP (p, "predelay", k * 100.0f); start (p); const auto y = run (p, noise (0.5f, 0.005), 48000); const float top = y.getMagnitude (0, 48000); at[k] = 0; while (at[k] < 47999 && std::abs (y.getSample (0, at[k])) < 0.2f * top) ++at[k]; }
+                expect (std::abs (at[1] - at[0] - 4800) < 60, name + "PRE-DELAY 100 ms: " + juce::String ((at[1] - at[0]) / 48.0, 1));
+            }
+            {   // REVERB TIME is what the meter says, at 500 Hz
+                float t[3]; const float meant[] { 0.9f, 2.08f, 4.8f }; bool ok = true; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "pl_time", 5.0f * (float) k); start (p); auto in = noise (0.3f, 0.6); juce::IIRFilter f; for (int i = 0; i < 4; ++i) { f.setCoefficients (juce::IIRCoefficients::makeBandPass (fs, 500, 3)); f.reset(); f.processSamples (in.getWritePointer (0), in.getNumSamples()); } in.applyGain (6);
+                    const auto y = run (p, in, 48000 * 5); const float span = 0.5f * meant[k]; t[k] = 60.0f * span / (dB (y, 0.7, 0.7 + 0.3 * meant[k]) - dB (y, 0.7 + span, 0.7 + span + 0.3 * meant[k])); ok = ok && std::abs (t[k] / meant[k] - 1) < 0.2f; }
+                expect (ok, name + "TIME 0 / 5 / 10, seconds at 500 Hz: " + juce::String (t[0], 2) + " / " + juce::String (t[1], 2) + " / " + juce::String (t[2], 2));
+            }
+            {   // the bass cut takes off at 100 Hz what is printed on it
+                float l[4]; for (int k = 0; k < 4; ++k) { Proc p; fresh (p); setP (p, "pl_time", 0); setP (p, "pl_comp", 0); setP (p, "pl_bass", (float) k); start (p); l[k] = dB (run (p, sine (100, 0.05f, 3), 144000), 1.5, 3); }
+                expect (std::abs (l[0] - l[1] - 4) < 1.5f && std::abs (l[0] - l[2] - 10) < 1.5f && std::abs (l[0] - l[3] - 16) < 2, name + "BASS CUT at 100 Hz: -" + juce::String (l[0] - l[1], 1) + " / -" + juce::String (l[0] - l[2], 1) + " / -" + juce::String (l[0] - l[3], 1) + " dB");
+            }
+            {   // the compressor leaves the quiet alone and holds the loud
+                float g[2]; for (int k = 0; k < 2; ++k) { float l[2]; for (int c = 0; c < 2; ++c) { Proc p; fresh (p); setP (p, "pl_comp", (float) c); start (p); l[c] = dB (run (p, sine (500, k ? 0.9f : 0.01f, 2), 96000), 1, 2); } g[k] = l[1] - l[0]; }
+                expect (std::abs (g[0]) < 0.3f && g[1] < -2, name + "COMP on something quiet / loud: " + juce::String (g[0], 1) + " / " + juce::String (g[1], 1) + " dB");
+            }
+            {   // two coils: a sound on the left is not the same thing as one on the right; one coil cannot tell
+                float d[2]; for (int two = 0; two < 2; ++two) { Buffer y[2]; for (int side = 0; side < 2; ++side) { Proc p; fresh (p); setP (p, "pl_coils", (float) two); start (p); Buffer in (2, 9600); in.clear(); in.copyFrom (side, 0, x, 0, 0, 9600); y[side] = run (p, in, 24000); } for (int i = 0; i < 24000; ++i) y[0].addSample (0, i, -y[1].getSample (0, i)); d[two] = y[0].getMagnitude (0, 0, 24000); }
+                expect (d[0] < 1.0e-5f && d[1] > 0.005f, name + "left against right, one coil / two: " + juce::String (d[0], 6) + " / " + juce::String (d[1], 3));
+            }
+            {   // SEND off: it rings out. The knock is heard, and not too much
+                Proc p; fresh (p); start (p); const auto y = run (p, noise (0.3f, 8), 384000, [&] (int s) { if (s / fs > 2.0) setP (p, "send", 0); }); expect (dB (y, 2.1, 2.3) > dB (y, 1, 2) - 14 && dB (y, 7, 8) < dB (y, 1, 2) - 50, name + "SEND off: " + juce::String (dB (y, 1, 2), 1) + ", 0.2 s later " + juce::String (dB (y, 2.1, 2.3), 1) + ", 5 s later " + juce::String (dB (y, 7, 8), 1) + " dB");
+                float k[2]; for (int i = 0; i < 2; ++i) { Proc q; fresh (q); setP (q, "kickamt", i ? 10.0f : 3.0f); start (q); bool done = false; const auto z = run (q, Buffer (1, 0), 48000, [&] (int s) { if (! done && s > 4800) { q.kickNow(); done = true; } }); k[i] = z.getMagnitude (0, 48000); } expect (k[0] > 0.03f && k[1] > k[0] && k[1] < 1.5f, name + "hit softly / hard, peak " + juce::String (k[0], 3) + " / " + juce::String (k[1], 3));
+            }
+            {   // its knobs moving while it plays
+                Proc p; fresh (p); start (p); const auto y = run (p, sine (110, 0.2f, 4), 192000, [&] (int s) { const float a = 5 + 5 * (float) std::sin (s / 9000.0); setP (p, "pl_time", a); setP (p, "pl_mix", 10 - a); setP (p, "pl_bass", (float) ((int) (s / fs / 0.4) % 4)); setP (p, "pl_comp", (float) ((int) (s / fs / 0.3) % 2)); setP (p, "pl_coils", (float) ((int) (s / fs / 0.5) % 2)); });
+                expect (finite (y) && steepest (y, 4000, 190000) < 0.08f, name + "all its knobs moving: largest step " + juce::String (steepest (y, 4000, 190000), 4));
+            }
+        }
         if (! hasSprings (m)) continue;
         auto fresh = [m] (Proc& p) { p.setCurrentProgram (firstOf (p, m)); setP (p, "limiton", 0); setP (p, "lm_gate", 0); };
         const auto x = noise (0.2f, 0.5);
@@ -316,7 +358,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < Proc().getNumPrograms(); ++i)
         {
             const auto x = noise (0.2f, 0.4); Proc p; p.setCurrentProgram (i); setP (p, "limiton", 0); start (p); if (p.getProgramName (i) != "Mono Room Mic" /* one microphone, on purpose; its dry sound is stereo */ && difference (run (p, x, 24000)) < 0.01f) same << p.getProgramName (i) << ", ";
-            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
+            Buffer left (2, x.getNumSamples()); left.clear(); left.copyFrom (0, 0, x, 0, 0, x.getNumSamples()); Proc q; q.setCurrentProgram (i); setP (q, "limiton", 0); start (q); const auto y = run (q, left, 24000); if (q.getProgramName (i) != "Record Button" /* only the springs of 4RC0 1R1S, whose one coil hears both sides together */ && q.getProgramName (i) != "Steel On A Send" /* only the plate, whose one coil does the same */ && dB (y, 0.1, 0.4, 0) < dB (y, 0.1, 0.4, 1) + 2) spilt << q.getProgramName (i) << " " << juce::String (dB (y, 0.1, 0.4, 0) - dB (y, 0.1, 0.4, 1), 1) << " dB, ";
         }
         expect (same.isEmpty(), "every preset is stereo " + same); expect (spilt.isEmpty(), "left stays on the left " + spilt);
     }

@@ -32,6 +32,7 @@ namespace
             { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
             { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
             { {"bk_mix",4.5f},{"bk_damp",5},{"bk_decay",4},{"bk_volume",5},{"bk_endless",0},{"bk_foot",1},{"bk_fall",0},{"bk_size",5},{"bk_drift",3},{"bk_lows",5} },
+            { {"pl_time",4.7f},{"pl_bass",0},{"pl_mix",4},{"pl_comp",1},{"pl_coils",0} },
         };
         return v[model];
     }
@@ -155,6 +156,12 @@ namespace
                 { "Rockslide",        abyss, -11, { {"bk_damp",6},{"bk_decay",7},{"bk_size",6.5f},{"bk_drift",8.5f} } },
                 { "Edge Of The Howl", abyss, -5.6f, { {"bk_mix",3.5f},{"bk_damp",6.5f},{"bk_endless",1},{"bk_decay",5.8f},{"bk_lows",5},{"predelay",20} } },
                 { "Only The Echo Below", abyss, -6.1f, { {"bk_mix",10},{"bk_damp",4},{"bk_decay",9},{"bk_size",7},{"dry",OFF} } },
+                { "Two Square Metres", sheet, -3.2f, {} },
+                { "Lead Vocal 1971",  sheet, -1.6f, { {"pl_time",6},{"pl_bass",2},{"pl_mix",3.5f},{"predelay",60} } },
+                { "Snare On Steel",   sheet, -2.7f, { {"pl_time",2},{"pl_bass",1},{"pl_mix",4.5f} } },
+                { "Damper Closed",    sheet, -2.8f, { {"pl_time",0},{"pl_mix",5} } },
+                { "Cellar Of The Studio", sheet, -6.7f, { {"pl_time",10},{"pl_mix",4.5f},{"predelay",25},{"pl_coils",1},{"width",1.3f} } },
+                { "Steel On A Send",  sheet, -2.8f, { {"pl_time",5.5f},{"pl_bass",1},{"pl_mix",10},{"dry",OFF} } },
             })
                 v.push_back (p);
             return v;
@@ -200,6 +207,8 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     unit ("lm_release", "P0RT4Z0 Gate Release", 2.5f, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::releaseTime (v))) + " ms"; });
     knob ("bk_mix", "4B1SM0 Mix", 4.5f); knob ("bk_damp", "4B1SM0 Damp", 5); knob ("bk_decay", "4B1SM0 Decay", 4); knob ("bk_volume", "4B1SM0 Volume", 5); onoff ("bk_endless", "4B1SM0 Endless Loop", false);
     onoff ("bk_foot", "4B1SM0 On (footswitch)", true); onoff ("bk_fall", "4B1SM0 Fall (footswitch)", false); knob ("bk_size", "4B1SM0 Size", 5); knob ("bk_drift", "4B1SM0 Drift", 3); knob ("bk_lows", "4B1SM0 Lows", 5);
+    knob ("pl_time", "PL4NCH4 Reverberation Time", 4.7f); p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "pl_bass", 1 }, "PL4NCH4 Bass Cut", StringArray { "0", "-4 dB", "-10 dB", "-16 dB" }, 0));
+    knob ("pl_mix", "PL4NCH4 Mix", 4); onoff ("pl_comp", "PL4NCH4 Compressor", true); onoff ("pl_coils", "PL4NCH4 Two Coils", false);
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
