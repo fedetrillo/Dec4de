@@ -415,6 +415,67 @@ private:
     static Rectangle<int> window (int i) { const int a[] { 674, 810, 945, 1080, 1196 }; const int from = a[i] - (i > 0 ? kMelt : 0), to = a[i + 1] + (i < 3 ? kMelt : 0); return { from, 60, to - from, 128 }; }
     Image lit[4]; float level[3 * kLater + 1] {}, drawn[4] {};
 };
+
+// a fluorescent window: six bars standing where each output of the chip is along the row, and how many milliseconds behind it comes
+class WellFace : public BoxFace
+{
+public:
+    explicit WellFace (ReverbSuiteProcessor& p) : BoxFace (p, "well_panel_jpg", { 0, 0, kStageW, kStageH })
+    {
+        knob ("we_reverb", "well_knob_jpg", 1068, 190, 156, "Reverb: from the straight sound alone, at 0, to the reverb alone, at 10");
+        knob ("we_decay", "well_knob_jpg", 964, 412, 106, "Decay: how much of the last output goes back in, and so how long it goes on");
+        knob ("we_delay", "well_knob_jpg", 1172, 412, 106, "Delay: how slowly the buckets are passed on. Low is a pipe, high is a room. Turned while it rings, the pitch bends");
+        lamp ("well_power_on_jpg", { 60, 426, 160, 62 }, [this] { return on ("power"); });
+        press ({ 60, 426, 160, 62 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        read();
+    }
+    void tick() override { BoxFace::tick(); if (read()) repaint (kWindow); }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const float foot = 326.0f;
+        for (int t = 0; t < kTaps; ++t)
+        {
+            const float x = at (t);
+            for (int s = 0; s < kSteps; ++s) lit (g, Rectangle<float> (34.0f, 6.5f).withCentre ({ x, foot - 9.0f - 9.6f * (float) s }), s < bars[t], s >= kSteps - 2);
+            const String n (ms[t]); const float w = 10.0f, gap = 4.0f, all = (float) n.length() * (w + gap) - gap;
+            for (int i = 0; i < n.length(); ++i) digit (g, { x - 0.5f * all + (float) i * (w + gap), 344.0f, w, 18.0f }, n[i] - '0');
+        }
+        const auto c = kGlow.withAlpha (shining ? 0.45f : 0.08f); g.setColour (c); g.fillRect (at (0) - 40.0f, foot, at (5) - at (0) + 64.0f, 1.2f);
+        for (int t = 0; t < kTaps; ++t) g.fillRect (at (t) - 0.6f, foot, 1.2f, 7.0f);
+        g.setFont (ui::Fonts::get().interBold (11.0f)); g.drawText ("ms", Rectangle<float> (758, 346, 30, 16), Justification::centred);
+    }
+private:
+    static constexpr int kTaps = decade::BucketReverb::kTaps, kSteps = 13;
+    inline static const Rectangle<int> kWindow { 74, 172, 724, 214 }; inline static const Colour kGlow { 0xff5ff5d8 }, kHot { 0xffff7a3c };
+    static float at (int t) { return 88.0f + 646.0f * (float) decade::BucketRow::stages (t) / 3328.0f; }
+    static void lit (Graphics& g, Rectangle<float> r, bool on, bool hot)
+    {
+        const auto c = hot ? kHot : kGlow; if (on) { g.setColour (c.withAlpha (0.10f)); g.fillRoundedRectangle (r.expanded (4.0f), 4.0f); g.setColour (c.withAlpha (0.16f)); g.fillRoundedRectangle (r.expanded (1.8f), 2.5f); }
+        g.setColour (c.withAlpha (on ? 0.78f : 0.07f)); g.fillRoundedRectangle (r, 1.0f);
+    }
+    void digit (Graphics& g, Rectangle<float> r, int n) const
+    {
+        static constexpr int on[10] { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f }; const float h = 0.5f * r.getHeight(), t = 2.2f, s = 0.12f;      // leaning a little, as they did
+        const Point<float> p[6] { { 0, 0 }, { r.getWidth(), 0 }, { r.getWidth(), h }, { r.getWidth(), 2 * h }, { 0, 2 * h }, { 0, h } }; const int ends[7][2] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 0 }, { 5, 2 } };
+        for (int k = 0; k < 7; ++k)
+        {
+            auto a = p[ends[k][0]], b = p[ends[k][1]]; const auto d = (b - a) / a.getDistanceFrom (b); a += d * 1.5f; b -= d * 1.5f; auto put = [&] (Point<float> q) { return Point<float> (r.getX() + q.x + s * (2 * h - q.y), r.getY() + q.y); };
+            const Line<float> l (put (a), put (b)); const bool yes = shining && (on[n] >> k & 1); if (yes) { g.setColour (kGlow.withAlpha (0.14f)); g.drawLine (l, t + 4.0f); } g.setColour (kGlow.withAlpha (yes ? 0.78f : 0.05f)); g.drawLine (l, t);
+        }
+    }
+    bool read()
+    {
+        const bool was = shining; shining = on ("power"); bool moved = was != shining; const auto& w = proc.well();
+        const double hz = decade::BucketReverb::clockAt (0.1 * value ("we_delay"), 0.1 * value ("we_size"));      // what the knobs say; it drifts a little when it is played
+        for (int t = 0; t < kTaps; ++t)
+        {
+            const float db = Decibels::gainToDecibels (w.level[(size_t) t].load() / (float) decade::BucketRow::kRoom, -90.0f); const int b = shining ? jlimit (0, kSteps, (int) std::ceil ((float) kSteps + db / 3.5f)) : 0;
+            const int m = jmax (1, roundToInt (1000.0 * decade::BucketReverb::secondsAt (t, hz))); moved = moved || b != bars[t] || m != ms[t]; bars[t] = b; ms[t] = m;
+        }
+        return moved;
+    }
+    int bars[kTaps] {}, ms[kTaps] {}; bool shining = false;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -433,6 +494,7 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::lizard:   return std::make_unique<LizardFace> (p);
         case reverbs::cathedral: return std::make_unique<CathedralFace> (p);
         case reverbs::fog:      return std::make_unique<FogFace> (p);
+        case reverbs::well:     return std::make_unique<WellFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }

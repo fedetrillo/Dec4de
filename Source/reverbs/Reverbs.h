@@ -21,6 +21,7 @@
 #include "../dsp/TailReverb.h"
 #include "../dsp/ChipReverb.h"
 #include "../dsp/FogReverb.h"
+#include "../dsp/BucketReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -42,6 +43,7 @@ enum Model
     lizard,
     cathedral,
     fog,
+    well,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -60,6 +62,7 @@ inline const juce::StringArray& modelNames()
         "L4G4RT1J4",
         "C4T3DR4L",
         "N13BL4",
+        "P0Z0",
     };
     return n;
 }
@@ -79,6 +82,7 @@ inline const juce::StringArray& modelNotes()
         "two echo chips, one knob, and a tail that goes on after you cut it",
         "a digital rack of one chip, with eight programs",
         "four echo chips that feed one another",
+        "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
     };
     return n;
 }
@@ -101,6 +105,7 @@ inline Kind kindOf (int m)
         Kind::digital,
         Kind::digital,
         Kind::digital,
+        Kind::digital,
     };
     return k[m];
 }
@@ -109,6 +114,7 @@ inline bool hasOutput (int m) { return m != room; }                             
 inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
 inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
 inline bool hasFog (int m) { return m == fog; }                                                                 // THE CHIPS: the wait before the four echo chips
+inline bool hasBuckets (int m) { return m == well; }                                                           // THE BUCKETS: what we added to the bucket-brigade unit
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -479,6 +485,39 @@ private:
     Glide size, time, tone, speed, depth, mix; std::atomic<float> *bloom, *foot; decade::FogReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
 };
 
+// one bucket-brigade chip with six outputs; no springs, so it shares only PRE-DELAY and the outputs
+class WellMachine : public Machine
+{
+public:
+    explicit WellMachine (State& s) { reverb.bind (s, "we_reverb"); feedback.bind (s, "we_decay"); delay.bind (s, "we_delay"); size.bind (s, "we_size"); tone.bind (s, "we_tone"); drift.bind (s, "we_drift"); hiss.bind (s, "we_hiss"); }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        os->initProcessing ((size_t) kChunk); unit[1].twin(); for (auto& u : unit) { u.set (params (c)); u.prepare (fs * (double) os->getOversamplingFactor()); }
+    }
+    void reset (const Common& c) override { os->reset(); for (auto& u : unit) { u.set (params (c)); u.reset(); } }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) unit[k].set (params (c));
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i) { a[i] = (float) (2.0 * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (2.0 * unit[1].process (0.5 * b[i])) : a[i]; }      // 0 dBFS = 0.5 V
+        os->processSamplesDown (block);
+        for (int t = 0; t < decade::BucketReverb::kTaps; ++t) { double v = unit[0].level (t); if (c.stereo) v = std::max (v, unit[1].level (t)); level[(size_t) t].store ((float) v); }
+        clock.store ((float) unit[0].clockNow());
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jmin (1.0, (double) level[5].load()); }
+    std::array<std::atomic<float>, decade::BucketReverb::kTaps> level {}; std::atomic<float> clock { 0 };      // for its window: volts at the six outputs, Hz
+private:
+    decade::BucketReverb::Params params (const Common& c) const
+    {
+        return { reverb.want(), feedback.want(), delay.want(), c.original, size.want(), tone.want(), drift.want(), hiss.want(), c.preDelay };
+    }
+    Glide reverb, feedback, delay, size, tone, drift, hiss; decade::BucketReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -495,6 +534,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<LizardMachine> (s),
         std::make_unique<CathedralMachine> (s),
         std::make_unique<FogMachine> (s),
+        std::make_unique<WellMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);

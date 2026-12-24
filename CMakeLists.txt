@@ -604,6 +604,9 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/iris_record.jpg
     Resources/reverbs/iris_rainbow.jpg
     Resources/pedals/spring_window.jpg
+    Resources/reverbs/well_panel.jpg
+    Resources/reverbs/well_knob.jpg
+    Resources/reverbs/well_power_on.jpg
     Resources/reverbs/liz_panel.jpg
     Resources/reverbs/liz_knob.jpg
     Resources/reverbs/liz_eye_on.jpg
