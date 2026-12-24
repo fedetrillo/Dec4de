@@ -66,7 +66,7 @@ void DecadeLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colo
     }
     g.setColour (Colour (0xff202124)); g.fillRoundedRectangle (r, 5.0f);
     const bool active = b.getProperties()["active"];
-    g.setColour (active ? ui::accent : (highlighted ? ui::accent.withAlpha (0.6f) : Colour (0xff34363a)));
+    g.setColour (active ? ui::accentFor (&b) : (highlighted ? ui::accentFor (&b).withAlpha (0.6f) : Colour (0xff34363a)));
     g.drawRoundedRectangle (r, 5.0f, active ? 1.5f : 1.0f);
 }
 
@@ -87,7 +87,7 @@ void DecadeLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool hig
     auto textArea = r.withRight (pill.getX() - 8.0f);
     g.setColour (ui::text);
     drawTracked (g, b.getButtonText(), textArea, ui::Fonts::get().interBold (11.0f), 0.16f, Justification::centredLeft);
-    g.setColour (on ? ui::accent : Colour (0xff3a3c40));
+    g.setColour (on ? ui::accentFor (&b) : Colour (0xff3a3c40));
     g.fillRoundedRectangle (pill, 9.0f);
     if (highlighted) { g.setColour (Colours::white.withAlpha (0.12f)); g.drawRoundedRectangle (pill, 9.0f, 1.0f); }
     auto knob = Rectangle<float> (on ? pill.getRight() - 16.0f : pill.getX() + 2.0f, pill.getY() + 2.0f, 14.0f, 14.0f);
@@ -102,6 +102,8 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
     const float size = jmin (bounds.getWidth(), bounds.getHeight());
     const auto c = bounds.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
+
+    if (s.getProperties()["film"]) return;   // the FaceKnob paints its rendered frame
 
     if (s.getProperties()["vintage"])
     {
@@ -200,7 +202,7 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
     if (pos > 0.005f)
     {
         Path val; val.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, angle, true);
-        g.setColour (ui::accent); g.strokePath (val, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (ui::accentFor (&s)); g.strokePath (val, PathStrokeType (2.5f, PathStrokeType::curved, PathStrokeType::rounded));
     }
     auto body = Rectangle<float> (size, size).withCentre (c).reduced (7.0f);
     g.setColour (Colours::black.withAlpha (0.6f)); g.fillEllipse (body.translated (0, 2.0f));
@@ -244,7 +246,10 @@ void MiniKnob::paint (Graphics& g)
     drawTracked (g, label, r.removeFromTop (14.0f), ui::Fonts::get().interBold (big ? 11.0f : 10.0f), 0.14f, Justification::centred);
     g.setColour (Colour (0xffd6d7d9));
     g.setFont (ui::Fonts::get().interMed (big ? 12.0f : 11.0f));
-    g.drawText (param != nullptr ? param->getCurrentValueAsText() : String(), r.removeFromBottom (15.0f), Justification::centred, false);
+    String value = param != nullptr ? param->getCurrentValueAsText() : String();
+    if (GlyphArrangement::getStringWidth (g.getCurrentFont(), value) > r.getWidth() - 2.0f)      // narrow (the EQ bands): the unit goes, not the end of the text
+        value = value.replace (" kHz", "k").replace (" Hz", {}).replace (" dB", {});
+    g.drawText (value, r.removeFromBottom (15.0f), Justification::centred, false);
 }
 
 // ============================================================ FaceKnob
@@ -265,8 +270,25 @@ void FaceKnob::resized()
     const int S = r.getWidth();
     slider.setBounds (Rectangle<int> (knobSize, knobSize).withCentre ({ S / 2, S / 2 + (labelTop ? roundToInt (labF * 1.3f) : 0) }));
 }
+void FaceKnob::setFilmStrip (Image strip, int frames)
+{
+    film = std::move (strip); filmFrames = frames;
+    slider.getProperties().set ("film", true);
+    slider.onValueChange = [this] { repaint(); };
+    repaint();
+}
 void FaceKnob::paint (Graphics& g)
 {
+    if (filmFrames > 0 && film.isValid())
+    {
+        const int cell = film.getWidth();
+        const int i = jlimit (0, filmFrames - 1, roundToInt ((float) slider.valueToProportionOfLength (slider.getValue()) * (float) (filmFrames - 1)));
+        const float half = (float) cell * 0.25f;
+        const auto c = slider.getBounds().toFloat().getCentre();
+        g.setOpacity (1.0f);
+        g.drawImage (film.getClippedImage ({ 0, i * cell, cell, cell }), Rectangle<float> (half * 2.0f, half * 2.0f).withCentre (c));
+        return;
+    }
     const float S = (float) getWidth();
     const float top = labelTop ? labF * 1.3f : 0.0f;
     const Point<float> c (S * 0.5f, top + S * 0.5f);
@@ -304,7 +326,7 @@ void Segmented::paint (Graphics& g)
         auto cell = Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight());
         if (i == selected)
         {
-            g.setColour (ui::accent);
+            g.setColour (ui::accentFor (this));
             g.fillRoundedRectangle (cell.reduced (1.5f), 4.5f);
         }
         else if (i > 0 && i != selected + 1)
@@ -339,6 +361,27 @@ Image makeTolex (int w, int h)
     g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.05f), 0, 0, Colours::black.withAlpha (0.3f), 0, (float) h, false));
     g.fillAll();
     return img;
+}
+
+Image loadRoundFilmStrip (const void* data, int size)
+{
+    auto src = ImageCache::getFromMemory (data, size);
+    if (! src.isValid()) return {};
+    Image im (Image::ARGB, src.getWidth(), src.getHeight(), true);
+    {
+        Graphics g (im); g.drawImageAt (src, 0, 0);
+    }
+    const int cell = im.getWidth();
+    const float R = (float) cell * 0.5f, fade = jmax (4.0f, (float) cell * 0.08f);
+    Image::BitmapData bd (im, Image::BitmapData::readWrite);
+    for (int y = 0; y < im.getHeight(); ++y)
+        for (int x = 0; x < cell; ++x)
+        {
+            const float dx = (float) x + 0.5f - R, dy = (float) (y % cell) + 0.5f - R;
+            const float t = jlimit (0.0f, 1.0f, (R - std::sqrt (dx * dx + dy * dy)) / fade);
+            if (t < 1.0f) bd.setPixelColour (x, y, bd.getPixelColour (x, y).withMultipliedAlpha (t * t * (3.0f - 2.0f * t)));
+        }
+    return im;
 }
 
 // ============================================================ meters, cards, brand
@@ -451,12 +494,11 @@ void SizeButton::clicked()
 {
     PopupMenu m;
     const float cur = getScale ? getScale() : 1.0f;
-    const float sizes[] = { 0.5f, 0.75f, 1.0f, 1.25f };
     m.addSectionHeader ("WINDOW SIZE");
-    for (int i = 0; i < 4; ++i)
-        m.addItem (i + 1, String (roundToInt (sizes[i] * 100.0f)) + " %", true, std::abs (cur - sizes[i]) < 0.01f);
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [this, sizes] (int r)
+    for (int i = 0; i < (int) sizes.size(); ++i)
+        m.addItem (i + 1, String (roundToInt (sizes[(size_t) i] * 100.0f)) + " %", true, std::abs (cur - sizes[(size_t) i]) < 0.01f);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [this] (int r)
     {
-        if (r > 0 && setScale) setScale (sizes[r - 1]);
+        if (r > 0 && setScale) setScale (sizes[(size_t) (r - 1)]);
     });
 }

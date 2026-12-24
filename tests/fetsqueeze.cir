@@ -1,0 +1,55 @@
+* The whole circuit of FetSqueeze.h for ngspice: "ngspice -b fetsqueeze.cir". SEP=1 the detector before the 10u, SEP=0 after it, as drawn:
+* then the 1u never fills and nothing is compressed. RF=10k is SUSTAIN 0, 110k is 10. Its results are in test_fetsqueeze.cpp
+.param RF=110k SEP=1 VPK=0.05
+.model NN NPN(BF=300 IS=1e-14)
+.model PP PNP(BF=250 IS=1e-14 VAF=100)
+.model GE D(IS=0.3u N=1.2 RS=5)
+.model JJ NJF(VTO=-3 BETA=0.55m LAMBDA=0)
+V9 vcc 0 9
+Vm mid 0 4.3
+Vin in 0 SIN(0 {VPK} 330)
+R1 in 0 680k
+C1 in b1 .1u
+R2 vcc b1 270k
+R3 b1 0 270k
+Q1 vcc b1 e1 NN
+R4 e1 0 4.7k
+C2 e1 a 1u
+R5 a 0 100k
+R6 a c 220k
+C3 c d .1u
+C4 d p .1u
+R7 p mid 270k
+J1 d g mid JJ
+Rleak d mid 100Meg
+R8 g cap 1Meg
+* op amps, clamped
+Bo o1 0 V=4.35+3.35*tanh((2e3*(v(p)-v(m))-0.05)/3.35)
+R9 o1 o 50
+C5 o m 330p
+R10 o m {RF}
+R11 m n 1k
+C6 n 0 10u
+C7 o w 10u
+R12 w out 0.1
+R13 out 0 10k
+* detector taken before the 10u (o) or after it (w)
+Bd det 0 V={SEP}*v(o)+(1-{SEP})*v(w)
+R14 det m2 10k
+R15 det p2 10k
+C8 p2 0 10u
+Bi i1 0 V=4.35+3.35*tanh((2e3*(v(p2)-v(m2))-4.35+{4.3*SEP})/3.35)
+R16 i1 inv 50
+R17 inv m2 10k
+D1 bb inv GE
+D2 bb det GE
+R18 mid bb 47k
+R19 mid e2 20k
+Q2 cap bb e2 PP
+C9 cap 0 1u
+R20 cap 0 4.7Meg
+.options reltol=3e-3 abstol=1e-9 vntol=1e-5 method=gear
+.tran 20u 1.2 0 20u
+.meas tran pk MAX v(out) from=1.15 to=1.2
+.meas tran cc AVG v(cap) from=1.15 to=1.2
+.end

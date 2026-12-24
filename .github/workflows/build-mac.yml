@@ -1,22 +1,28 @@
-# Compila DIC4DE, C3NTURY, B4SS 400, HON3Y y Denoise (AU + VST3, Intel + Apple Silicon) en un Mac de GitHub.
+# Compila DIC4DE, C3NTURY, B4SS 400, HON3Y, C1TY 120B, TUB3 II, S4NS CL4SSIC, PS4-1, B1-15R, P1GNO1SE y Denoise (AU + VST3, Intel + Apple Silicon) en un Mac de GitHub.
 # - ccache guarda lo ya compilado entre ejecuciones (JUCE y el código sin cambios no se recompilan).
 # - Solo se compilan los plugins afectados por el commit; un cambio en código común los compila todos.
 # - La rama 'builds' conserva los zips de los plugins que no se han recompilado.
 name: build-mac
 on:
+  # every push to a work branch builds what it changed, without Claude having to launch it
   push:
-    branches: [main]
+    branches-ignore: [builds]
+    paths-ignore: ['tests/**', '**.md', '**.py', '**.sh']
   workflow_dispatch:
     inputs:
       all:
-        description: "Compilar los tres plugins"
+        description: "Compilar todos los plugins"
         type: boolean
         default: true
+      only:
+        description: "Compilar solo estos (carpetas de Source/ separadas por espacios, p. ej. pignose). Vacio = segun 'all'"
+        type: string
+        default: ""
 permissions:
   contents: write
-concurrency:
-  group: build-mac
-  cancel-in-progress: true
+# No concurrency group: a group only keeps one pending run and cancels the rest, so runs from
+# different branches (or pushes) would kill each other. Without it GitHub queues them itself when
+# no Mac is free, and the publish step below copes with several runs publishing at once.
 jobs:
   mac:
     runs-on: macos-15-intel
@@ -28,25 +34,61 @@ jobs:
       - name: Which plugins changed?
         id: pick
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
+          only="${{ github.event.inputs.only }}"
+          if [ -n "$only" ]; then
+            changed=$(for d in $only; do echo "Source/$d/x"; done)
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
             changed="EVERYTHING"
           else
-            changed=$(git diff --name-only HEAD~1 HEAD)
+            before="${{ github.event.before }}"
+            if [ "${{ github.event_name }}" = push ] && [ -n "$before" ] && [ "$before" != 0000000000000000000000000000000000000000 ] \
+               && git fetch -q --depth 1 origin "$before" 2>/dev/null; then
+              changed=$(git diff --name-only "$before" HEAD)
+            else
+              changed=$(git diff --name-only HEAD~1 HEAD)
+            fi
           fi
           echo "$changed"
-          dic=0; cen=0; b4=0; hon=0; den=0; cty=0
+          dic=0; cen=0; b4=0; hon=0; den=0; cty=0; tb2=0; sns=0; ps4=0; b15=0; pig=0; rka=0; mst=0; g57=0; mhf=0; amp=0; tdr=0; sup=0; ecm=0; spm=0; gst=0; pdb=0; g51=0; ecs=0; vrm=0; rvs=0
           while IFS= read -r f; do
             case "$f" in
               "") ;;
+              Source/suite/*|Source/dsp/SpeakerBank.h) gst=1 ;;
               Source/century/*) cen=1 ;;
               Source/honey/*|Source/dsp/HoneyPreamp.h) hon=1 ;;
-              Source/denoise/*|Resources/denoise/*) den=1 ;;
-              Source/city/*|Source/dsp/CityAmp.h) cty=1 ;;
+              Source/denoise/*|Resources/denoise/*) den=1; case "$f" in Resources/*) vrm=1; rvs=1 ;; esac ;;
+              Source/city/*) cty=1 ;;
+              Source/dsp/CityAmp.h) cty=1; tb2=1; b15=1; mst=1; g57=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
+              Source/tube2/*|Source/dsp/Tube2Preamp.h) tb2=1 ;;
+              Source/sans/*|Source/dsp/SansPreamp.h) sns=1 ;;
+              Source/ps41/*|Source/dsp/Ps41Preamp.h) ps4=1 ;;
+              Source/b115/*|Source/dsp/B115Preamp.h) b15=1 ;;
+              Source/pignose/*) pig=1 ;;
+              Source/mahaffay/*|Source/dsp/MahaffayAmp.h|Resources/mahaffay/*) mhf=1; case "$f" in Source/dsp/*) tdr=1; sup=1; spm=1; gst=1 ;; esac ;;
+              Source/thunder/*|Source/dsp/ThunderAmp.h|Resources/thunder/*) tdr=1; gst=1; case "$f" in Source/dsp/*) spm=1; gst=1 ;; esac ;;
+              Source/sportsman/*|Source/dsp/SportsmanAmp.h|Source/dsp/SpringTank.h|Source/dsp/FastTubes.h|Resources/sportsman/*) spm=1; gst=1; case "$f" in *SpringTank.h|*FastTubes.h) rvs=1; pdb=1 ;; esac ;;
+              Source/suprem/*|Source/dsp/SupremAmp.h|Resources/suprem/*) sup=1; gst=1 ;;
+              Source/echomini/*|Source/dsp/EchoMini.h|Resources/echomini/*) ecm=1; ecs=1 ;;
+              Source/echoes/*|Resources/echoes/*|Source/dsp/EchoSuper.h|Source/dsp/EchoNg4.h) ecs=1 ;;   # only=echoes
+              Source/vintageroom/*|Source/dsp/VintageRoom.h|Source/dsp/Tk46.h|Resources/tk46/*) vrm=1; rvs=1 ;;
+              Source/reverbs/*|Resources/reverbs/*) rvs=1 ;;   # only=reverbs
+              Source/dsp/BlendSprings.h|Source/dsp/SuitcaseReverb.h|Source/dsp/StageSprings.h) rvs=1; pdb=1 ;;
+              Source/gold51/*|Source/pedals/Gold51.cpp) g51=1 ;;   # only=gold51
+              Source/pedals/PedalBoard.cpp|Source/pedalboard/*) pdb=1 ;;   # only=pedalboard
+              Source/pedals/*|Source/dsp/Ng51Pre.h|Source/dsp/RiffsHug.h|Resources/pedals/*) pdb=1; g51=1 ;;
+              Source/amper/*|Source/dsp/AmperAmp.h|Resources/amper/*) amp=1 ;;
+              Source/dsp/PignosePreamp.h) pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
+              Source/dsp/MiniSpeaker.h) hon=1; pig=1; rka=1; mst=1; g57=1; dic=1; mhf=1; tdr=1; sup=1; spm=1; gst=1 ;;
+              Source/masters/*|Source/dsp/MastersPreamp.h) mst=1 ;;
+              Source/g257/*|Source/dsp/G257Amp.h|Source/dsp/Tape.h) g57=1; case "$f" in *Tape.h) ecm=1; ecs=1 ;; esac ;;
+              Source/ui/Advanced.h|Source/ui/AdvancedPanel.*|Source/dsp/DynamicEq.h|Source/dsp/AdvLimiter.h) dic=1; g57=1; pig=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; ecs=1; vrm=1; rvs=1 ;;
+              Source/rockace/*|Source/dsp/RockAcePreamp.h|Source/dsp/BbdChorus.h) rka=1 ;;
               Source/b400/*|Source/dsp/Bass400Preamp.h) b4=1 ;;
-              Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h) dic=1 ;;
-              Source/dsp/CenturyPreamp.h|Source/dsp/BassTools.h) cen=1; b4=1 ;;
+              Source/PluginProcessor.*|Source/PluginEditor.*|Source/dsp/DecadePreamp.h|Source/dic4de/*) dic=1 ;;   # only=dic4de
+              Source/dsp/CenturyPreamp.h) cen=1; b4=1 ;;
+              Source/dsp/BassTools.h) cen=1; b4=1; b15=1; mst=1 ;;
               tests/*|README.md|*.py|*.sh) ;;
-              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1 ;;   # shared code, CMake, workflow...
+              *) dic=1; cen=1; b4=1; hon=1; den=1; cty=1; tb2=1; sns=1; ps4=1; b15=1; pig=1; rka=1; mst=1; g57=1; mhf=1; amp=1; tdr=1; sup=1; ecm=1; spm=1; gst=1; pdb=1; g51=1; ecs=1; vrm=1; rvs=1 ;;   # shared code, CMake, workflow...
             esac
           done <<< "$changed"
           targets=""; packs=""
@@ -56,12 +98,35 @@ jobs:
           [ $hon = 1 ] && targets="$targets Honey_AU Honey_VST3" && packs="$packs Honey:HON3Y:Hn01"
           [ $den = 1 ] && targets="$targets Denoise_AU Denoise_VST3" && packs="$packs Denoise:Denoise:ZDns"
           [ $cty = 1 ] && targets="$targets City_AU City_VST3" && packs="$packs City:C1TY_120B:Ct12"
+          [ $tb2 = 1 ] && targets="$targets Tube2_AU Tube2_VST3" && packs="$packs Tube2:TUB3_II:Tb02"
+          [ $sns = 1 ] && targets="$targets Sans_AU Sans_VST3" && packs="$packs Sans:S4NS_CL4SSIC:Sn01"
+          [ $ps4 = 1 ] && targets="$targets Ps41_AU Ps41_VST3" && packs="$packs Ps41:PS4-1:Ps41"
+          [ $b15 = 1 ] && targets="$targets B115_AU B115_VST3" && packs="$packs B115:B1-15R:B115"
+          [ $pig = 1 ] && targets="$targets Pignose_AU Pignose_VST3" && packs="$packs Pignose:P1GNO1SE:Pg01"
+          [ $rka = 1 ] && targets="$targets RockAce_AU RockAce_VST3" && packs="$packs RockAce:R0CK_4CE:Ra01"
+          [ $mst = 1 ] && targets="$targets Masters_AU Masters_VST3" && packs="$packs Masters:M4ST3RS:Ms01"
+          [ $g57 = 1 ] && targets="$targets G257_AU G257_VST3" && packs="$packs G257:G2S7:G257"
+          [ $mhf = 1 ] && targets="$targets Mahaffay_AU Mahaffay_VST3" && packs="$packs Mahaffay:M4H4FF4Y:Mh01"
+          [ $amp = 1 ] && targets="$targets Amper_AU Amper_VST3" && packs="$packs Amper:4MPER:Am01"
+          [ $tdr = 1 ] && targets="$targets Thunder_AU Thunder_VST3" && packs="$packs Thunder:THUND3R:Td01"
+          [ $sup = 1 ] && targets="$targets Suprem_AU Suprem_VST3" && packs="$packs Suprem:SUPR3M:Su01"
+          [ $ecm = 1 ] && targets="$targets EchoMini_AU EchoMini_VST3" && packs="$packs EchoMini:3CH0_M1N1:Em01"
+          [ $spm = 1 ] && targets="$targets Sportsman_AU Sportsman_VST3" && packs="$packs Sportsman:SP0RTSM4N:Sm01"
+          [ $gst = 1 ] && targets="$targets GuitarSuite_AU GuitarSuite_VST3" && packs="$packs GuitarSuite:ZURR4_GU1T4R:Gs01"
+          [ $pdb = 1 ] && targets="$targets PedalBoard_AU PedalBoard_VST3" && packs="$packs PedalBoard:ZURR4_P3D4LS:Pb01"
+          [ $g51 = 1 ] && targets="$targets Gold51_AU Gold51_VST3" && packs="$packs Gold51:G0LD_51:Gd51"
+          [ $ecs = 1 ] && targets="$targets EchoSuite_AU EchoSuite_VST3" && packs="$packs EchoSuite:ZURR4_3CH0:Es01"
+          [ $vrm = 1 ] && targets="$targets VintageRoom_AU VintageRoom_VST3" && packs="$packs VintageRoom:V1NT4GE_R00M:Vrm1"
+          [ $rvs = 1 ] && targets="$targets ReverbSuite_AU ReverbSuite_VST3" && packs="$packs ReverbSuite:ZURR4_R3V3RB:Rs01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
 
       - name: ccache
         if: steps.pick.outputs.targets != ''
+        # it sometimes hangs (an hour or more) installing / restoring: give up after 6 minutes and build without it
+        timeout-minutes: 6
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: mac-universal
@@ -71,13 +136,13 @@ jobs:
         if: steps.pick.outputs.targets != ''
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
       - name: Build
         if: steps.pick.outputs.targets != ''
         run: |
           cmake --build build --config Release -j4 --target ${{ steps.pick.outputs.targets }}
-          ccache -s
+          command -v ccache >/dev/null && ccache -s || true
 
       - name: Sign (ad-hoc), package and validate
         if: steps.pick.outputs.targets != ''
@@ -102,21 +167,133 @@ jobs:
             auval -v aufx "$code" Csro | tail -4
           done
 
-      - name: Publish to the 'builds' branch (keeps the other plugins' zips)
+      - name: Publish to the 'builds' branch (keeps the other plugins' zips) and the installer to the 'builds' release
         if: steps.pick.outputs.targets != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           url="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
           if git clone -q --depth 1 -b builds "$url" pub; then :; else mkdir pub && (cd pub && git init -q -b builds); fi
-          cp zips/*.zip pub/
           cd pub
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          touch VERSIONS.txt
-          for z in ../zips/*.zip; do
-            n=$(basename "$z")
-            grep -v "^$n " VERSIONS.txt > v.tmp || true
-            echo "$n ${GITHUB_SHA}" >> v.tmp
-            sort v.tmp > VERSIONS.txt; rm v.tmp
+          add_ours() {
+            cp ../zips/*.zip .
+            # git takes no file over 100 MB: a larger zip goes in as parts, joined again below for the installers
+            for z in ../zips/*.zip; do
+              n=$(basename "$z"); rm -f "$n".part-*
+              if [ $(($(wc -c < "$n"))) -gt 99000000 ]; then split -b 90000000 "$n" "$n.part-"; rm "$n"; fi
+            done
+            touch VERSIONS.txt
+            for z in ../zips/*.zip; do
+              n=$(basename "$z")
+              grep -v "^$n " VERSIONS.txt > v.tmp || true
+              echo "$n ${GITHUB_SHA}" >> v.tmp
+              sort v.tmp > VERSIONS.txt; rm v.tmp
+            done
+            echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
+            echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
+            git add -A && git commit -qm "Binaries for ${GITHUB_SHA} (${GITHUB_REF_NAME})"
+          }
+          add_ours
+          # other runs may be publishing at the same time: if 'builds' moved, put our zips on its new tip and retry
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+            if git push -q "$url" HEAD:builds; then break; fi
+            [ $try = 10 ] && { echo "No se pudo publicar en builds"; exit 1; }
+            sleep $((RANDOM % 20 + 5))
+            git fetch -q --depth 1 "$url" builds && git reset -q --hard FETCH_HEAD
+            add_ours
           done
-          echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
-          git add -A && git commit -qm "Binaries for ${GITHUB_SHA}" && git push -q "$url" HEAD:builds
+          published=$(git rev-parse HEAD)
+          for z in *.zip.part-aa; do
+            [ -f "$z" ] || continue
+            cat "${z%.part-aa}".part-* > "${z%.part-aa}"
+          done
+          # Installer with every plugin in 'builds': one component package per plugin and format, wrapped by
+          # productbuild in a distribution whose "Personalizar" screen lists each plugin with its AU and VST3
+          # boxes (all ticked by default). Everything goes to /Library/Audio/Plug-Ins.
+          # A browser-downloaded .pkg is quarantined, but it can be opened once with "Abrir igualmente",
+          # and what Installer writes is never quarantined, so the DAWs load the plugins straight away.
+          rm -rf ../pkgwork && mkdir -p ../pkgwork/pkgs ../pkgwork/scripts
+          printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > ../pkgwork/scripts/postinstall
+          chmod +x ../pkgwork/scripts/postinstall
+          version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
+          choices=""; outline=""
+          # one installer per plugin built in this run goes up first, as its own asset of the "latest-builds"
+          # release (releases/download/latest-builds/<NAME>.pkg), before the big one with every plugin
+          gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
+              --notes "Instaladores del último build. Se sustituyen en cada compilación." --prerelease
+          mkdir -p ../single
+          for z in *-VST3.zip; do
+            base="${z%-VST3.zip}"; id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
+            sub=""; own=""
+            for fmt in AU VST3; do
+              [ -f "$base-$fmt.zip" ] || continue
+              if [ $fmt = AU ]; then dir=Components; else dir=VST3; fi
+              root="../pkgwork/root-$id-$fmt"; mkdir -p "$root/Library/Audio/Plug-Ins/$dir"
+              ditto -x -k "$base-$fmt.zip" "$root/Library/Audio/Plug-Ins/$dir/"
+              bundle=$(ls "$root/Library/Audio/Plug-Ins/$dir/" | head -1); title="${bundle%.*}"
+              # bundles must land where they belong, not be "relocated" onto an older copy elsewhere on the disk
+              pkgbuild --analyze --root "$root" "../pkgwork/$id-$fmt.plist"
+              i=0; while /usr/libexec/PlistBuddy -c "Print :$i" "../pkgwork/$id-$fmt.plist" >/dev/null 2>&1; do
+                /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "../pkgwork/$id-$fmt.plist" >/dev/null 2>&1 || true
+                /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "../pkgwork/$id-$fmt.plist"; i=$((i+1)); done
+              scripts=""; [ $fmt = AU ] && scripts="--scripts ../pkgwork/scripts"
+              cid="$id-$(echo $fmt | tr 'A-Z' 'a-z')"
+              pkgbuild --root "$root" --component-plist "../pkgwork/$id-$fmt.plist" $scripts \
+                       --identifier "com.casero.zurra.$cid" --version "${version:-0.0.0}" \
+                       --install-location / "../pkgwork/pkgs/$id-$fmt.pkg"
+              choices="$choices<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
+          <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
+          "
+              own="$own<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
+          <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
+          "
+              sub="$sub<line choice=\"$cid\"/>"
+            done
+            if [ -f "../zips/$base-VST3.zip" ]; then
+              cat > "../pkgwork/dist-$id.xml" <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+          <title>$title</title>
+          <options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+          <domains enable_localSystem="true"/>
+          <choices-outline><line choice="$id">$sub</line></choices-outline>
+          $own<choice id="$id" title="$title"/>
+          </installer-gui-script>
+          XML
+              productbuild --distribution "../pkgwork/dist-$id.xml" --package-path ../pkgwork/pkgs "../single/$base.pkg"
+              (cd .. && { gh release upload latest-builds "single/$base.pkg" --clobber \
+                         || { sleep 20; gh release upload latest-builds "single/$base.pkg" --clobber; }; })
+              echo "Subido single/$base.pkg"
+            fi
+            choices="$choices<choice id=\"$id\" title=\"$title\"/>
+          "
+            outline="$outline<line choice=\"$id\">$sub</line>"
+          done
+          cat > ../pkgwork/dist.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+          <title>Zurra Plugins</title>
+          <options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+          <domains enable_localSystem="true"/>
+          <choices-outline>$outline</choices-outline>
+          $choices
+          </installer-gui-script>
+          XML
+          cat ../pkgwork/dist.xml
+          productbuild --distribution ../pkgwork/dist.xml --package-path ../pkgwork/pkgs Zurra-Plugins.pkg
+          pkgutil --expand Zurra-Plugins.pkg ../pkgwork/check && ls ../pkgwork/check
+          # The installer with every plugin is past GitHub's 100 MB file limit for git, so it is published
+          # as an asset of the "latest-builds" release (fixed link: releases/download/latest-builds/Zurra-Plugins.pkg)
+          # and kept out of the branch, which holds the zips.
+          mv Zurra-Plugins.pkg ../Zurra-Plugins.pkg
+          git rm -q --cached --ignore-unmatch Zurra-Plugins.pkg
+          cd ..
+          # the installer with every plugin only goes up if no later run has published since ours:
+          # that later run's installer has our zips too, and it will upload it itself
+          if [ "$(git ls-remote "$url" refs/heads/builds | cut -f1)" != "$published" ]; then
+            echo "Otra compilación publicó después: su Zurra-Plugins.pkg ya lleva estos plugins"; exit 0
+          fi
+          gh release upload latest-builds Zurra-Plugins.pkg --clobber || { sleep 20; gh release upload latest-builds Zurra-Plugins.pkg --clobber; }
+          gh release edit latest-builds --notes "Instaladores del build ${GITHUB_SHA}: Zurra-Plugins.pkg con todos, y uno por plugin compilado en ese build. Se sustituyen en cada compilación."

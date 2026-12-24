@@ -1,0 +1,261 @@
+#pragma once
+// Reverbs.h - the reverbs of the suite, all behind one face. To add one that has springs:
+//   1. its circuit in Source/dsp, shaped like BlendSprings.h: Params (with `double dry = 1.0`, how much of the straight sound gets out),
+//      prepare, reset, set, process (volts in, volts out) and springs(), which gives its SpringTank
+//   2. here: a class like SurfMachine, a line at the END of Model, modelNames(), modelNotes() and makeMachines() (sessions store the order), and kindOf()
+//   3. ReverbSuiteProcessor.cpp: its parameters in addMachineParameters(), what they are at rest in neutral (model) and its presets
+//   4. ReverbFaces.cpp: its front, a BoxFace of 1320 x 540 points (pictures at 2x), and its pictures in CMakeLists.txt (ReverbSuiteImg)
+// PRE-DELAY, TENSION, DECAY, SEND, KICK, DRY, MONO / STEREO and WIDTH come with the suite. It is a stereo plugin: every preset is in STEREO.
+// One without springs goes straight on Machine (as RoomMachine) and is of another Kind: the strip under its front has no SPRINGS.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+#include "../dsp/BlendSprings.h"
+#include "../dsp/StageSprings.h"
+#include "../dsp/SuitcaseReverb.h"
+#include "../dsp/FarfisaSprings.h"
+#include "../dsp/CeramicSprings.h"
+#include "../dsp/SurfReverb.h"
+#include "../vintageroom/VrEngine.h"
+
+namespace reverbs
+{
+using State = juce::AudioProcessorValueTreeState;
+
+enum Model
+{
+    room,
+    surf,
+    suitcase,
+    kicker,
+    faro,
+    neptune,
+    breaker,
+    kModels
+};
+inline const juce::StringArray& modelNames()
+{
+    static const juce::StringArray n {
+        "V1NT4GE R00M",
+        "S0L1D SURF",
+        "M4L3T4",
+        "SPR1NG K1CK",
+        "F4R0",
+        "N3PTUN0",
+        "R0MP30L4S",
+    };
+    return n;
+}
+inline const juce::StringArray& modelNotes()
+{
+    static const juce::StringArray n {
+        "a speaker in a room, two mics and a tape machine's preamp",
+        "ten transistors that push a current into the springs",
+        "two valves in a box with a handle",
+        "a stage reverb from a magazine, to play and to hit",
+        "the grey box of an Italian organ, germanium and a lever",
+        "three valves, one knob, and springs held by ceramic",
+        "the valve box of the surf records, between the guitar and the amplifier",
+    };
+    return n;
+}
+
+enum class Kind { rooms, valves, transistors, digital, kKinds };
+inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
+inline Kind kindOf (int m)
+{
+    static const Kind k[kModels] {
+        Kind::rooms,
+        Kind::transistors,
+        Kind::valves,
+        Kind::transistors,
+        Kind::transistors,
+        Kind::valves,
+        Kind::valves,
+    };
+    return k[m];
+}
+inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
+inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
+inline const std::vector<int>& menuOrder()
+{
+    static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
+    return v;
+}
+
+// what the machines with springs share, read every 32 samples
+struct Common
+{
+    bool stereo = false, best = false;                  // stereo: two units side by side, whose tanks are not quite the same
+    double original = 1.0;                              // the straight sound through the machine's own circuit
+    double preDelay = 0.0, tension = 0.5, decay = 0.5;  // seconds; 0..1, the middle is the tank as it is
+    double send = 1.0;                                  // what goes into the springs: 0 and only the tail is left
+};
+
+// a parameter that glides to where it was put
+struct Glide
+{
+    std::atomic<float>* p = nullptr; double top = 10.0, v = 0.0;
+    void bind (State& s, const char* id, double full = 10.0) { p = s.getRawParameterValue (id); top = full; }
+    double want() const { return p->load() / top; }
+    double go (double c) { v += (want() - v) * c; return v; }     // c = 1: jump
+};
+
+class Machine
+{
+public:
+    static constexpr int kChunk = 32;
+    virtual ~Machine() = default;
+    virtual void prepare (double fs, int maxBlock, const Common&) = 0;
+    virtual void reset (const Common&) = 0;                       // quick enough for the audio thread
+    virtual void process (float* left, float* right, int n, const Common&) = 0;      // in place, n up to kChunk; +-1 = full scale
+    virtual int latency() const = 0;
+    virtual void kick (double /*strength*/) {}
+    virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1
+};
+
+// a circuit with a spring tank at twice the sample rate, once or, in stereo, twice
+template <class Circuit>
+class SpringMachine : public Machine
+{
+public:
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        os->initProcessing ((size_t) kChunk);
+        for (int k = 0; k < 2; ++k)
+        {
+            auto& e = unit[k]; aim (c, k); e.prepare (fs * (double) os->getOversamplingFactor()); e.springs().weight (kickWeight());
+            if (k == 1) e.springs().twin();
+            e.reset();
+        }
+    }
+    void reset (const Common& c) override { os->reset(); for (int k = 0; k < 2; ++k) { aim (c, k); unit[k].reset(); } }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) aim (c, k);
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples(); const double out = makeUp();
+        for (int i = 0; i < m; ++i) { a[i] = (float) (out * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (out * unit[1].process (0.5 * b[i])) : a[i]; }      // 0 dBFS = 0.5 V
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    void kick (double strength) override { for (auto& e : unit) e.springs().kick (strength); }
+    double swinging() const override { return const_cast<Circuit&> (unit[0]).springs().swinging(); }
+protected:
+    virtual typename Circuit::Params params (const Common&) const = 0;
+    virtual double makeUp() const = 0;                            // about as loud as it went in
+    virtual double kickWeight() const { return 1.0; }
+    // where the springs are put: a slack one is long and slow. The second unit's are 3.5 % longer
+    virtual void stretch (Circuit& e, const Common& c, double other)
+    {
+        e.springs().slack (other * (1.25 - 0.4 * c.tension - 0.2 * c.tension * c.tension)); e.springs().ring (longer (c));
+    }
+    static double longer (const Common& c) { const double d = c.decay; return d < 0.5 ? 0.3 + 1.4 * d : 1.0 + 0.28 * (d - 0.5); }
+    Circuit unit[2];
+private:
+    void aim (const Common& c, int k)
+    {
+        auto& e = unit[k]; e.set (params (c)); stretch (e, c, k == 0 ? 1.0 : 1.035); e.springs().wait (c.preDelay); e.springs().feed (c.send);
+    }
+    std::unique_ptr<juce::dsp::Oversampling<float>> os;
+};
+
+class RoomMachine : public Machine
+{
+public:
+    RoomMachine (State& s) : engine (s, "vr_") {}
+    void prepare (double fs, int maxBlock, const Common&) override { engine.prepare (fs, maxBlock); }
+    void reset (const Common&) override { engine.reset(); }
+    void process (float* left, float* right, int n, const Common& c) override { engine.process (left, right, n, c.best); }
+    int latency() const override { return engine.latency(); }
+    VrEngine engine;
+};
+
+class SurfMachine : public SpringMachine<decade::BlendSprings>
+{
+public:
+    explicit SurfMachine (State& s) { gain = s.getRawParameterValue ("sf_gain"); blend = s.getRawParameterValue ("sf_blend"); tone = s.getRawParameterValue ("sf_tone"); reverb = s.getRawParameterValue ("sf_reverb"); }
+protected:
+    decade::BlendSprings::Params params (const Common& c) const override { return { gain->load() * 0.1, blend->load() * 0.1, tone->load() * 0.1, reverb->load() < 0.5f, c.original }; }
+    double makeUp() const override { return 2.0; }
+    double kickWeight() const override { return 9.0; }
+private:
+    std::atomic<float> *gain, *blend, *tone, *reverb;
+};
+
+class SuitcaseMachine : public SpringMachine<decade::SuitcaseReverb>
+{
+public:
+    explicit SuitcaseMachine (State& s) { normal = s.getRawParameterValue ("ma_normal"); intensity = s.getRawParameterValue ("ma_intensity"); dwell = s.getRawParameterValue ("ma_dwell"); reverb = s.getRawParameterValue ("ma_reverb"); mike = s.getRawParameterValue ("ma_mike"); }
+protected:
+    decade::SuitcaseReverb::Params params (const Common& c) const override { return { normal->load() * 0.1 * c.original, intensity->load() * 0.1, dwell->load() * 0.1, reverb->load() > 0.5f, mike->load() > 0.5f }; }
+    double makeUp() const override { return 1.35; }
+    double kickWeight() const override { return 270.0; }          // its tank gives some thirty times more signal
+private:
+    std::atomic<float> *normal, *intensity, *dwell, *reverb, *mike;
+};
+
+class KickerMachine : public SpringMachine<decade::StageSprings>
+{
+public:
+    explicit KickerMachine (State& s) { direct = s.getRawParameterValue ("ki_direct"); reverb = s.getRawParameterValue ("ki_reverb"); dwell = s.getRawParameterValue ("ki_dwell"); old = s.getRawParameterValue ("ki_old"); kill = s.getRawParameterValue ("ki_kill"); }
+protected:
+    decade::StageSprings::Params params (const Common& c) const override { return { direct->load() * 0.1, reverb->load() * 0.1, dwell->load() * 0.1, c.tension, 0.0, old->load() > 0.5f, kill->load() > 0.5f, c.original }; }
+    double makeUp() const override { return 2.0; }
+    void stretch (decade::StageSprings& e, const Common& c, double other) override { e.other = other; e.longer = longer (c); }      // it has a TENSION of its own
+private:
+    std::atomic<float> *direct, *reverb, *dwell, *old, *kill;
+};
+
+class FaroMachine : public SpringMachine<decade::FarfisaSprings>
+{
+public:
+    explicit FaroMachine (State& s) { volume = s.getRawParameterValue ("fa_volume"); bass = s.getRawParameterValue ("fa_bass"); treble = s.getRawParameterValue ("fa_treble"); reverb = s.getRawParameterValue ("fa_reverb"); lock = s.getRawParameterValue ("fa_lock"); }
+protected:
+    decade::FarfisaSprings::Params params (const Common& c) const override { return { volume->load() * 0.1, bass->load() * 0.1, treble->load() * 0.1, reverb->load() * 0.1, c.original, lock->load() > 0.5f, 0.5 }; }      // an organ gave it 60 mV: full scale is a quarter of a volt here
+    double makeUp() const override { return 1.0; }
+    double kickWeight() const override { return 15.0; }
+    void stretch (decade::FarfisaSprings& e, const Common& c, double other) override { SpringMachine::stretch (e, c, other); if (lock->load() > 0.5f) e.springs().ring (0.3); }      // held springs do not ring
+private:
+    std::atomic<float> *volume, *bass, *treble, *reverb, *lock;
+};
+
+class NeptuneMachine : public SpringMachine<decade::CeramicSprings>
+{
+public:
+    explicit NeptuneMachine (State& s) { reverb = s.getRawParameterValue ("ne_reverb"); strong = s.getRawParameterValue ("ne_strong"); foot = s.getRawParameterValue ("ne_foot"); }
+protected:
+    decade::CeramicSprings::Params params (const Common& c) const override { return { reverb->load() * 0.1, c.original, foot->load() > 0.5f, strong->load() > 0.5f }; }
+    double makeUp() const override { return 1.7; }
+    double kickWeight() const override { return 70.0; }           // what its far block hears is small
+private:
+    std::atomic<float> *reverb, *strong, *foot;
+};
+
+class BreakerMachine : public SpringMachine<decade::SurfReverb>
+{
+public:
+    explicit BreakerMachine (State& s) { dwell = s.getRawParameterValue ("fu_dwell"); mixer = s.getRawParameterValue ("fu_mixer"); tone = s.getRawParameterValue ("fu_tone"); reverb = s.getRawParameterValue ("fu_reverb"); }
+protected:
+    decade::SurfReverb::Params params (const Common& c) const override { return { dwell->load() * 0.1, mixer->load() * 0.1, tone->load() * 0.1, c.original, reverb->load() < 0.5f }; }
+    double makeUp() const override { return 2.0; }
+    double kickWeight() const override { return 220.0; }         // its tank gives millivolts
+private:
+    std::atomic<float> *dwell, *mixer, *tone, *reverb;
+};
+
+inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
+{
+    return {
+        std::make_unique<RoomMachine> (s),
+        std::make_unique<SurfMachine> (s),
+        std::make_unique<SuitcaseMachine> (s),
+        std::make_unique<KickerMachine> (s),
+        std::make_unique<FaroMachine> (s),
+        std::make_unique<NeptuneMachine> (s),
+        std::make_unique<BreakerMachine> (s),
+    };
+}
+void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
+} // namespace reverbs

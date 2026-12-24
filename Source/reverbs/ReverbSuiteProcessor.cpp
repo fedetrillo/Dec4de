@@ -1,0 +1,289 @@
+#include "ReverbSuiteProcessor.h"
+#include "ReverbSuiteEditor.h"
+
+namespace
+{
+    using Values = std::vector<std::pair<juce::String, float>>;
+    struct Preset { juce::String name; int model; float gain; Values values; };      // gain: OUTPUT, so that they all come out alike
+    enum { PRE, CLEAN, OFF };
+
+    // what a preset does not name goes back to this (the machine's own knobs too). The suite is stereo: MONO is there for who wants it
+    const Values& neutral()
+    {
+        static const Values v { {"power",1},{"dry",PRE},{"outmode",1},{"width",1},{"predelay",0},{"tension",5},{"decay",5},{"send",1},{"kickamt",6} };
+        return v;
+    }
+    const Values& neutral (int model)
+    {
+        static const Values v[reverbs::kModels] {
+            {},       // the room's go back to the parameters' own defaults
+            { {"sf_gain",6},{"sf_blend",5},{"sf_tone",6},{"sf_reverb",1} },
+            { {"ma_intensity",6},{"ma_normal",5},{"ma_dwell",10},{"ma_reverb",1},{"ma_mike",0} },
+            { {"ki_direct",5.5f},{"ki_reverb",5},{"ki_dwell",4},{"ki_old",0},{"ki_kill",0} },
+            { {"fa_volume",7},{"fa_bass",5},{"fa_treble",6},{"fa_reverb",7},{"fa_lock",0} },
+            { {"ne_reverb",4},{"ne_foot",1},{"ne_strong",0} },
+            { {"fu_dwell",6},{"fu_mixer",5},{"fu_tone",7},{"fu_reverb",1} },
+        };
+        return v[model];
+    }
+    const std::vector<Preset>& presets()
+    {
+        using namespace reverbs;
+        static const std::vector<Preset> all = []
+        {
+            std::vector<Preset> v;
+            for (size_t i = 0; i < VrEngine::presets().size(); ++i)       // those of V1NT4GE R00M, as they are there: they were already alike
+            {
+                const auto& p = VrEngine::presets()[i]; Preset q { p.name, room, 0, {} };
+                for (auto& [id, value] : p.values) q.values.push_back ({ juce::String ("vr_") + id, value });
+                v.push_back (q);
+            }
+            for (const auto& p : std::vector<Preset> {
+                { "Solid Surf",       surf, 0, {} },
+                { "Silver Room",      surf, -0.5f, { {"sf_gain",5},{"sf_blend",3},{"sf_tone",3} } },
+                { "Big Wave",         surf, -6, { {"sf_gain",10},{"sf_blend",8},{"sf_tone",8} } },
+                { "Two Tanks Wide",   surf, -2.5f, { {"sf_gain",8},{"sf_blend",6},{"width",1.4f},{"predelay",18} } },
+                { "Fog Bank",         surf, -4.5f, { {"sf_gain",10},{"sf_blend",9},{"sf_tone",1},{"decay",9},{"tension",2},{"predelay",45} } },
+                { "Springs On A Send", surf, -8, { {"sf_gain",10},{"sf_blend",10},{"sf_tone",6},{"dry",OFF} } },
+
+                { "Sixty Six",        suitcase, -0.5f, {} },
+                { "Beach Luggage",    suitcase, -5, { {"ma_intensity",8.5f},{"ma_normal",4} } },
+                { "Mike Jack",        suitcase, -6, { {"ma_intensity",6.5f},{"ma_normal",4},{"ma_mike",1} } },
+                { "Small Compartment", suitcase, 0, { {"ma_intensity",8},{"ma_normal",5.5f},{"ma_dwell",4},{"decay",1.5f},{"tension",8} } },
+                { "Two Suitcases",    suitcase, -3.5f, { {"ma_intensity",7.5f},{"dry",CLEAN},{"predelay",25},{"width",1.3f} } },
+                { "Lost Luggage",     suitcase, -9, { {"ma_intensity",10},{"dry",OFF},{"decay",8},{"tension",3} } },
+
+                { "Stage Center",     kicker, 0.5f, {} },
+                { "Anderton 76",      kicker, -4.5f, { {"ki_reverb",7},{"ki_dwell",5},{"ki_old",1} } },
+                { "Drip Drop",        kicker, -8.5f, { {"ki_direct",5},{"ki_reverb",7},{"ki_dwell",6.5f},{"tension",3},{"kickamt",7} } },
+                { "Loose Coils",      kicker, -7, { {"ki_direct",3},{"ki_reverb",8},{"ki_dwell",5},{"tension",0},{"kickamt",8} } },
+                { "Tight Room",       kicker, -1.5f, { {"ki_reverb",7},{"ki_dwell",5},{"tension",10},{"decay",1} } },
+                { "Thunder Sheet",    kicker, -12.5f, { {"ki_direct",0},{"ki_reverb",8},{"ki_dwell",5},{"tension",1.5f},{"decay",8.5f},{"kickamt",10},{"width",1.5f} } },
+
+                { "Grey Box",         faro, 0, {} },
+                { "Camerano 67",      faro, 0, { {"fa_bass",4},{"fa_treble",8},{"fa_reverb",8.5f} } },
+                { "Combo Organ",      faro, 0, { {"input",6},{"fa_volume",5.5f},{"fa_bass",6},{"fa_treble",7},{"fa_reverb",7.5f} } },
+                { "Hot Germanium",    faro, 0, { {"input",14},{"fa_volume",4},{"fa_bass",3.5f},{"fa_treble",4.5f},{"fa_reverb",8} } },
+                { "Two Lighthouses",  faro, 0, { {"fa_treble",7},{"fa_reverb",9},{"predelay",22},{"width",1.4f} } },
+                { "Night Beam",       faro, 0, { {"fa_bass",7},{"fa_treble",3},{"fa_reverb",10},{"dry",OFF},{"decay",9},{"tension",2} } },
+
+                { "Neptune City",     neptune, 0, {} },
+                { "One Knob Wash",    neptune, 0, { {"ne_reverb",8.5f} } },
+                { "Strong Input",     neptune, 0, { {"ne_reverb",3},{"ne_strong",1} } },
+                { "Dirty Trident",    neptune, 0, { {"ne_reverb",5.5f},{"input",9},{"decay",3} } },
+                { "Two Grey Boxes",   neptune, 0, { {"ne_reverb",5},{"dry",CLEAN},{"width",1.3f},{"predelay",22} } },
+                { "Sea Floor",        neptune, 0, { {"ne_reverb",10},{"dry",OFF},{"decay",9},{"tension",2},{"predelay",35} } },
+
+                { "Break Water",      breaker, 0, {} },
+                { "Low Tide",         breaker, 0, { {"fu_dwell",3},{"fu_mixer",3},{"fu_tone",4} } },
+                { "Dripping Wet",     breaker, 0, { {"fu_dwell",9},{"fu_mixer",6.5f},{"fu_tone",8} } },
+                { "Night Swim",       breaker, 0, { {"fu_dwell",7},{"fu_mixer",7},{"fu_tone",0},{"decay",7},{"tension",3} } },
+                { "Two Boxes Apart",  breaker, 0, { {"fu_mixer",6},{"fu_tone",6},{"width",1.4f},{"predelay",20} } },
+                { "Springs Only",     breaker, 0, { {"fu_mixer",10},{"fu_tone",6},{"dry",OFF} } },
+            })
+                v.push_back (p);
+            return v;
+        }();
+        return all;
+    }
+}
+
+void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p)
+{
+    using namespace juce;
+    auto knob = [&] (const char* id, const char* name, float def)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1); })));
+    };
+    auto onoff = [&] (const char* id, const char* name, bool def) { p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
+
+    knob ("sf_gain", "SURF Gain", 6); knob ("sf_blend", "SURF Blend", 5); knob ("sf_tone", "SURF Tone", 6); onoff ("sf_reverb", "SURF Reverb (footswitch)", true);
+    knob ("ma_intensity", "M4L3T4 Reverb Intensity", 6); knob ("ma_normal", "M4L3T4 Norm Volume", 5); knob ("ma_dwell", "M4L3T4 Dwell", 10); onoff ("ma_reverb", "M4L3T4 Reverb (footswitch)", true); onoff ("ma_mike", "M4L3T4 Mike Jack", false);
+    knob ("ki_direct", "K1CK Direct", 5.5f); knob ("ki_reverb", "K1CK Reverb", 5); knob ("ki_dwell", "K1CK Dwell", 4); onoff ("ki_old", "K1CK 1976", false); onoff ("ki_kill", "K1CK Kill", false);
+    knob ("fa_volume", "F4R0 Volume", 7); knob ("fa_bass", "F4R0 Bass", 5); knob ("fa_treble", "F4R0 Treble", 6); knob ("fa_reverb", "F4R0 Reverb", 7); onoff ("fa_lock", "F4R0 Springs Locked", false);
+    knob ("ne_reverb", "N3PTUN0 Reverberation", 4); onoff ("ne_foot", "N3PTUN0 Reverb (footswitch)", true); onoff ("ne_strong", "N3PTUN0 Strong Input", false);
+    knob ("fu_dwell", "R0MP30L4S Dwell", 6); knob ("fu_mixer", "R0MP30L4S Mixer", 5); knob ("fu_tone", "R0MP30L4S Tone", 7); onoff ("fu_reverb", "R0MP30L4S Reverb (footswitch)", true);
+    VrEngine::addParameters (p, "vr_", "R00M ");
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout ReverbSuiteProcessor::createLayout()
+{
+    using namespace juce;
+    std::vector<std::unique_ptr<RangedAudioParameter>> p;
+    auto flt = [&] (const char* id, const char* name, NormalisableRange<float> r, float def, std::function<String (float)> txt)
+    {
+        p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def, AudioParameterFloatAttributes().withStringFromValueFunction ([txt] (float v, int) { return txt (v); })));
+    };
+    auto knob = [&] (const char* id, const char* name, float def) { flt (id, name, { 0.0f, 10.0f, 0.01f }, def, [] (float v) { return String (v, 1); }); };
+    auto db = [&] (const char* id, const char* name) { flt (id, name, { -24.0f, 24.0f, 0.1f }, 0.0f, [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; }); };
+    auto onoff = [&] (const char* id, const char* name, bool def) { p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
+    auto choice = [&] (const char* id, const char* name, StringArray items, int def) { p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, items, def)); };
+
+    StringArray models = reverbs::modelNames(); while (models.size() < 24) models.add ("-");        // room for more machines without moving old automation
+    choice ("model", "Machine", models, 0);
+    db ("input", "Input"); db ("output", "Output"); onoff ("power", "Power", true);
+    choice ("dry", "Dry", { "Preamp", "Clean", "Off" }, 0); choice ("outmode", "Output Mode", { "Mono", "Stereo" }, 1);
+    flt ("width", "Width", { 0.0f, 2.0f, 0.001f }, 1.0f, [] (float v) { return String (roundToInt (v * 100.0f)) + " %"; });
+    NormalisableRange<float> ms (0.0f, 200.0f, 0.1f); ms.setSkewForCentre (40.0f);
+    flt ("predelay", "Pre-Delay", ms, 0.0f, [] (float v) { return String (roundToInt (v)) + " ms"; });
+    knob ("tension", "Spring Tension", 5); knob ("decay", "Spring Decay", 5); onoff ("send", "Send To The Springs", true);
+    onoff ("kick", "Kick (every change is one)", false); knob ("kickamt", "Kick Strength", 6);
+    onoff ("limiton", "Limiter", true);
+    NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
+    flt ("lowcut", "Low Cut", lc, 20.0f, [] (float v) { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; });
+    NormalisableRange<float> hc (1500.0f, 20000.0f, 10.0f); hc.setSkewForCentre (6000.0f);
+    flt ("highcut", "High Cut", hc, 20000.0f, [] (float v) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; });
+    reverbs::addMachineParameters (p);
+    decade::Advanced::addParameters (p);
+    return { p.begin(), p.end() };
+}
+
+ReverbSuiteProcessor::ReverbSuiteProcessor()
+    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMS", createLayout()), machines (reverbs::makeMachines (apvts))
+{
+    auto P = [this] (const char* id) { return apvts.getRawParameterValue (id); };
+    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pPower = P ("power"); pDry = P ("dry"); pOutMode = P ("outmode"); pWidth = P ("width");
+    pPreDelay = P ("predelay"); pSend = P ("send"); pKick = P ("kick"); pKickAmt = P ("kickamt"); pLimit = P ("limiton");
+    gTension.bind (apvts, "tension"); gDecay.bind (apvts, "decay");
+    adv.bind (apvts);
+    setCurrentProgram (0);
+}
+
+void ReverbSuiteProcessor::setParam (const juce::String& id, float value)
+{
+    auto* p = apvts.getParameter (id); const float v = p->convertTo0to1 (value);
+    if (std::abs (p->getValue() - v) < 1.0e-6f) return;
+    p->beginChangeGesture(); p->setValueNotifyingHost (v); p->endChangeGesture();
+}
+
+int ReverbSuiteProcessor::getNumPrograms() { return (int) presets().size(); }
+const juce::String ReverbSuiteProcessor::getProgramName (int i) { return juce::isPositiveAndBelow (i, getNumPrograms()) ? presets()[(size_t) i].name : juce::String(); }
+int ReverbSuiteProcessor::programModel (int i) const { return presets()[(size_t) i].model; }
+void ReverbSuiteProcessor::setCurrentProgram (int i)
+{
+    if (! juce::isPositiveAndBelow (i, getNumPrograms())) return;
+    program = i; const auto& s = presets()[(size_t) i];
+    std::map<juce::String, float> want;
+    if (s.model == reverbs::room) for (auto* id : VrEngine::sectionIds()) { const auto full = juce::String ("vr_") + id; auto* p = apvts.getParameter (full); want[full] = p->convertFrom0to1 (p->getDefaultValue()); }
+    for (const auto* list : { &neutral(), &neutral (s.model), &s.values }) for (auto& [id, v] : *list) want[id] = v;
+    want["output"] = s.gain; want["model"] = (float) s.model;
+    for (auto& [id, v] : want) if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v));
+}
+
+bool ReverbSuiteProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    auto ok = [] (const juce::AudioChannelSet& s) { return s == juce::AudioChannelSet::mono() || s == juce::AudioChannelSet::stereo(); };
+    return ok (l.getMainOutputChannelSet()) && ok (l.getMainInputChannelSet());
+}
+
+reverbs::Common ReverbSuiteProcessor::readCommon() const
+{
+    reverbs::Common c;
+    c.stereo = stereo; c.best = isNonRealtime(); c.original = preamp; c.preDelay = 0.001 * pPreDelay->load(); c.tension = gTension.v; c.decay = gDecay.v; c.send = pSend->load() > 0.5f ? 1.0 : 0.0;
+    return c;
+}
+
+void ReverbSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    sr = sampleRate; const int maxBlock = juce::jmax (samplesPerBlock, reverbs::Machine::kChunk);
+    for (auto* g : { &gTension, &gDecay }) g->go (1.0);
+    const int dry = (int) pDry->load(); preamp = dry == 0 ? 1.0 : 0.0; fade = 1.0f; playing = model(); stereo = pOutMode->load() > 0.5f; pad = pKick->load() > 0.5f;
+    late = 0; for (auto& m : machines) { m->prepare (sampleRate, maxBlock, readCommon()); late = juce::jmax (late, m->latency()); }
+    for (auto* d : { &dryDelay, &wetDelay }) d->prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
+    dryDelay.setDelay ((float) late); wetDelay.setDelay ((float) (late - machines[(size_t) playing]->latency()));
+    for (auto [s, v] : { std::pair { &sInGain, juce::Decibels::decibelsToGain (pIn->load()) }, std::pair { &sOutGain, juce::Decibels::decibelsToGain (pOut->load()) }, std::pair { &sPower, pPower->load() > 0.5f ? 1.0f : 0.0f },
+                         std::pair { &sClean, dry == 1 && reverbs::hasOutput (playing) ? 1.0f : 0.0f }, std::pair { &sWidth, reverbs::hasOutput (playing) ? pWidth->load() : 1.0f } })
+    { s->reset (sampleRate, 0.03); s->setCurrentAndTargetValue (v); }
+    adv.prepare (sampleRate);
+    for (auto& d : dcBlock) { d.setLowPass (sampleRate, 8.0); d.reset(); }
+    work.setSize (2, maxBlock); clean.setSize (2, maxBlock);
+    setLatencySamples (late + adv.latency());
+}
+
+void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples(), numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
+    if (numSamples == 0) return;
+    if (numSamples > work.getNumSamples()) { work.setSize (2, numSamples); clean.setSize (2, numSamples); }
+    for (int c = 0; c < 2; ++c) if (numIn > 0) work.copyFrom (c, 0, buffer, juce::jmin (c, numIn - 1), 0, numSamples); else work.clear (c, 0, numSamples);
+    if (autoSamplesLeft.load() > 0)
+    {
+        const float pk = juce::jmax (autoPeak.load(), work.getMagnitude (0, 0, numSamples), work.getMagnitude (1, 0, numSamples)); autoPeak.store (pk);
+        if (autoSamplesLeft.fetch_sub (numSamples) <= numSamples)
+        {
+            autoSamplesLeft.store (0);
+            if (pk > 1.0e-4f) { autoResultDb.store (juce::jlimit (-24.0f, 24.0f, -10.0f - juce::Decibels::gainToDecibels (pk))); autoReady.store (true); }
+        }
+    }
+
+    const int dry = (int) pDry->load(), wantModel = model(); const bool wantStereo = pOutMode->load() > 0.5f, shared = reverbs::hasOutput (wantModel);
+    sInGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load())); sOutGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load())); sPower.setTargetValue (pPower->load() > 0.5f ? 1.0f : 0.0f);
+    sClean.setTargetValue (dry == 1 && shared ? 1.0f : 0.0f); sWidth.setTargetValue (shared ? pWidth->load() : 1.0f);      // the room has a WET / DRY and a WIDTH of its own
+    if (const bool now = pKick->load() > 0.5f; now != pad) { pad = now; machines[(size_t) playing]->kick (0.15 + 0.085 * pKickAmt->load()); }
+
+    float inPeak = 0.0f;
+    for (int start = 0; start < numSamples; start += reverbs::Machine::kChunk)
+    {
+        const int n = juce::jmin (reverbs::Machine::kChunk, numSamples - start);
+        const double glide = 1.0 - std::exp (-(double) n / (0.03 * sr));
+        for (auto* g : { &gTension, &gDecay }) g->go (glide);
+        preamp += ((dry == 0 ? 1.0 : 0.0) - preamp) * glide;
+        const bool changing = wantModel != playing || (wantStereo != stereo && shared);
+        if (changing && fade <= 0.0f)
+        {
+            playing = wantModel; stereo = wantStereo; machines[(size_t) playing]->reset (readCommon());      // it starts in silence
+            wetDelay.reset(); wetDelay.setDelay ((float) (late - machines[(size_t) playing]->latency()));
+        }
+        float* x[2] { work.getWritePointer (0, start), work.getWritePointer (1, start) };
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = sInGain.getNextValue(); for (int k = 0; k < 2; ++k) { x[k][i] *= g; clean.setSample (k, start + i, x[k][i]); }
+            inPeak = juce::jmax (inPeak, std::abs (x[0][i]), std::abs (x[1][i]));
+        }
+        machines[(size_t) playing]->process (x[0], x[1], n, readCommon());
+        const float step = (float) (1.0 / (0.02 * sr));
+        for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + (changing && (wantModel != playing || (wantStereo != stereo && shared)) ? -step : step)); x[0][i] *= fade; x[1][i] *= fade; }
+    }
+    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging());
+
+    const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update();
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float pw = sPower.getNextValue(), cl = sClean.getNextValue(), g = sOutGain.getNextValue(), wide = sWidth.getNextValue(); float v[2], w[2], in = 0.0f;
+        for (int k = 0; k < 2; ++k) { wetDelay.pushSample (k, work.getSample (k, i)); w[k] = (float) dcBlock[k].highPass (wetDelay.popSample (k)); }
+        const float mid = 0.5f * (w[0] + w[1]), side = 0.5f * (w[0] - w[1]) * wide; w[0] = mid + side; w[1] = mid - side;
+        for (int k = 0; k < 2; ++k)
+        {
+            dryDelay.pushSample (k, clean.getSample (k, i)); const float d = dryDelay.popSample (k); in += 0.5f * d;
+            v[k] = (float) (g * adv.cut (pw * (w[k] + cl * d) + (1.0f - pw) * d, k));     // POWER off: the untouched input
+        }
+        adv.finish (v[0], v[1], limitOn, in);
+        if (numOut >= 2) { buffer.setSample (0, i, v[0]); buffer.setSample (1, i, v[1]); }
+        else if (numOut == 1) buffer.setSample (0, i, 0.5f * (v[0] + v[1]));
+        peak = juce::jmax (peak, std::abs (v[0]), std::abs (v[1]));
+    }
+    for (int k = numOut; k < buffer.getNumChannels(); ++k) buffer.clear (k, 0, numSamples);
+    adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
+}
+
+void ReverbSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
+}
+void ReverbSuiteProcessor::setStateInformation (const void* data, int size)
+{
+    auto xml = getXmlFromBinary (data, size); if (! xml || ! xml->hasTagName (apvts.state.getType())) return;
+    auto state = juce::ValueTree::fromXml (*xml); apvts.replaceState (state);
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (auto child = state.getChildWithProperty ("id", rp->paramID); child.isValid())
+                if (const float v = rp->convertTo0to1 ((float) child.getProperty ("value")); std::abs (rp->getValue() - v) > 1.0e-4f) rp->setValueNotifyingHost (v);
+    program = juce::jlimit (0, getNumPrograms() - 1, (int) state.getProperty ("program", 0));
+}
+
+juce::AudioProcessorEditor* ReverbSuiteProcessor::createEditor() { return new ReverbSuiteEditor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ReverbSuiteProcessor(); }
