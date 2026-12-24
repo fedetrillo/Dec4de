@@ -204,7 +204,7 @@ int main (int argc, char** argv)
                                        { jolt, 0, { { "sr_range", 410, 199, -80 }, { "sr_intensity", 620, 199, -60 }, { "sr_reverb", 1090, 430, 0 }, { "power", 226, 199, 0 } } },
                                        { rainbow, 0, { { "ri_time", 1090, 182, -60 }, { "ri_tape", 1150, 346, 0 }, { "ri_tape", 1090, 402, 80 }, { "ri_mode", 756, 395, 0 }, { "power", 180, 396, 0 } } },
                                        { fan, 0, { { "pi_time", 615, 413, 60 }, { "pi_mode", 835, 400, 0 }, { "pi_two", 1080, 400, 0 }, { "power", 190, 400, 0 } } },
-                                       { lizard, 0, { { "lt_mix", 1166, 168, 60 }, { "lt_foot", 664, 352, 0 } } },
+                                       { lizard, 0, { { "lt_mix", 916, 306, 60 }, { "lt_foot", 1130, 372, 0 } } },
                                      })
     {
         Proc p; p.setCurrentProgram (firstOf (p, f.model)); start (p); ReverbSuiteView view (p); view.setVisible (true); ReverbFace* face = nullptr; for (auto* c : view.getChildren()) if (auto* q = dynamic_cast<ReverbFace*> (c); q && q->isVisible()) face = q;
