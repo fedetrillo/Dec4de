@@ -255,49 +255,77 @@ private:
     const Image film; const Rectangle<int> window { 411, 103, 408, 116 }; int shown = 0;
 };
 
-// what comes out of the chips runs down the lizard's tail, from the footswitch to the tip
+// a studio unit with a lizard of light behind a glass. DECAY makes its tail longer, and what is left in the chips runs down it;
+// the footswitch puts the lizard out, and the tail goes on alone
 class LizardFace : public BoxFace
 {
 public:
     explicit LizardFace (ReverbSuiteProcessor& p) : BoxFace (p, "liz_panel_jpg", { 0, 0, kStageW, kStageH })
     {
-        knob ("lt_mix", "liz_knob_jpg", 1166, 168, 112, "Mix: how much of the two echo chips joins the straight sound, which is always at full. The original has no other knob");
-        lamp ("liz_eye_on_jpg", { 948, 200, 66, 80 }, [this] { return on ("lt_foot"); });
-        press ({ 624, 312, 80, 80 }, "Step on the tail: nothing more goes into the reverb, and what is inside rings out", [this] { toggle ("lt_foot"); });
-        const auto lit = reverbPicture ("liz_tail_on_jpg").convertedToFormat (Image::ARGB); const int w = lit.getWidth(), h = lit.getHeight(); if (w == 0) return;
-        // the line of the tail, as in the picture, and which piece of it each point is nearest to: neighbours melt into each other
-        static const float line[][3] { { 664, 352, 31 }, { 600, 394, 30 }, { 555, 408, 29 }, { 510, 414, 28 }, { 463, 404, 27 }, { 418, 384, 26 }, { 373, 356, 25 }, { 330, 330, 23 }, { 284, 315, 22 }, { 238, 312, 20 }, { 192, 322, 18 }, { 150, 346, 16.5f }, { 118, 376, 15 }, { 104, 412, 13 }, { 112, 448, 11 }, { 136, 474, 9.5f }, { 168, 482, 8 }, { 194, 470, 6.5f }, { 210, 436, 4 } };
-        constexpr int kLine = (int) std::size (line);
-        for (auto& q : pieces) q = Image (Image::ARGB, w / 2, h / 2, true);
-        std::vector<std::unique_ptr<Image::BitmapData>> to; for (auto& q : pieces) to.push_back (std::make_unique<Image::BitmapData> (q, Image::BitmapData::readWrite));
-        const auto small = lit.rescaled (w / 2, h / 2, Graphics::highResamplingQuality); const Image::BitmapData from (small, Image::BitmapData::readOnly);
-        for (int y = 0; y < h / 2; ++y) for (int x = 0; x < w / 2; ++x)
-        {
-            const Point<float> at ((float) (x + kTail.getX()) + 0.5f, (float) (y + kTail.getY()) + 0.5f); float best = 1.0e9f, place = 0.0f;
-            for (int i = 0; i + 1 < kLine; ++i)
-            {
-                const Point<float> a (line[i][0], line[i][1]), d = Point<float> (line[i + 1][0], line[i + 1][1]) - a; const float t = jlimit (0.0f, 1.0f, (at - a).getDotProduct (d) / d.getDotProduct (d));
-                if (const float off = at.getDistanceFrom (a + d * t) - (line[i][2] + t * (line[i + 1][2] - line[i][2])); off < best) { best = off; place = ((float) i + t) / (float) (kLine - 1); }
-            }
-            const float in = jlimit (0.0f, 1.0f, 1.0f - (best - 1.0f) / 12.0f); if (in <= 0.0f || at.getDistanceFrom ({ 664, 352 }) < 41.0f) continue;      // the glow on the wall fades within a dozen points
-            const float f = place * (float) (kPieces - 1); const int k = jlimit (0, kPieces - 2, (int) f); const float r = f - (float) k; const auto c = from.getPixelColour (x, y);
-            to[(size_t) k]->setPixelColour (x, y, c.withAlpha (in * (1.0f - r))); to[(size_t) k + 1]->setPixelColour (x, y, c.withAlpha (in * r));
-        }
+        knob ("lt_mix", "liz_knob_jpg", 916, 306, 192, "Mix: how much of the two echo chips joins the straight sound, which is always at full. The original has no other knob");
+        lamp ("liz_led_on_jpg", { 1098, 188, 64, 64 }, [this] { return on ("lt_foot"); });
+        press ({ 1080, 322, 100, 100 }, "Tail: step on it and nothing more goes into the reverb, but what is inside rings out", [this] { toggle ("lt_foot"); });
+        cut (reverbPicture ("liz_lit_jpg").convertedToFormat (Image::ARGB)); shine = on ("lt_foot") ? 1.0f : 0.0f; tick();
     }
     void tick() override
     {
-        BoxFace::tick(); for (int i = kPieces - 1; i > 0; --i) level[i] = level[i - 1];
-        level[0] = jmax (proc.swing.load(), level[0] * 0.8f); bool moved = false; for (int i = 0; i < kPieces; ++i) if (std::abs (level[i] - drawn[i]) > 0.01f) moved = true;
-        if (moved) { for (int i = 0; i < kPieces; ++i) drawn[i] = level[i]; repaint (kTail); }
+        BoxFace::tick(); const bool awake = on ("lt_foot"); shine += 0.35f * ((awake ? 1.0f : 0.0f) - shine);
+        for (int i = kTail - 1; i > 0; --i) level[i] = level[i - 1];
+        level[0] = jmax (proc.swing.load(), level[0] * 0.8f); const float grown = 7.0f + 1.5f * value ("decay"); bool moved = false;      // 7 pieces of 22 with DECAY at 0
+        for (int i = 0; i <= kTail; ++i)
+        {
+            const float there = i == kTail ? 1.0f : jlimit (0.0f, 1.0f, grown - (float) i), want = i == kTail ? shine : there * jmax (0.22f * shine, jmin (1.0f, 1.15f * level[i]));
+            if (std::abs (want - drawn[i]) > 0.01f) { drawn[i] = want; moved = true; }
+        }
+        if (moved) repaint (kGlass);
     }
     void paint (Graphics& g) override
     {
         BoxFace::paint (g);
-        for (int i = 0; i < kPieces; ++i) if (drawn[i] > 0.01f && pieces[i].isValid()) { g.setOpacity (drawn[i]); g.drawImage (pieces[i], kTail.toFloat()); }
+        for (int i = 0; i <= kTail; ++i) if (drawn[i] > 0.01f && pieces[i].isValid()) { g.setOpacity (drawn[i]); g.drawImage (pieces[i], at[i].toFloat() * 0.5f + kGlass.getPosition().toFloat()); }
     }
 private:
-    static constexpr int kPieces = 12; inline static const Rectangle<int> kTail { 70, 270, 600, 240 };
-    Image pieces[kPieces]; float level[kPieces] {}, drawn[kPieces] {};
+    // the lit picture, in pieces: those of the tail, by where they are along its line, and the rest of the animal
+    void cut (const Image& lit)
+    {
+        const int w = lit.getWidth(), h = lit.getHeight(); if (w == 0) return;
+        static const float line[][3] {
+            { 539.1f, 347.0f, 18.5f }, { 532.8f, 352.1f, 18.6f }, { 523.8f, 359.6f, 18.8f }, { 512.9f, 367.7f, 19.0f }, { 500.9f, 375.0f, 19.0f }, { 487.5f, 381.9f, 18.9f },
+            { 472.3f, 389.0f, 18.6f }, { 456.4f, 394.8f, 18.3f }, { 440.8f, 398.0f, 18.0f }, { 425.2f, 398.3f, 17.8f }, { 409.4f, 396.3f, 17.5f }, { 394.0f, 392.2f, 17.2f },
+            { 379.6f, 386.0f, 17.0f }, { 366.6f, 377.0f, 16.8f }, { 354.5f, 365.5f, 16.5f }, { 343.0f, 352.7f, 16.2f }, { 331.9f, 340.0f, 16.0f }, { 321.6f, 326.8f, 15.8f },
+            { 312.2f, 312.6f, 15.5f }, { 302.6f, 299.2f, 15.3f }, { 291.8f, 288.0f, 15.0f }, { 279.3f, 278.9f, 14.7f }, { 265.6f, 271.2f, 14.3f }, { 251.7f, 266.0f, 13.9f },
+            { 238.3f, 264.0f, 13.5f }, { 224.9f, 265.9f, 13.1f }, { 211.3f, 271.0f, 12.8f }, { 198.8f, 278.6f, 12.4f }, { 188.7f, 288.0f, 12.0f }, { 180.7f, 299.8f, 11.5f },
+            { 174.4f, 314.2f, 11.0f }, { 170.5f, 329.5f, 10.5f }, { 169.6f, 344.0f, 10.0f }, { 172.1f, 358.3f, 9.5f }, { 177.8f, 372.9f, 9.0f }, { 185.5f, 386.0f, 8.5f },
+            { 194.4f, 396.0f, 8.0f }, { 205.0f, 402.3f, 7.5f }, { 217.7f, 405.9f, 7.0f }, { 230.6f, 407.0f, 6.5f }, { 242.1f, 406.0f, 6.0f }, { 252.5f, 401.4f, 5.5f },
+            { 262.3f, 393.6f, 4.9f }, { 270.6f, 385.5f, 4.4f }, { 276.5f, 380.0f, 4.0f }
+        };
+        constexpr int kLine = (int) std::size (line); float along[kLine] {}; for (int i = 1; i < kLine; ++i) along[i] = along[i - 1] + std::hypot (line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+        std::vector<uint8> whose ((size_t) (w * h), 255), much ((size_t) (w * h), 0); constexpr float glow = 16.0f;
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+        {
+            const Point<float> q (0.5f * (float) x + (float) kGlass.getX(), 0.5f * (float) y + (float) kGlass.getY()); float best = 1.0e9f, place = 0.0f; bool before = false;
+            for (int i = 0; i + 1 < kLine; ++i)
+            {
+                const Point<float> a (line[i][0], line[i][1]), d = Point<float> (line[i + 1][0], line[i + 1][1]) - a; const float raw = (q - a).getDotProduct (d) / d.getDotProduct (d), t = jlimit (0.0f, 1.0f, raw);
+                if (const float off = q.getDistanceFrom (a + d * t) - (line[i][2] + t * (line[i + 1][2] - line[i][2])); off < best) { best = off; place = along[i] + t * (along[i + 1] - along[i]); before = i == 0 && raw < 0.0f; }
+            }
+            const size_t n = (size_t) (y * w + x); int k = -1; float m = 0.0f;
+            if (! before && best < glow) { k = jlimit (0, kTail - 1, (int) ((float) kTail * place / along[kLine - 1])); m = jlimit (0.0f, 1.0f, 1.0f - (best - 2.0f) / (glow - 2.0f)); }
+            if (q.x > 484.0f && (k < 0 || best > 4.0f)) { k = kTail; m = jlimit (0.0f, 1.0f, (q.x - 484.0f) / 14.0f); }
+            if (k < 0) continue;
+            whose[n] = (uint8) k; much[n] = (uint8) roundToInt (255.0f * m); at[k] = at[k].isEmpty() ? Rectangle<int> (x, y, 1, 1) : at[k].getUnion ({ x, y, 1, 1 });
+        }
+        const Image::BitmapData from (lit, Image::BitmapData::readOnly);
+        for (int k = 0; k <= kTail; ++k)
+        {
+            if (at[k].isEmpty()) continue;
+            pieces[k] = Image (Image::ARGB, at[k].getWidth(), at[k].getHeight(), true); Image::BitmapData to (pieces[k], Image::BitmapData::readWrite);
+            for (int y = 0; y < to.height; ++y) for (int x = 0; x < to.width; ++x)
+                if (const int fx = x + at[k].getX(), fy = y + at[k].getY(); whose[(size_t) (fy * w + fx)] == k) to.setPixelColour (x, y, from.getPixelColour (fx, fy).withAlpha (much[(size_t) (fy * w + fx)]));
+        }
+    }
+    static constexpr int kTail = 22; inline static const Rectangle<int> kGlass { 138, 184, 624, 280 };
+    Image pieces[kTail + 1]; Rectangle<int> at[kTail + 1]; float level[kTail] {}, drawn[kTail + 1] {}, shine = 0;
 };
 
 // the window of the digital rack: a liquid crystal display of four rows of characters, each of 5 x 7 dots, as those of the racks of its time. The program,
@@ -415,6 +443,94 @@ private:
     static Rectangle<int> window (int i) { const int a[] { 674, 810, 945, 1080, 1196 }; const int from = a[i] - (i > 0 ? kMelt : 0), to = a[i + 1] + (i < 3 ? kMelt : 0); return { from, 60, to - from, 128 }; }
     Image lit[4]; float level[3 * kLater + 1] {}, drawn[4] {};
 };
+
+// a fluorescent window: six bars standing where each output of the chip is along the row, and how many milliseconds behind it comes
+class WellFace : public BoxFace
+{
+public:
+    explicit WellFace (ReverbSuiteProcessor& p) : BoxFace (p, "well_panel_jpg", { 0, 0, kStageW, kStageH })
+    {
+        knob ("we_reverb", "well_knob_jpg", 1068, 190, 156, "Reverb: from the straight sound alone, at 0, to the reverb alone, at 10");
+        knob ("we_decay", "well_knob_jpg", 964, 412, 106, "Decay: how much of the last output goes back in, and so how long it goes on");
+        knob ("we_delay", "well_knob_jpg", 1172, 412, 106, "Delay: how slowly the buckets are passed on. Low is a pipe, high is a room. Turned while it rings, the pitch bends");
+        lamp ("well_power_on_jpg", { 60, 426, 160, 62 }, [this] { return on ("power"); });
+        press ({ 60, 426, 160, 62 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        read();
+    }
+    void tick() override { BoxFace::tick(); if (read()) repaint (kWindow); }
+    void paint (Graphics& g) override
+    {
+        BoxFace::paint (g); const float foot = 326.0f;
+        for (int t = 0; t < kTaps; ++t)
+        {
+            const float x = at (t);
+            for (int s = 0; s < kSteps; ++s) lit (g, Rectangle<float> (34.0f, 6.5f).withCentre ({ x, foot - 9.0f - 9.6f * (float) s }), s < bars[t], s >= kSteps - 2);
+            const String n (ms[t]); const float w = 10.0f, gap = 4.0f, all = (float) n.length() * (w + gap) - gap;
+            for (int i = 0; i < n.length(); ++i) digit (g, { x - 0.5f * all + (float) i * (w + gap), 344.0f, w, 18.0f }, n[i] - '0');
+        }
+        const auto c = kGlow.withAlpha (shining ? 0.45f : 0.08f); g.setColour (c); g.fillRect (at (0) - 40.0f, foot, at (5) - at (0) + 64.0f, 1.2f);
+        for (int t = 0; t < kTaps; ++t) g.fillRect (at (t) - 0.6f, foot, 1.2f, 7.0f);
+        g.setFont (ui::Fonts::get().interBold (11.0f)); g.drawText ("ms", Rectangle<float> (758, 346, 30, 16), Justification::centred);
+    }
+private:
+    static constexpr int kTaps = decade::BucketReverb::kTaps, kSteps = 13;
+    inline static const Rectangle<int> kWindow { 74, 172, 724, 214 }; inline static const Colour kGlow { 0xff5ff5d8 }, kHot { 0xffff7a3c };
+    static float at (int t) { return 88.0f + 646.0f * (float) decade::BucketRow::stages (t) / 3328.0f; }
+    static void lit (Graphics& g, Rectangle<float> r, bool on, bool hot)
+    {
+        const auto c = hot ? kHot : kGlow; if (on) { g.setColour (c.withAlpha (0.10f)); g.fillRoundedRectangle (r.expanded (4.0f), 4.0f); g.setColour (c.withAlpha (0.16f)); g.fillRoundedRectangle (r.expanded (1.8f), 2.5f); }
+        g.setColour (c.withAlpha (on ? 0.78f : 0.07f)); g.fillRoundedRectangle (r, 1.0f);
+    }
+    void digit (Graphics& g, Rectangle<float> r, int n) const
+    {
+        static constexpr int on[10] { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f }; const float h = 0.5f * r.getHeight(), t = 2.2f, s = 0.12f;      // leaning a little, as they did
+        const Point<float> p[6] { { 0, 0 }, { r.getWidth(), 0 }, { r.getWidth(), h }, { r.getWidth(), 2 * h }, { 0, 2 * h }, { 0, h } }; const int ends[7][2] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 0 }, { 5, 2 } };
+        for (int k = 0; k < 7; ++k)
+        {
+            auto a = p[ends[k][0]], b = p[ends[k][1]]; const auto d = (b - a) / a.getDistanceFrom (b); a += d * 1.5f; b -= d * 1.5f; auto put = [&] (Point<float> q) { return Point<float> (r.getX() + q.x + s * (2 * h - q.y), r.getY() + q.y); };
+            const Line<float> l (put (a), put (b)); const bool yes = shining && (on[n] >> k & 1); if (yes) { g.setColour (kGlow.withAlpha (0.14f)); g.drawLine (l, t + 4.0f); } g.setColour (kGlow.withAlpha (yes ? 0.78f : 0.05f)); g.drawLine (l, t);
+        }
+    }
+    bool read()
+    {
+        const bool was = shining; shining = on ("power"); bool moved = was != shining; const auto& w = proc.well();
+        const double hz = decade::BucketReverb::clockAt (0.1 * value ("we_delay"), 0.1 * value ("we_size"));      // what the knobs say; it drifts a little when it is played
+        for (int t = 0; t < kTaps; ++t)
+        {
+            const float db = Decibels::gainToDecibels (w.level[(size_t) t].load() / (float) decade::BucketRow::kRoom, -90.0f); const int b = shining ? jlimit (0, kSteps, (int) std::ceil ((float) kSteps + db / 3.5f)) : 0;
+            const int m = jmax (1, roundToInt (1000.0 * decade::BucketReverb::secondsAt (t, hz))); moved = moved || b != bars[t] || m != ms[t]; bars[t] = b; ms[t] = m;
+        }
+        return moved;
+    }
+    int bars[kTaps] {}, ms[kTaps] {}; bool shining = false;
+};
+
+// the valves glow while it is on, and more the more SATURATION there is
+class SlamFace : public BoxFace
+{
+public:
+    explicit SlamFace (ReverbSuiteProcessor& p) : BoxFace (p, "slam_panel_jpg", { 0, 0, kStageW, kStageH }), hot (reverbPicture ("slam_hot_jpg"))
+    {
+        struct { const char *id, *tip; float x; } k[] { { "lm_dwell", "Dwell: how hard the springs are driven. High up, the valve that pushes them breaks up", 232 }, { "lm_mix", "Mix: from the straight sound to the springs. At 10 some of the straight sound is still there, as in the original. DRY OFF takes it away", 392 },
+                                                        { "lm_sat", "Saturation: one more valve after the springs, for them alone. At 0 it is out of the way", 558 }, { "lm_thresh", "Threshold: how loud you have to play to open the gate. It listens to what comes in, not to the springs", 846 },
+                                                        { "lm_hold", "Hold: how long the springs go on once you stop, from 20 ms to 1.5 seconds", 988 }, { "lm_release", "Release: how the door shuts, from a slam of 4 ms to 0.8 seconds", 1130 } };
+        for (const auto& q : k) knob (q.id, q.x < 660 ? "slam_knob_left_jpg" : "slam_knob_right_jpg", q.x, 390, 116, q.tip);
+        lamp ("slam_power_on_jpg", { 60, 338, 110, 156 }, [this] { return on ("power"); }); lamp ("slam_gate_on_jpg", { 660, 338, 110, 156 }, [this] { return on ("lm_gate"); });
+        lamp ("slam_open_jpg", { 1203, 366, 48, 48 }, [this] { return on ("power") && on ("lm_gate") && proc.gateOpen.load() > 0.5f; });
+        press ({ 76, 324, 72, 140 }, "Power: off = the untouched input goes through (ADVANCED and OUTPUT stay on)", [this] { toggle ("power"); });
+        press ({ 678, 324, 72, 140 }, "Gate: cuts the springs a while after you stop playing. Off = they ring out", [this] { toggle ("lm_gate"); });
+        glow = heat();
+    }
+    void tick() override
+    {
+        BoxFace::tick(); const float to = heat(), now = std::abs (to - glow) < 0.01f ? to : glow + 0.12f * (to - glow);
+        if (now != glow) { glow = now; repaint (kWindow); }
+    }
+    void paint (Graphics& g) override { BoxFace::paint (g); if (glow > 0.0f) { g.setOpacity (glow); g.drawImage (hot, kWindow.toFloat()); } }
+private:
+    float heat() const { return on ("power") ? 0.55f + 0.045f * value ("lm_sat") : 0.0f; }
+    inline static const Rectangle<int> kWindow { 56, 42, 482, 208 }; const Image hot; float glow = 0.0f;
+};
 }
 
 std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
@@ -433,6 +549,8 @@ std::unique_ptr<ReverbFace> makeReverbFace (int model, ReverbSuiteProcessor& p)
         case reverbs::lizard:   return std::make_unique<LizardFace> (p);
         case reverbs::cathedral: return std::make_unique<CathedralFace> (p);
         case reverbs::fog:      return std::make_unique<FogFace> (p);
+        case reverbs::well:     return std::make_unique<WellFace> (p);
+        case reverbs::slam:     return std::make_unique<SlamFace> (p);
         default:                return std::make_unique<RoomFace> (p);
     }
 }
