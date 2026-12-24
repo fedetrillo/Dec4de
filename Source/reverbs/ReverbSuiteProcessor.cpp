@@ -27,6 +27,10 @@ namespace
             { {"ri_time",5},{"ri_mode",0},{"ri_tape",2} },
             { {"pi_time",7},{"pi_mode",1},{"pi_two",1} },
             { {"lt_mix",8},{"lt_foot",1},{"lt_size",5},{"lt_tone",5},{"lt_wobble",0} },
+            { {"ca_prog",0},{"ca_a",7},{"ca_b",4},{"ca_c",7},{"ca_mix",4.5f},{"ca_effect",1},{"ca_clock",5},{"ca_swirl",5},{"ca_hold",0},{"ca_low",20},{"ca_high",20000},{"ca_comp",0} },
+            { {"ni_size",5},{"ni_time",5},{"ni_tone",5},{"ni_speed",3},{"ni_depth",3.5f},{"ni_mix",5},{"ni_bloom",0},{"ni_foot",1} },
+            { {"we_reverb",5},{"we_decay",6},{"we_delay",8},{"we_size",5},{"we_tone",5},{"we_drift",5},{"we_hiss",5} },
+            { {"lm_dwell",6},{"lm_mix",6},{"lm_sat",4},{"lm_gate",1},{"lm_thresh",5},{"lm_hold",5},{"lm_release",2.5f} },
         };
         return v[model];
     }
@@ -112,6 +116,37 @@ namespace
                 { "Lizard Tremble",   lizard, 1, { {"lt_mix",9},{"lt_tone",7},{"lt_wobble",6},{"decay",7},{"width",1.3f} } },
                 { "Dry Well",         lizard, 1, { {"lt_mix",9},{"lt_size",9},{"lt_tone",6},{"lt_wobble",2.5f},{"decay",9},{"predelay",30} } },
                 { "Only The Tail",    lizard, 8, { {"lt_mix",10},{"lt_size",6.5f},{"lt_tone",7.5f},{"lt_wobble",3},{"decay",10},{"dry",OFF} } },
+
+                { "Nave",             cathedral, -2.5f, { {"predelay",25} } },
+                { "Side Chapel",      cathedral, -2, { {"ca_prog",1},{"ca_a",5},{"ca_b",7},{"ca_c",5},{"ca_mix",4} } },
+                { "Choir Stalls",     cathedral, -2, { {"ca_prog",2},{"ca_a",6},{"ca_b",3},{"ca_c",6},{"ca_mix",6} } },
+                { "Stained Glass",    cathedral, -2, { {"ca_prog",6},{"ca_a",7},{"ca_b",6},{"ca_c",6},{"ca_mix",4.5f},{"predelay",30} } },
+                { "Organ Tremulant",  cathedral, 3, { {"ca_prog",4},{"ca_a",6},{"ca_b",9},{"ca_c",7},{"ca_mix",10} } },
+                { "Bell Tower",       cathedral, 0, { {"ca_prog",5},{"ca_a",10},{"ca_b",4},{"ca_c",6},{"ca_mix",3.5f} } },
+                { "Vespers Backwards", cathedral, -1.5f, { {"ca_prog",7},{"ca_a",7},{"ca_b",5},{"ca_c",5},{"ca_mix",5} } },
+                { "Jet Over The Dome", cathedral, -1.5f, { {"ca_prog",3},{"ca_a",6},{"ca_b",1.5f},{"ca_c",8},{"ca_mix",7} } },
+                { "Crypt",            cathedral, -1.5f, { {"ca_a",8},{"ca_b",2},{"ca_c",9},{"ca_clock",0},{"predelay",40} } },
+                { "Rose Window On A Send", cathedral, -1, { {"ca_a",7},{"ca_b",8},{"ca_c",3},{"ca_mix",10},{"dry",OFF} } },
+                { "Held Breath",      cathedral, -3.5f, { {"predelay",35},{"ca_low",180},{"ca_high",6000},{"ca_comp",7} } },
+                { "First Fog",        fog, -5.5f, {} },
+                { "Breath On Glass",  fog, -4, { {"ni_size",1.5f},{"ni_time",2.5f},{"ni_tone",7},{"ni_depth",2.5f},{"ni_mix",4.5f} } },
+                { "Harbour At Six",   fog, -1, { {"ni_size",7},{"ni_time",7},{"ni_tone",4},{"ni_speed",1.5f},{"ni_depth",5},{"ni_bloom",1},{"ni_mix",6} } },
+                { "Low Cloud",        fog, -4, { {"ni_size",6},{"ni_time",6},{"ni_tone",1.5f},{"ni_depth",3},{"predelay",25} } },
+                { "Seasick",          fog, -5, { {"ni_size",6},{"ni_time",5},{"ni_tone",6},{"ni_speed",6.5f},{"ni_depth",7},{"ni_mix",5.5f} } },
+                { "Lost Ship",        fog, -0.5f, { {"ni_size",8},{"ni_time",9},{"ni_tone",3.5f},{"ni_speed",2},{"ni_depth",7.5f},{"ni_bloom",1},{"ni_mix",10},{"dry",OFF} } },
+
+                { "Down The Well",    well, 3, {} },
+                { "Stone Steps",      well, 0.5f, { {"we_reverb",4.5f},{"we_decay",4},{"we_delay",4.5f},{"we_tone",6.5f} } },
+                { "Rusty Bucket",     well, 1, { {"we_reverb",5.5f},{"we_decay",9.5f},{"we_delay",1.5f},{"we_tone",7} } },
+                { "Rope And Pulley",  well, -0.5f, { {"we_reverb",6},{"we_decay",7.5f},{"we_delay",10},{"we_size",6},{"we_drift",10},{"width",1.3f} } },
+                { "Deep Water",       well, 0.5f, { {"we_reverb",6},{"we_decay",9.5f},{"we_delay",10},{"we_size",8.5f},{"we_tone",3},{"we_hiss",3},{"predelay",30} } },
+                { "Only The Echo Of It", well, 0, { {"we_reverb",10},{"we_decay",8.5f},{"we_delay",9},{"we_size",6.5f},{"we_hiss",3},{"dry",OFF} } },
+                { "Slam The Door",    slam, 0, {} },
+                { "Sponge Cake",      slam, 0, { {"lm_dwell",5},{"lm_mix",7},{"lm_sat",0},{"lm_gate",0} } },
+                { "Hallway In 1984",  slam, 0, { {"lm_dwell",7.5f},{"lm_mix",7},{"lm_sat",7},{"lm_hold",6},{"lm_release",0} } },
+                { "Burnt Springs",    slam, 0, { {"lm_dwell",8},{"lm_mix",6.5f},{"lm_sat",8.5f},{"lm_gate",0},{"decay",4} } },
+                { "Short Leash",      slam, 0, { {"lm_dwell",6},{"lm_mix",6.5f},{"lm_sat",3},{"lm_thresh",6.5f},{"lm_hold",2},{"lm_release",5},{"tension",7} } },
+                { "Next Door Neighbour", slam, 0, { {"lm_dwell",8},{"lm_mix",10},{"lm_sat",6},{"lm_hold",7},{"lm_release",3},{"dry",OFF},{"predelay",30} } },
             })
                 v.push_back (p);
             return v;
@@ -141,6 +176,20 @@ void reverbs::addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudi
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ri_tape", 1 }, "1R1S Tape Mode", StringArray { "B", "A", "Off", "A > B", "B > A" }, 2));
     knob ("pi_time", "4B4N1C0 Time", 7); onoff ("pi_mode", "4B4N1C0 Reverberation", true); onoff ("pi_two", "4B4N1C0 Two Spring Tanks", true);
     knob ("lt_mix", "L4G4RT1J4 Mix", 8); onoff ("lt_foot", "L4G4RT1J4 Tail (footswitch)", true); knob ("lt_size", "L4G4RT1J4 Size", 5); knob ("lt_tone", "L4G4RT1J4 Tone", 5); knob ("lt_wobble", "L4G4RT1J4 Wobble", 0);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "ca_prog", 1 }, "C4T3DR4L Program", StringArray { "Hall", "Plate", "Chorus", "Flange", "Tremolo", "Pitch Echo", "Shimmer", "Reverse" }, 0));
+    knob ("ca_a", "C4T3DR4L Knob A", 7); knob ("ca_b", "C4T3DR4L Knob B", 4); knob ("ca_c", "C4T3DR4L Knob C", 7); knob ("ca_mix", "C4T3DR4L Mix", 4.5f); onoff ("ca_effect", "C4T3DR4L Effect", true);
+    knob ("ca_clock", "C4T3DR4L Clock", 5); knob ("ca_swirl", "C4T3DR4L Swirl", 5); onoff ("ca_hold", "C4T3DR4L Hold", false);
+    auto hertz = [&] (const char* id, const char* name, float from, float to, float middle, float def, auto&& says) { NormalisableRange<float> r (from, to, 1.0f); r.setSkewForCentre (middle); p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def, AudioParameterFloatAttributes().withStringFromValueFunction (says))); };
+    hertz ("ca_low", "C4T3DR4L Reverb Low Cut", 20.0f, 1000.0f, 200.0f, 20.0f, [] (float v, int) { return v <= 20.5f ? String ("OFF") : String (roundToInt (v)) + " Hz"; });
+    hertz ("ca_high", "C4T3DR4L Reverb High Cut", 1000.0f, 20000.0f, 5000.0f, 20000.0f, [] (float v, int) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; });
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "ca_comp", 1 }, "C4T3DR4L Reverb Compressor", NormalisableRange<float> (0.0f, 10.0f, 0.01f), 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return v < 0.005f ? String ("OFF") : String (v, 1); })));
+    knob ("ni_size", "N13BL4 Size", 5); knob ("ni_time", "N13BL4 Time", 5); knob ("ni_tone", "N13BL4 Tone", 5); knob ("ni_speed", "N13BL4 Speed", 3); knob ("ni_depth", "N13BL4 Depth", 3.5f); knob ("ni_mix", "N13BL4 Mix", 5);
+    onoff ("ni_bloom", "N13BL4 Bloom", false); onoff ("ni_foot", "N13BL4 Tail (footswitch)", true);
+    knob ("we_reverb", "P0Z0 Reverb", 5); knob ("we_decay", "P0Z0 Decay", 6); knob ("we_delay", "P0Z0 Delay", 8); knob ("we_size", "P0Z0 Size", 5); knob ("we_tone", "P0Z0 Tone", 5); knob ("we_drift", "P0Z0 Drift", 5); knob ("we_hiss", "P0Z0 Hiss", 5);
+    auto unit = [&] (const char* id, const char* name, float def, String (*text) (float, int)) { p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 10.0f, 0.01f), def, AudioParameterFloatAttributes().withStringFromValueFunction (text))); };
+    knob ("lm_dwell", "P0RT4Z0 Dwell", 6); knob ("lm_mix", "P0RT4Z0 Mix", 6); knob ("lm_sat", "P0RT4Z0 Saturation", 4); onoff ("lm_gate", "P0RT4Z0 Gate", true);
+    unit ("lm_thresh", "P0RT4Z0 Gate Threshold", 5, [] (float v, int) { return String (SlamMachine::thresholdDb (v), 1) + " dB"; }); unit ("lm_hold", "P0RT4Z0 Gate Hold", 5, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::holdTime (v))) + " ms"; });
+    unit ("lm_release", "P0RT4Z0 Gate Release", 2.5f, [] (float v, int) { return String (roundToInt (1000.0 * SlamMachine::releaseTime (v))) + " ms"; });
     VrEngine::addParameters (p, "vr_", "R00M ");
 }
 
@@ -284,7 +333,7 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const float step = (float) (1.0 / (0.02 * sr));
         for (int i = 0; i < n; ++i) { fade = juce::jlimit (0.0f, 1.0f, fade + (changing && (wantModel != playing || (wantStereo != stereo && shared)) ? -step : step)); x[0][i] *= fade; x[1][i] *= fade; }
     }
-    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging());
+    inLevel.store (inPeak); swing.store ((float) machines[(size_t) playing]->swinging()); squeeze.store ((float) machines[(size_t) playing]->reduction()); gateOpen.store ((float) machines[(size_t) playing]->open());
 
     const bool limitOn = pLimit->load() > 0.5f; float peak = 0.0f; adv.update();
     for (int i = 0; i < numSamples; ++i)

@@ -36,9 +36,11 @@ public:
     void kickNow() { setParam ("kick", apvts.getRawParameterValue ("kick")->load() > 0.5f ? 0.0f : 1.0f); }
     VrEngine& roomEngine() { return static_cast<reverbs::RoomMachine&> (*machines[reverbs::room]).engine; }
 
+    const reverbs::WellMachine& well() const { return static_cast<const reverbs::WellMachine&> (*machines[reverbs::well]); }
+
     juce::AudioProcessorValueTreeState apvts;
     decade::Advanced adv;
-    std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 };
+    std::atomic<float> inLevel { 0 }, outLevel { 0 }, limitGR { 0 }, swing { 0 }, squeeze { 0 }, gateOpen { 1 };
 
     void startAutoInput() { autoPeak.store (0.0f); autoSamplesLeft.store ((int) (sr * 4.0)); }
     bool isAutoInputRunning() const { return autoSamplesLeft.load() > 0; }

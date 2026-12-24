@@ -19,6 +19,10 @@
 #include "../dsp/SuproSprings.h"
 #include "../dsp/PioneerSprings.h"
 #include "../dsp/TailReverb.h"
+#include "../dsp/ChipReverb.h"
+#include "../dsp/FogReverb.h"
+#include "../dsp/BucketReverb.h"
+#include "../dsp/SlamReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -38,6 +42,10 @@ enum Model
     rainbow,
     fan,
     lizard,
+    cathedral,
+    fog,
+    well,
+    slam,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -54,6 +62,10 @@ inline const juce::StringArray& modelNames()
         "4RC0 1R1S",
         "4B4N1C0",
         "L4G4RT1J4",
+        "C4T3DR4L",
+        "N13BL4",
+        "P0Z0",
+        "P0RT4Z0",
     };
     return n;
 }
@@ -71,12 +83,16 @@ inline const juce::StringArray& modelNotes()
         "a hi-fi reverb in walnut, with a rainbow and a spring for each side",
         "a walnut box from Japan with a fan of light",
         "two echo chips, one knob, and a tail that goes on after you cut it",
+        "a digital rack of one chip, with eight programs",
+        "four echo chips that feed one another",
+        "an analogue unit of the eighties: one chip, 3328 buckets and six ways out",
+        "two valves in brown enamel, driven springs, and a gate that slams the door on them",
     };
     return n;
 }
 
-enum class Kind { rooms, valves, transistors, digital, kKinds };
-inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "DIGITAL" }; return n[(int) k]; }
+enum class Kind { rooms, valves, transistors, digital, plates, kKinds };
+inline const char* kindName (Kind k) { static const char* n[] { "ROOMS", "SPRINGS, WITH VALVES", "SPRINGS, WITH TRANSISTORS", "CHIPS", "PLATES" }; return n[(int) k]; }
 inline Kind kindOf (int m)
 {
     static const Kind k[kModels] {
@@ -91,12 +107,19 @@ inline Kind kindOf (int m)
         Kind::transistors,
         Kind::transistors,
         Kind::digital,
+        Kind::digital,
+        Kind::digital,
+        Kind::digital,
+        Kind::valves,
     };
     return k[m];
 }
 inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
+inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
+inline bool hasFog (int m) { return m == fog; }                                                                 // THE CHIPS: the wait before the four echo chips
+inline bool hasBuckets (int m) { return m == well; }                                                           // THE BUCKETS: what we added to the bucket-brigade unit
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -134,8 +157,10 @@ public:
     virtual void reset (const Common&) = 0;                       // quick enough for the audio thread
     virtual void process (float* left, float* right, int n, const Common&) = 0;      // in place, n up to kChunk; +-1 = full scale
     virtual int latency() const = 0;
+    virtual double reduction() const { return 0.0; }              // dB its compressor is taking off, if it has one
     virtual void kick (double /*strength*/) {}
     virtual double swinging() const { return 0.0; }               // where the coils are, about -1..1; without coils, how loud the tail is, 0..1
+    virtual double open() const { return 1.0; }                   // of a machine with a gate: 0 shut, 1 open
 };
 
 // a circuit with a spring tank at twice the sample rate, once or, in stereo, twice
@@ -366,6 +391,163 @@ private:
     Glide mix, size, tone, wobble; std::atomic<float>* foot; decade::TailReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
 };
 
+// what a rack would have patched into the return of the reverb: a low cut, a high cut and a compressor of one knob, the same for both sides
+class Return
+{
+public:
+    void bind (State& s, const char* lowId, const char* highId, const char* compId) { low = s.getRawParameterValue (lowId); high = s.getRawParameterValue (highId); comp.bind (s, compId); }
+    void prepare (double rate) { fs = rate; attack = 1.0 - std::exp (-1.0 / (0.006 * fs)); release = 1.0 - std::exp (-1.0 / (0.22 * fs)); mean = 1.0 - std::exp (-1.0 / (0.004 * fs)); soft = 1.0 - std::exp (-1.0 / (0.02 * fs)); reset(); }
+    void reset() { for (auto& f : side) f = {}; power = down = 0.0; lowHz = low->load(); highHz = high->load(); lowIn = lowHz > 20.5; highIn = highHz < 19500.0; comp.go (1.0); }
+    void tune()      // once a block
+    {
+        const double k = 0.25; lowHz += k * (low->load() - lowHz); highHz += k * (high->load() - highHz); gl = std::tan (3.141592653589793 * lowHz / fs); gh = std::tan (3.141592653589793 * std::min (highHz, 0.45 * fs) / fs); toLow = low->load() > 20.5f; toHigh = high->load() < 19500.0f;
+    }
+    void process (double& l, double& r)
+    {
+        lowIn += soft * (toLow - lowIn); highIn += soft * (toHigh - highIn); double* x[] { &l, &r };
+        for (int c = 0; c < 2; ++c)
+        {
+            Side& f = side[c]; if (lowIn > 1.0e-6) *x[c] += lowIn * (pass (f.low, gl, *x[c], true) - *x[c]);
+            if (highIn > 1.0e-6) *x[c] += highIn * (pass (f.high, gh, *x[c], false) - *x[c]);
+        }
+        const double k = comp.go (soft); power += mean * (std::max (l * l, r * r) - power); if (k < 1.0e-4) { down = 0.0; return; }
+        // the more of it, the lower the threshold and the harder the ratio; what it takes from a loud reverb it gives back to all of it
+        const double over = 10.0 * std::log10 (power + 1.0e-12) - (-14.0 - 20.0 * k), slope = 1.0 - 1.0 / (2.0 + 3.0 * k), knee = 8.0, in = std::min (1.0, 10.0 * k);
+        const double want = in * slope * (over <= -0.5 * knee ? 0.0 : over >= 0.5 * knee ? over : (over + 0.5 * knee) * (over + 0.5 * knee) / (2.0 * knee));
+        down += (want > down ? attack : release) * (want - down); const double g = std::pow (10.0, 0.05 * (in * slope * 0.6 * 20.0 * k - down)); l *= g; r *= g;
+    }
+    double reduction() const { return down; }      // dB
+private:
+    struct Two { double a = 0, b = 0; }; struct Side { Two low, high; };
+    static double pass (Two& s, double g, double x, bool above) { constexpr double k = 1.4142135623730951; const double hp = (x - (g + k) * s.a - s.b) / (1.0 + g * (g + k)), bp = g * hp + s.a, lp = g * bp + s.b; s.a = g * hp + bp; s.b = g * bp + lp; return above ? hp : lp; }
+    std::atomic<float> *low = nullptr, *high = nullptr; Glide comp; Side side[2]; double fs = 48000, attack = 1, release = 1, mean = 1, soft = 1, power = 0, down = 0, lowHz = 20, highHz = 20000, lowIn = 0, highIn = 0, toLow = 0, toHigh = 0, gl = 0, gh = 1;
+};
+
+// one chip with a converter for each side: it is stereo by itself. The straight sound goes round it
+class CathedralMachine : public Machine
+{
+public:
+    explicit CathedralMachine (State& s)
+    {
+        a.bind (s, "ca_a"); b.bind (s, "ca_b"); knobC.bind (s, "ca_c"); mix.bind (s, "ca_mix"); clock.bind (s, "ca_clock"); swirl.bind (s, "ca_swirl");
+        program = s.getRawParameterValue ("ca_prog"); effect = s.getRawParameterValue ("ca_effect"); hold = s.getRawParameterValue ("ca_hold"); back.bind (s, "ca_low", "ca_high", "ca_comp");
+    }
+    void prepare (double fs, int, const Common& c) override { glide = 1.0 - std::exp (-1.0 / (0.02 * fs)); chip.set (params (c)); chip.prepare (fs); back.prepare (fs); reset (c); }
+    void reset (const Common& c) override { chip.set (params (c)); chip.reset(); back.reset(); mix.go (1.0); through = c.original; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        chip.set (params (c)); back.tune();
+        for (int i = 0; i < n; ++i)
+        {
+            if (! c.stereo) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+            const double m = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * m), wet = std::min (1.0, 2.0 * m); through += glide * (c.original - through);      // both whole in the middle
+            double l = left[i], r = right[i]; chip.process (l, r); if (! c.stereo) l = r = 0.5 * (l + r); back.process (l, r);
+            left[i] = (float) (through * dry * left[i] + wet * l); right[i] = (float) (through * dry * right[i] + wet * r);
+        }
+        clipping = chip.clipping();
+    }
+    int latency() const override { return 0; }
+    double reduction() const override { return back.reduction(); }
+    double swinging() const override { return clipping ? 1.0 : 0.0; }          // the CLIP lamp
+private:
+    decade::ChipReverb::Params params (const Common& c) const
+    {
+        return { juce::roundToInt (program->load()), a.want(), b.want(), knobC.want(), clock.want(), swirl.want(), c.preDelay, effect->load() > 0.5f, hold->load() > 0.5f };
+    }
+    Glide a, b, knobC, mix, clock, swirl; std::atomic<float> *program, *effect, *hold; decade::ChipReverb chip; Return back; double glide = 1.0, through = 1.0; bool clipping = false;
+};
+
+// four echo chips for each side. The straight sound goes round them
+class FogMachine : public Machine
+{
+public:
+    explicit FogMachine (State& s)
+    {
+        size.bind (s, "ni_size"); time.bind (s, "ni_time"); tone.bind (s, "ni_tone"); speed.bind (s, "ni_speed"); depth.bind (s, "ni_depth"); mix.bind (s, "ni_mix"); bloom = s.getRawParameterValue ("ni_bloom"); foot = s.getRawParameterValue ("ni_foot");
+    }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing ((size_t) kChunk);
+        rate = fs * (double) os->getOversamplingFactor(); glide = 1.0 - std::exp (-1.0 / (0.02 * rate)); unit[1].twin(); for (auto& u : unit) { u.set (params (c)); u.prepare (rate); } mix.go (1.0); through = c.original;
+    }
+    void reset (const Common& c) override { os->reset(); for (auto& u : unit) { u.set (params (c)); u.reset(); } mix.go (1.0); through = c.original; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) unit[k].set (params (c));
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i)
+        {
+            const double k = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * k), wet = 3.2 * std::min (1.0, 2.0 * k); through += glide * (c.original - through);      // both whole in the middle; 0 dBFS = 0.5 V
+            a[i] = (float) (through * dry * a[i] + wet * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (through * dry * b[i] + wet * unit[1].process (0.5 * b[i])) : a[i];
+        }
+        os->processSamplesDown (block);
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jlimit (0.0, 1.0, 1.0 + 0.5 * std::log10 (std::max (1.0e-6, std::max (unit[0].tail(), unit[1].tail()) / 0.5))); }      // the last 40 dB
+private:
+    decade::FogReverb::Params params (const Common& c) const { return { size.want(), time.want(), tone.want(), speed.want(), depth.want(), c.preDelay, bloom->load() > 0.5f, foot->load() > 0.5f }; }
+    Glide size, time, tone, speed, depth, mix; std::atomic<float> *bloom, *foot; decade::FogReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os; double rate = 96000, glide = 1.0, through = 1.0;
+};
+
+// one bucket-brigade chip with six outputs; no springs, so it shares only PRE-DELAY and the outputs
+class WellMachine : public Machine
+{
+public:
+    explicit WellMachine (State& s) { reverb.bind (s, "we_reverb"); feedback.bind (s, "we_decay"); delay.bind (s, "we_delay"); size.bind (s, "we_size"); tone.bind (s, "we_tone"); drift.bind (s, "we_drift"); hiss.bind (s, "we_hiss"); }
+    void prepare (double fs, int, const Common& c) override
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) 2, fs < 80000.0 ? 1 : 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        os->initProcessing ((size_t) kChunk); unit[1].twin(); for (auto& u : unit) { u.set (params (c)); u.prepare (fs * (double) os->getOversamplingFactor()); }
+    }
+    void reset (const Common& c) override { os->reset(); for (auto& u : unit) { u.set (params (c)); u.reset(); } }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        for (int k = 0; k < (c.stereo ? 2 : 1); ++k) unit[k].set (params (c));
+        if (! c.stereo) for (int i = 0; i < n; ++i) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+        float* x[2] { left, right }; juce::dsp::AudioBlock<float> block (x, 2, (size_t) n); auto up = os->processSamplesUp (block);
+        float *a = up.getChannelPointer (0), *b = up.getChannelPointer (1); const int m = (int) up.getNumSamples();
+        for (int i = 0; i < m; ++i) { a[i] = (float) (2.0 * unit[0].process (0.5 * a[i])); b[i] = c.stereo ? (float) (2.0 * unit[1].process (0.5 * b[i])) : a[i]; }      // 0 dBFS = 0.5 V
+        os->processSamplesDown (block);
+        for (int t = 0; t < decade::BucketReverb::kTaps; ++t) { double v = unit[0].level (t); if (c.stereo) v = std::max (v, unit[1].level (t)); level[(size_t) t].store ((float) v); }
+        clock.store ((float) unit[0].clockNow());
+    }
+    int latency() const override { return os ? (int) std::round (os->getLatencyInSamples()) : 0; }
+    double swinging() const override { return juce::jmin (1.0, (double) level[5].load()); }
+    std::array<std::atomic<float>, decade::BucketReverb::kTaps> level {}; std::atomic<float> clock { 0 };      // for its window: volts at the six outputs, Hz
+private:
+    decade::BucketReverb::Params params (const Common& c) const
+    {
+        return { reverb.want(), feedback.want(), delay.want(), c.original, size.want(), tone.want(), drift.want(), hiss.want(), c.preDelay };
+    }
+    Glide reverb, feedback, delay, size, tone, drift, hiss; decade::BucketReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
+// two units side by side share the first one's gate, so the two sides are cut together
+class SlamMachine : public SpringMachine<decade::SlamReverb>
+{
+public:
+    explicit SlamMachine (State& s)
+    {
+        dwell = s.getRawParameterValue ("lm_dwell"); mix = s.getRawParameterValue ("lm_mix"); saturation = s.getRawParameterValue ("lm_sat"); gate = s.getRawParameterValue ("lm_gate");
+        threshold = s.getRawParameterValue ("lm_thresh"); hold = s.getRawParameterValue ("lm_hold"); release = s.getRawParameterValue ("lm_release"); unit[1].follow (&unit[0]);
+    }
+    void kick (double strength) override { SpringMachine::kick (strength); unit[0].knockOpen(); }      // whoever hits the box wants to hear it
+    double open() const override { return unit[0].open(); }
+    static double thresholdDb (double v) { return -60.0 + 5.0 * v; }      // the knobs' marks: dBFS at the input, seconds, seconds
+    static double holdTime (double v) { return 0.02 * std::pow (75.0, 0.1 * v); }
+    static double releaseTime (double v) { return 0.004 * std::pow (200.0, 0.1 * v); }
+protected:
+    decade::SlamReverb::Params params (const Common& c) const override
+    {
+        return { dwell->load() * 0.1, mix->load() * 0.1, saturation->load() * 0.1, gate->load() > 0.5f, 0.5 * std::pow (10.0, 0.05 * thresholdDb (threshold->load())), holdTime (hold->load()), releaseTime (release->load()), c.original, false, c.preDelay + 0.033 * kShort * slackOf (c) };
+    }
+    double makeUp() const override { return 3.6; }
+    double kickWeight() const override { return 170.0; }
+    void stretch (decade::SlamReverb& e, const Common& c, double other) override { SpringMachine::stretch (e, c, kShort * other); }      // a nine-inch tank
+private:
+    static constexpr double kShort = 0.82; std::atomic<float> *dwell, *mix, *saturation, *gate, *threshold, *hold, *release;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -380,6 +562,10 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<RainbowMachine> (s),
         std::make_unique<FanMachine> (s),
         std::make_unique<LizardMachine> (s),
+        std::make_unique<CathedralMachine> (s),
+        std::make_unique<FogMachine> (s),
+        std::make_unique<WellMachine> (s),
+        std::make_unique<SlamMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
