@@ -32,9 +32,9 @@ private:
     ReverbSuiteProcessor& proc;
     DecadeLookAndFeel lnf;
     juce::TooltipWindow tips { this, 700 };
-    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble;
-    juce::ToggleButton limitToggle, powerToggle, sendToggle;
-    juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt;
+    MiniKnob inKnob, outKnob, lowCut, highCut, size, tailTone, wobble, clock, swirl;
+    juce::ToggleButton limitToggle, powerToggle, sendToggle, holdToggle;
+    juce::AudioProcessorValueTreeState::ButtonAttachment limitAtt, powerAtt, sendAtt, holdAtt;
     juce::TextButton autoBtn { "AUTO" }, prevBtn { "<" }, nextBtn { ">" };
     juce::ComboBox presetBox; std::vector<int> presetOrder;
     suite::Title title { "R3V3RB" };

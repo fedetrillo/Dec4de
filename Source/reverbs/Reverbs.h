@@ -19,6 +19,7 @@
 #include "../dsp/SuproSprings.h"
 #include "../dsp/PioneerSprings.h"
 #include "../dsp/TailReverb.h"
+#include "../dsp/ChipReverb.h"
 #include "../vintageroom/VrEngine.h"
 
 namespace reverbs
@@ -38,6 +39,7 @@ enum Model
     rainbow,
     fan,
     lizard,
+    cathedral,
     kModels
 };
 inline const juce::StringArray& modelNames()
@@ -54,6 +56,7 @@ inline const juce::StringArray& modelNames()
         "4RC0 1R1S",
         "4B4N1C0",
         "L4G4RT1J4",
+        "C4T3DR4L",
     };
     return n;
 }
@@ -71,6 +74,7 @@ inline const juce::StringArray& modelNotes()
         "a hi-fi reverb in walnut, with a rainbow and a spring for each side",
         "a walnut box from Japan with a fan of light",
         "two echo chips, one knob, and a tail that goes on after you cut it",
+        "a digital rack of one chip, with eight programs",
     };
     return n;
 }
@@ -91,12 +95,14 @@ inline Kind kindOf (int m)
         Kind::transistors,
         Kind::transistors,
         Kind::digital,
+        Kind::digital,
     };
     return k[m];
 }
 inline bool hasSprings (int m) { return kindOf (m) == Kind::valves || kindOf (m) == Kind::transistors; }      // the suite's SPRINGS column
 inline bool hasOutput (int m) { return m != room; }                                                           // the suite's DRY, STEREO and WIDTH; the room has its own
 inline bool hasTail (int m) { return m == lizard; }                                                            // THE TAIL: what we added to the machine of echo chips
+inline bool hasChip (int m) { return m == cathedral; }                                                         // THE CHIP: what we added to the digital rack
 inline const std::vector<int>& menuOrder()
 {
     static const std::vector<int> v = [] { std::vector<int> o; for (int k = 0; k < (int) Kind::kKinds; ++k) for (int m = 0; m < kModels; ++m) if ((int) kindOf (m) == k) o.push_back (m); return o; }();
@@ -366,6 +372,39 @@ private:
     Glide mix, size, tone, wobble; std::atomic<float>* foot; decade::TailReverb unit[2]; std::unique_ptr<juce::dsp::Oversampling<float>> os;
 };
 
+// one chip with a converter for each side: it is stereo by itself. The straight sound goes round it
+class CathedralMachine : public Machine
+{
+public:
+    explicit CathedralMachine (State& s)
+    {
+        a.bind (s, "ca_a"); b.bind (s, "ca_b"); knobC.bind (s, "ca_c"); mix.bind (s, "ca_mix"); clock.bind (s, "ca_clock"); swirl.bind (s, "ca_swirl");
+        program = s.getRawParameterValue ("ca_prog"); effect = s.getRawParameterValue ("ca_effect"); hold = s.getRawParameterValue ("ca_hold");
+    }
+    void prepare (double fs, int, const Common& c) override { glide = 1.0 - std::exp (-1.0 / (0.02 * fs)); chip.set (params (c)); chip.prepare (fs); reset (c); }
+    void reset (const Common& c) override { chip.set (params (c)); chip.reset(); mix.go (1.0); through = c.original; }
+    void process (float* left, float* right, int n, const Common& c) override
+    {
+        chip.set (params (c));
+        for (int i = 0; i < n; ++i)
+        {
+            if (! c.stereo) left[i] = right[i] = 0.5f * (left[i] + right[i]);
+            const double m = mix.go (glide), dry = std::min (1.0, 2.0 - 2.0 * m), wet = std::min (1.0, 2.0 * m); through += glide * (c.original - through);      // both whole in the middle
+            double l = left[i], r = right[i]; chip.process (l, r); if (! c.stereo) l = r = 0.5 * (l + r);
+            left[i] = (float) (through * dry * left[i] + wet * l); right[i] = (float) (through * dry * right[i] + wet * r);
+        }
+        clipping = chip.clipping();
+    }
+    int latency() const override { return 0; }
+    double swinging() const override { return clipping ? 1.0 : 0.0; }          // the CLIP lamp
+private:
+    decade::ChipReverb::Params params (const Common& c) const
+    {
+        return { juce::roundToInt (program->load()), a.want(), b.want(), knobC.want(), clock.want(), swirl.want(), c.preDelay, effect->load() > 0.5f, hold->load() > 0.5f };
+    }
+    Glide a, b, knobC, mix, clock, swirl; std::atomic<float> *program, *effect, *hold; decade::ChipReverb chip; double glide = 1.0, through = 1.0; bool clipping = false;
+};
+
 inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
 {
     return {
@@ -380,6 +419,7 @@ inline std::array<std::unique_ptr<Machine>, kModels> makeMachines (State& s)
         std::make_unique<RainbowMachine> (s),
         std::make_unique<FanMachine> (s),
         std::make_unique<LizardMachine> (s),
+        std::make_unique<CathedralMachine> (s),
     };
 }
 void addMachineParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>&);
