@@ -248,7 +248,7 @@ int main (int argc, char** argv)
             }
             {   // REVERB TIME is what the meter says, at 500 Hz
                 float t[3]; const float meant[] { 0.9f, 2.08f, 4.8f }; bool ok = true; for (int k = 0; k < 3; ++k) { Proc p; fresh (p); setP (p, "pl_time", 5.0f * (float) k); start (p); auto in = noise (0.3f, 0.6); juce::IIRFilter f; for (int i = 0; i < 4; ++i) { f.setCoefficients (juce::IIRCoefficients::makeBandPass (fs, 500, 3)); f.reset(); f.processSamples (in.getWritePointer (0), in.getNumSamples()); } in.applyGain (6);
-                    const auto y = run (p, in, 48000 * 4); const float span = 0.5f * meant[k]; t[k] = 60.0f * span / (dB (y, 0.7, 0.7 + 0.3 * meant[k]) - dB (y, 0.7 + span, 0.7 + span + 0.3 * meant[k])); ok = ok && std::abs (t[k] / meant[k] - 1) < 0.2f; }
+                    const auto y = run (p, in, 48000 * 5); const float span = 0.5f * meant[k]; t[k] = 60.0f * span / (dB (y, 0.7, 0.7 + 0.3 * meant[k]) - dB (y, 0.7 + span, 0.7 + span + 0.3 * meant[k])); ok = ok && std::abs (t[k] / meant[k] - 1) < 0.2f; }
                 expect (ok, name + "TIME 0 / 5 / 10, seconds at 500 Hz: " + juce::String (t[0], 2) + " / " + juce::String (t[1], 2) + " / " + juce::String (t[2], 2));
             }
             {   // the bass cut takes off at 100 Hz what is printed on it
@@ -256,8 +256,8 @@ int main (int argc, char** argv)
                 expect (std::abs (l[0] - l[1] - 4) < 1.5f && std::abs (l[0] - l[2] - 10) < 1.5f && std::abs (l[0] - l[3] - 16) < 2, name + "BASS CUT at 100 Hz: -" + juce::String (l[0] - l[1], 1) + " / -" + juce::String (l[0] - l[2], 1) + " / -" + juce::String (l[0] - l[3], 1) + " dB");
             }
             {   // the compressor leaves the quiet alone and holds the loud
-                float g[2]; for (int k = 0; k < 2; ++k) { float l[2]; for (int c = 0; c < 2; ++c) { Proc p; fresh (p); setP (p, "pl_comp", (float) c); start (p); l[c] = dB (run (p, noise (k ? 0.9f : 0.01f, 2), 96000), 1, 2); } g[k] = l[1] - l[0]; }
-                expect (std::abs (g[0]) < 2 && g[1] < -2, name + "COMP on something quiet / loud: " + juce::String (g[0], 1) + " / " + juce::String (g[1], 1) + " dB");
+                float g[2]; for (int k = 0; k < 2; ++k) { float l[2]; for (int c = 0; c < 2; ++c) { Proc p; fresh (p); setP (p, "pl_comp", (float) c); start (p); l[c] = dB (run (p, sine (500, k ? 0.9f : 0.01f, 2), 96000), 1, 2); } g[k] = l[1] - l[0]; }
+                expect (std::abs (g[0]) < 0.3f && g[1] < -2, name + "COMP on something quiet / loud: " + juce::String (g[0], 1) + " / " + juce::String (g[1], 1) + " dB");
             }
             {   // two coils: a sound on the left is not the same thing as one on the right; one coil cannot tell
                 float d[2]; for (int two = 0; two < 2; ++two) { Buffer y[2]; for (int side = 0; side < 2; ++side) { Proc p; fresh (p); setP (p, "pl_coils", (float) two); start (p); Buffer in (2, 9600); in.clear(); in.copyFrom (side, 0, x, 0, 0, 9600); y[side] = run (p, in, 24000); } for (int i = 0; i < 24000; ++i) y[0].addSample (0, i, -y[1].getSample (0, i)); d[two] = y[0].getMagnitude (0, 0, 24000); }
@@ -305,7 +305,7 @@ int main (int argc, char** argv)
     }
     if (part >= 0) { printf ("%d failures\n", failures); return failures != 0; }
     {   // P0RT4Z0's gate: what is left of the tail after each HOLD, with both sides cut together, and nothing cut while it plays; what SATURATION adds
-        auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
+        auto with = [] (bool gate, float hold, float sat, const Buffer& x, float* apart = nullptr) { Proc p; p.setCurrentProgram (firstOf (p, slam)); setP (p, "limiton", 0); setP (p, "output", 0); setP (p, "dry", 2); setP (p, "lm_gate", gate); setP (p, "lm_hold", hold); setP (p, "lm_release", 1); setP (p, "lm_sat", sat); start (p); const auto y = run (p, x, 144000); if (apart) *apart = dB (y, 0.1, 0.5, 0) - dB (y, 0.1, 0.5, 1); return y; };
         const auto x = noise (0.2f, 0.5); juce::String d; bool ok = true; const double expected[] { 0.02, 0.173, 1.5 };
         for (int k = 0; k < 3; ++k) { const auto y = with (true, 5.0f * (float) k, 4, x); int last = 143999; while (last > 0 && std::abs (y.getSample (0, last)) < 0.0003f) --last; const double t = last / fs - 0.5; ok = ok && t > expected[k] && t < expected[k] + 0.17; d << juce::String (1000 * t, 0) << " ms  "; }
         expect (ok, "P0RT4Z0: the tail ends after the last note, HOLD 20, 173, 1500 ms: " + d);

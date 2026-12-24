@@ -56,12 +56,12 @@ public:
         double at = (double) head - waited; if (at < 0) at += (double) early.size(); const size_t a = std::min ((size_t) at, early.size() - 1), b = (a + 1) % early.size(); const double f = at - (double) a;
         double x[2] { l, r }; if (waited >= 1.0) { x[0] = early[a].l + f * (early[b].l - early[a].l); x[1] = early[a].r + f * (early[b].r - early[a].r); } if (++head == (int) early.size()) head = 0;
         coil += glide * ((want.twoCoils ? 1.0 : 0.0) - coil); const double mid = 0.5 * (x[0] + x[1]); double hit = 0.0;
-        if (blowAt < 1.0) { hit = 18.0 * blow * (0.5 - 0.5 * std::cos (2.0 * kPi * blowAt)); blowAt += 1.0 / (0.0009 * fs); }      // a knuckle: under a millisecond
+        if (blowAt < 1.0) { hit = 3.4 * blow * (0.5 - 0.5 * std::cos (2.0 * kPi * blowAt)); blowAt += 1.0 / (0.0009 * fs); }      // a knuckle: under a millisecond
         // one coil: it takes both sides. Two: one each
         const double drive[2] { mid + coil * (0.7071 * x[0] - mid), coil * 0.7071 * x[1] };
         // the lamp lights with what goes to the coil and pulls down what comes in
-        hold += glide * ((want.hold ? 1.0 : 0.0) - hold); const double g = 1.0 + hold * (std::pow (1.0 + lamp / (kNominal * kNominal), -0.25) * 1.19 - 1.0); double power = 0.0;
-        for (int k = 0; k < 2; ++k) { double v = drives[(size_t) k].run (g * drive[k], *this); power += v * v; line[(size_t) k][(size_t) lineAt] = (float) (v + (k == 0 ? hit : 0.0)); }
+        hold += glide * ((want.hold ? 1.0 : 0.0) - hold); const double g = 1.0 + hold * (std::pow (1.0 + lamp / (kNominal * kNominal), -0.25) - 1.0); double power = 0.0;
+        for (int k = 0; k < 2; ++k) { const double v = drives[(size_t) k].run (g * drive[k], *this), out = drives[(size_t) k].pushed; power += out * out; line[(size_t) k][(size_t) lineAt] = (float) (v + (k == 0 ? hit : 0.0)); }
         power /= g * g; lamp += (power > lamp ? warm : cool) * (power - lamp);
         if (++lineAt == taps) lineAt = 0;
         if (++tick >= step) { tick = 0; turn(); }
@@ -81,13 +81,13 @@ private:
     // what is before the coil, with one state each: the two halves of the bass cut, the treble up, the supply, the treble down again (the coil and the plate do that)
     struct Drive
     {
-        double a = 0, b = 0, up = 0, down = 0;
+        double a = 0, b = 0, up = 0, down = 0, pushed = 0;      // pushed: what the amplifier gives, treble and all, as big as the input at 1 kHz
         double run (double x, const PlateReverb& p)
         {
             a += p.cutA * (x - a); double y = x - a;                                   // C8..C11 into 56 k
             b += p.cutB * (y - b); y -= (1.0 - 3.9 / 42.9) * b;                        // C13..C16: only as far as a gain of one
             up += p.tilt * (y - up); double v = up + kTreble * (y - up);               // R24 and C17
-            v = v / std::pow (1.0 + std::pow (v / kSupply, 4.0), 0.25);
+            v = v / std::pow (1.0 + std::pow (v / kSupply, 4.0), 0.25); pushed = v / kAtOne;
             const double w = (v - (1.0 - p.tilt) * (1.0 - kTreble) * down) / (p.tilt + kTreble * (1.0 - p.tilt)); down += p.tilt * (w - down); return w;      // the exact inverse of `up`
         }
     };
@@ -102,7 +102,7 @@ private:
         if (f <= c[0].f) return c[0].v; for (size_t i = 1; i < c.size(); ++i) if (f <= c[i].f) { const double x = std::log (f / c[i - 1].f) / std::log (c[i].f / c[i - 1].f); return c[i - 1].v + x * (c[i].v - c[i - 1].v); }
         return c.back().v;
     }
-    static constexpr double kPi = 3.141592653589793, kWide = 1500.0, kCut = 2900.0, kBeta = 5.0, kNominal = 0.25, kSupply = 14.0 / 6.2, kTreble = 13.0;      // 1.55 V, what it is made for, is 12 dB under full scale
+    static constexpr double kPi = 3.141592653589793, kWide = 1500.0, kCut = 2900.0, kBeta = 5.0, kNominal = 0.25, kTreble = 13.0, kAtOne = 2.08, kSupply = 4.04;      // 1.55 V, what it is made for, is 12 dB under full scale and comes out as 1.8 V at 1 kHz; the supply lets 14 V out
     static constexpr int kBands = 10, kLanes = 8, kKeep = 8;
     struct Band
     {
