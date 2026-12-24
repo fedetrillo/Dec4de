@@ -609,8 +609,8 @@ juce_add_binary_data(ReverbSuiteImg HEADER_NAME ReverbSuiteImg.h NAMESPACE Rever
     Resources/reverbs/well_power_on.jpg
     Resources/reverbs/liz_panel.jpg
     Resources/reverbs/liz_knob.jpg
-    Resources/reverbs/liz_eye_on.jpg
-    Resources/reverbs/liz_tail_on.jpg
+    Resources/reverbs/liz_led_on.jpg
+    Resources/reverbs/liz_lit.jpg
     Resources/reverbs/cat_panel.jpg
     Resources/reverbs/cat_knob.jpg
     Resources/reverbs/cat_prog.jpg
