@@ -33,5 +33,12 @@ int main()
     }
     for (double clock : { 0.0, 0.5, 1.0 }) for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 }) { ChipReverb::Params p; p.program = ChipReverb::tremolo; p.a = p.c = 0; p.clock = clock; std::printf ("clock %5.0f at %6.0f:", ChipReverb::clockAt (clock), rate); for (double hz : { 1000., 5000., 7000., 9000., 13000., 14500., 15500., 17000., 20000. }) std::printf (" %.1f", play (p, rate, 0.4, [&] (int i) { return 0.2 * std::sin (6.2831853 * hz * i / rate); }).rms (0.2, 0.4, rate) - db (0.2 / std::sqrt (2.0)) + 3.1); 
         const auto t0 = std::chrono::steady_clock::now(); p.program = 0; play (p, rate, 2, [] (int i) { return 0.1 * std::sin (i * 0.05); }); std::printf ("  | CPU %.1f %%\n", 50 * std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count()); }
+    // one note in, one note out: a converter that looks at the wrong moment adds others that have nothing to do with it (TREMOLO at rest is the converters alone)
+    for (double clock : { 0.0, 0.25, 0.5, 0.75, 1.0 }) for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0 }) for (double hz : { 500.0, 1500.0, 3000.0 })
+    {
+        ChipReverb::Params p; p.program = ChipReverb::tremolo; p.a = p.c = 0; p.clock = clock; const auto y = play (p, rate, 1.0, [&] (int i) { return 0.25 * std::sin (6.283185307179586 * hz * i / rate); });
+        const int from = (int) (0.5 * rate), n = (int) (0.5 * rate); double re = 0, im = 0, all = 0; for (int i = 0; i < n; ++i) { const double v = y.l[(size_t) (from + i)], w = 6.283185307179586 * hz * i / rate; re += v * std::cos (w); im += v * std::sin (w); all += v * v; }      // whole turns: the note comes out exactly
+        const double note = 2.0 * (re * re + im * im) / n, rest = 10 * std::log10 (std::max (1e-30, all - note) / note); if (rest > -60) std::printf ("clock %5.0f at %6.0f, %4.0f Hz: what is not the note %.1f dB\n", ChipReverb::clockAt (clock), rate, hz, rest); check (rest < -60, "notes that nobody played");
+    }
     std::printf ("%d failures\n", bad); return bad;
 }

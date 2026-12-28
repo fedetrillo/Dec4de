@@ -57,7 +57,7 @@ public:
         inAt = (inAt + 1) & (kLine - 1); in[(size_t) inAt] = x;
         const double step = hz / fs; phase += step;
         while (phase >= 1.0) { phase -= 1.0; const Pair y = run (fetch (in, inAt, phase / step, pull, std::min (1.0, hz / fs))); outAt = (outAt + 1) & (kLine - 1); out[(size_t) outAt] = y; }
-        const Pair y = fetch (out, outAt, phase, push, 1.0); l = y.l; r = y.r;
+        const Pair y = fetch (out, outAt, 1.0 - phase, push, 1.0); l = y.l; r = y.r;      // the moment wanted comes `phase` after the newest sample, not before: so one more of them is waited for
         loud = std::max (0.5 * (std::abs (l) + std::abs (r)), loud * fall); clip = std::max (0.0, clip - 1.0 / fs);
     }
     bool clipping() const { return clip > 0.0; }
