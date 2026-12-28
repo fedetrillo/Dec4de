@@ -209,7 +209,17 @@ jobs:
           for p in ${{ steps.pick.outputs.packs }}; do
             code="${p##*:}"
             type=aufx; case "$code" in Ac03|Sx06|Tv01|Tr30) type=aumu ;; esac   # CH1CL3, 2SIX, 2VC0 and TR31NT4 are instruments
-            auval -v $type "$code" Csro > auval.txt 2>&1 || { tail -40 auval.txt; bad="$bad $code"; continue; }
+            if ! auval -v $type "$code" Csro > auval.txt 2>&1; then
+              tail -12 auval.txt; sleep 15      # where it stopped: the system writes its report a little later
+              for r in $(ls -t ~/Library/Logs/DiagnosticReports/*auval* 2>/dev/null | head -1); do echo "== $r"; python3 - "$r" <<'EOF' || head -c 6000 "$r"
+          import json, sys
+          d = json.loads(open(sys.argv[1]).read().split("\n", 1)[1]); im = d["usedImages"]; print(d.get("exception"), d.get("termination"))
+          t = d["threads"][d.get("faultingThread", 0)]
+          for f in t["frames"][:40]: print("  ", im[f["imageIndex"]].get("name"), f.get("symbol"), f.get("symbolLocation"), hex(f["imageOffset"]))
+          EOF
+              done
+              bad="$bad $code"; continue
+            fi
             tail -4 auval.txt
           done
           [ -z "$bad" ] || { echo "auval no pasa:$bad"; exit 1; }
