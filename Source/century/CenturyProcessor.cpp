@@ -1,4 +1,5 @@
 #include "CenturyProcessor.h"
+#include "../shared/CabIr.h"
 #include "CenturyEditor.h"
 #include "../dsp/PowerAmp.h"
 #include "../ui/IrLoader.h"
@@ -52,7 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
 }
 
 CenturyProcessor::CenturyProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -91,7 +92,7 @@ bool CenturyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void CenturyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void CenturyProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
     tunerFeed.prepare (sampleRate);
@@ -168,7 +169,7 @@ void CenturyProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void CenturyProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -394,8 +395,8 @@ void CenturyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
 void CenturyProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
+    zurra::keepIr (state, irFile);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
@@ -417,8 +418,7 @@ void CenturyProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

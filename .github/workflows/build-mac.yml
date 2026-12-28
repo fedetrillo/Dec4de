@@ -7,7 +7,7 @@ on:
   # every push to a work branch builds what it changed, without Claude having to launch it
   push:
     branches-ignore: [builds]
-    paths-ignore: ['tests/**', '**.md', '**.py', '**.sh']
+    paths-ignore: ['tests/**', '.github/workflows/checks.yml', '**.md', '**.py', '**.sh']
   workflow_dispatch:
     inputs:
       all:
@@ -205,12 +205,14 @@ jobs:
             cp -R "out/${product}.component" ~/Library/Audio/Plug-Ins/Components/
           done
           killall -9 AudioComponentRegistrar || true
-          sleep 2
+          sleep 2; bad=""
           for p in ${{ steps.pick.outputs.packs }}; do
             code="${p##*:}"
             type=aufx; case "$code" in Ac03|Sx06|Tv01|Tr30) type=aumu ;; esac   # CH1CL3, 2SIX, 2VC0 and TR31NT4 are instruments
-            auval -v $type "$code" Csro | tail -4
+            auval -v $type "$code" Csro > auval.txt 2>&1 || { tail -40 auval.txt; bad="$bad $code"; continue; }
+            tail -4 auval.txt
           done
+          [ -z "$bad" ] || { echo "auval no pasa:$bad"; exit 1; }
 
       - name: Publish to the 'builds' branch (keeps the other plugins' zips) and the installer to the 'builds' release
         if: steps.pick.outputs.targets != ''

@@ -9,20 +9,21 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../dsp/PignosePreamp.h"   // PignoseSpeaker: the 5" cab
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // HON3Y: a 9 V battery practice amp.
 // in -> INPUT -> gate -> 2x (TL072 OVERDRIVE -> diodes + TONE -> VOLUME -> TL072 -> TDA7052 on the battery)
 //    -> CAB (2" mini / 5" pig / 6 / 8 / 10 / 12 / IR) -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
-class HoneyProcessor : public juce::AudioProcessor
+class HoneyProcessor : public zurra::PluginBase
 {
 public:
     HoneyProcessor();
     ~HoneyProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

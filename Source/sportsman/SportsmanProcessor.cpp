@@ -1,4 +1,5 @@
 #include "SportsmanProcessor.h"
+#include "../shared/CabIr.h"
 #include "SportsmanEditor.h"
 #include "../ui/IrLoader.h"
 
@@ -62,7 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SportsmanProcessor::createLa
 }
 
 SportsmanProcessor::SportsmanProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -71,7 +72,7 @@ SportsmanProcessor::SportsmanProcessor()
     pBoost = P ("boost");
     { int i = 0; for (auto* id : { "stdvolume", "stdtone", "volume", "tone", "speed", "intensity", "reverb" }) pKnob[i++] = P (id); }
     pChannel = P ("channel"); pStdJack = P ("stdjack"); pFxJack = P ("fxjack"); pPhase = P ("phase"); pTremSw = P ("tremsw"); pRevSw = P ("revsw");
-    pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
+    pStandby = P ("standby"); pPower = powerSwitch = P ("power"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -113,7 +114,7 @@ decade::SportsmanAmp::Params SportsmanProcessor::switches() const
     return c;
 }
 
-void SportsmanProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void SportsmanProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -180,7 +181,7 @@ void SportsmanProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void SportsmanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SportsmanProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -333,9 +334,9 @@ void SportsmanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
 void SportsmanProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -356,8 +357,7 @@ void SportsmanProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

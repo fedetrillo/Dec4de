@@ -9,16 +9,17 @@
 #include "../ui/Advanced.h"
 #include "../ui/Compare.h"
 #include "Sequencer.h"
+#include "../shared/PluginBase.h"
 
-class AcidProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class AcidProcessor : public zurra::PluginBase, private juce::AsyncUpdater
 {
 public:
     AcidProcessor(); ~AcidProcessor() override { cancelPendingUpdate(); }
 
-    void prepareToPlay (double, int) override;
+    void prepareDsp (double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "CH1CL3"; }

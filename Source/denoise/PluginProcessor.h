@@ -2,17 +2,18 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "SpectralDenoiser.h"
+#include "../shared/PluginBase.h"
 
-class DenoiseProcessor : public juce::AudioProcessor
+class DenoiseProcessor : public zurra::PluginBase
 {
 public:
     DenoiseProcessor();
     ~DenoiseProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -51,7 +52,7 @@ private:
     std::vector<float> pendingProfile;   // perfil cargado desde la sesión, pendiente de aplicar
     std::atomic<bool> pendingValid { false };
     std::atomic<bool> clearRequested { false };
-    bool lastLearning = false;
+    bool lastLearning = false, profileToSave = false;
     int  numCh = 2;
 
     std::atomic<float>* pReduction = nullptr;

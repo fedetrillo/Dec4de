@@ -12,11 +12,12 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "B115Params.h"
+#include "../shared/PluginBase.h"
 
 // B1-15R: all-valve bass preamp (70s 1x15 combo front end + four-band active EQ).
 // in -> INPUT -> gate -> COMPRESSOR -> 2x (V1b -> ULTRA LO -> GAIN -> V1a + ULTRA HI -> 4-band EQ around V2b -> VOLUME -> V2a)
 //    -> BYPASS -> CAB (1x15 / 4x10 / 8x10 voicing or IR) -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
-class B115Processor : public juce::AudioProcessor
+class B115Processor : public zurra::PluginBase
 {
 public:
     static constexpr const char* kName = "B1-15R";
@@ -24,10 +25,10 @@ public:
     B115Processor();
     ~B115Processor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

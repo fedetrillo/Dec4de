@@ -69,7 +69,7 @@ AudioProcessor::BusesProperties DrumProcessor::buses()
 {
     auto b = BusesProperties().withOutput ("Main", AudioChannelSet::stereo(), true); for (int i = 1; i <= DrumProcessor::kOuts; ++i) b = b.withOutput ("Out " + String (i), AudioChannelSet::stereo(), true); return b;
 }
-DrumProcessor::DrumProcessor() : AudioProcessor (buses()), apvts (*this, nullptr, "PARAMS", createLayout())
+DrumProcessor::DrumProcessor() : PluginBase (buses()), apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pVol = P ("volume"); pRun = P ("run"); pSync = P ("sync"); pTempo = P ("tempo"); pRate = P ("rate"); pSwing = P ("swing"); pPattern = P ("pattern"); pChain = P ("chain"); pRec = P ("rec"); pQuant = P ("quant"); pWheel = P ("wheel"); pTarget = P ("target"); pRange = P ("range"); pAll = P ("wheelall"); pConv = P ("converter"); pLimit = P ("limiton"); pFeel = P ("feel"); pFxTo = P ("fxto"); pFill = P ("fill"); pFillAuto = P ("fillauto"); pFillLen = P ("filllen"); pFillHot = P ("fillhot"); pFillEnd = P ("fillend"); pStyle = P ("style"); fills.fill (noFill()); liveFills = fills; fillSeed = lastSeed = Random::getSystemRandom().nextInt (1 << 20) + 1; for (int i = 0; i < fx::kPedals; ++i) pPedalOn[(size_t) i] = P (("s" + String (i + 1) + "on").toRawUTF8());
     for (int k = 0; k < drum::kPads; ++k)
@@ -189,7 +189,7 @@ File DrumProcessor::exportFill (int i, bool wholeBar) const
 }
 void DrumProcessor::getStateInformation (MemoryBlock& mb)
 {
-    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("fills", fillsText(), nullptr); s.setProperty ("fillseed", fillSeed.load(), nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("waves", keysText(), nullptr); s.setProperty ("kit", ownKit, nullptr); s.setProperty ("pad", pad.load(), nullptr);
+    auto s = apvts.copyState(); s.setProperty ("stateVersion", zurra::kStateVersion, nullptr); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("fills", fillsText(), nullptr); s.setProperty ("fillseed", fillSeed.load(), nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("waves", keysText(), nullptr); s.setProperty ("kit", ownKit, nullptr); s.setProperty ("pad", pad.load(), nullptr);
     if (auto xml = s.createXml()) copyXmlToBinary (*xml, mb);
 }
 void DrumProcessor::setStateInformation (const void* data, int size)
@@ -233,7 +233,7 @@ bool DrumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     if (l.getMainOutputChannelSet() != AudioChannelSet::stereo() && l.getMainOutputChannelSet() != AudioChannelSet::mono()) return false;
     for (int i = 1; i < l.outputBuses.size(); ++i) if (! l.outputBuses[i].isDisabled() && l.outputBuses[i] != AudioChannelSet::stereo()) return false; return true;
 }
-void DrumProcessor::prepareToPlay (double rate, int)
+void DrumProcessor::prepareDsp (double rate, int)
 {
     sr = rate; os = std::make_unique<dsp::Oversampling<float>> (2, kOrder, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing (kChunk); row.prepare (rate * (double) os->getOversamplingFactor()); right.prepare (rate * (double) os->getOversamplingFactor());
     adv.prepare (rate); osDelay = roundToInt (os->getLatencyInSamples()); auxDelay = osDelay + adv.latency(); fxBuf.setSize (2, kChunk); fxRest = 1 << 30; fxWide = false; fxSide = 0; scratch.setSize (2, kChunk); dry.setSize (2, osDelay + 1); dry.clear(); aux.setSize (2 * kOuts, auxDelay + 1); aux.clear(); dryAt = 0; converter.prepare (rate); converterMix = 0;
@@ -344,7 +344,7 @@ void DrumProcessor::readPads()
     }
 }
 
-void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+void DrumProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     bool turned = false; ScopedNoDenormals nd; const int total = buffer.getNumSamples(); buffer.clear();
     if (bankVersion.load() != liveVersion) { const SpinLock::ScopedTryLockType l (bankLock); if (l.isLocked()) { liveVersion = bankVersion.load(); liveBank = bank; liveFills = fills; liveTrial = trialCount.load(); if (trialVersion != liveTrialVersion) { liveTrialVersion = trialVersion; turned = true; } } }
@@ -398,7 +398,12 @@ void DrumProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
             }
             if (to > from) { gather (from, to, 0, n); doneTo = to; }
         }
-        std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.at < b.at; });
+        for (size_t i = 1; i < events.size(); ++i)      // by hand: std::stable_sort asks for memory
+        {
+            const Event e = events[i]; size_t j = i;
+            for (; j > 0 && e.at < events[j - 1].at; --j) events[j] = events[j - 1];
+            events[j] = e;
+        }
 
         // ---- the voices, cut where something starts
         float* mixL = mainOut.getWritePointer (0, start); float* mixR = mainOut.getNumChannels() > 1 ? mainOut.getWritePointer (1, start) : nullptr; float sum[2][kChunk] {}, out[2 * kOuts][kChunk] {}; fxBuf.clear(); auto* wetL = fxBuf.getWritePointer (0); auto* wetR = fxBuf.getWritePointer (1); size_t next = 0;

@@ -11,20 +11,21 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "CenturyParams.h"
+#include "../shared/PluginBase.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
 //    -> [octaves post] -> CAB -> + parallel FUZZ (skips amp and cab) -> + DI BLEND (clean split taken right after the gate, optional high cut) -> OUTPUT -> limiter
-class CenturyProcessor : public juce::AudioProcessor
+class CenturyProcessor : public zurra::PluginBase
 {
 public:
     CenturyProcessor();
     ~CenturyProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -1,4 +1,5 @@
 #include "MahaffayProcessor.h"
+#include "../shared/CabIr.h"
 #include "MahaffayEditor.h"
 #include "MahaffayParams.h"
 #include "../ui/IrLoader.h"
@@ -62,7 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MahaffayProcessor::createLay
 }
 
 MahaffayProcessor::MahaffayProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -99,7 +100,7 @@ bool MahaffayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
     return true;
 }
 
-void MahaffayProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void MahaffayProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -162,7 +163,7 @@ void MahaffayProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void MahaffayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void MahaffayProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -314,9 +315,9 @@ void MahaffayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 void MahaffayProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -337,8 +338,7 @@ void MahaffayProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

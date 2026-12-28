@@ -1,4 +1,5 @@
 #include "AmperProcessor.h"
+#include "../shared/CabIr.h"
 #include "AmperEditor.h"
 #include "AmperParams.h"
 #include "../ui/IrLoader.h"
@@ -56,14 +57,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout AmperProcessor::createLayout
 }
 
 AmperProcessor::AmperProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pVolume = P ("volume"); pGain = P ("gain"); pRate = P ("rate"); pDepth = P ("depth"); pTrem = P ("trem");
-    pPower = P ("power"); pDes = P ("des"); pWear = P ("wear");
+    pPower = powerSwitch = P ("power"); pDes = P ("des"); pWear = P ("wear");
     pOutSel = P ("outsel"); pMic = P ("micro"); pMicLevel = P ("miclevel"); pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -94,7 +95,7 @@ bool AmperProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void AmperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void AmperProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -162,7 +163,7 @@ void AmperProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void AmperProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -317,9 +318,9 @@ void AmperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
 void AmperProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -340,8 +341,7 @@ void AmperProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

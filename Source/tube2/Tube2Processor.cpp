@@ -1,4 +1,5 @@
 #include "Tube2Processor.h"
+#include "../shared/CabIr.h"
 #include "Tube2Editor.h"
 #include "Tube2Params.h"
 #include "../ui/IrLoader.h"
@@ -62,7 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Tube2Processor::createLayout
 }
 
 Tube2Processor::Tube2Processor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -115,7 +116,7 @@ void Tube2Processor::updatePreamps (int q, int chunkLen)
     if (fadeFrom >= 0) pre[q][fadeFrom].setParams (forChannel (fadeFrom));
 }
 
-void Tube2Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void Tube2Processor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -181,7 +182,7 @@ void Tube2Processor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void Tube2Processor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -331,8 +332,8 @@ void Tube2Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
 void Tube2Processor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
+    zurra::keepIr (state, irFile);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
@@ -362,8 +363,7 @@ void Tube2Processor::setStateInformation (const void* data, int sizeInBytes)
                 if (auto* prm = apvts.getParameter ("cabmodel"))
                     prm->setValueNotifyingHost (prm->convertTo0to1 ((float) migratedCab));
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

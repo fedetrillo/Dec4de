@@ -214,13 +214,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLa
 }
 
 EchoSuiteProcessor::EchoSuiteProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+    : PluginBase (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withInput ("Input II", juce::AudioChannelSet::stereo(), false)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout()), machines (echoes::makeMachines (apvts))
 {
     auto P = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pLong = P ("long"); pSync = P ("sync"); pDiv = P ("div"); pTape = P ("tape"); pSend = P ("send"); pPower = P ("power");
+    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pLong = P ("long"); pSync = P ("sync"); pDiv = P ("div"); pTape = P ("tape"); pSend = P ("send"); pPower = powerSwitch = P ("power");
     pDry = P ("dry"); pOutMini = P ("mi_out"); pOutMode = P ("outmode"); pIn2 = P ("in2"); pLimit = P ("limiton");
     gWow.bind (apvts, "wow"); gWear.bind (apvts, "wear"); gHiss.bind (apvts, "hiss");
     adv.bind (apvts);
@@ -268,7 +268,7 @@ echoes::Common EchoSuiteProcessor::readCommon() const
     return c;
 }
 
-void EchoSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void EchoSuiteProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
@@ -294,7 +294,7 @@ void EchoSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (latency + adv.latency());
 }
 
-void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void EchoSuiteProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -393,7 +393,7 @@ void EchoSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
 void EchoSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr); state.setProperty ("program", program, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 void EchoSuiteProcessor::setStateInformation (const void* data, int size)

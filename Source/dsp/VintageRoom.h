@@ -77,6 +77,9 @@ namespace vr
         }
     };
 
+    // a control on its way, sample by sample (5 ms), until it is there
+    inline double glide (double now, double to, double fs) { now += (to - now) / (0.005 * fs); return std::abs (to - now) < 1.0e-5 ? to : now; }
+
     // ------------------------------------------------------------------ microphones
     enum MicType { dynamic57 = 0, condenser87, ribbon121, ribbon4038, omniFlat };
 
@@ -151,7 +154,7 @@ namespace vr
             set (par);
             reset();
         }
-        void reset() { for (auto* b : { &hp, &f1, &f2, &f3, &lp, &lp2, &tlo, &thi, &aim }) b->reset(); env.reset(); dc.reset(); }
+        void reset() { for (auto* b : { &hp, &f1, &f2, &f3, &lp, &lp2, &tlo, &thi, &aim }) b->reset(); env.reset(); dc.reset(); fresh = true; }
 
         void set (const Params& p)
         {
@@ -180,13 +183,15 @@ namespace vr
             if (p.cab != applied.cab || std::abs (p.aimDeg - applied.aimDeg) > 0.05)
                 aim.setHighShelf (fs, 2500.0, -10.0 * std::clamp (p.aimDeg / 60.0, 0.0, 1.0), 0.6);
             applied = p;
-            pushGain = dbToGain (p.pushDb);
+            pushTo = dbToGain (p.pushDb);         // it glides there
         }
 
         // x: 1 = 0 dBFS
         inline double process (double x)
         {
             if (! par.on) return x;
+            if (fresh) { fresh = false; pushGain = pushTo; }
+            if (pushGain != pushTo) pushGain = glide (pushGain, pushTo, fs);
             double v = x * pushGain;
             // voice-coil heating: slow loss of level on long loud passages (up to ~4 dB)
             const double e = env.process (v);
@@ -202,7 +207,8 @@ namespace vr
         }
 
     private:
-        double fs = 48000.0, pushGain = 1.0;
+        double fs = 48000.0, pushGain = 1.0, pushTo = 1.0;
+        bool fresh = true;       // nothing has gone through yet: the controls start where they are
         Params par, applied;
         Biquad hp, f1, f2, f3, lp, lp2, tlo, thi, aim;
         EnvelopeFollower env;
@@ -231,7 +237,7 @@ namespace vr
             set (par);
             reset();
         }
-        void reset() { gr = 0.0; grSlow = 0.0; det = 0.0; gSm = 1.0; for (auto& h : hp) h.reset(); for (auto& d : dc) d.reset(); yPrev[0] = yPrev[1] = 0.0; }
+        void reset() { gr = 0.0; grSlow = 0.0; det = 0.0; gSm = 1.0; for (auto& h : hp) h.reset(); for (auto& d : dc) d.reset(); yPrev[0] = yPrev[1] = 0.0; fresh = true; }
 
         void set (const Params& p)
         {
@@ -248,9 +254,9 @@ namespace vr
             // attack catches transients without the gain following each cycle of the waveform
             aDet = std::exp (-1.0 / (0.006 * fs));
             aG = std::exp (-1.0 / (0.00012 * fs));
-            inG = dbToGain (p.inDb);
+            inTo = dbToGain (p.inDb);             // INPUT, OUTPUT and MIX glide there
             // INPUT works as threshold: give back what it adds once the unit is compressing
-            outG = dbToGain (p.outDb + 6.0 - p.inDb / r);   // +6: the return sits near the dry level at MIX 100 %
+            outTo = dbToGain (p.outDb + 6.0 - p.inDb / r);   // +6: the return sits near the dry level at MIX 100 %
             kneeDb = 12.0 * std::clamp (p.knee, 0.0, 1.0) + 0.5;
             static const double hz[5] { 0.0, 60.0, 100.0, 150.0, 250.0 };
             const int hi = std::clamp (p.scHpf, 0, 4);
@@ -260,6 +266,10 @@ namespace vr
 
         inline void process (double& l, double& rr)
         {
+            if (fresh) { fresh = false; inG = inTo; outG = outTo; mix = par.mix; }
+            if (inG != inTo) inG = glide (inG, inTo, fs);
+            if (outG != outTo) outG = glide (outG, outTo, fs);
+            if (mix != par.mix) mix = glide (mix, par.mix, fs);
             const double xl = l * inG, xr = rr * inG;
             // feedback detection: the side-chain listens to the output of the gain stage
             double sl = yPrev[0], sr = yPrev[1];
@@ -294,13 +304,14 @@ namespace vr
                 const double d = 0.35 + 1.2 * gritK;
                 yl = std::tanh (yl * d) / d; yr = std::tanh (yr * d) / d;
             }
-            l = (1.0 - par.mix) * l + par.mix * yl * outG;
-            rr = (1.0 - par.mix) * rr + par.mix * yr * outG;
+            l = (1.0 - mix) * l + mix * yl * outG;
+            rr = (1.0 - mix) * rr + mix * yr * outG;
         }
         double gainReductionDb() const { return gr; }
 
     private:
-        double fs = 48000.0, r = 8.0, inG = 1.0, outG = 1.0, kneeDb = 4.0, aAtt = 0.0, aRel = 0.0, aSlow = 0.0, gritK = 0.5;
+        double fs = 48000.0, r = 8.0, inG = 1.0, outG = 1.0, inTo = 1.0, outTo = 1.0, mix = 1.0, kneeDb = 4.0, aAtt = 0.0, aRel = 0.0, aSlow = 0.0, gritK = 0.5;
+        bool fresh = true;
         double gr = 0.0, grSlow = 0.0, det = 0.0, gSm = 1.0, aDet = 0.0, aG = 0.0, yPrev[2] {};
         bool nuke = false;
         int lastHp = -1;
@@ -415,6 +426,7 @@ public:
         for (int c = 0; c < 2; ++c) { erLp1[c].reset(); erLp2[c].reset(); lateHp[c].reset(); mic[c].reset(); }
         for (auto& t : tap) for (auto& x : t) { x.d = x.dT; x.g = x.gT; }
         for (int i = 0; i < kLines; ++i) lenCur[i] = lenT[i];
+        fresh = true;
     }
 
     // call once per small chunk (32 samples) with the smoothed parameters
@@ -548,6 +560,9 @@ public:
 
         // smooth tap movement (~25 ms): continuous morphs glide instead of clicking
         const double kd = 1.0 - std::exp (-1.0 / (0.025 * fs));
+        if (fresh) { fresh = false; preCur = preDelay; lateCur = lateDelay; }
+        if (preCur != preDelay) { preCur += kd * (preDelay - preCur); if (std::abs (preDelay - preCur) < 1e-4) preCur = preDelay; }
+        if (lateCur != lateDelay) { lateCur += kd * (lateDelay - lateCur); if (std::abs (lateDelay - lateCur) < 1e-4) lateCur = lateDelay; }
         double dir[2] {}, e1[2] {}, e2[2] {};
         for (int c = 0; c < 2; ++c)
             for (auto& t : tap[c])
@@ -555,7 +570,7 @@ public:
                 t.d += kd * (t.dT - t.d);
                 t.g += kd * (t.gT - t.g);
                 if (t.g == 0.0) continue;
-                const double v = t.g * src.read (t.d + preDelay);
+                const double v = t.g * src.read (t.d + preCur);
                 (t.order == 0 ? dir[c] : (t.order == 1 ? e1[c] : e2[c])) += v;
             }
         double L = dir[0], R = dir[1];
@@ -565,7 +580,7 @@ public:
             R += early * (erLp1[1].lowPass (e1[1]) + erLp2[1].lowPass (e2[1]) * 1.0);
 
             // ---- diffuse tail: input diffusion, then the FDN
-            double d = src.read (lateDelay) * 0.6 + 0.15 * (e2[0] + e2[1]);
+            double d = src.read (lateCur) * 0.6 + 0.15 * (e2[0] + e2[1]);
             for (auto& a : inAp) d = a.process (d, apG);
             const double kl = 1.0 - std::exp (-1.0 / (0.12 * fs));
             std::array<double, kLines> o;
@@ -621,9 +636,9 @@ private:
     OnePole erLp1[2], erLp2[2];
     Biquad lateHp[2];
     vr::VrMic mic[2];
-    double apG = 0.5, lineApG = 0.3, lateGain = 0.5, early = 1.0, preDelay = 0.0, lateDelay = 0.0, energy = 1.0;
+    double apG = 0.5, lineApG = 0.3, lateGain = 0.5, early = 1.0, preDelay = 0.0, lateDelay = 0.0, preCur = 0.0, lateCur = 0.0, energy = 1.0;
     double lastRt[3] { -1, -1, -1 }, lastScale = -1.0, lastModes = -1.0, lastLx = -1.0;
-    bool first = true;
+    bool first = true, fresh = true;
 };
 
 } // namespace decade

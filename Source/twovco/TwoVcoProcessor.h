@@ -9,12 +9,13 @@
 #include "../acidbox/Sequencer.h"
 #include "../ui/Advanced.h"
 #include "../ui/Compare.h"
+#include "../shared/PluginBase.h"
 
 // 2VC0: two-VCO analog monosynth (an instrument: MIDI in, stereo out).
 // MIDI -> ARP / STEPS -> voice (2x oversampled: VCO 1 + VCO 2 + noise -> SV-VCF -> VCA -> old DISTORTION -> the row of pedals)
 //      -> old MOD -> old DELAY -> old REVERB -> ADVANCED (cuts, EQ, limiter) -> VOLUME
 // The four old effects are those of the first version: its sessions and sounds go on using them, and sound as they did.
-class TwoVcoProcessor : public juce::AudioProcessor
+class TwoVcoProcessor : public zurra::PluginBase
 {
 public:
     static constexpr int kSteps = 16;             // of the first version's sequencer
@@ -22,10 +23,10 @@ public:
     TwoVcoProcessor();
     ~TwoVcoProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

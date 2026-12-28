@@ -11,21 +11,23 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
 #include "SupremParams.h"
+#include "../shared/PluginBase.h"
 
 // SUPR3M: two German EL34 heads, the SUPER 80 (1965, 55 W) and the LUXOR 30, whole circuits, with a model switch.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> circuit of the chosen model, HALL and vibrato inside -> 8 ohm secondary)
 //    -> CAB (closed 2x12" / 2" / 5" PIG / 6 / 8 / 10 / 12 / IR, + LID) -> POWER (off = dry input) -> ROOM
 //    -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
-class SupremProcessor : public juce::AudioProcessor
+class SupremProcessor : public zurra::PluginBase
 {
 public:
     SupremProcessor();
     ~SupremProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool muted() const override { return tunerFeed.muting.load(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

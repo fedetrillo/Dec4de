@@ -51,7 +51,7 @@ public:
         led = juce::jmax (led, (double) preamp[q].ledLevel()); drive.store ((float) led);
     }
     // the chorus: part of the circuit (the X100's sits before its outputs), so before the cab.
-    // STEREO = dry left, dry + chorus right (the Rockman spread); MONO = both sides mixed
+    // STEREO = dry left, dry + chorus right (the wide headphone sound); MONO = both sides mixed
     bool stereo() const override { return true; }
     void split (float* l, float* r, int n) override
     {
@@ -102,7 +102,7 @@ public:
         tone.slider.setTooltip ("Tone (mod, not on the real units): 0 = stock. Up opens the filters after the diode clipper: more harmonics, more fuzz. Distortion modes only");
         comp.setTooltip ("TJ1: the jumper that connects the compressor's detector. Off = no compression, the first stage stays at full gain (the way some players run it)");
         chorus.setTooltip ("X100-style chorus: one bucket-brigade line with a slow triangle sweep");
-        wide.setTooltip ("Stereo: dry on the left, chorus on the right (the Rockman spread). Off: both mixed on both sides");
+        wide.setTooltip ("Stereo: dry on the left, chorus on the right (the wide headphone sound). Off: both mixed on both sides");
         for (juce::Component* c : std::initializer_list<juce::Component*> { &sustain, &tone, &comp, &chorus, &wide, &rate, &depth, &mix }) addAndMakeVisible (c);
         tick();
     }

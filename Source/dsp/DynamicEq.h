@@ -153,38 +153,35 @@ private:
 
 // LOW CUT / HIGH CUT with a selectable slope: 6, 12, 18 or 24 dB/oct (Butterworth), stereo.
 // Off at their extremes (low cut <= 20 Hz, high cut >= 19.5 kHz).
+// A knob that moves glides there (about 30 ms, new coefficients every 8 samples), and switching on, off or to another slope
+// is a crossfade: standing still, it is the plain filter. Call process for channel 0 first, then for channel 1.
 class CutFilters
 {
 public:
-    void prepare (double sampleRate) { fs = sampleRate; lcHz = hcHz = -1; lcS = hcS = -1; reset(); }
-    void reset() { for (auto& c : hp) for (auto& b : c) b.reset(); for (auto& c : lp) for (auto& b : c) b.reset(); }
+    void prepare (double sampleRate) { fs = sampleRate; low = Cut { true }; high = Cut { false }; }
+    void reset() { low.rest(); high.rest(); }
 
     // slope index: 0 = 6, 1 = 12, 2 = 18, 3 = 24 dB/oct
     void set (double lowCutHz, int lowSlope, double highCutHz, int highSlope)
     {
-        hpOn = lowCutHz > 20.5;
-        lpOn = highCutHz < 19500.0;
-        if (std::abs (lowCutHz - lcHz) > 0.05 || lowSlope != lcS) { lcHz = lowCutHz; lcS = lowSlope; design (hpC, nHp, lowCutHz, lowSlope, true); }
-        if (std::abs (highCutHz - hcHz) > 0.5 || highSlope != hcS) { hcHz = highCutHz; hcS = highSlope; design (lpC, nLp, std::min (highCutHz, 0.45 * fs), highSlope, false); }
+        low.set (fs, lowCutHz, lowSlope, lowCutHz > 20.5, 0.05);
+        high.set (fs, std::min (highCutHz, 0.45 * fs), highSlope, highCutHz < 19500.0, 0.5);
     }
 
     inline double process (double x, int ch)
     {
-        if (hpOn) for (int k = 0; k < nHp; ++k) x = hp[ch][k].process (x);
-        if (lpOn) for (int k = 0; k < nLp; ++k) x = lp[ch][k].process (x);
-        return x;
+        return high.process (fs, low.process (fs, x, ch), ch);
     }
 
     double responseDb (double f) const
     {
         double db = 0.0;
-        if (hpOn) for (int k = 0; k < nHp; ++k) db += DynamicEq::magDb (hpC[k], f, fs);
-        if (lpOn) for (int k = 0; k < nLp; ++k) db += DynamicEq::magDb (lpC[k], f, fs);
+        for (auto* c : { &low, &high }) if (c->on) for (int k = 0; k < c->nShown; ++k) db += DynamicEq::magDb (c->shown[k], f, fs);
         return db;
     }
 
 private:
-    void design (Biquad* c, int& n, double f, int slope, bool high)
+    static void design (double fs, Biquad* c, int& n, double f, int slope, bool high)
     {
         f = std::clamp (f, 10.0, 0.45 * fs);
         const int order = std::clamp (slope, 0, 3) + 1;
@@ -205,16 +202,53 @@ private:
             Biquad& b = c[n++];
             if (high) b.setHighPass (fs, f, qs[k]); else b.setLowPass (fs, f, qs[k]);
         }
-        auto& dst = high ? hp : lp;
-        for (auto& chn : dst) for (int k = 0; k < n; ++k)
-        { chn[k].b0 = c[k].b0; chn[k].b1 = c[k].b1; chn[k].b2 = c[k].b2; chn[k].a1 = c[k].a1; chn[k].a2 = c[k].a2; }
     }
 
-    double fs = 48000, lcHz = -1, hcHz = -1;
-    int lcS = -1, hcS = -1, nHp = 0, nLp = 0;
-    bool hpOn = false, lpOn = false;
-    Biquad hpC[2], lpC[2];
-    Biquad hp[2][2], lp[2][2];
+    struct Cut
+    {
+        explicit Cut (bool isLowCut) : isLow (isLowCut) {}
+        bool isLow, on = false, fresh = true;           // fresh: nothing has gone through yet, so it starts where the knob is
+        double want = -1.0, soft = -1.0, now = -1.0, mix = 0.0;      // Hz asked for, on its way there, running; and how much of the filter is heard
+        int wantSlope = -1, slope = -1, n = 0, nShown = 0, count = 0;
+        Biquad shown[2], f[2][2];                       // the response to draw; left and right
+
+        void rest() { for (auto& c : f) for (auto& b : c) b.reset(); fresh = true; }
+        void set (double fs, double hz, int s, bool isOn, double least)
+        {
+            on = isOn;
+            if (std::abs (hz - want) > least || s != wantSlope) { want = hz; wantSlope = s; design (fs, shown, nShown, want, s, isLow); }
+        }
+        void tune (double fs)
+        {
+            Biquad c[2]; design (fs, c, n, now, slope, isLow);
+            for (auto& chn : f) for (int k = 0; k < n; ++k) { chn[k].b0 = c[k].b0; chn[k].b1 = c[k].b1; chn[k].b2 = c[k].b2; chn[k].a1 = c[k].a1; chn[k].a2 = c[k].a2; }
+        }
+        void step (double fs)
+        {
+            if (fresh) { fresh = false; now = soft = want; slope = wantSlope; mix = on ? 1.0 : 0.0; tune (fs); return; }
+            const double to = on && slope == wantSlope ? 1.0 : 0.0, by = 1.0 / (0.01 * fs);
+            if (mix <= 0.0 && on && (slope != wantSlope || to > 0.0))
+            {   // unheard: it can start afresh
+                now = soft = want; slope = wantSlope; for (auto& c : f) for (auto& b : c) b.reset(); tune (fs); mix = std::min (1.0, by); return;
+            }
+            if (mix != to) mix = to > mix ? std::min (to, mix + by) : std::max (to, mix - by);
+            if (now != want && ++count >= 8)
+            {   // twice smoothed: it neither starts nor stops with a jerk
+                count = 0; const double k = 1.0 - std::exp (-8.0 / (0.005 * fs)); soft *= std::pow (want / soft, k); now *= std::pow (soft / now, k);
+                if (std::abs (now / want - 1.0) < 0.002 && std::abs (soft / want - 1.0) < 0.002) now = soft = want;
+                tune (fs);
+            }
+        }
+        inline double process (double fs, double x, int ch)
+        {
+            if (ch == 0 && (fresh || now != want || slope != wantSlope || mix != (on ? 1.0 : 0.0))) step (fs);
+            if (mix <= 0.0) return x;
+            double y = x; for (int k = 0; k < n; ++k) y = f[ch][k].process (y);
+            return mix >= 1.0 ? y : x + mix * (y - x);
+        }
+    };
+    Cut low { true }, high { false };
+    double fs = 48000;
 };
 
 } // namespace decade

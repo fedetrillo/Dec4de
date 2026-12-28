@@ -8,6 +8,7 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "../ui/Compare.h"
+#include "../shared/PluginBase.h"
 
 // A suite: every amp of a list (AmpDef.h) in one plugin, one sounding at a time, inside a chain they share.
 // in -> INPUT -> gate -> [pedals of the amp] -> 2x / 4x ([BOOST] -> circuit of the chosen amp) -> AMP LEVEL -> CAB ([SPEAKER DRIVE] -> SpeakerBank, + LID)
@@ -15,16 +16,17 @@
 //    -> POWER (off = dry input) -> ROOM -> ADVANCED -> OUTPUT
 // Each amp keeps its own knobs, level and preset; everything outside the amp stays put when the amp changes, except that
 // choosing one by hand (chooseAmp) puts ADVANCED back to rest and moves its level to sound as loud as the last (LevelMatch).
-class SuiteProcessor : public juce::AudioProcessor
+class SuiteProcessor : public zurra::PluginBase
 {
 public:
     SuiteProcessor();
     ~SuiteProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool muted() const override { return tunerFeed.muting.load(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

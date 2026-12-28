@@ -1,4 +1,5 @@
 #include "SupremProcessor.h"
+#include "../shared/CabIr.h"
 #include "SupremEditor.h"
 #include "../ui/IrLoader.h"
 
@@ -62,14 +63,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout SupremProcessor::createLayou
 }
 
 SupremProcessor::SupremProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pBoost = P ("boost"); pVolume = P ("volume"); pBass = P ("bass"); pTreble = P ("treble"); pMaster = P ("master"); pHall = P ("hall");
-    pModel = P ("model"); pTempo = P ("tempo"); pVibrato = P ("vibrato"); pVibOn = P ("vibon"); pVibSync = P ("vibsync"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
+    pModel = P ("model"); pTempo = P ("tempo"); pVibrato = P ("vibrato"); pVibOn = P ("vibon"); pVibSync = P ("vibsync"); pStandby = P ("standby"); pPower = powerSwitch = P ("power"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -99,7 +100,7 @@ bool SupremProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void SupremProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void SupremProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -172,7 +173,7 @@ void SupremProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void SupremProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SupremProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -357,9 +358,9 @@ void SupremProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
 void SupremProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -380,8 +381,7 @@ void SupremProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

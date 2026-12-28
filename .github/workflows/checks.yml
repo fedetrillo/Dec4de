@@ -1,0 +1,65 @@
+# Compila los plugins en Linux, Windows y Mac (Apple Silicon) y los prueba desde fuera, como un DAW: muestras no válidas, bypass,
+# latencia, tamaños de bloque y sesiones (tests/host/PluginCheck.cpp), más pluginval en Linux. No publica nada: eso es build-mac.
+name: checks
+on:
+  push:
+    branches-ignore: [main, builds]
+    paths: ['Source/**', 'CMakeLists.txt', 'tests/host/**', '.github/workflows/checks.yml']
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Solo estos (nombres de CMake separados por espacios, p. ej. EchoSuite Six). Vacío = las suites, los sintes y Denoise"
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash      # with pipefail: a failure before a pipe is a failure
+    env:
+      TARGETS: ${{ github.event.inputs.targets || 'GuitarSuite BassSuite PedalBoard EchoSuite ReverbSuite AcidBox Six TwoVco DrumBox Denoise' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libasound2-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+      - name: ccache
+        if: runner.os != 'Windows'
+        timeout-minutes: 6
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: checks-${{ matrix.os }}
+          max-size: 2G
+      - name: Configure
+        run: >
+          cmake -B build -DZURRA_CHECKS=ON -DCMAKE_BUILD_TYPE=Release
+          ${{ runner.os == 'Linux' && '-G Ninja' || '' }} ${{ runner.os == 'macOS' && '-DCMAKE_OSX_ARCHITECTURES=arm64' || '' }}
+          $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target PluginCheck $(for t in $TARGETS; do echo "${t}_VST3"; done)
+      - name: PluginCheck
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ctest --test-dir build -C Release --parallel 3 --output-on-failure -R "^($(echo $TARGETS | tr ' ' '|'))$"
+      - name: pluginval
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+          unzip -q pluginval.zip; failed=""
+          for t in $TARGETS; do
+            v=$(ls -d build/${t}_artefacts/Release/VST3/*.vst3)
+            xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --timeout-ms 600000 --validate "$v" > "pluginval-$t.txt" 2>&1 || { failed="$failed $t"; tail -40 "pluginval-$t.txt"; }
+          done
+          test -z "$failed" || { echo "pluginval:$failed"; exit 1; }

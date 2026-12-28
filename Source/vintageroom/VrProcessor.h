@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "VrEngine.h"
 #include "../ui/Advanced.h"
+#include "../shared/PluginBase.h"
 
 // V1NT4GE R00M: an electro-acoustic room. The track goes out through a speaker into a room, two
 // microphones pick it up, the Grundig TK46 microphone preamp (EF86 -> record level -> ECC81) and a
@@ -12,16 +13,16 @@
 //   in -> INPUT -> mono feed -> [FET COMP if POSITION = SALA] -> SPEAKER -> ROOM + MICS (stereo)
 //      -> level normalisation -> TK46 PREAMP and FET COMP (order selectable; preamp oversampled)
 //      -> WIDTH -> WET / DRY (dry delayed to match) -> OUTPUT -> ADVANCED (cuts, EQ, limiter)
-class VrProcessor : public juce::AudioProcessor
+class VrProcessor : public zurra::PluginBase
 {
 public:
     VrProcessor();
     ~VrProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -130,12 +130,32 @@ private:
 
     static double tri (double t) { return t < 0.5 ? 4.0 * t - 1.0 : 3.0 - 4.0 * t; }
     static double sat (double z) { if (z > 3.0) return 1.0; if (z < -3.0) return -1.0; const double q = z * z; return z * (27.0 + q) / (27.0 + 9.0 * q); }
+   #if defined (__GNUC__) || defined (__clang__)
     typedef double Two __attribute__ ((vector_size (16)));                 // the same sum for two voices at once
     static Two slope (Two z)                                                // sat (z) / z
     {
         const Two q = z * z, three { 3.0, 3.0 }, c { 27.0, 27.0 }, one { 1.0, 1.0 }, a = z < 0.0 ? -z : z; const auto far = a > three;
         return (far ? one : c + q) / (far ? a : c + 9.0 * q);
     }
+   #else       // Visual C++ has no such vectors: the same, one and then the other
+    struct Two
+    {
+        double v[2];
+        double operator[] (int i) const { return v[i]; }
+        double& operator[] (int i) { return v[i]; }
+        friend Two operator+ (Two a, Two b) { return { { a.v[0] + b.v[0], a.v[1] + b.v[1] } }; }
+        friend Two operator- (Two a, Two b) { return { { a.v[0] - b.v[0], a.v[1] - b.v[1] } }; }
+        friend Two operator* (Two a, Two b) { return { { a.v[0] * b.v[0], a.v[1] * b.v[1] } }; }
+        friend Two operator/ (Two a, Two b) { return { { a.v[0] / b.v[0], a.v[1] / b.v[1] } }; }
+        friend Two operator* (double k, Two a) { return { { k * a.v[0], k * a.v[1] } }; }
+        Two& operator-= (Two b) { return *this = *this - b; }
+    };
+    static Two slope (Two z)
+    {
+        const auto one = [] (double x) { const double q = x * x, a = std::abs (x); return a > 3.0 ? 1.0 / a : (27.0 + q) / (27.0 + 9.0 * q); };
+        return { { one (z.v[0]), one (z.v[1]) } };
+    }
+   #endif
     static double blep (double t, double d)
     {
         if (t < d) { t /= d; return t + t - t * t - 1.0; }

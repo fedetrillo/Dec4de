@@ -45,7 +45,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B400Processor::createLayout(
 }
 
 B400Processor::B400Processor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -81,7 +81,7 @@ bool B400Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void B400Processor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -130,7 +130,7 @@ void B400Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
-void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void B400Processor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -257,7 +257,7 @@ void B400Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 void B400Processor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

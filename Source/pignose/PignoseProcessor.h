@@ -10,22 +10,23 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // P1GNO1SE: a 70s battery practice amp, whole circuit (preamp, driver transformer, class B push-pull,
 // output transformer, global feedback), in its two versions: GE (germanium PNP) and SI (silicon NPN).
 // in -> INPUT -> gate -> 2x ([FUZZ: the DIC4DE muff] -> [BOOST] -> circuit[GE | SI], cross-faded on a switch)
 //    -> SPEAKER tap (CAB on) or PREAMP OUT (CAB off) -> CAB (original 5" box + LID / 2" mini / 6 / 8 / 10 / 12 / IR)
 //    -> ROOM -> ADVANCED (LOW/HIGH CUT with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
-class PignoseProcessor : public juce::AudioProcessor
+class PignoseProcessor : public zurra::PluginBase
 {
 public:
     PignoseProcessor();
     ~PignoseProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

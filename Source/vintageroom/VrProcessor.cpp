@@ -34,7 +34,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VrProcessor::createLayout()
 }
 
 VrProcessor::VrProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout()), engine (apvts, {})
@@ -69,7 +69,7 @@ bool VrProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void VrProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void VrProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
     for (auto [s, p] : { std::pair { &sInGain, pIn }, std::pair { &sOutGain, pOut } }) { s->reset (sampleRate, 0.03); s->setCurrentAndTargetValue (juce::Decibels::decibelsToGain (p->load())); }
@@ -78,7 +78,7 @@ void VrProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (engine.latency() + adv.latency());
 }
 
-void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void VrProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -123,7 +123,7 @@ void VrProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
 
 void VrProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

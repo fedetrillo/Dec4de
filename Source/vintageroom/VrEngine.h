@@ -59,6 +59,7 @@ private:
 
     juce::SmoothedValue<float> sMix, sDrive, sLevel, sWidth, sClose;
     juce::SmoothedValue<float> sChar, sSize, sDecay, sDist, sHeight, sSpread, sEarly;
+    juce::SmoothedValue<float> sLoDec, sHiDec, sDiff, sModes, sSpkTone, sAim, sTone, sBias;
 
     void runPreamp (float* L, float* R, int numSamples, bool preOn);
     void runComp (float* L, float* R, int numSamples, bool compOn);

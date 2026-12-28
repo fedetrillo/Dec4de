@@ -258,11 +258,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ReverbSuiteProcessor::create
 }
 
 ReverbSuiteProcessor::ReverbSuiteProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : PluginBase (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout()), machines (reverbs::makeMachines (apvts))
 {
     auto P = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pPower = P ("power"); pDry = P ("dry"); pOutMode = P ("outmode"); pWidth = P ("width");
+    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pPower = powerSwitch = P ("power"); pDry = P ("dry"); pOutMode = P ("outmode"); pWidth = P ("width");
     pPreDelay = P ("predelay"); pSend = P ("send"); pKick = P ("kick"); pKickAmt = P ("kickamt"); pLimit = P ("limiton");
     gTension.bind (apvts, "tension"); gDecay.bind (apvts, "decay");
     adv.bind (apvts);
@@ -307,7 +307,7 @@ reverbs::Common ReverbSuiteProcessor::readCommon() const
     return c;
 }
 
-void ReverbSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void ReverbSuiteProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate; const int maxBlock = juce::jmax (samplesPerBlock, reverbs::Machine::kChunk);
     for (auto* g : { &gTension, &gDecay }) g->go (1.0);
@@ -324,7 +324,7 @@ void ReverbSuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     setLatencySamples (late + adv.latency());
 }
 
-void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ReverbSuiteProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples(), numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
@@ -393,7 +393,7 @@ void ReverbSuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
 void ReverbSuiteProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr); state.setProperty ("program", program, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 void ReverbSuiteProcessor::setStateInformation (const void* data, int size)

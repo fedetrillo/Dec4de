@@ -30,15 +30,16 @@ public:
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
         std::fill (peaks.begin(), peaks.end(), 0.0f);
-        pos = 0; gain = 1.0f; reduction = 0.0f; inHold = outHold = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
+        pos = 0; gain = 1.0f; fresh = true; reduction = 0.0f; inHold = outHold = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
     }
     int latency() const { return look; }
 
     void set (const Params& p)
     {
         par = p;
-        pre = (float) std::pow (10.0, p.gainDb / 20.0);
-        ceiling = (float) std::pow (10.0, std::min (p.ceilingDb, 0.0) / 20.0);
+        preTo = (float) std::pow (10.0, p.gainDb / 20.0);
+        ceilingTo = (float) std::pow (10.0, std::min (p.ceilingDb, 0.0) / 20.0);
+        glide = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
         rel = (float) std::exp (-1.0 / (0.001 * std::clamp (p.releaseMs, 1.0, 2000.0) * fs));
         relFast = (float) std::exp (-1.0 / (0.020 * fs));
         relSlow = (float) std::exp (-1.0 / (0.600 * fs));
@@ -47,12 +48,18 @@ public:
 
     inline void process (float& l, float& r, bool active = true)
     {
+        // GAIN and CEILING glide to where their knobs are; before the first sample they are there already
+        const float to = active ? preTo : 1.0f;
+        if (fresh) { fresh = false; pre = to; ceiling = ceilingTo; }
+        if (pre != to) { pre += glide * (to - pre); if (std::abs (pre - to) < 1.0e-4f * to) pre = to; }
+        if (ceiling != ceilingTo) { ceiling += glide * (ceilingTo - ceiling); if (std::abs (ceiling - ceilingTo) < 1.0e-4f) ceiling = ceilingTo; }
         if (! active)
         {   // off: still through the look-ahead delay, so the reported latency holds and switching is click-free
-            bufL[(size_t) pos] = l; bufR[(size_t) pos] = r; peaks[(size_t) pos] = 0.0f;
+            bufL[(size_t) pos] = l * pre; bufR[(size_t) pos] = r * pre; peaks[(size_t) pos] = 0.0f;
             const int rd = (pos + 1) % (look + 1);
-            l = bufL[(size_t) rd]; r = bufR[(size_t) rd];
-            pos = rd; gain = 1.0f; reduction = 0.0f;
+            if (gain != 1.0f) { gain += glide * (1.0f - gain); if (gain > 0.9999f) gain = 1.0f; }
+            l = bufL[(size_t) rd] * gain; r = bufR[(size_t) rd] * gain;
+            pos = rd; reduction = 0.0f;
             return;
         }
         l *= pre; r *= pre;
@@ -130,7 +137,8 @@ private:
     double fs = 48000;
     Params par;
     int look = 72, pos = 0;
-    float pre = 1.0f, ceiling = 0.966f, rel = 0.999f, relFast = 0.99f, relSlow = 0.9999f, relMid = 0.9998f, gain = 1.0f, reduction = 0.0f, slowEnv = 1.0f, inHold = 0.0f, outHold = 0.0f;
+    bool fresh = true;
+    float pre = 1.0f, preTo = 1.0f, ceiling = 0.966f, ceilingTo = 0.966f, glide = 0.004f, rel = 0.999f, relFast = 0.99f, relSlow = 0.9999f, relMid = 0.9998f, gain = 1.0f, reduction = 0.0f, slowEnv = 1.0f, inHold = 0.0f, outHold = 0.0f;
     std::vector<float> bufL, bufR, peaks;
 };
 

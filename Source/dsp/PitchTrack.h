@@ -23,7 +23,7 @@ public:
         dfs = fs / dec;
         aa1.setLowPass (fs, 2400.0, 0.54); aa2.setLowPass (fs, 2400.0, 1.31);
         hp.setHighPass (fs, 30.0, 0.7);
-        ring.assign (kRing, 0.0f);
+        ring.assign (kRing, 0.0f); d.assign ((size_t) kRing / 4 + 2, 0.0);
         env.prepare (fs, 1.0, 120.0);
         reset();
     }

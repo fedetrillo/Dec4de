@@ -1,4 +1,5 @@
 #include "CityProcessor.h"
+#include "../shared/CabIr.h"
 #include "CityEditor.h"
 #include "../ui/IrLoader.h"
 
@@ -49,7 +50,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CityProcessor::createLayout(
 }
 
 CityProcessor::CityProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+    : PluginBase (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
@@ -61,7 +62,7 @@ CityProcessor::CityProcessor()
     pRatOn = P ("raton"); pRatDist = P ("ratdist"); pRatFilt = P ("ratfilter"); pRatVol = P ("ratvol"); pRatMode = P ("ratmode");
 }
 
-void CityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void CityProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -129,7 +130,7 @@ bool CityProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     return o == juce::AudioChannelSet::mono() || o == juce::AudioChannelSet::stereo();
 }
 
-void CityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void CityProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -298,8 +299,8 @@ void CityProcessor::setCurrentProgram (int index)
 }
 void CityProcessor::getStateInformation (juce::MemoryBlock& d)
 {
-    auto state = apvts.copyState();
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
+    zurra::keepIr (state, irFile);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, d);
 }
@@ -311,8 +312,7 @@ void CityProcessor::setStateInformation (const void* data, int size)
             auto state = juce::ValueTree::fromXml (*xml);
             apvts.replaceState (state);
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

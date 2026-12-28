@@ -10,22 +10,23 @@
 #include "../dsp/PignosePreamp.h"
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // TUB3 II: a three-channel desktop valve preamp.
 // in -> INPUT -> gate -> 2x (CLEAN / CRUNCH / LEAD op-amp channel -> 12AX7 x2 on 280 V -> TMB tone stack
 //    -> LEAD voicing -> channel volume -> MASTER)
 //    -> OUT: POWER AMP (dry line out) or MIXER (SIM: the built-in speaker emulation, 8/10/12 voicings, IR)
 //    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
-class Tube2Processor : public juce::AudioProcessor
+class Tube2Processor : public zurra::PluginBase
 {
 public:
     Tube2Processor();
     ~Tube2Processor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

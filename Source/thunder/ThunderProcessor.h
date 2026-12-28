@@ -11,21 +11,23 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
 #include "ThunderParams.h"
+#include "../shared/PluginBase.h"
 
 // THUND3R: a 1965 two-knob 35 W 1x15" valve combo (2x 12AX7, 2x 6L6GC, 5U4), whole circuit.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> HI or LO jack -> circuit -> 8 ohm secondary)
 //    -> CAB (original 15" / 2" / 5" PIG / 6 / 8 / 10 / 12 / IR, + LID) -> POWER (off = dry input) -> ROOM
 //    -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
-class ThunderProcessor : public juce::AudioProcessor
+class ThunderProcessor : public zurra::PluginBase
 {
 public:
     ThunderProcessor();
     ~ThunderProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool muted() const override { return tunerFeed.muting.load(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

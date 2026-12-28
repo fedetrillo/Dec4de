@@ -183,7 +183,7 @@ void VrEngine::prepare (double sampleRate, int samplesPerBlock)
     for (auto& d : dcBlock) { d.setLowPass (sampleRate, 8.0); d.reset(); }
 
     for (auto* s : { &sMix, &sLevel, &sWidth, &sClose }) s->reset (sampleRate, 0.03);
-    for (auto* s : { &sDrive, &sChar, &sSize, &sDecay, &sDist, &sHeight, &sSpread, &sEarly }) s->reset (sampleRate, 0.08);
+    for (auto* s : { &sDrive, &sChar, &sSize, &sDecay, &sDist, &sHeight, &sSpread, &sEarly, &sLoDec, &sHiDec, &sDiff, &sModes, &sSpkTone, &sAim, &sTone, &sBias }) s->reset (sampleRate, 0.08);
     snap();
 
     room.prepare (sampleRate);
@@ -204,6 +204,8 @@ void VrEngine::snap()      // the controls jump to where they are
     sChar.setCurrentAndTargetValue (pChar->load()); sSize.setCurrentAndTargetValue (pSize->load()); sDecay.setCurrentAndTargetValue (pDecay->load());
     sDist.setCurrentAndTargetValue (pDist->load()); sHeight.setCurrentAndTargetValue (pHeight->load()); sSpread.setCurrentAndTargetValue (pSpread->load());
     sEarly.setCurrentAndTargetValue (pEarly->load());
+    for (auto [s, p] : { std::pair { &sLoDec, pLoDec }, std::pair { &sHiDec, pHiDec }, std::pair { &sDiff, pDiff }, std::pair { &sModes, pModes },
+                         std::pair { &sSpkTone, pSpkTone }, std::pair { &sAim, pAim }, std::pair { &sTone, pTone }, std::pair { &sBias, pBias } }) s->setCurrentAndTargetValue (p->load());
     preGain = pPreOn->load() > 0.5f ? 1.0f : 0.0f;
     compGain = pCompOn->load() > 0.5f ? 1.0f : 0.0f;
     spkGain = pSpkOn->load() > 0.5f ? 1.0f : 0.0f;
@@ -224,7 +226,6 @@ void VrEngine::runPreamp (float* L, float* R, int numSamples, bool preOn)
 {
     const double inVolts = (pPreIn->load() > 0.5f ? kRadioVolts : kMicVolts)
                          * (pMicOn->load() > 0.5f ? decade::vr::dbToGain (decade::vr::micSpec ((int) pMicType->load()).sensDb) : 1.0);
-    const double bias = pBias->load();
     const int q = best ? 1 : 0;
     if (q != lastQ) { amp[q].reset(); latPad.reset(); lastQ = q; }
     auto& A = amp[q];
@@ -236,6 +237,7 @@ void VrEngine::runPreamp (float* L, float* R, int numSamples, bool preOn)
         const int n = juce::jmin (kChunk, numSamples - start);
         sDrive.skip (juce::jmax (0, n - 1));
         const double drive = sDrive.getNextValue();
+        sBias.skip (juce::jmax (0, n - 1)); const double bias = sBias.getNextValue();
         for (auto& c : A.ch) c.set (drive, bias, inVolts);
         const float p0 = preGain;
         preGain = preOn ? juce::jmin (1.0f, preGain + fadeStep) : juce::jmax (0.0f, preGain - fadeStep);
@@ -271,9 +273,9 @@ void VrEngine::runPreamp (float* L, float* R, int numSamples, bool preOn)
     // TONE and LEVEL belong to the preamp; give back what DRIVE eats on a full signal
     const double dr = pDrive->load() / 10.0;
     const double makeup = juce::Decibels::decibelsToGain (1.5 * dr * dr);
-    for (auto& t : tone) t.set (pTone->load() / 10.0);
     for (int i = 0; i < numSamples; ++i)
     {
+        if (i % kChunk == 0) { sTone.skip (juce::jmin (kChunk, numSamples - i) - 1); const double now = sTone.getNextValue() / 10.0; for (auto& t : tone) t.set (now); }
         const float lv = sLevel.getNextValue();
         if (preGain > 0.0f)
         {
@@ -312,14 +314,13 @@ void VrEngine::process (float* left, float* right, int numSamples, bool bestQual
     sChar.setTargetValue (pChar->load()); sSize.setTargetValue (pSize->load()); sDecay.setTargetValue (pDecay->load());
     sDist.setTargetValue (pDist->load()); sHeight.setTargetValue (pHeight->load()); sSpread.setTargetValue (pSpread->load());
     sEarly.setTargetValue (pEarly->load());
+    for (auto [s, p] : { std::pair { &sLoDec, pLoDec }, std::pair { &sHiDec, pHiDec }, std::pair { &sDiff, pDiff }, std::pair { &sModes, pModes },
+                         std::pair { &sSpkTone, pSpkTone }, std::pair { &sAim, pAim }, std::pair { &sTone, pTone }, std::pair { &sBias, pBias } }) s->setTargetValue (p->load());
 
     const bool spkOn = pSpkOn->load() > 0.5f, micOn = pMicOn->load() > 0.5f, preOn = pPreOn->load() > 0.5f, compOn = pCompOn->load() > 0.5f;
     const bool compInRoom = pCompPos->load() < 0.5f;
     const int micType = micOn ? (int) pMicType->load() : decade::vr::omniFlat;
     {
-        decade::vr::VrSpeaker::Params sp;
-        sp.cab = (int) pCab->load(); sp.pushDb = pPush->load(); sp.tone = pSpkTone->load(); sp.aimDeg = pAim->load(); sp.on = true;
-        speaker.set (sp);
         decade::vr::VrFetComp::Params cp;
         cp.inDb = pCompIn->load(); cp.outDb = pCompOut->load(); cp.ratio = (int) pRatio->load();
         cp.attackUs = pAttack->load(); cp.releaseMs = pRelease->load(); cp.knee = pKnee->load(); cp.grit = pGrit->load();
@@ -351,13 +352,16 @@ void VrEngine::process (float* left, float* right, int numSamples, bool bestQual
     for (int start = 0; start < numSamples; start += kChunk)
     {
         const int n = juce::jmin (kChunk, numSamples - start);
-        for (auto* s : { &sChar, &sSize, &sDecay, &sDist, &sHeight, &sSpread, &sEarly }) s->skip (juce::jmax (0, n - 1));
+        for (auto* s : { &sChar, &sSize, &sDecay, &sDist, &sHeight, &sSpread, &sEarly, &sLoDec, &sHiDec, &sDiff, &sModes, &sSpkTone, &sAim }) s->skip (juce::jmax (0, n - 1));
+        decade::vr::VrSpeaker::Params sp;
+        sp.cab = (int) pCab->load(); sp.pushDb = pPush->load(); sp.tone = sSpkTone.getNextValue(); sp.aimDeg = sAim.getNextValue(); sp.on = true;
+        speaker.set (sp);
         decade::VrRoom::Params rp;
         rp.character = sChar.getNextValue(); rp.size = sSize.getNextValue(); rp.decay = sDecay.getNextValue();
         rp.micDist = sDist.getNextValue(); rp.micHeight = sHeight.getNextValue(); rp.micSpread = sSpread.getNextValue();
         rp.earlyDb = sEarly.getNextValue();
-        rp.loMul = pLoDec->load(); rp.hiMul = pHiDec->load(); rp.diffusion = pDiff->load(); rp.preDelayMs = pPreDly->load();
-        rp.modes = pModes->load(); rp.micType = micType; rp.roomOn = pRoomOn->load() > 0.5f; rp.cab = (int) pCab->load();
+        rp.loMul = sLoDec.getNextValue(); rp.hiMul = sHiDec.getNextValue(); rp.diffusion = sDiff.getNextValue(); rp.preDelayMs = pPreDly->load();
+        rp.modes = sModes.getNextValue(); rp.micType = micType; rp.roomOn = pRoomOn->load() > 0.5f; rp.cab = (int) pCab->load();
         room.set (rp);
         // keep the wet level steady whatever the room, distance and decay (the close mic rides on top)
         wetNormT = 1.4 / std::sqrt (juce::jmax (1e-6, room.wetEnergy()));

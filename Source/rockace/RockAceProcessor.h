@@ -12,21 +12,22 @@
 #include "../dsp/PignosePreamp.h"
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // R0CK 4CE: the Rockman Ace headphone amps (Guitar Ace, Metal Ace) with a model selector.
 // in -> INPUT -> gate -> 2x (treble pre-emphasis -> Sustainor JFET compressor -> CLN path or
 //    SEMI / HVY filters -> diode clipper -> filters -> VOLUME -> LM386)
 //    -> CAB (ORIG = the headphone out as it is, or the P1GNO1SE speakers: 5" pig box, 2", 6-12", IR) + LID -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper); the chorus sits before the CAB
-class RockAceProcessor : public juce::AudioProcessor
+class RockAceProcessor : public zurra::PluginBase
 {
 public:
     RockAceProcessor();
     ~RockAceProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

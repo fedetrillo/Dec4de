@@ -5,19 +5,20 @@
 #include "../dsp/Dynamics.h"
 #include "../dsp/Filters.h"
 #include "../ui/Compare.h"
+#include "../shared/PluginBase.h"
 
 // ZURR4 P3D4LS and the single pedals (PedalConfig says which): slots in series, each one holding any pedal of allPedals().
 // in -> INPUT -> gate -> 2x / 4x (slot 1 -> ... -> slot 5) -> OUTPUT; with every pedal off, the untouched input.
 // The parameters belong to the slots ("s1type", "s1on", "s1k1".."s1k12", "s1a", "s1b"), so a pedal can be on the board twice
 // and moving one just moves its values. Only the pedals that are on cost CPU.
-class PedalProcessor : public juce::AudioProcessor
+class PedalProcessor : public zurra::PluginBase
 {
 public:
     PedalProcessor();
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return config.name; }

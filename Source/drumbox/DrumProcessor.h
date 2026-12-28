@@ -10,17 +10,18 @@
 #include "../ui/Compare.h"
 #include "Fill.h"
 #include "Waves.h"
+#include "../shared/PluginBase.h"
 
-class DrumProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class DrumProcessor : public zurra::PluginBase, private juce::AsyncUpdater
 {
 public:
     static constexpr int kOuts = 8, kVoices = 16;
     DrumProcessor(); ~DrumProcessor() override { cancelPendingUpdate(); }
 
-    void prepareToPlay (double, int) override;
+    void prepareDsp (double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "TR31NT4"; }

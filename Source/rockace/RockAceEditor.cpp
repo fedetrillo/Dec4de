@@ -32,7 +32,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     chorusToggle.setButtonText ("CHORUS");
     stereoToggle.setButtonText ("STEREO");
     chorusToggle.setTooltip ("X100-style chorus: one bucket-brigade line with a slow triangle sweep");
-    stereoToggle.setTooltip ("Stereo: dry on the left, chorus on the right (the Rockman spread). Off: both mixed on both sides");
+    stereoToggle.setTooltip ("Stereo: dry on the left, chorus on the right (the wide headphone sound). Off: both mixed on both sides");
     compToggle.setTooltip ("TJ1: the jumper that connects the compressor's detector. Off = no compression, the first stage stays at full gain (the way some players run it)");
     sustain.slider.setTooltip ("Sustain trim: the internal TP1 trimmer, the compressor's detector gain. Up = it squeezes earlier and harder");
 

@@ -242,7 +242,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TwoVcoProcessor::createLayou
 }
 
 TwoVcoProcessor::TwoVcoProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Guitar", juce::AudioChannelSet::stereo(), false)
+    : PluginBase (BusesProperties().withInput ("Guitar", juce::AudioChannelSet::stereo(), false)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
@@ -314,7 +314,7 @@ bool TwoVcoProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return inOk && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
 }
 
-void TwoVcoProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void TwoVcoProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
     oversampler.reset();
@@ -378,7 +378,7 @@ void TwoVcoProcessor::keyDown (int note, float vel)
 {
     for (auto it = held.begin(); it != held.end(); ++it) if (it->note == note) { held.erase (it); break; }
     const bool wasEmpty = held.empty();
-    held.push_back ({ note, vel });
+    if (held.size() < 32) held.push_back ({ note, vel });
 
     if (arpMode() == 0)
     {
@@ -389,7 +389,7 @@ void TwoVcoProcessor::keyDown (int note, float vel)
     if (latch && wasEmpty && latchArmed) latched.clear();     // a fresh chord replaces the latched one
     latchArmed = false;
     for (auto it = latched.begin(); it != latched.end(); ++it) if (it->note == note) { latched.erase (it); break; }
-    latched.push_back ({ note, vel });
+    if (latched.size() < 32) latched.push_back ({ note, vel });
     if (! arpRunning)
     {
         arpRunning = true; arpIndex = 0; arpDir = 1; seqIndex = 0; stepPos = 0.0; hitIn = -1.0; prevSlide = false;
@@ -436,14 +436,13 @@ void TwoVcoProcessor::arpTick()
     }
     else
     {
-        std::vector<int> notes;
-        if (mode == 5) for (auto& h : latched) notes.push_back (h.note);
+        std::array<int, 32> notes {}; int n = 0;       // as many as `latched` has room for
+        if (mode == 5) { for (auto& h : latched) if (n < (int) notes.size()) notes[(size_t) n++] = h.note; }
         else
         {
-            for (auto& h : latched) notes.push_back (h.note);
-            std::sort (notes.begin(), notes.end());
+            for (auto& h : latched) if (n < (int) notes.size()) notes[(size_t) n++] = h.note;
+            std::sort (notes.begin(), notes.begin() + n);
         }
-        const int n = (int) notes.size();
         const int total = n * octs;
         auto noteAt = [&] (int i) { return notes[(size_t) (i % n)] + 12 * (i / n); };
         if (mode == 2) { arpIndex %= total; note = noteAt (total - 1 - arpIndex); arpIndex = (arpIndex + 1) % total; }
@@ -578,7 +577,7 @@ void TwoVcoProcessor::handleMidi (const juce::MidiMessage& m)
 
 // ------------------------------------------------------------------ audio
 
-void TwoVcoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void TwoVcoProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -888,7 +887,7 @@ juce::File TwoVcoProcessor::patternFolder()
 
 void TwoVcoProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr); state.setProperty ("bank", bankText(), nullptr); state.setProperty ("firstVersion", firstVersion.load(), nullptr); state.setProperty ("order", row.orderText(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

@@ -50,7 +50,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Ps41Processor::createLayout(
 }
 
 Ps41Processor::Ps41Processor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -97,7 +97,7 @@ void Ps41Processor::updatePreamp (int q, int chunkLen)
     pre[q].setParams (c);
 }
 
-void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void Ps41Processor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -132,7 +132,7 @@ void Ps41Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
-void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void Ps41Processor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -249,7 +249,7 @@ void Ps41Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 void Ps41Processor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

@@ -94,7 +94,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EchoMiniProcessor::createLay
 }
 
 EchoMiniProcessor::EchoMiniProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withInput ("Input II", juce::AudioChannelSet::stereo(), false)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
@@ -102,7 +102,7 @@ EchoMiniProcessor::EchoMiniProcessor()
 {
     pIn = P ("input"); pOut = P ("output"); pVol1 = P ("vol1"); pVol2 = P ("vol2"); pTone = P ("tone"); pStrength = P ("strength");
     pDuration = P ("duration"); pEchoTone = P ("echotone"); pTime = P ("time"); pLong = P ("long"); pSync = P ("sync"); pDiv = P ("div");
-    pTape = P ("tape"); pHall = P ("hall"); pPower = P ("power"); pWow = P ("wow"); pWear = P ("wear"); pHiss = P ("hiss");
+    pTape = P ("tape"); pHall = P ("hall"); pPower = powerSwitch = P ("power"); pWow = P ("wow"); pWear = P ("wear"); pHiss = P ("hiss");
     pDry = P ("dry"); pOutput = P ("outmode"); pIn2 = P ("in2"); pLimit = P ("limiton");
     adv.bind (apvts);
 }
@@ -135,7 +135,7 @@ double EchoMiniProcessor::targetMs() const
     return pTime->load() * (pLong->load() > 0.5f ? kLong : 1.0f);
 }
 
-void EchoMiniProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void EchoMiniProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
@@ -173,7 +173,7 @@ void EchoMiniProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (latency + adv.latency());
 }
 
-void EchoMiniProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void EchoMiniProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -303,7 +303,7 @@ void EchoMiniProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 void EchoMiniProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

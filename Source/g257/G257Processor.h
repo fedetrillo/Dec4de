@@ -13,20 +13,21 @@
 #include "../dsp/DynamicEq.h"
 #include "../dsp/AdvLimiter.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // G2S7: the Geloso G257 tube tape recorder played as a guitar amp (Micro jack, "Posizione Audio").
 // in -> INPUT -> gate -> BOOST -> 2x / 4x [ 12AX7 -> VOLUME -> 12AX7 -> (TAPE: record, oxide, wow, hiss, playback) -> EL95 -> transformer ]
 //    -> CAB (original EL712 in its case / 2" / 5" PIG / 6 / 8 / 10 / 12 / IR, LID) -> TAPE ECHO -> ROOM -> LOW/HIGH CUT -> OUTPUT -> limiter
-class G257Processor : public juce::AudioProcessor
+class G257Processor : public zurra::PluginBase
 {
 public:
     G257Processor();
     ~G257Processor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -48,7 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SansProcessor::createLayout(
 }
 
 SansProcessor::SansProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -99,7 +99,7 @@ void SansProcessor::updatePreamp (int q, int chunkLen)
     pre[q].setParams (c);
 }
 
-void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void SansProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -135,7 +135,7 @@ void SansProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples ((int) std::round (oversampler.getLatencyInSamples()) + adv.latency());
 }
 
-void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SansProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -243,7 +243,7 @@ void SansProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 void SansProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }

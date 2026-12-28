@@ -5,21 +5,22 @@
 #include "../dsp/EchoMini.h"
 #include "../dsp/Filters.h"
 #include "../ui/Advanced.h"
+#include "../shared/PluginBase.h"
 
 // 3CH0 M1N1: a small German transistor tape echo of the 70s, whole circuit and a moving tape.
 // in -> INPUT -> 2x (two input amps, TONE, record amp, tape with the sliding head, playback, ECHO TONE, STRENGTH)
 //    -> DRY (through the preamp / clean / off) -> POWER (off = dry input) -> ADVANCED -> OUTPUT
 // INPUT II takes the same signal as INPUT I or the plugin's side-chain.
-class EchoMiniProcessor : public juce::AudioProcessor
+class EchoMiniProcessor : public zurra::PluginBase
 {
 public:
     EchoMiniProcessor();
     ~EchoMiniProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

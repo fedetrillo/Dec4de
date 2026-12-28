@@ -4,18 +4,19 @@
 #include "../dsp/Filters.h"
 #include "../ui/Advanced.h"
 #include "../ui/Compare.h"
+#include "../shared/PluginBase.h"
 
 // ZURR4 3CH0: the German tape echoes in one plugin.
 // in -> INPUT -> 2x (the machine chosen; the others rest and use no CPU) -> DRY -> POWER -> ADVANCED -> OUTPUT
-class EchoSuiteProcessor : public juce::AudioProcessor
+class EchoSuiteProcessor : public zurra::PluginBase
 {
 public:
     EchoSuiteProcessor();
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "ZURR4 3CH0"; }

@@ -109,7 +109,7 @@ AudioProcessorValueTreeState::ParameterLayout SixProcessor::createLayout()
 }
 
 SixProcessor::SixProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "PARAMS", createLayout())
+    : PluginBase (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pA = { P ("awave"), P ("afoot"), P ("awidth"), P ("alevel"), P ("apwm"), P ("alfo"), P ("abend") }; pB = { P ("bwave"), P ("bfoot"), P ("bwidth"), P ("blevel"), P ("bpwm"), P ("blfo"), P ("bbend") };
     pE1 = { P ("attack"), P ("decay"), P ("sustain"), P ("release") }; pE2 = { P ("attack2"), P ("decay2"), P ("sustain2"), P ("release2") };
@@ -137,7 +137,7 @@ void SixProcessor::setCurrentProgram (int i)
 }
 void SixProcessor::getStateInformation (MemoryBlock& mb)
 {
-    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("seq", seqText(), nullptr);
+    auto s = apvts.copyState(); s.setProperty ("stateVersion", zurra::kStateVersion, nullptr); s.setProperty ("program", program, nullptr); s.setProperty ("order", row.orderText(), nullptr); s.setProperty ("seq", seqText(), nullptr);
     if (auto xml = s.createXml()) copyXmlToBinary (*xml, mb);
 }
 void SixProcessor::setStateInformation (const void* data, int size)
@@ -184,7 +184,7 @@ bool SixProcessor::nextKey (int& note, int& vel)
 // ------------------------------------------------------------------ audio
 bool SixProcessor::isBusesLayoutSupported (const BusesLayout& l) const { return l.getMainOutputChannelSet() == AudioChannelSet::stereo() || l.getMainOutputChannelSet() == AudioChannelSet::mono(); }
 
-void SixProcessor::prepareToPlay (double rate, int)
+void SixProcessor::prepareDsp (double rate, int)
 {
     sr = rate;
     os = std::make_unique<dsp::Oversampling<float>> (2, kOrder, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing (kChunk);
@@ -266,7 +266,7 @@ void SixProcessor::readKnobs()
     static constexpr int voices[] { 1, 2, 3, 6, 12 }; want.voices = pVoices->load() > 0.5f ? 12 : 6; want.unison = voices[jlimit (0, 4, (int) pUnison->load())]; want.detune = k (pDetune); want.spread = k (pSpread); want.vintage = k (pVintage);
 }
 
-void SixProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+void SixProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals nd; const int total = buffer.getNumSamples(), outs = getTotalNumOutputChannels();
     keyboard.processNextMidiBuffer (midi, 0, total, true);

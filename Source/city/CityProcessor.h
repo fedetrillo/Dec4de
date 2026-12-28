@@ -10,18 +10,19 @@
 #include "../dsp/Rat.h"
 #include "../ui/TunerKit.h"
 #include "CityParams.h"
+#include "../shared/PluginBase.h"
 
 // C1TY 120: 70s British 120 W valve head (ECC83 x4, ECC81 long-tail pair, 6 x EL34).
-class CityProcessor : public juce::AudioProcessor
+class CityProcessor : public zurra::PluginBase
 {
 public:
     CityProcessor();
     ~CityProcessor() override = default;
 
-    void prepareToPlay (double, int) override;
+    void prepareDsp (double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

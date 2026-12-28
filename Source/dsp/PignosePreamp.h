@@ -59,10 +59,10 @@ public:
         first = true;
         setParams (current);
         c.reset();
-        c.settle (fs, 2.0);
+        c.settle (fs, 2.0); atRest = c.rest();
     }
 
-    void reset() { c.reset(); c.settle (fs, 2.0); }
+    void reset() { c.toRest (atRest); }       // from the audio thread too: it must not allocate
 
     void setParams (const Params& p)
     {
@@ -206,6 +206,7 @@ private:
     static constexpr double kGreen = 150.0;
 
     CircuitStage c;
+    CircuitStage::Rest atRest;
     Version ver = silicon;
     double fs = 0.0;
     int rVolTop = 0, rVolBot = 0, rEsr = 0, railBat = 0, nOut = 0;
@@ -243,12 +244,12 @@ public:
         c.addResistor ("w", "0", 1e6);                                   // the amp's input as load
         nOut = c.node ("w");
         c.finalise (fs);
-        c.reset(); c.settle (fs, 1.0);
+        c.reset(); c.settle (fs, 1.0); atRest = c.rest();
         applied = -1.0;
         setBoostDb (target);
     }
 
-    void reset() { c.reset(); c.settle (fs, 1.0); }
+    void reset() { c.toRest (atRest); }       // from the audio thread too: it must not allocate
 
     void setBoostDb (double db)
     {
@@ -265,6 +266,7 @@ public:
 
 private:
     CircuitStage c;
+    CircuitStage::Rest atRest;
     double fs = 0.0, target = 0.0, applied = -1.0;
     int rTop = 0, rBot = 0, nOut = 0;
 };
@@ -293,14 +295,41 @@ private:
 class PignoseLid
 {
 public:
-    void prepare (double sampleRate) { fs = sampleRate; lid = -1.0; setLid (1.0); reset(); }
-    void reset() { for (auto& b : f) b.reset(); }
+    void prepare (double sampleRate) { fs = sampleRate; setLid (1.0); reset(); }
+    void reset() { for (auto& b : f) b.reset(); fresh = true; }
 
+    // it glides there (about 30 ms); before the first sample it is there already
     void setLid (double l)
     {
         l = std::clamp (l, 0.0, 1.0);
-        if (std::abs (l - lid) < 1.0e-4) return;
-        lid = l;
+        if (std::abs (l - want) >= 1.0e-4) want = l;
+    }
+
+    inline double process (double x)
+    {
+        if (fresh || lid != want || mix != (want < 0.9999 ? 1.0 : 0.0)) step();
+        if (mix <= 0.0) return x;
+        double y = x; for (auto& b : f) y = b.process (y);
+        return mix >= 1.0 ? y : x + mix * (y - x);
+    }
+
+private:
+    void step()
+    {
+        const double to = want < 0.9999 ? 1.0 : 0.0, by = 1.0 / (0.01 * fs);
+        if (fresh) { fresh = false; lid = soft = want; mix = to; tune(); return; }
+        if (mix <= 0.0) { lid = soft = want; tune(); for (auto& b : f) b.reset(); }       // unheard: it can start afresh
+        if (mix != to) mix = to > mix ? std::min (to, mix + by) : std::max (to, mix - by);
+        if (lid != want && ++count >= 8)
+        {   // twice smoothed: it neither starts nor stops with a jerk
+            count = 0; const double k = 1.0 - std::exp (-8.0 / (0.005 * fs)); soft += k * (want - soft); lid += k * (soft - lid);
+            if (std::abs (want - lid) < 1.0e-3 && std::abs (want - soft) < 1.0e-3) lid = soft = want;
+            tune();
+        }
+    }
+    void tune()
+    {
+        const double l = lid;
         const double shut = 1.0 - l;
         f[0].setPeak (fs, 1100.0 - 350.0 * shut, 1.1, 3.0 * shut);    // the box resonance comes forward
         f[1].setHighShelf (fs, 1800.0, -11.0 * shut, 0.8);            // the lid in front of the cone
@@ -308,15 +337,9 @@ public:
         f[3].setLowShelf (fs, 160.0, 2.0 * shut, 0.8);                // a little bass build-up in the closed space
     }
 
-    inline double process (double x)
-    {
-        if (lid >= 0.9999) return x;
-        for (auto& b : f) x = b.process (x);
-        return x;
-    }
-
-private:
-    double fs = 48000.0, lid = -1.0;
+    double fs = 48000.0, want = 1.0, soft = 1.0, lid = 1.0, mix = 0.0;
+    int count = 0;
+    bool fresh = true;
     Biquad f[4];
 };
 

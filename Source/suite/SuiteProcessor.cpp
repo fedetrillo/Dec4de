@@ -1,7 +1,8 @@
 #include "SuiteProcessor.h"
+#include "../shared/CabIr.h"
 #include "SuiteEditor.h"
 #include "../ui/IrLoader.h"
-#include <thread>
+#include "../shared/AllAtOnce.h"
 
 juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout()
 {
@@ -67,7 +68,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SuiteProcessor::createLayout
 }
 
 SuiteProcessor::SuiteProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       config (suiteConfig()),
@@ -76,7 +77,7 @@ SuiteProcessor::SuiteProcessor()
 {
     pAmp = P ("amp");
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pBoost = P ("boost"); pPower = P ("power"); pLid = P ("lid"); pDrive = P ("spkdrive");
+    pBoost = P ("boost"); pPower = powerSwitch = P ("power"); pLid = P ("lid"); pDrive = P ("spkdrive");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -168,7 +169,7 @@ bool SuiteProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void SuiteProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate; transport.sampleRate = sampleRate;
@@ -201,14 +202,12 @@ void SuiteProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sSides.setCurrentAndTargetValue (voices[(size_t) active]->stereo() ? 1.0f : 0.0f);
 
     {   // settling a circuit takes a while, and there will be many: all at once
-        std::vector<std::thread> jobs;
-        for (int a = 0; a < (int) voices.size(); ++a)
+        zurra::allAtOnce ((int) voices.size(), [&] (int a)
         {
             const int o0 = order (a, 0), o1 = order (a, 1);
             const AmpVoice::Spec spec { sampleRate, { rate[o0], rate[o1] }, { latency[o0], latency[o1] }, ampLatency };
-            jobs.emplace_back ([this, a, spec] { voices[(size_t) a]->prepare (spec); });
-        }
-        for (auto& j : jobs) j.join();
+            voices[(size_t) a]->prepare (spec);
+        });
     }
     for (int o = 0; o < kOrders; ++o) { boost[o].prepare (rate[o]); boost[o].setBoostDb (pBoost->load()); }
     boostWasOn = false;
@@ -248,7 +247,7 @@ void SuiteProcessor::loadImpulseResponse (const juce::File& file)
     if (decade::loadCabIR (speakers[0].convolution, file) && decade::loadCabIR (speakers[1].convolution, file)) irLoaded = true;
 }
 
-void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void SuiteProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -466,11 +465,11 @@ void SuiteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
 void SuiteProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     // the preset of each amp by name, so that adding presets later does not shift them
     for (size_t a = 0; a < config.amps.size(); ++a)
         state.setProperty (juce::String (config.amps[a].prefix) + "preset", juce::String (config.amps[a].presets()[(size_t) presetOf[a].load()].name), nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -496,8 +495,7 @@ void SuiteProcessor::setStateInformation (const void* data, int sizeInBytes)
                 const auto& list = config.amps[a].presets();
                 for (size_t i = 0; i < list.size(); ++i) if (name == list[i].name) presetOf[a].store ((int) i);
             }
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

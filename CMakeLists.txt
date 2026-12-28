@@ -4,6 +4,10 @@ project(DecadeOct VERSION 0.4.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
+    add_compile_options(/utf-8 /bigobj)
+endif()
 
 # Build for the machine you're on (Intel Mac -> x86_64). Override with
 # -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" for a universal binary.
@@ -1659,4 +1663,11 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderAmper PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="4MPER")
     target_link_libraries(RenderAmper PRIVATE AmperImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+endif()
+
+# ---------------------------------------------------------------- checks (tests/host): off unless asked for, the installers do not need them
+option(ZURRA_CHECKS "Build PluginCheck and register the plugins with ctest" OFF)
+if(ZURRA_CHECKS)
+    enable_testing()
+    add_subdirectory(tests/host)
 endif()

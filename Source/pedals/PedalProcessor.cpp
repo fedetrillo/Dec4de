@@ -1,6 +1,6 @@
 #include "PedalProcessor.h"
 #include "PedalEditor.h"
-#include <thread>
+#include "../shared/AllAtOnce.h"
 
 using namespace juce;
 
@@ -43,7 +43,7 @@ AudioProcessorValueTreeState::ParameterLayout PedalProcessor::createLayout()
 static int lastingSwitches (int type) { return (int) allPedals()[(size_t) type - 1].look.switches.size(); }      // the ones after them are pads: they act, they are not set
 
 PedalProcessor::PedalProcessor()
-    : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true).withOutput ("Output", AudioChannelSet::stereo(), true)),
+    : PluginBase (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true).withOutput ("Output", AudioChannelSet::stereo(), true)),
       config (pedalConfig()), apvts (*this, nullptr, "PARAMS", createLayout()), slots ((size_t) config.slots)
 {
     auto P = [this] (const String& pid) { return apvts.getRawParameterValue (pid); };
@@ -142,7 +142,7 @@ PedalVoice::Controls PedalProcessor::target (const Slot& s) const
     return c;
 }
 
-void PedalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void PedalProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate; const int maxBlock = jmax (samplesPerBlock, kChunk); int lat[2] {}; double rate[2] {};
     for (int q = 0; q < 2; ++q)
@@ -153,14 +153,12 @@ void PedalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const int total = jmax (lat[0], lat[1]); for (int q = 0; q < 2; ++q) pad[q] = total - lat[q];
 
     // one of each kind finds its rest point; every slot gets a copy
-    const int kinds = (int) allPedals().size(); std::vector<std::unique_ptr<PedalVoice>> proto[2]; std::vector<std::thread> jobs;
-    for (int q = 0; q < 2; ++q)
+    const int kinds = (int) allPedals().size(); std::vector<std::unique_ptr<PedalVoice>> proto[2]; for (auto& p : proto) p.resize ((size_t) kinds);
+    zurra::allAtOnce (2 * kinds, [&] (int job)
     {
-        proto[q].resize ((size_t) kinds);
-        for (int k = 0; k < kinds; ++k) if (config.fixed == 0 || config.fixed == k + 1)
-            jobs.emplace_back ([&, q, k] { const auto& d = allPedals()[(size_t) k]; proto[q][(size_t) k] = d.make(); proto[q][(size_t) k]->prepare (rate[q], d.defaults); });
-    }
-    for (auto& j : jobs) j.join();
+        const int q = job / kinds, k = job % kinds; if (config.fixed != 0 && config.fixed != k + 1) return;
+        const auto& d = allPedals()[(size_t) k]; proto[q][(size_t) k] = d.make(); proto[q][(size_t) k]->prepare (rate[q], d.defaults);
+    });
     for (int s = 0; s < config.slots; ++s)
     {
         auto& sl = slots[(size_t) s];
@@ -196,7 +194,7 @@ void PedalProcessor::runSlot (Slot& s, int index, int q, float* x, int n, double
     for (int i = 0; i < n; ++i) { s.gain = jlimit (0.0f, 1.0f, s.gain + step); x[i] = before[i] + s.gain * (x[i] - before[i]); }
 }
 
-void PedalProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+void PedalProcessor::render (AudioBuffer<float>& buffer, MidiBuffer&)
 {
     ScopedNoDenormals noDenormals;
     const int num = buffer.getNumSamples(), numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
@@ -248,7 +246,7 @@ void PedalProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
 void PedalProcessor::getStateInformation (MemoryBlock& dest)
 {
-    auto state = apvts.copyState(); state.setProperty ("program", program, nullptr); state.setProperty ("programName", getProgramName (program), nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr); state.setProperty ("program", program, nullptr); state.setProperty ("programName", getProgramName (program), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 void PedalProcessor::setStateInformation (const void* data, int size)

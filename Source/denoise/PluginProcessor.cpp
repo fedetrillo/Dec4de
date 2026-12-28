@@ -28,7 +28,7 @@ APVTS::ParameterLayout DenoiseProcessor::createLayout()
 }
 
 DenoiseProcessor::DenoiseProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -40,6 +40,7 @@ DenoiseProcessor::DenoiseProcessor()
     pDelta     = apvts.getRawParameterValue ("delta");
     pLearn     = apvts.getRawParameterValue ("learn");
     pOutput    = apvts.getRawParameterValue ("output");
+    pendingProfile.reserve ((size_t) casa::SpectralDenoiser::kBins); savedProfile.reserve ((size_t) casa::SpectralDenoiser::kBins);
     setLatencySamples (casa::SpectralDenoiser::latency());
 }
 
@@ -51,7 +52,7 @@ bool DenoiseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return layouts.getMainInputChannelSet() == out;
 }
 
-void DenoiseProcessor::prepareToPlay (double sampleRate, int)
+void DenoiseProcessor::prepareDsp (double sampleRate, int)
 {
     numCh = juce::jmax (1, getTotalNumOutputChannels());
     denoiser.prepare (numCh);
@@ -59,7 +60,7 @@ void DenoiseProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (casa::SpectralDenoiser::latency());
 }
 
-void DenoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void DenoiseProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -79,8 +80,7 @@ void DenoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (clearRequested.exchange (false))
     {
         denoiser.clearProfile();
-        const juce::SpinLock::ScopedLockType sl (profileLock);
-        savedProfile.clear();
+        profileToSave = true;
     }
 
     casa::Params p;
@@ -102,9 +102,16 @@ void DenoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // Al terminar de aprender, guardar copia del perfil para la sesión
     if (lastLearning && ! p.learning && denoiser.hasProfile())
-    {
-        const juce::SpinLock::ScopedLockType sl (profileLock);
-        savedProfile = denoiser.getProfile();
+        profileToSave = true;
+    if (profileToSave && ! pendingValid.load())
+    {   // si la interfaz lo está leyendo, en el siguiente bloque: el hilo de audio no espera
+        const juce::SpinLock::ScopedTryLockType tl (profileLock);
+        if (tl.isLocked())
+        {
+            if (denoiser.hasProfile()) savedProfile.assign (denoiser.getProfile().begin(), denoiser.getProfile().end());
+            else savedProfile.clear();
+            profileToSave = false;
+        }
     }
     lastLearning = p.learning;
 
@@ -116,7 +123,7 @@ void DenoiseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
 void DenoiseProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
 
     std::vector<float> prof;

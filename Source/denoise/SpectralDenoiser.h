@@ -101,6 +101,7 @@ public:
         accum.assign (kBins, 0.0);
         frame.resize (kFFT);
         gainTmp.resize (kBins);
+        toneDb.assign (kBins, 0.0f);        // detectTones runs on the audio thread: it must not ask for memory
         for (auto& a : dispInputDb) a.store (-120.0f);
         for (auto& a : dispGain)    a.store (1.0f);
         for (auto& a : dispNoiseDb) a.store (-120.0f);
@@ -285,7 +286,7 @@ private:
 
     void detectTones()
     {
-        std::vector<float> db (kBins);
+        auto& db = toneDb;
         for (int k = 0; k < kBins; ++k)
         {
             db[(size_t) k] = 20.0f * std::log10 (noiseMag[(size_t) k] + 1e-12f);
@@ -321,7 +322,7 @@ private:
     float olaScale = 1.0f;
     std::vector<Chan> chans;
     std::vector<std::complex<float>> frame;
-    std::vector<float> gainTmp;
+    std::vector<float> gainTmp, toneDb;
 
     std::vector<float> noiseMag;
     std::vector<char>  tonal;

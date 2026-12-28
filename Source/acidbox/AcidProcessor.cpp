@@ -100,7 +100,7 @@ AudioProcessorValueTreeState::ParameterLayout AcidProcessor::createLayout()
 }
 
 AcidProcessor::AcidProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "PARAMS", createLayout())
+    : PluginBase (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pWave = P ("wave"); pTune = P ("tune"); pCut = P ("cutoff"); pRes = P ("reso"); pEnv = P ("envmod"); pDec = P ("decay"); pAcc = P ("accent"); pVol = P ("volume");
     pSub = P ("sub"); pSubOct = P ("suboct"); pPush = P ("push"); pScream = P ("scream"); pRange = P ("range"); pFm = P ("fm"); pLfo = P ("lfo"); pLfoRate = P ("lforate"); pUnit = P ("unit"); pAtt = P ("attack"); pTrack = P ("track"); pAccDec = P ("accdecay"); pSlide = P ("slide");
@@ -150,7 +150,7 @@ void AcidProcessor::bankFrom (const String& text)
 }
 void AcidProcessor::getStateInformation (MemoryBlock& mb)
 {
-    auto s = apvts.copyState(); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("order", row.orderText(), nullptr);
+    auto s = apvts.copyState(); s.setProperty ("stateVersion", zurra::kStateVersion, nullptr); s.setProperty ("program", program, nullptr); s.setProperty ("bank", bankText(), nullptr); s.setProperty ("order", row.orderText(), nullptr);
     if (auto xml = s.createXml()) copyXmlToBinary (*xml, mb);
 }
 void AcidProcessor::setStateInformation (const void* data, int size)
@@ -192,7 +192,7 @@ void AcidProcessor::handleAsyncUpdate()
 // ------------------------------------------------------------------ audio
 bool AcidProcessor::isBusesLayoutSupported (const BusesLayout& l) const { return l.getMainOutputChannelSet() == AudioChannelSet::stereo() || l.getMainOutputChannelSet() == AudioChannelSet::mono(); }
 
-void AcidProcessor::prepareToPlay (double rate, int)
+void AcidProcessor::prepareDsp (double rate, int)
 {
     sr = rate; 
     os = std::make_unique<dsp::Oversampling<float>> (1, kOrder, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); os->initProcessing (kChunk);
@@ -268,7 +268,7 @@ void AcidProcessor::drivePart (float* x, int n)
     for (int i = 0; i < n; ++i) { driveGain += jlimit (-step, step, want - driveGain); x[i] += driveGain * (0.75f * (float) own.process (x[i]) - x[i]); }
 }
 
-void AcidProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+void AcidProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals nd; const int total = buffer.getNumSamples(), outs = getTotalNumOutputChannels();
     keyboard.processNextMidiBuffer (midi, 0, total, true);

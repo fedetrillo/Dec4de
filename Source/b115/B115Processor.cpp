@@ -1,4 +1,5 @@
 #include "B115Processor.h"
+#include "../shared/CabIr.h"
 #include "B115Editor.h"
 #include "../ui/IrLoader.h"
 
@@ -47,7 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout B115Processor::createLayout(
 }
 
 B115Processor::B115Processor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
@@ -108,7 +109,7 @@ void B115Processor::updateComp()
     comp.setParams (c);
 }
 
-void B115Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void B115Processor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -155,7 +156,7 @@ void B115Processor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void B115Processor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -293,8 +294,8 @@ void B115Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 void B115Processor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
+    zurra::keepIr (state, irFile);
     state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
@@ -316,8 +317,7 @@ void B115Processor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

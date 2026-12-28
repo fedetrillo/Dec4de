@@ -11,17 +11,18 @@
 #include "dsp/MiniSpeaker.h"
 #include "ui/Advanced.h"
 #include "ui/TunerKit.h"
+#include "shared/PluginBase.h"
 
-class DecadeOctProcessor : public juce::AudioProcessor
+class DecadeOctProcessor : public zurra::PluginBase
 {
 public:
     DecadeOctProcessor();
     ~DecadeOctProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -10,21 +10,22 @@
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> PRE-AMP -> BUZZ -> PUNCH -> CRUNCH -> DRIVE -> speaker filters
 //    -> LOW / HIGH -> LEVEL -> bridged-T + U4b, MIX 50/50 with the dry, BYPASS)
 //    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
-class Ps41Processor : public juce::AudioProcessor
+class Ps41Processor : public zurra::PluginBase
 {
 public:
     Ps41Processor();
     ~Ps41Processor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

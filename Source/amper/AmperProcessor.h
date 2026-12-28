@@ -8,22 +8,24 @@
 #include "../ui/Advanced.h"
 #include "../dsp/Room.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // 4MPER: a 70s transistor office intercom amp + speaker inside an 80s Amper push-button telephone.
 // in -> INPUT -> gate -> 2x (guitar through VOLUME, or MICRO: the earpiece as a mic -> tremolo -> intercom amp: step-up transformer, BC548 + TIP115 class A; DES = tired supply)
 //    -> RLL (hands-free speaker) or TF (handset earpiece); CAB off = LINE (straight from the amp); or an IR
 //    -> ROOM -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
 // CON switches the amp in (off = clean bypass), SILENC switches the tremolo, the keypad recalls presets.
-class AmperProcessor : public juce::AudioProcessor
+class AmperProcessor : public zurra::PluginBase
 {
 public:
     AmperProcessor();
     ~AmperProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool muted() const override { return tunerFeed.muting.load(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

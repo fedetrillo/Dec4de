@@ -10,21 +10,22 @@
 #include "../dsp/Room.h"
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // M4H4FF4Y: a quarter-watt "plexi" valve amp (ECC83 + ECC82, single-ended), whole circuit.
 // in -> INPUT -> gate -> 2x ([BOOST] -> circuit) -> SPEAKER (8 ohm secondary) or LINE OUT (plate, TONE)
 //    -> CAB (original 6.5" pine box / 2" / 5" PIG / 6 / 8 / 10 / 12 / IR, + LID) -> ROOM
 //    -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
-class MahaffayProcessor : public juce::AudioProcessor
+class MahaffayProcessor : public zurra::PluginBase
 {
 public:
     MahaffayProcessor();
     ~MahaffayProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

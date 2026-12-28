@@ -9,19 +9,20 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "B400Params.h"
+#include "../shared/PluginBase.h"
 
 // B4SS 400: the 1970s Peavey Bass 400 head, nothing added.
 // in -> INPUT -> gate -> 4x (CHANNEL 1 and/or CHANNEL 2 circuits -> passive mix -> valve-style sag -> power amp) -> [cab] -> OUTPUT -> limiter
-class B400Processor : public juce::AudioProcessor
+class B400Processor : public zurra::PluginBase
 {
 public:
     B400Processor();
     ~B400Processor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

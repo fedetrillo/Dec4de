@@ -10,21 +10,22 @@
 #include "../dsp/Room.h"
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
+#include "../shared/PluginBase.h"
 
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
 //    -> op-amp clipper -> speaker filters -> HIGH -> LEVEL, eight voicing DIP switches)
 //    -> ROOM -> LOW/HIGH CUT -> OUTPUT -> ADVANCED (EQ, limiter / clipper)
-class SansProcessor : public juce::AudioProcessor
+class SansProcessor : public zurra::PluginBase
 {
 public:
     SansProcessor();
     ~SansProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

@@ -1,4 +1,5 @@
 #include "ThunderProcessor.h"
+#include "../shared/CabIr.h"
 #include "ThunderEditor.h"
 #include "../ui/IrLoader.h"
 
@@ -62,14 +63,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThunderProcessor::createLayo
 }
 
 ThunderProcessor::ThunderProcessor()
-    : AudioProcessor (BusesProperties()
+    : PluginBase (BusesProperties()
                         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
     pBoost = P ("boost"); pVolume = P ("volume"); pTone = P ("tone");
-    pJack = P ("jack"); pVersion = P ("version"); pStandby = P ("standby"); pPower = P ("power"); pLid = P ("lid");
+    pJack = P ("jack"); pVersion = P ("version"); pStandby = P ("standby"); pPower = powerSwitch = P ("power"); pLid = P ("lid");
     pCabOn = P ("cabon"); pCabType = P ("cabmodel");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
     pLimit = P ("limiton"); pHQ = P ("hq");
@@ -99,7 +100,7 @@ bool ThunderProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
 }
 
-void ThunderProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void ThunderProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
 {
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
@@ -169,7 +170,7 @@ void ThunderProcessor::loadImpulseResponse (const juce::File& file)
     irLoaded = true;
 }
 
-void ThunderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ThunderProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -331,9 +332,9 @@ void ThunderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
 void ThunderProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
+    auto state = apvts.copyState(); state.setProperty ("stateVersion", zurra::kStateVersion, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
-    state.setProperty ("irPath", irFile.getFullPathName(), nullptr);
+    zurra::keepIr (state, irFile);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -354,8 +355,7 @@ void ThunderProcessor::setStateInformation (const void* data, int sizeInBytes)
                         rp->setValueNotifyingHost (target);
                 }
             currentProgram = (int) state.getProperty ("program", 0);
-            const juce::String path = state.getProperty ("irPath", "").toString();
-            if (path.isNotEmpty()) loadImpulseResponse (juce::File (path));
+            if (const auto ir = zurra::irFrom (state); ir != juce::File()) loadImpulseResponse (ir);
         }
 }
 

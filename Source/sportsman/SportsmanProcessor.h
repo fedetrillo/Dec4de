@@ -11,21 +11,23 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
 #include "SportsmanParams.h"
+#include "../shared/PluginBase.h"
 
 // SP0RTSM4N: a two-channel 2x 6L6, 2x12" valve amp with tremolo and spring reverb (S6698), whole circuit.
 // in -> INPUT -> gate -> 2x / 4x ([BOOST] -> STANDARD, TREMOLO-REVERB or both channels -> circuit -> 4 ohm secondary)
 //    -> CAB (original 2x12" / 2" / 5" PIG / 6 / 8 / 10 / 12 / IR, + LID) -> POWER (off = dry input) -> ROOM
 //    -> ADVANCED (cuts with slopes, six-band EQ, limiter / clipper, analyser) -> OUTPUT
-class SportsmanProcessor : public juce::AudioProcessor
+class SportsmanProcessor : public zurra::PluginBase
 {
 public:
     SportsmanProcessor();
     ~SportsmanProcessor() override = default;
 
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareDsp (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool muted() const override { return tunerFeed.muting.load(); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
