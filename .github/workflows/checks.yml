@@ -1,5 +1,6 @@
 # Compila los plugins en Linux, Windows y Mac (Apple Silicon) y los prueba desde fuera, como un DAW: muestras no válidas, bypass,
 # latencia, tamaños de bloque y sesiones (tests/host/PluginCheck.cpp), más pluginval en Linux. No publica nada: eso es build-mac.
+# Un push que solo toque tests/host o este fichero lanza esto y no build-mac.
 name: checks
 on:
   push:
