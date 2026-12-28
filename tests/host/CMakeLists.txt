@@ -1,3 +1,4 @@
+# ZURRA_CHECKS=ON: builds PluginCheck and gives ctest one test per plugin
 # PluginCheck opens the plugins like a DAW does and checks them from outside (see PluginCheck.cpp).
 #   cmake -B build -DZURRA_CHECKS=ON && cmake --build build && ctest --test-dir build
 juce_add_console_app(PluginCheck PRODUCT_NAME "PluginCheck")
