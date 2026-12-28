@@ -96,7 +96,7 @@ String PedalProcessor::boardName() const
 }
 void PedalProcessor::choosePedal (int s, int type)
 {
-    if (type > 0 && typeOf (s) > 0 && slots[(size_t) s].on->load() > 0.5f) match.change ([=, this] { putPedal (s, type); });
+    if (type > 0 && typeOf (s) > 0 && slots[(size_t) s].on->load() > 0.5f) match.change ([this, s, type] { putPedal (s, type); });
     else { match.forget(); putPedal (s, type); }      // one more, or one less, on the board: that is meant to be heard
 }
 void PedalProcessor::setSlotPreset (int s, int i)

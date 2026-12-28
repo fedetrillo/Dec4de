@@ -283,7 +283,8 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), peda
     soft ({ gx + (int) DrumGrid::kLeft + 92 * 8 + 122, 24, 108, 25 }, "SAVE MIDI", "Keep this pattern as a MIDI file, in your folder of patterns: BROWSE shows it from then on", [this]
     {
         const int i = proc.chosen(); auto dir = browser.shelf.folder(); if (! dir.isDirectory()) { dir = browser.fallback(); dir.createDirectory(); } chooser = std::make_unique<FileChooser> ("Save the pattern", dir.getChildFile (String ("Pattern ") + (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"), "*.mid");
-        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [safe = SafePointer<DrumWindow> (this), i] (const FileChooser& c) { if (! safe || c.getResult() == File()) return; safe->lcd.say (safe->proc.writeMidi (i, c.getResult().withFileExtension ("mid")) ? "PATTERN SAVED" : "IT COULD NOT BE SAVED THERE"); if (safe->browser.isVisible()) safe->browser.visibilityChanged(); });
+        SafePointer<DrumWindow> me (this);      // out here: Visual Studio takes the lambda for "this" in a capture of the inner one
+        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [safe = me, i] (const FileChooser& c) { if (! safe || c.getResult() == File()) return; safe->lcd.say (safe->proc.writeMidi (i, c.getResult().withFileExtension ("mid")) ? "PATTERN SAVED" : "IT COULD NOT BE SAVED THERE"); if (safe->browser.isVisible()) safe->browser.visibilityChanged(); });
     });
     // ---- the fills, in a row of their own
     {
