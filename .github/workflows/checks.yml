@@ -58,6 +58,7 @@ jobs:
           done
           [ -z "$failed" ] || { echo "::error::did not build:$failed"; exit 1; }
       - name: PluginCheck
+        if: ${{ !cancelled() }}      # the ones that did build are checked all the same
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ctest --test-dir build -C Release --parallel 3 --output-on-failure -R "^($(echo $TARGETS | tr ' ' '|'))$"
       - name: pluginval
         if: runner.os == 'Linux'
