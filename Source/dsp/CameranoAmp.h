@@ -102,7 +102,7 @@ namespace camerano
         // room: volts from the rail to the output, which the current cannot use up
         inline void at (double w, double room, double& i, double& dw, double& dr, double& ib, double& dib) const
         {
-            const double x = std::clamp ((w - lo) * (1.0 / step), 0.0, kN - 0.001); const int k = (int) x; const double f = x - k;
+            const double x = std::min (kN - 0.001, std::max (0.0, (w - lo) * (1.0 / step))); const int k = (int) x; const double f = x - k;
             const double i0 = g[k] + f * (g[k + 1] - g[k]), d0 = (g[k + 1] - g[k]) * (1.0 / step);
             const double b0 = b[k] + f * (b[k + 1] - b[k]), db = (b[k + 1] - b[k]) * (1.0 / step);
             static constexpr double Gs = 1.0 / (Re + 0.2);

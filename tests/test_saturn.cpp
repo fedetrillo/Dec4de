@@ -62,6 +62,13 @@ int main()
         for (auto p : { knobs (3, 1, 1, 1), knobs (3, 0.5) }) { set (b, p); double mx = 0; for (int i = 0; i < (int) fs; ++i) { const double y = b.process (i < 8 ? 1e-3 : 0); if (i > 0.8 * fs) mx = std::max (mx, std::abs (y)); } tail = std::max (tail, mx); }
         printf ("  click at %.0f Hz, last 0.2 s: %.4f V\n", fs, tail); check (tail < 0.05, "self-oscillation");
     }
+    // started with REVERB open: it has to live, and to ring as loud as one whose REVERB was opened later
+    for (double fs : { 22050., 44100., 96000. })
+    {
+        auto on = knobs (1, 0.5); on.ch[0].reverb = 0.5; SaturnAmp x, y; x.setParams (on); x.prepare (fs); y.setParams (knobs (1, 0.5)); y.prepare (fs); y.setParams (on); for (int i = 0; i < (int) fs; ++i) { x.process (0); y.process (0); }
+        double e = 0, d = 0; for (int i = 0; i < (int) fs; ++i) { const double in = i < 200 ? 0.05 * std::sin (i * 0.1) : 0, p = x.process (in), q = y.process (in); if (i > 2000) { e += q * q; d += p * p; } }
+        printf ("  started with REVERB open at %.0f Hz: %+.2f dB from opened later\n", fs, 10 * std::log10 (d / e)); check (std::abs (10 * std::log10 (d / e)) < 1.0, "start with REVERB open");
+    }
     { SaturnAmp hq; hq.prepare (192000); printf ("  96 / 192 kHz:"); for (auto* x : { &a, &hq }) { set (*x, knobs (2, 0.5)); for (int i = 0; i < 200000; ++i) x->process (0); }
       for (double f : { 80., 500., 1200., 3000., 6000., 10000. }) { const double x = sine (a, 96000, f, 1e-3).dB, y = sine (hq, 192000, f, 1e-3).dB; printf ("  %.0f: %.1f/%.1f", f, x, y); check (std::abs (x - y) < 1.0, "sample rate"); } printf ("\n"); }
     double mx = 0; unsigned q = 7; auto p = knobs (3, 1, 1, 1); set (a, p); bool finite = true; a.worst = 0;

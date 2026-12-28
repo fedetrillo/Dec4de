@@ -172,8 +172,26 @@ void compareAll (const File& folder)
     }
 }
 
+// a host may start the plugin again at any rate with the knobs anywhere: auval does it on every Mac build
+void restarts (const Model& m)
+{
+    const String who = plugin.name + (m.text.isNotEmpty() ? " [" + m.text + "]" : String()); say ("try   " + who + ": started again with the knobs anywhere");
+    const auto shortPlay = plucks (0.1); bool good = true;
+    for (unsigned seed = 11; seed < 14; ++seed)
+    {
+        Rig r (m, 512, seed);
+        for (double rate : { 11025.0, 22050.0, 44100.0, 96000.0, 192000.0 })
+        {
+            r.scramble (seed * 100u + (unsigned) (rate / 1000.0)); if (m.index >= 0) if (auto* q = find (*r.p, m.param)) q->setValue (m.value);
+            r.p->releaseResources(); r.p->setRateAndBufferSizeDetails (rate, 512); r.p->prepareToPlay (rate, 512); good = finite (r.run (shortPlay)) && good;
+        }
+    }
+    verdict (good, who + ": started again at five rates with the knobs anywhere");
+}
+
 void check (const Model& m)
 {
+    restarts (m);
     const String who = plugin.name + (m.text.isNotEmpty() ? " [" + m.text + "]" : String()); say ("----  " + who);
     const auto normal = plucks (1.5); const size_t third = (size_t) (0.5 * kRate);
     Wave clean; int latency = 0; { Rig r (m, 256); latency = r.p->getLatencySamples(); clean = r.run (normal); }
@@ -230,6 +248,6 @@ int main (int argc, char** argv)
     if (found.isEmpty()) { say ("FAIL  not a plugin: " + String (argv[1])); return 2; }
     plugin = *found[0]; const int first = mode == "check" ? 3 : 4; if (argc < first) return 2;
     for (int i = first; i < argc; ++i) { const auto s = String::fromUTF8 (argv[i]); fixedParams.set (s.upToFirstOccurrenceOf ("=", false, false), s.fromFirstOccurrenceOf ("=", false, false)); }
-    if (mode == "render") renderAll (here.getChildFile (argv[3])); else if (mode == "compare") compareAll (here.getChildFile (argv[3])); else for (auto& m : modelsOf()) check (m);
+    if (mode == "render") renderAll (here.getChildFile (argv[3])); else if (mode == "compare") compareAll (here.getChildFile (argv[3])); else if (mode == "restarts") { for (auto& m : modelsOf()) restarts (m); } else for (auto& m : modelsOf()) check (m);
     say (String (failures) + " failed"); std::cout.flush(); return failures == 0 ? 0 : 1;
 }

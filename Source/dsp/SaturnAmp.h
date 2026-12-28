@@ -51,9 +51,10 @@ namespace saturn
         // w: the drive as the collector follows it; wBase: as the base takes it, at once
         inline void at (double w, double wBase, double room, double& i, double& dw, double& dr, double& ib, double& dib, double& dsat) const
         {
-            const double x = std::clamp ((w - lo) * (1.0 / step), 0.0, kN - 0.001); const int k = (int) x; const double f = x - k;
+            // in this order a value that is not a number ends at 0, not outside the table
+            const double x = std::min (kN - 0.001, std::max (0.0, (w - lo) * (1.0 / step))); const int k = (int) x; const double f = x - k;
             const double i0 = g[k] + f * (g[k + 1] - g[k]), d0 = (g[k + 1] - g[k]) * (1.0 / step);
-            const double xb = std::clamp ((wBase - lo) * (1.0 / step), 0.0, kN - 0.001); const int kB = (int) xb; const double fb = xb - kB;
+            const double xb = std::min (kN - 0.001, std::max (0.0, (wBase - lo) * (1.0 / step))); const int kB = (int) xb; const double fb = xb - kB;
             const double over = std::max (0.0, wBase - (lo + step * kN)) / Rb;      // the flyback of the primary can ask for more than the table holds
             const double b0 = over + b[kB] + fb * (b[kB + 1] - b[kB]); double db = (b[kB + 1] - b[kB]) * (1.0 / step);
             if (over > 0.0) db = 1.0 / Rb;
@@ -109,7 +110,7 @@ public:
                 for (auto& q : s.q) for (auto& x : q) x *= k;
                 for (auto& q : s.q2) for (auto& x : q) x *= k;
                 h = to; build (0); build (1); buildSecond();
-                for (int i = 0; i < 150; ++i) channels (0.0);
+                longSteps = true; for (int i = 0; i < 150; ++i) channels (0.0); longSteps = false;
                 if (to == 1.0 / fs) break;
             }
             buildPower();
@@ -166,6 +167,7 @@ public:
     double tremoloRate() const { return rate; }
     double cycle() const { return s.phase; }
     int worst = 0;                                       // most Newton steps a sample has needed
+    bool longSteps = false;
     double feedback = 1.0;                               // for the tests
 
 private:
@@ -263,7 +265,8 @@ private:
         }
         // ---- TR3 and TR4: 0.22 uF, 1 uF; TR4 stands at 20 mA and cannot give more than twice that
         const bool wet = cur.reverbPedal && (cur.ch[0].reverb > 0.001 || cur.ch[1].reverb > 0.001);
-        if (wet) tail = (int) (5.0 * fs); else if (tail > 0) --tail;
+        // the reverb stays out of the long steps of prepare(): its simple filters run away with them
+        if (longSteps) tail = 0; else if (wet) tail = (int) (5.0 * fs); else if (tail > 0) --tail;
         double i5 = 1.0e-3;
         muteRv += ((cur.reverbPedal ? 1.0 : 0.0) - muteRv) * std::min (1.0, h * 200.0);
         if (tail > 0)
