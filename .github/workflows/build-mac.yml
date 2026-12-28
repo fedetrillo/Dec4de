@@ -261,7 +261,7 @@ jobs:
               sort v.tmp > VERSIONS.txt; rm v.tmp
             done
             echo "Ultimo build: ${GITHUB_SHA}" > BUILD.txt
-            echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-builds/Zurra-Plugins.pkg" >> BUILD.txt
+            echo "Instalador: https://github.com/${GITHUB_REPOSITORY}/releases/tag/latest-builds" >> BUILD.txt
             git add -A; git diff --cached --quiet || git commit -qm "Binaries for ${GITHUB_SHA} (${GITHUB_REF_NAME})"
           }
           add_ours
@@ -272,13 +272,12 @@ jobs:
             sleep $((RANDOM % 20 + 5))
             if git fetch -q --depth 1 "$url" builds; then git reset -q --hard FETCH_HEAD; add_ours; fi
           done
-          published=$(git rev-parse HEAD)
           for z in *.zip.part-aa; do
             [ -f "$z" ] || continue
             cat "${z%.part-aa}".part-* > "${z%.part-aa}"
           done
-          # Installer with every plugin in 'builds': one component package per plugin and format, wrapped by
-          # productbuild in a distribution whose "Personalizar" screen lists each plugin with its AU and VST3
+          # An installer for each plugin built here: one component package per format, wrapped by
+          # productbuild in a distribution whose "Personalizar" screen lists its AU and VST3
           # boxes (all ticked by default). Everything goes to /Library/Audio/Plug-Ins.
           # A browser-downloaded .pkg is quarantined, but it can be opened once with "Abrir igualmente",
           # and what Installer writes is never quarantined, so the DAWs load the plugins straight away.
@@ -286,9 +285,8 @@ jobs:
           printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > ../pkgwork/scripts/postinstall
           chmod +x ../pkgwork/scripts/postinstall
           version=$(sed -n 's/^project(DecadeOct VERSION \([0-9.]*\)).*/\1/p' ../CMakeLists.txt)
-          choices=""; outline=""
           # one installer per plugin built in this run goes up first, as its own asset of the "latest-builds"
-          # release (releases/download/latest-builds/<NAME>.pkg), before the big one with every plugin
+          # release (releases/download/latest-builds/<NAME>.pkg), one by one
           gh release view latest-builds >/dev/null 2>&1 || gh release create latest-builds --target builds --title "Zurra Plugins (último build)" \
               --notes "Instaladores del último build. Se sustituyen en cada compilación." --prerelease
           assets=$(gh release view latest-builds --json assets --jq '.assets[].name' || true)
@@ -298,7 +296,8 @@ jobs:
           done
           mkdir -p ../single
           for z in *-VST3.zip; do
-            base="${z%-VST3.zip}"; id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
+            base="${z%-VST3.zip}"; [ -f "../zips/$base-VST3.zip" ] || continue      # only what this run has built
+            id=$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z')
             sub=""; own=""
             for fmt in AU VST3; do
               [ -f "$base-$fmt.zip" ] || continue
@@ -316,9 +315,6 @@ jobs:
               pkgbuild --root "$root" --component-plist "../pkgwork/$id-$fmt.plist" $scripts \
                        --identifier "com.casero.zurra.$cid" --version "${version:-0.0.0}" \
                        --install-location / "../pkgwork/pkgs/$id-$fmt.pkg"
-              choices="$choices<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
-          <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
-          "
               own="$own<choice id=\"$cid\" title=\"$fmt\" description=\"$title ($fmt) en /Library/Audio/Plug-Ins/$dir\"><pkg-ref id=\"com.casero.zurra.$cid\"/></choice>
           <pkg-ref id=\"com.casero.zurra.$cid\">$id-$fmt.pkg</pkg-ref>
           "
@@ -340,33 +336,7 @@ jobs:
                          || { sleep 20; gh release upload latest-builds "single/$base.pkg" --clobber; }; })
               echo "Subido single/$base.pkg"
             fi
-            choices="$choices<choice id=\"$id\" title=\"$title\"/>
-          "
-            outline="$outline<line choice=\"$id\">$sub</line>"
           done
-          cat > ../pkgwork/dist.xml <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <installer-gui-script minSpecVersion="2">
-          <title>Zurra Plugins</title>
-          <options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/>
-          <domains enable_localSystem="true"/>
-          <choices-outline>$outline</choices-outline>
-          $choices
-          </installer-gui-script>
-          XML
-          cat ../pkgwork/dist.xml
-          productbuild --distribution ../pkgwork/dist.xml --package-path ../pkgwork/pkgs Zurra-Plugins.pkg
-          pkgutil --expand Zurra-Plugins.pkg ../pkgwork/check && ls ../pkgwork/check
-          # The installer with every plugin is past GitHub's 100 MB file limit for git, so it is published
-          # as an asset of the "latest-builds" release (fixed link: releases/download/latest-builds/Zurra-Plugins.pkg)
-          # and kept out of the branch, which holds the zips.
-          mv Zurra-Plugins.pkg ../Zurra-Plugins.pkg
-          git rm -q --cached --ignore-unmatch Zurra-Plugins.pkg
-          cd ..
-          # the installer with every plugin only goes up if no later run has published since ours:
-          # that later run's installer has our zips too, and it will upload it itself
-          if [ "$(git ls-remote "$url" refs/heads/builds | cut -f1)" != "$published" ]; then
-            echo "Otra compilación publicó después: su Zurra-Plugins.pkg ya lleva estos plugins"; exit 0
-          fi
-          gh release upload latest-builds Zurra-Plugins.pkg --clobber || { sleep 20; gh release upload latest-builds Zurra-Plugins.pkg --clobber; }
-          gh release edit latest-builds --notes "Instaladores del build ${GITHUB_SHA}: Zurra-Plugins.pkg con todos, y uno por plugin compilado en ese build. Se sustituyen en cada compilación."
+          # there is no installer with every plugin any more (Fede, 2026-12-28): the one that was left goes away
+          if echo "$assets" | grep -qxF Zurra-Plugins.pkg; then gh release delete-asset latest-builds Zurra-Plugins.pkg --yes || true; fi
+          gh release edit latest-builds --notes "Un instalador por plugin; los del último build son de ${GITHUB_SHA}. Se sustituyen en cada compilación."
