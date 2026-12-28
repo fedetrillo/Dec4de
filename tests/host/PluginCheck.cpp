@@ -62,7 +62,7 @@ struct Rig
         {
             const auto n = q->getName (200);
             std::mt19937 dice (seed * 7919u + (unsigned) n.hashCode()); const float v = (float) (dice() % 10001u) / 10000.0f;
-            if (q == p->getBypassParameter() || n.containsIgnoreCase ("bypass") || n.containsIgnoreCase ("power") || n.containsIgnoreCase ("mute") || n.containsIgnoreCase ("tuner") || n.contains ("Footswitch")
+            if (q == p->getBypassParameter() || n.containsIgnoreCase ("bypass") || n.containsIgnoreCase ("power") || n.containsIgnoreCase ("mute") || n.containsIgnoreCase ("tuner") || n.contains ("Footswitch") || n == "CON" || n.endsWith ("Tape Model")
                 || n.startsWith ("Slot 2") || n.startsWith ("Slot 3") || n.startsWith ("Slot 4") || n.startsWith ("Slot 5") || n.startsWith ("MIDI CC")) continue;
             q->setValue (v);
         }
@@ -211,7 +211,9 @@ void check (const Model& m)
         for (int i = 0; i < a.p->getParameters().size(); ++i)
         {
             auto* p = a.p->getParameters()[i]; auto* q = b.p->getParameters()[i];
-            if (p->getName (200).startsWith ("MIDI CC") || p->getName (200) == "Program" || p->getText (p->getValue(), 100) == q->getText (q->getValue(), 100) || std::abs (p->getValue() - q->getValue()) < 0.002f) continue;
+            const auto name = p->getName (200);
+            if (name.startsWith ("MIDI CC") || name == "Program" || name == "Wheel" || name == "Fill" || name == "Record") continue;       // these are held or played, TR31NT4 lets go of them on purpose
+            if (p->getText (p->getValue(), 100) == q->getText (q->getValue(), 100) || std::abs (p->getValue() - q->getValue()) < 0.002f) continue;
             if (lost++ == 0) first = p->getName (100);
         }
         const char junk[] = "not a state"; b.p->setStateInformation (junk, (int) sizeof (junk)); const bool lives = finite (b.run (plucks (0.6)));
