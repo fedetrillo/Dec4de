@@ -48,7 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout G257Processor::createLayout(
     unit ("roomsize", "Room Size", 0.5f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
-    onoff ("hq", "HQ", false);
+    onoff ("hq", "HQ", true);
     {
         NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,

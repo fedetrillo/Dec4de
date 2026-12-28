@@ -11,6 +11,7 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // TUB3 II: a three-channel desktop valve preamp.
 // in -> INPUT -> gate -> 2x (CLEAN / CRUNCH / LEAD op-amp channel -> 12AX7 x2 on 280 V -> TMB tone stack
@@ -64,7 +65,6 @@ public:
     enum Cab { cabSim = 0, cabMini, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     void updatePreamps (int q, int chunkLen);
@@ -90,8 +90,7 @@ private:
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

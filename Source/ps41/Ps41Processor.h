@@ -11,6 +11,7 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // PS4-1: two-rack-unit all-op-amp programmable preamp with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> PRE-AMP -> BUZZ -> PUNCH -> CRUNCH -> DRIVE -> speaker filters
@@ -59,7 +60,6 @@ public:
     static constexpr int kNumKnobs = ps41kit::kNumKnobs;
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     void updatePreamp (int q, int chunkLen);
@@ -71,8 +71,7 @@ private:
     decade::Room room;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

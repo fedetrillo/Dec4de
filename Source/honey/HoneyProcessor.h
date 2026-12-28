@@ -10,6 +10,7 @@
 #include "../dsp/PignosePreamp.h"   // PignoseSpeaker: the 5" cab
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // HON3Y: a 9 V battery practice amp.
 // in -> INPUT -> gate -> 2x (TL072 OVERDRIVE -> diodes + TONE -> VOLUME -> TL072 -> TDA7052 on the battery)
@@ -62,7 +63,6 @@ public:
     enum Cab { cabMini = 0, cabPig, cab6, cab8, cab10, cab12, cabIR };
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     decade::HoneyPreamp preamps[2];
@@ -79,8 +79,7 @@ private:
     juce::File irFile;
     bool irLoaded = false;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

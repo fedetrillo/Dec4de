@@ -26,7 +26,7 @@ RockAceEditor::RockAceEditor (RockAceProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
+    hqToggle.setTooltip ("At 44.1 / 48 kHz the circuit always runs 4x oversampled, so HQ only changes anything at 88.2 kHz and up (2x instead of 1x). Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     compToggle.setButtonText ("TJ1");
     chorusToggle.setButtonText ("CHORUS");

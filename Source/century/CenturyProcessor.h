@@ -12,6 +12,7 @@
 #include "../ui/TunerKit.h"
 #include "CenturyParams.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // C3NTURY: extended-range bass preamp (after the 1980s Century faceplate).
 // in -> INPUT -> gate -> COMP -> [octaves pre] -> 4x ([fuzz series] -> PRE + SATURATION circuit -> EQ -> POST -> POWER AMP [+ fuzz parallel])
@@ -64,7 +65,6 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     // circuits at the plain rate [0] (ECO) and oversampled [1] (HQ / offline render)
@@ -79,8 +79,7 @@ private:
     decade::BassCabVoicing cab;
     decade::OnePole dcBlock;
     decade::EnvelopeFollower envClean, envAmp;
-    juce::dsp::Oversampling<float> oversampler { 2, kOversampleOrder,   // ch0 amp, ch1 parallel fuzz
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 2 };   // ch0 amp, ch1 parallel fuzz
     juce::dsp::Convolution convolution;
     juce::File irFile;
     bool irLoaded = false;

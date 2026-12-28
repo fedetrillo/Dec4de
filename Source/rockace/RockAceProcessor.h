@@ -13,6 +13,7 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // R0CK 4CE: the Rockman Ace headphone amps (Guitar Ace, Metal Ace) with a model selector.
 // in -> INPUT -> gate -> 2x (treble pre-emphasis -> Sustainor JFET compressor -> CLN path or
@@ -65,7 +66,6 @@ public:
     juce::String getIrName() const { return irFile.getFileNameWithoutExtension(); }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     void updatePreamp (int q);
@@ -88,8 +88,7 @@ private:
     juce::HeapBlock<float> irBuf, rBuf, inTap;
     juce::File irFile;
     bool irLoaded = false;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

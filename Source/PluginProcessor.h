@@ -12,6 +12,7 @@
 #include "ui/Advanced.h"
 #include "ui/TunerKit.h"
 #include "shared/PluginBase.h"
+#include "shared/Oversampler.h"
 
 class DecadeOctProcessor : public zurra::PluginBase
 {
@@ -65,7 +66,6 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;          // parameter update granularity
 
     // circuits at the plain sample rate [0] (ECO) and oversampled [1] (HQ / offline render)
@@ -87,8 +87,7 @@ private:
     std::atomic<float> autoResultDb { 0.0f };
     std::atomic<bool> autoReady { false };
     decade::EnvelopeFollower envClean, envAmp;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
     juce::dsp::Convolution convolution;
     juce::File irFile;
     bool irLoaded = false;

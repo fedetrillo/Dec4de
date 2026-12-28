@@ -48,7 +48,8 @@ public:
         diDelay.prepare ({ s.sampleRate, kMaxChunk, 1 }); diDelay.setDelay ((float) s.total);
         fuzzDelay.prepare ({ s.sampleRate, kMaxChunk, 1 });
         for (auto* d : { &octDelay, &cleanDelay }) { d->prepare ({ s.sampleRate, kMaxChunk, 1 }); d->setDelay ((float) late); }
-        fuzzDown.reset(); fuzzDown.initProcessing (kMaxChunk);
+        for (int q = 0; q < 2; ++q) ups[q] = juce::roundToInt (std::log2 (s.circuitRate[q] / s.sampleRate));
+        for (auto& f : fuzzDown) { f.reset(); f.initProcessing (kMaxChunk); }
         matchGain = 0.0;
     }
     void reset (int q) override
@@ -56,7 +57,7 @@ public:
         snap();
         amp[q] = rest[q];
         comp.reset(); xover.reset(); octaver.reset(); envClean.reset(); envAmp.reset(); dcBlock.reset();
-        diDelay.reset(); octDelay.reset(); cleanDelay.reset(); fuzzDelay.reset(); fuzzDown.reset();
+        diDelay.reset(); octDelay.reset(); cleanDelay.reset(); fuzzDelay.reset(); for (auto& f : fuzzDown) f.reset();
         matchGain = 0.0;
     }
     void beginBlock (const Transport&) override
@@ -107,10 +108,10 @@ public:
             return powerAmpOn ? decade::solidStatePowerAmp (v, kPowerAmpClip) : v;
         };
         const bool fuzzActive = fuzzWet > 1.0e-4;
-        const int base = n >> q;
+        const int up = ups[q], base = n >> up;
         juce::dsp::AudioBlock<float> block (&fuzzOut, 1, (size_t) base);
-        if (q == 1) std::fill (fuzzOut, fuzzOut + base, 0.0f);
-        float* fz = q == 1 ? fuzzDown.processSamplesUp (block).getChannelPointer (0) : fuzzOut;
+        if (up > 0) std::fill (fuzzOut, fuzzOut + base, 0.0f);
+        float* fz = up > 0 ? fuzzDown[up - 1].processSamplesUp (block).getChannelPointer (0) : fuzzOut;
         for (int i = 0; i < n; ++i)
         {
             const double v = in[i] * kVoltsPerFS_in;
@@ -120,7 +121,7 @@ public:
             if (parallel) { out[i] = (float) ((1.0 - fuzzWet) * head (v)); fz[i] = (float) (fuzzWet * kFuzzParallel * f); }
             else out[i] = (float) head ((1.0 - fuzzWet) * v + fuzzWet * kFuzzSeries * f);
         }
-        if (q == 1) fuzzDown.processSamplesDown (block);
+        if (up > 0) fuzzDown[up - 1].processSamplesDown (block);
         fuzzDelay.setDelay (fuzzPad[q]);
         for (int i = 0; i < base; ++i) { fuzzDelay.pushSample (0, fuzzOut[i]); fuzzOut[i] = fuzzDelay.popSample (0); }
     }
@@ -173,7 +174,9 @@ private:
     decade::EnvelopeFollower envClean, envAmp;
     decade::OnePole dcBlock;
     Delay diDelay { 256 }, octDelay { 256 }, cleanDelay { 256 }, fuzzDelay { 256 };
-    juce::dsp::Oversampling<float> fuzzDown { 1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };      // brings the parallel fuzz back to the base rate
+    juce::dsp::Oversampling<float> fuzzDown[2] { { 1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true },
+                                                 { 1, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true } };      // from 2x and from 4x: brings the parallel fuzz back to the base rate
+    int ups[2] {};      // [quality]: how many times over the base rate the circuit runs, as a power of two
     float fuzzPad[2] {}, di[kMaxChunk] {}, cleanBuf[kMaxChunk] {}, postOct[kMaxChunk] {}, fuzzData[kMaxChunk] {};
     float* const fuzzOut = fuzzData;
     double scale = 1.0, post = 1.0, fuzzWet = 0.0, matchGain = 0.0;

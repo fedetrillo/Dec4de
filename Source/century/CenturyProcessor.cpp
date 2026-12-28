@@ -30,7 +30,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CenturyProcessor::createLayo
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
     onoff ("poweramp", "Power Amp", true);
-    onoff ("hq", "HQ", false);
+    onoff ("hq", "HQ", true);
     {   // final LOW CUT / HIGH CUT (12 dB/oct), OFF at the extremes
         juce::NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
         p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
@@ -98,8 +98,7 @@ void CenturyProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
     tunerFeed.prepare (sampleRate);
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
 
-    oversampler.reset();
-    oversampler.initProcessing ((size_t) kChunk);
+    oversampler.prepare (sampleRate, (size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
     preamps[0].prepare (sampleRate);

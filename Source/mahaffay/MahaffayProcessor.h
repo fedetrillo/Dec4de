@@ -11,6 +11,7 @@
 #include "../dsp/MiniSpeaker.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // M4H4FF4Y: a quarter-watt "plexi" valve amp (ECC83 + ECC82, single-ended), whole circuit.
 // in -> INPUT -> gate -> 2x ([BOOST] -> circuit) -> SPEAKER (8 ohm secondary) or LINE OUT (plate, TONE)
@@ -61,7 +62,6 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     decade::MahaffayAmp amp[2];          // [quality]
@@ -83,8 +83,7 @@ private:
     decade::Room room;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

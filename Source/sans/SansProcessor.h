@@ -11,6 +11,7 @@
 #include "../ui/Advanced.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // S4NS CL4SSIC: an all-op-amp "amp in a box" with its own speaker emulation.
 // in -> INPUT -> gate -> 2x (buffer -> LEAD / NORM / BASS -> PRESENCE DRIVE stage -> AMP DRIVE
@@ -57,7 +58,6 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     void updatePreamp (int q, int chunkLen);
@@ -69,8 +69,7 @@ private:
     decade::Room room;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

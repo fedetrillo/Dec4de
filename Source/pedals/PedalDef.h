@@ -57,6 +57,10 @@ struct PedalDef
     PedalVoice::Controls defaults;
     std::unique_ptr<PedalVoice> (*make)();
     PedalLook look;
+
+    // clips hard enough to need 4x while playing too; the rest of the board stays at 2x
+    bool hard() const { return kind == PedalKind::fuzz || kind == PedalKind::drive || clips; }
+    bool clips = false;       // an octave or a wah with a fuzz inside
 };
 const std::vector<PedalDef>& allPedals();                                // slot type 1 is allPedals()[0]; 0 is an empty slot
 enum PedalId { pedalNone = 0, pedalRiffsHug, pedalGold51, pedalOctaFuzz, pedalToneBender, pedalRat, pedalScreamer, pedalFuzzFace, pedalRockStack, pedalTrench, pedalOrbit, pedalWaveCutter, pedalWasp, pedalSynth, pedalTesla, pedalOilCan, pedalSprings, pedalOpto, pedalThreeVolt, pedalSlapBack, pedalBuzzTone, pedalBopWah, pedalDiver, pedalBigFoot, pedalPikPercussion, pedalThrob, pedalClanger, pedalBingo, pedalTrombone, pedalNoPick, pedalSuitcase, pedalSolidSurf, pedalMohawk, pedalChainSaw, pedalChauffeur, pedalMosto, pedalZip, pedalFly, pedalBarefoot, pedalTornado, pedalBlackSheep, pedalTriPhase, pedalFrenchToast, pedalMistress, pedalBonfire, pedalQuack, pedalDoubleBeat, pedalTide, pedalTwins, pedalChampion, pedalSermon };

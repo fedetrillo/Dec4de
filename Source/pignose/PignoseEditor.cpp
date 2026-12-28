@@ -25,7 +25,7 @@ PignoseEditor::PignoseEditor (PignoseProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. At 44.1 / 48 kHz the circuit is always oversampled (the silicon output stage needs it), so HQ only changes anything at 88.2 kHz and up.");
+    hqToggle.setTooltip ("At 44.1 / 48 kHz the circuit always runs 4x oversampled, so HQ only changes anything at 88.2 kHz and up (2x instead of 1x). Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     fzToggle.setButtonText ("FUZZ");
     fzToggle.setTooltip ("The DIC4DE fuzz (four-transistor muff circuit) as a pedal in front of the amp, before BOOST");

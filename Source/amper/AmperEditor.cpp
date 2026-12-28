@@ -27,7 +27,7 @@ AmperEditor::AmperEditor (AmperProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality while playing. At 44.1 / 48 kHz the amp always runs 2x oversampled, so HQ only changes anything at 88.2 kHz and up. Exports always render in HQ.");
+    hqToggle.setTooltip ("At 44.1 / 48 kHz the circuit always runs 4x oversampled, so HQ only changes anything at 88.2 kHz and up (2x instead of 1x). Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     micToggle.setButtonText ("MICRO");
     micToggle.setTooltip ("MICRO: el auricular del telefono usado como microfono delante del intercomunicador, en vez de la guitarra directa. Sirve tambien para voces");

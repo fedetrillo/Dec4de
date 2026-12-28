@@ -2,6 +2,7 @@
 // GAIN into it (push for loudness), CEILING, RELEASE (or AUTO: fast on transients, slow on
 // sustained material), and an optional SOFT CLIP stage ahead of it that rounds the peaks off
 // so the limiter has less to do. Stereo-linked, fixed 1.5 ms look-ahead (latency never moves).
+// The gain comes down along those 1.5 ms and is there when the peak is: it used to drop all at once, which clicks.
 #pragma once
 #include <vector>
 #include <cmath>
@@ -22,6 +23,7 @@ public:
         bufL.assign ((size_t) look + 1, 0.0f);
         bufR.assign ((size_t) look + 1, 0.0f);
         peaks.assign ((size_t) look + 1, 0.0f);
+        ramp.assign ((size_t) look, 1.0f);
         set (par);
         reset();
     }
@@ -29,7 +31,7 @@ public:
     {
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
-        std::fill (peaks.begin(), peaks.end(), 0.0f);
+        std::fill (peaks.begin(), peaks.end(), 0.0f); std::fill (ramp.begin(), ramp.end(), 1.0f); rampSum = look; rampAt = 0; highest = 0.0f;
         pos = 0; gain = 1.0f; fresh = true; reduction = 0.0f; inHold = outHold = 0.0f; slowEnv = 1.0f; xPrev[0] = xPrev[1] = 0.0; fPrev[0] = fPrev[1] = 0.0;
     }
     int latency() const { return look; }
@@ -58,7 +60,8 @@ public:
             bufL[(size_t) pos] = l * pre; bufR[(size_t) pos] = r * pre; peaks[(size_t) pos] = 0.0f;
             const int rd = (pos + 1) % (look + 1);
             if (gain != 1.0f) { gain += glide * (1.0f - gain); if (gain > 0.9999f) gain = 1.0f; }
-            l = bufL[(size_t) rd] * gain; r = bufR[(size_t) rd] * gain;
+            const float g = eased (gain); highest = 0.0f;
+            l = bufL[(size_t) rd] * g; r = bufR[(size_t) rd] * g;
             pos = rd; reduction = 0.0f;
             return;
         }
@@ -76,7 +79,7 @@ public:
             // meter: held peaks in against held peaks out (sample by sample, the zero crossings read as huge cuts)
             inHold = std::max (inPk, inHold * 0.9995f); outHold = std::max (outPk, outHold * 0.9995f);
             reduction = inHold > outHold && inHold > 1e-6f ? 1.0f - outHold / inHold : 0.0f;
-            gain = 1.0f;
+            gain = 1.0f; eased (1.0f); highest = 0.0f;
             pos = rd;
             return;
         }
@@ -92,11 +95,12 @@ public:
             l = sc (l); r = sc (r);
         }
         const float pk = std::max (std::abs (l), std::abs (r));
+        const float leaving = peaks[(size_t) pos];
         bufL[(size_t) pos] = l; bufR[(size_t) pos] = r; peaks[(size_t) pos] = pk;
         const int rd = (pos + 1) % (look + 1);
-        float wmax = 0.0f;
-        for (float p : peaks) wmax = std::max (wmax, p);
-        const float target = wmax > ceiling ? ceiling / wmax : 1.0f;
+        if (pk >= highest) highest = pk;
+        else if (leaving >= highest) highest = *std::max_element (peaks.begin(), peaks.end());
+        const float target = highest > ceiling ? ceiling / highest : 1.0f;
         if (target < gain) gain = target;
         else if (par.autoRelease)
         {   // fast release on short peaks, slow when the limiter has been working for a while
@@ -105,14 +109,23 @@ public:
             gain = target + rr * (gain - target);
         }
         else gain = target + rel * (gain - target);
-        l = std::clamp (bufL[(size_t) rd] * gain, -ceiling, ceiling);
-        r = std::clamp (bufR[(size_t) rd] * gain, -ceiling, ceiling);
-        reduction = 1.0f - gain;
+        const float g = eased (gain);
+        l = std::clamp (bufL[(size_t) rd] * g, -ceiling, ceiling);
+        r = std::clamp (bufR[(size_t) rd] * g, -ceiling, ceiling);
+        reduction = 1.0f - g;
         pos = rd;
     }
     float gainReduction() const { return reduction; }
 
 private:
+    // the mean of the last 1.5 ms of gain: a drop becomes a straight way down, over before its peak comes out
+    inline float eased (float g)
+    {
+        rampSum += (double) g - ramp[(size_t) rampAt]; ramp[(size_t) rampAt] = g;
+        if (++rampAt >= look) { rampAt = 0; double s = 0.0; for (float x : ramp) s += x; rampSum = s; }       // rounding never piles up
+        return (float) (rampSum / look);
+    }
+
     // soft-knee clip, normalised to a ceiling of 1: SOFTNESS 0 = hard clip, 1 = tanh. First-order
     // antiderivative anti-aliasing (ADAA) keeps the clipped edges from folding back as noise.
     static inline double fHard (double x) { return std::clamp (x, -1.0, 1.0); }
@@ -139,7 +152,10 @@ private:
     int look = 72, pos = 0;
     bool fresh = true;
     float pre = 1.0f, preTo = 1.0f, ceiling = 0.966f, ceilingTo = 0.966f, glide = 0.004f, rel = 0.999f, relFast = 0.99f, relSlow = 0.9999f, relMid = 0.9998f, gain = 1.0f, reduction = 0.0f, slowEnv = 1.0f, inHold = 0.0f, outHold = 0.0f;
-    std::vector<float> bufL, bufR, peaks;
+    std::vector<float> bufL, bufR, peaks, ramp;
+    double rampSum = 72.0;
+    int rampAt = 0;
+    float highest = 0.0f;
 };
 
 } // namespace decade

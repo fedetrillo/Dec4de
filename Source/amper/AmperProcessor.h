@@ -9,6 +9,7 @@
 #include "../dsp/Room.h"
 #include "../ui/TunerKit.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // 4MPER: a 70s transistor office intercom amp + speaker inside an 80s Amper push-button telephone.
 // in -> INPUT -> gate -> 2x (guitar through VOLUME, or MICRO: the earpiece as a mic -> tremolo -> intercom amp: step-up transformer, BC548 + TIP115 class A; DES = tired supply)
@@ -61,7 +62,6 @@ public:
     bool takeAutoResult (float& db) { if (! autoReady.exchange (false)) return false; db = autoResultDb.load(); return true; }
 
 private:
-    static constexpr int kOversampleOrder = 1; // 2x
     static constexpr int kChunk = 32;
 
     decade::AmperIntercom amp[2];
@@ -79,8 +79,7 @@ private:
     decade::Room room;
     decade::OnePole dcBlock;
     int roomTail = 0;
-    juce::dsp::Oversampling<float> oversampler { 1, kOversampleOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
 
     std::atomic<float> autoPeak { 0.0f };
     std::atomic<int> autoSamplesLeft { 0 };

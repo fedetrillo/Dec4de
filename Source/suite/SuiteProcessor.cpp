@@ -301,7 +301,7 @@ void SuiteProcessor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         }
     }
 
-    // below 80 kHz the circuits run 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up, or if its plugin does so)
+    // below 80 kHz the circuits run 2x oversampled, 4x in HQ and in exports (1x / 2x from 88.2 kHz up, or if its plugin does so); high gain amps always run at the HQ rate
     const int q = (isNonRealtime() || pHQ->load() > 0.5f) ? 1 : 0;
     int o = order (active, q);
     if (q != lastQ) { if (lastQ >= 0) { voices[(size_t) active]->reset (q); boost[o].reset(); oversampler[o]->reset(); } lastQ = q; wetDelay.setDelay ((float) pad[o]); }

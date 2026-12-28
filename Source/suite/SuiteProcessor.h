@@ -88,7 +88,12 @@ private:
 
     // everything oversampled is kept ready at each order (1x, 2x, 4x); order() is the one an amp runs at
     static constexpr int kOrders = 3;
-    int order (int amp, int quality) const { return quality + (config.amps[(size_t) amp].plainRate || sr >= 80000.0 ? 0 : 1); }
+    int order (int amp, int quality) const
+    {
+        const auto& def = config.amps[(size_t) amp];
+        if ((def.tags & tagHighGain) != 0) return sr >= 80000.0 ? 1 : 2;      // hard clipping: always at its best
+        return quality + (def.plainRate || sr >= 80000.0 ? 0 : 1);
+    }
     decade::PignoseBoost boost[kOrders];
     bool boostWasOn = false;
     int lastQ = -1, pad[kOrders] {};

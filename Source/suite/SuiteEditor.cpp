@@ -65,7 +65,7 @@ SuiteView::SuiteView (SuiteProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality while playing. The circuit runs 4x oversampled instead of 2x, for about twice the CPU. Exports always render in HQ.");
+    hqToggle.setTooltip ("High quality while playing. The circuit runs 4x oversampled instead of 2x, for about twice the CPU. High gain amps always do. Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("Speaker simulation after the amp. Off = the raw speaker output straight to the DAW, for your own cab or IR");

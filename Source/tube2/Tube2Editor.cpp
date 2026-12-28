@@ -48,7 +48,7 @@ Tube2Editor::Tube2Editor (Tube2Processor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuit) while playing. Exports always render in HQ. Off = about half the CPU.");
+    hqToggle.setTooltip ("The circuit runs 4x oversampled: cleaner highs with a lot of gain. Off = 1x, about half the CPU. Exports always render in HQ.");
     roomToggle.setButtonText ("ROOM");
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("On: speaker emulation (SIM), a cab voicing or an IR. Off: the dry line out, for an amp + cab.");

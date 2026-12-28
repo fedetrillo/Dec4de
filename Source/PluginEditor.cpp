@@ -46,7 +46,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     gateToggle.setButtonText ("GATE");
     limitToggle.setButtonText ("LIMIT");
     hqToggle.setButtonText ("HQ");
-    hqToggle.setTooltip ("High quality (oversampled circuits) while playing. Exports always render in HQ. Off = about half the CPU.");
+    hqToggle.setTooltip ("The circuit runs 4x oversampled: cleaner highs with a lot of gain. Off = 1x, about half the CPU. Exports always render in HQ.");
     addAndMakeVisible (hqToggle);
     powerToggle.setButtonText ("POWER AMP");
     powerToggle.setTooltip ("Solid-state power amp stage: clean until it hits its rails, then clips like the real head when cranked");

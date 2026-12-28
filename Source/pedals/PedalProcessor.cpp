@@ -163,6 +163,7 @@ void PedalProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
     {
         auto& sl = slots[(size_t) s];
         for (int q = 0; q < 2; ++q) { sl.voice[q].clear(); for (auto& v : proto[q]) sl.voice[q].push_back (v ? v->clone() : nullptr); }
+        sl.twice = std::make_unique<dsp::Oversampling<float>> ((size_t) 1, (size_t) 1, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); sl.twice->initProcessing ((size_t) (kChunk * 2));
         sl.loaded = typeOf (s); sl.now = target (sl); sl.gain = 0.0f;      // fades in from rest
     }
     lastQ = -1;
@@ -184,12 +185,18 @@ void PedalProcessor::runSlot (Slot& s, int index, int q, float* x, int n, double
     {
         if (wanted != s.loaded) s.loaded = wanted;                     // the old pedal is silent: the new one starts next time round
         if (! on) return;
-        s.now = want; auto& v = *s.voice[q][(size_t) s.loaded - 1]; v.set (s.now); v.reset();
+        s.now = want; auto& v = *s.voice[voiceOf (s, q)][(size_t) s.loaded - 1]; v.set (s.now); v.reset(); s.twice->reset();
     }
     if (wanted == s.loaded) { for (int k = 0; k < kKnobs; ++k) { const float d = want.knob[k] - s.now.knob[k]; s.now.knob[k] = std::abs (d) < 0.002f ? want.knob[k] : s.now.knob[k] + glide * d; } for (int k = 0; k < kSwitches; ++k) s.now.sw[k] = want.sw[k]; }
-    auto& v = *s.voice[q][(size_t) s.loaded - 1]; v.set (s.now);
-    if (on && s.gain >= 1.0f) { v.process (x, n); turn[(size_t) index].store (v.turn()); return; }
-    float before[kChunk * 4]; std::copy (x, x + n, before); v.process (x, n);
+    const int vq = voiceOf (s, q); auto& v = *s.voice[vq][(size_t) s.loaded - 1]; v.set (s.now);
+    auto through = [&]
+    {
+        if (vq == q) { v.process (x, n); return; }
+        float* chans[] = { x }; dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        auto up = s.twice->processSamplesUp (block); v.process (up.getChannelPointer (0), (int) up.getNumSamples()); s.twice->processSamplesDown (block);
+    };
+    if (on && s.gain >= 1.0f) { through(); turn[(size_t) index].store (v.turn()); return; }
+    float before[kChunk * 4]; std::copy (x, x + n, before); through();
     const float step = (on ? 1.0f : -1.0f) / (0.012f * (float) rate);
     for (int i = 0; i < n; ++i) { s.gain = jlimit (0.0f, 1.0f, s.gain + step); x[i] = before[i] + s.gain * (x[i] - before[i]); }
 }
@@ -218,7 +225,7 @@ void PedalProcessor::render (AudioBuffer<float>& buffer, MidiBuffer&)
         }
     }
     const int q = isNonRealtime() ? 1 : 0; auto& os = *over[q];
-    if (q != lastQ) { if (lastQ >= 0) { os.reset(); for (auto& s : slots) if (s.loaded > 0) { auto& v = *s.voice[q][(size_t) s.loaded - 1]; v.set (s.now); v.reset(); } } lastQ = q; padDelay.setDelay ((float) pad[q]); }
+    if (q != lastQ) { if (lastQ >= 0) { os.reset(); for (auto& s : slots) if (s.loaded > 0) { auto& v = *s.voice[voiceOf (s, q)][(size_t) s.loaded - 1]; v.set (s.now); v.reset(); s.twice->reset(); } } lastQ = q; padDelay.setDelay ((float) pad[q]); }
     const double rate = sr * (double) os.getOversamplingFactor(); const float glide = 1.0f - std::exp (-(float) kChunk / (0.02f * (float) sr));
     float inPeak = 0.0f; bool any = false;
     for (int start = 0; start < num; start += kChunk)

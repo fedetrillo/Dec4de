@@ -66,10 +66,12 @@ private:
         std::atomic<float> *type, *on, *knob[kKnobs], *sw[kSwitches];
         std::vector<std::unique_ptr<PedalVoice>> voice[2];      // [quality][pedal]
         PedalVoice::Controls now;                               // smoothed knobs
+        std::unique_ptr<juce::dsp::Oversampling<float>> twice;  // for a pedal that clips hard, from the board's live rate to that of exports
         int loaded = 0; float gain = 0.0f;                      // the pedal in use, and how far its footswitch has faded it in
     };
     PedalVoice::Controls target (const Slot&) const;
     void runSlot (Slot&, int index, int quality, float*, int n, double rate, float glide);
+    int voiceOf (const Slot& s, int quality) const { return quality == 1 || allPedals()[(size_t) s.loaded - 1].hard() ? 1 : 0; }
     juce::String boardName() const;             // which pedals are on
     int order (int quality) const { return quality + (sr < 80000.0 ? 1 : 0); }
 

@@ -11,6 +11,7 @@
 #include "../ui/TunerKit.h"
 #include "CityParams.h"
 #include "../shared/PluginBase.h"
+#include "../shared/Oversampler.h"
 
 // C1TY 120: 70s British 120 W valve head (ECC83 x4, ECC81 long-tail pair, 6 x EL34).
 class CityProcessor : public zurra::PluginBase
@@ -62,7 +63,7 @@ private:
     decade::CityPreamp preamps[2];
     decade::CityPowerAmp powers[2];
     decade::Rat rats[2];
-    juce::dsp::Oversampling<float> oversampler { 1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
+    zurra::Oversampler oversampler { 1 };
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> ecoDelay { 64 }, dryDelay { 8192 };
     decade::NoiseGate gate;
     decade::GuitarCab12 gcab;

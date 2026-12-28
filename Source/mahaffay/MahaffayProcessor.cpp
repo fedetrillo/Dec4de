@@ -47,7 +47,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MahaffayProcessor::createLay
     unit ("roomsize", "Room Size", 0.25f);
     db ("output", "Output", -24.0f, 24.0f, 0.0f);
     onoff ("limiton", "Limiter", true);
-    onoff ("hq", "HQ", false);
+    onoff ("hq", "HQ", true);
     {
         NormalisableRange<float> lc (20.0f, 400.0f, 1.0f); lc.setSkewForCentre (80.0f);
         p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low Cut", lc, 20.0f,
@@ -105,8 +105,7 @@ void MahaffayProcessor::prepareDsp (double sampleRate, int samplesPerBlock)
     tunerFeed.prepare (sampleRate);
     sr = sampleRate;
     const int maxBlock = juce::jmax (samplesPerBlock, kChunk);
-    oversampler.reset();
-    oversampler.initProcessing ((size_t) kChunk);
+    oversampler.prepare (sampleRate, (size_t) kChunk);
     const double osRate = sampleRate * (double) oversampler.getOversamplingFactor();
 
     sGain.reset (sampleRate, 0.05); sGain.setCurrentAndTargetValue (pGain->load() / 10.0f);
