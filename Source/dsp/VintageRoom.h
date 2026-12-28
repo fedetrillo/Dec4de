@@ -31,7 +31,7 @@ namespace decade
 {
 namespace vr
 {
-    constexpr double kC = 343.0;   // speed of sound, m/s
+    static constexpr double kC = 343.0;   // speed of sound, m/s
 
     inline double lerp (double a, double b, double t) { return a + (b - a) * t; }
     inline double dbToGain (double db) { return std::pow (10.0, db / 20.0); }

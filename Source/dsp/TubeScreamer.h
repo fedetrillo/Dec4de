@@ -41,7 +41,7 @@ private:
     static double audio (double k) { return (std::pow (32.0, std::clamp (k, 0.0, 1.0)) - 1.0) / 31.0; }
     void build()
     {
-        constexpr double kA = 2.0e4, kSat = 3.5, kRo = 50.0;
+        static constexpr double kA = 2.0e4, kSat = 3.5, kRo = 50.0;
         auto& k = c;
         k.setInput ("in", 1.0e3);
         k.addCapacitor ("in", "a", 22e-9); k.addResistor ("a", "b", 1e3); k.addResistor ("b", "0", 470e3); k.addLinearAmp ("b", "0", "e1", 0.99, 60.0);

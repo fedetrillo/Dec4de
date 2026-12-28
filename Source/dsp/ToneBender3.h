@@ -62,7 +62,7 @@ private:
     }
     void build()
     {
-        constexpr double kIs = 1.0e-6, kBr = 8.0;                        // germanium: 0.1 to 0.2 V from base to emitter
+        static constexpr double kIs = 1.0e-6, kBr = 8.0;                        // germanium: 0.1 to 0.2 V from base to emitter
         auto& k = c;
         k.setInput ("in", 1.0e3); k.addRail ("v", 9.4);
         k.addResistor ("in", "0", 1.5e6); k.addCapacitor ("in", "b1", 0.1e-6);

@@ -201,7 +201,7 @@ void CityEditor::resized()
     cPower = st.removeFromLeft (120); st.removeFromLeft (10);
     cRoom = st.removeFromLeft (210); st.removeFromLeft (10);
     cCab = st;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     {
         auto b = layoutCardHeader (cPower, nullptr, 0, nullptr, 0);
         sag.setBounds (b.withSizeKeepingCentre (76, kH));

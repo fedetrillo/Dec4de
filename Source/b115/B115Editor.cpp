@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBaseH = 592, kDrawerH = 438;   // same drawer as DIC4DE
+    static constexpr int kBaseH = 592, kDrawerH = 438;   // same drawer as DIC4DE
 
     // black grille cloth with fine vertical ribs
     Image makeGrille (int w, int h)

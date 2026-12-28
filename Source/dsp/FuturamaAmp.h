@@ -126,7 +126,7 @@ private:
         double sat = 0, base = 0;
         EL84 (double vg, double vs)
         {
-            constexpr double mu = 19.0, ex = 1.35, kg1 = 665.0, kg2 = 3300.0, kp = 200.0;
+            static constexpr double mu = 19.0, ex = 1.35, kg1 = 665.0, kg2 = 3300.0, kp = 200.0;
             if (vs < 1.0) return;
             const double a = kp * (1.0 / mu + vg / vs), L = a > 30.0 ? a : a < -30.0 ? 0.0 : std::log1p (std::exp (a));
             if (L > 0.0) sat = 2.0 * std::pow (vs / kp * L, ex) / kg1;
@@ -191,8 +191,8 @@ private:
     inline double power (double vg)
     {
         // speaker: Re + (Le || Rle) + (Lr || Cr || Rr), a 12" of 15 ohm resonating at 65 Hz, times 5200 / 15
-        constexpr double k = kRa / kSpk;
-        constexpr double Re = 13.0 * k, Le = 1.0e-3 * k, Rle = 42.0 * k, Rr = 50.0 * k, Cr = 125e-6 / k, Lr = 48e-3 * k;
+        static constexpr double k = kRa / kSpk;
+        static constexpr double Re = 13.0 * k, Le = 1.0e-3 * k, Rle = 42.0 * k, Rr = 50.0 * k, Cr = 125e-6 / k, Lr = 48e-3 * k;
         const double z1 = 1.0 / (1.0 / Rle + h / Le), h1 = -s.iLe * z1;
         const double z2 = 1.0 / (1.0 / Rr + Cr / h + h / Lr), h2 = (Cr / h * s.vRes - s.iLr) * z2;
         const double Gl = 1.0 / (Re + z1 + z2), Vh = h1 + h2;

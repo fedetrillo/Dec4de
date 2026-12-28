@@ -116,7 +116,7 @@ private:
 
     void buildFront()
     {
-        constexpr double kA = 1.0e5, kSat = 4.1, kRo = 60.0;   // TLC2262, rail to rail on 9 V
+        static constexpr double kA = 1.0e5, kSat = 4.1, kRo = 60.0;   // TLC2262, rail to rail on 9 V
         auto& k = front;
         k.setInput ("j", 100.0);
         k.addCapacitor ("j", "j1", 47e-9);

@@ -49,12 +49,12 @@ private:
     // its emitter rests at 3.9 V
     static double follower (double v)
     {
-        constexpr double rest = 3.9, soft = 0.03; const double u = (rest + v) / soft;
+        static constexpr double rest = 3.9, soft = 0.03; const double u = (rest + v) / soft;
         return 0.99 * (u > 30.0 ? v : soft * std::log1p (std::exp (u)) - rest);
     }
     void build()
     {
-        constexpr double kA = 4.0e3, kRo = 100.0;
+        static constexpr double kA = 4.0e3, kRo = 100.0;
         auto& k = c;
         k.setInput ("in", 1.0e3);
         k.addCapacitor ("in", "a", 20e-9); k.addResistor ("a", "b", 1e3); k.addResistor ("b", "0", 510e3); k.addLinearAmp ("b", "0", "e1", 0.99, 60.0);

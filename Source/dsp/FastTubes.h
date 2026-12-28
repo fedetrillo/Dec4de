@@ -93,7 +93,7 @@ namespace fast
     // 6L6GC, as thunder::sixL6
     inline thunder::Pent sixL6 (double vg, double vs, double vp)
     {
-        constexpr double mu = 8.7, ex = 1.35, kg1 = 1460.0, kg2 = 4500.0, kp = 48.0, kvb = 12.0, knee = 3.0;
+        static constexpr double mu = 8.7, ex = 1.35, kg1 = 1460.0, kg2 = 4500.0, kp = 48.0, kvb = 12.0, knee = 3.0;
         thunder::Pent r;
         if (vs < 1.0) return r;
         const double g = vg / vs, a = kp * (1.0 / mu + g);

@@ -50,7 +50,12 @@ jobs:
           ${{ runner.os == 'Linux' && '-G Ninja' || '' }} ${{ runner.os == 'macOS' && '-DCMAKE_OSX_ARCHITECTURES=arm64' || '' }}
           $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target PluginCheck $(for t in $TARGETS; do echo "${t}_VST3"; done)
+        run: |          # one by one, so that a plugin that does not build does not hide what is wrong with the others
+          failed=""
+          for t in PluginCheck $(for t in $TARGETS; do echo "${t}_VST3"; done); do
+            cmake --build build --config Release --parallel 4 --target "$t" || failed="$failed $t"
+          done
+          [ -z "$failed" ] || { echo "::error::did not build:$failed"; exit 1; }
       - name: PluginCheck
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ctest --test-dir build -C Release --parallel 3 --output-on-failure -R "^($(echo $TARGETS | tr ' ' '|'))$"
       - name: pluginval

@@ -39,7 +39,7 @@ namespace commander
         // junction voltages may only climb a few Vt per step once the diode conducts
         static inline double limit (double x, double old)
         {
-            constexpr double crit = 0.62;
+            static constexpr double crit = 0.62;
             if (x > crit && std::abs (x - old) > 2.0 * Vt)
             {
                 if (old > 0.0) { const double a = 1.0 + (x - old) / Vt; return a > 0.0 ? old + Vt * std::log (a) : crit; }
@@ -82,7 +82,7 @@ namespace commander
     struct Pent { double ip, is, dg, dp; };
     inline Pent el34 (double vg, double vs, double vp)
     {
-        constexpr double mu = 9.8, ex = 1.35, kg1 = 760.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
+        static constexpr double mu = 9.8, ex = 1.35, kg1 = 760.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
         Pent r { 0, 0, 0, 0 };
         if (vs < 1.0) return r;
         const double a = kp * (1.0 / mu + vg / vs);
@@ -149,7 +149,7 @@ namespace commander
             }
         }
     };
-    constexpr city::TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
+    static constexpr city::TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
 }
 
 class CommanderAmp
@@ -344,7 +344,7 @@ private:
             const double p = 6.283185307 * s.phase;
             const double x0 = (kPinch - s.depth * (std::cos (p) + 0.06 * std::cos (2.0 * p) - 0.06)) * (1.0 / kSoft);
             const double ov = kSoft * (x0 > 30.0 ? x0 : std::log1p (std::exp (x0)));
-            constexpr double Gs = 1.0 / 107e3, G0 = Gs + 1.0 / 1e6 + 1.0 / 600e3;
+            static constexpr double Gs = 1.0 / 107e3, G0 = Gs + 1.0 / 1e6 + 1.0 / 600e3;
             const double i = out2 * Gs; double v = i / (G0 + 2.0 * kFet * ov);
             if (std::abs (v) > 2.0 * ov)       // G0 v + K (ov + v / 2)^2 = i
             {

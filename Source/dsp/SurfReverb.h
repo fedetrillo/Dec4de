@@ -96,7 +96,7 @@ private:
     static double twelveAT7 (double vgk, double vpk, double& dg, double& dp)
     {
         dg = dp = 0.0; if (vpk <= 1e-6) return 0.0;
-        constexpr auto t = city::ECC81; const double is = 1.0 / std::sqrt (t.kvb + vpk * vpk), a = t.kp * (1.0 / t.mu + vgk * is); if (a < -30.0) return 0.0;
+        static constexpr auto t = city::ECC81; const double is = 1.0 / std::sqrt (t.kvb + vpk * vpk), a = t.kp * (1.0 / t.mu + vgk * is); if (a < -30.0) return 0.0;
         double sig; const double L = fast::tables.softplus (a, sig), e = vpk * L / t.kp, pw = fast::tables.p35 (e), di = 2.0 * t.ex / t.kg1 * pw;
         dg = di * vpk * sig * is; dp = di * (L / t.kp - sig * vgk * vpk * vpk * is * is * is); return 2.0 / t.kg1 * pw * e;
     }

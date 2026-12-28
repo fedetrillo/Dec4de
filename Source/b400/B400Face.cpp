@@ -140,7 +140,7 @@ void B400Face::resized()
     panel = getLocalBounds().reduced (18, 14);
     auto pnl = panel.reduced (10, 10);
     pnl.removeFromBottom (50);
-    constexpr int gap = 10;
+    static constexpr int gap = 10;
     const auto boxLeft  = pnl.removeFromLeft (128); pnl.removeFromLeft (gap);
     const auto boxDist  = pnl.removeFromLeft (250); pnl.removeFromLeft (gap);
     const auto boxEq    = pnl.removeFromLeft (338); pnl.removeFromLeft (gap);

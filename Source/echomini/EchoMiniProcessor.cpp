@@ -4,8 +4,8 @@
 
 namespace
 {
-    constexpr double kVoltsPerFS = 0.5;     // 0 dBFS in = 0.5 V at the high-impedance input
-    constexpr double kOutToFS = 0.25;       // VOLUME I at 5: about as loud as it went in, with the tone in the middle
+    static constexpr double kVoltsPerFS = 0.5;     // 0 dBFS in = 0.5 V at the high-impedance input
+    static constexpr double kOutToFS = 0.25;       // VOLUME I at 5: about as loud as it went in, with the tone in the middle
 
     struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
     const std::vector<Preset>& presets()

@@ -104,7 +104,7 @@ private:
 
     static inline double clip (double x, bool& c)       // an op-amp: straight until the last volt
     {
-        constexpr double top = 13.5, k = 0.8;
+        static constexpr double top = 13.5, k = 0.8;
         const double a = std::abs (x), d = top - a; c = d < k;
         if (d >= k) return x;
         const double y = d <= -k ? top : a - (k - d) * (k - d) / (4.0 * k);
@@ -170,7 +170,7 @@ private:
     // straight until the last half volt under each limit
     static inline double knee (double x, double lo, double hi)
     {
-        constexpr double k = 0.5;
+        static constexpr double k = 0.5;
         auto top = [] (double d) { return d >= k ? 0.0 : d <= -k ? d : -(k - d) * (k - d) / (4.0 * k); };    // d = room left
         return x > 0.5 * (lo + hi) ? x + top (hi - x) : x - top (x - lo);
     }

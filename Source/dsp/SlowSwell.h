@@ -63,7 +63,7 @@ private:
     // the FET's half: the square of what is above cutoff, rounded below it; and its slope
     static void square (double v, double& s, double& d)
     {
-        constexpr double w = 0.052; const double z = v / w;
+        static constexpr double w = 0.052; const double z = v / w;
         if (z > 30) { s = v * v; d = 2 * v; } else if (z < -30) s = d = 0.0; else { const double e = std::exp (z), q = w * std::log1p (e); s = q * q; d = 2 * q * e / (1 + e); }
     }
     void detect (double v, double dt)

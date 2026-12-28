@@ -2,8 +2,8 @@
 
 namespace
 {
-    constexpr double kMicVolts = 0.05;      // MIC: 0 dBFS from a condenser = 50 mV at the EF86 grid
-    constexpr double kRadioVolts = 0.008;   // RADIO: through the input divider, about -16 dB
+    static constexpr double kMicVolts = 0.05;      // MIC: 0 dBFS from a condenser = 50 mV at the EF86 grid
+    static constexpr double kRadioVolts = 0.008;   // RADIO: through the input divider, about -16 dB
 }
 
 const std::vector<VrEngine::Preset>& VrEngine::presets()

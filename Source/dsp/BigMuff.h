@@ -71,8 +71,8 @@ public:
 private:
     void build()
     {
-        constexpr double kIs = 2.0e-14, kBf = 500.0, kBr = 5.0;        // 2N5088-ish
-        constexpr double kDIs = 2.52e-9, kDn = 1.75;                   // 1N914
+        static constexpr double kIs = 2.0e-14, kBf = 500.0, kBr = 5.0;        // 2N5088-ish
+        static constexpr double kDIs = 2.52e-9, kDn = 1.75;                   // 1N914
         auto& k = c;
         k.setInput ("in", 100.0);
         // ---- Q1 input booster (linear): base sees 39k from the input, 470k || 470p feedback

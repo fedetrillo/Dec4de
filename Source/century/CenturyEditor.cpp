@@ -237,7 +237,7 @@ void CenturyEditor::resized()
     cFuzz = s.removeFromLeft (300); s.removeFromLeft (10);
     cCab = s;
 
-    constexpr int kW = 66, kH = 100;
+    static constexpr int kW = 66, kH = 100;
     layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 92), { &down1, &up, &dry }, kW, kH);
     layoutRow (layoutCardHeader (cFuzz, &fuzzToggle, 84, &fuzzRoute, 150), { &fzDrive, &fzGate, &fzStab, &fzMix }, kW, kH);
     {

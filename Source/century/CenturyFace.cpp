@@ -135,7 +135,7 @@ void GrMeter::paint (Graphics& g)
     r.reduce (0, 3.0f);
     auto bar = r.withWidth (12.0f).withX (r.getX() + 14.0f);
     auto scale = r.withLeft (bar.getRight() + 6.0f);
-    constexpr float maxDb = 20.0f;
+    static constexpr float maxDb = 20.0f;
     g.setColour (Colour (0xff26272a)); g.fillRoundedRectangle (bar, 2.0f);
     // reduction grows down from 0 dB; colour warms up past 10 dB
     const float f = jlimit (0.0f, 1.0f, db / maxDb);

@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; }
+namespace { static constexpr int kW = 1320, kBar = 86, kRowH = 56, kStageH = 540, kStripH = 150, kClosedH = kBar + kRowH + kStageH + kStripH, kOpenH = kClosedH + 438; }
 
 ReverbSuiteView::ReverbSuiteView (ReverbSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),

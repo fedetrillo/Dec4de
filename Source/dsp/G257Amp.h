@@ -30,7 +30,7 @@ namespace g257
     // EL95 (Koren pentode fitted to the data sheet: 24 mA at 250 / 250 V, -9 V; gm 5 mA/V)
     inline void el95 (double vg1k, double vg2k, double vpk, double& ia, double& ig2)
     {
-        constexpr double mu = 18.5, ex = 1.35, kg1 = 1168.0, kg2 = 1700.0, kp = 80.0, kvb = 12.0;
+        static constexpr double mu = 18.5, ex = 1.35, kg1 = 1168.0, kg2 = 1700.0, kp = 80.0, kvb = 12.0;
         vg2k = std::max (vg2k, 1.0);
         const double a = kp * (1.0 / mu + vg1k / vg2k);
         const double e1 = vg2k / kp * (a > 30.0 ? a : std::log1p (std::exp (a)));

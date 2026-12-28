@@ -33,8 +33,8 @@ public:
     void prepare (double sampleRate)
     {
         c = CircuitStage();
-        constexpr double VSAT = 13.0, A_OL = 2.0e5, ROUT = 10.0;
-        constexpr double Is = 2.52e-9, n = 1.752;    // 1N4148
+        static constexpr double VSAT = 13.0, A_OL = 2.0e5, ROUT = 10.0;
+        static constexpr double Is = 2.52e-9, n = 1.752;    // 1N4148
 
         // ---- PRE stage (reconstructed) ----
         c.setInput ("in", 1.0e3);

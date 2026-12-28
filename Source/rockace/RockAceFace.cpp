@@ -182,7 +182,7 @@ void RockAceFace::loadImages (int m)
         if (im.isNull()) return im;
         Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
         Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
-        constexpr int kF = 12;
+        static constexpr int kF = 12;
         const int w = im.getWidth();
         for (int y = 0; y < im.getHeight(); ++y)
         {

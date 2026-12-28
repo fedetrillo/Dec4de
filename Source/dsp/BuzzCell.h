@@ -37,7 +37,7 @@ private:
     void apply() { const double k = audio (now.effect); c.setResistance (rTop, std::max (1.0, 5e3 * (1.0 - k))); c.setResistance (rBot, std::max (1.0, 5e3 * k)); c.rebuild(); }
     void build()
     {
-        constexpr double kIs = 1.5e-14, kBf = 130.0, kBr = 2.0;
+        static constexpr double kIs = 1.5e-14, kBf = 130.0, kBr = 2.0;
         auto& k = c;
         k.setInput ("in", 47e3); k.addRail ("v", 1.5);
         k.addCapacitor ("in", "b1", 10e-9); k.addResistor ("v", "b1", 220e3); k.addNPN ("b1", "v", "e1", kIs, kBf, kBr); k.addResistor ("e1", "0", 4.7e3);

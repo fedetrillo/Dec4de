@@ -80,7 +80,7 @@ private:
     // 22k / 10n loaded by the Sallen-Key: three capacitors, trapezoidal. States: 10n, 2n2 (across both 330k's end and the output), 220p
     void buildFilter()
     {
-        constexpr double R = 330e3, a = 1.0 / (22e3 * 10e-9), b = 1.0 / (R * 10e-9), c = 1.0 / (R * 2.2e-9), d = 1.0 / (R * 220e-12);
+        static constexpr double R = 330e3, a = 1.0 / (22e3 * 10e-9), b = 1.0 / (R * 10e-9), c = 1.0 / (R * 2.2e-9), d = 1.0 / (R * 220e-12);
         const double A[3][3] { { -a - b, b, b }, { c, -2.0 * c, -c }, { 0, d, 0 } }, g = 0.5 * h; double m[3][3], q[3][3], inv[3][3];
         for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) { m[i][j] = (i == j) - g * A[i][j]; q[i][j] = (i == j) + g * A[i][j]; }
         const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);

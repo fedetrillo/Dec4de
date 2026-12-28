@@ -24,11 +24,11 @@ namespace decade
 
 namespace b400
 {
-    constexpr double kVcc = 24.0;
+    static constexpr double kVcc = 24.0;
     // 2N3391A-ish small-signal NPN
-    constexpr double kIs = 2.0e-14, kBf = 300.0, kBr = 4.0;
+    static constexpr double kIs = 2.0e-14, kBf = 300.0, kBr = 4.0;
     // 1N4003
-    constexpr double kDiodeIs = 14.1e-9, kDiodeN = 1.98;
+    static constexpr double kDiodeIs = 14.1e-9, kDiodeN = 1.98;
     // Q7/Q8 and Q9/Q10 swing +14 / -8 V around their bias: soft ceiling applied to the
     // channel output (the linear model of those amps has no rails of its own)
     inline double outputCeiling (double v)

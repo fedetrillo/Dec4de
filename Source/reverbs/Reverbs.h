@@ -437,7 +437,7 @@ public:
     double reduction() const { return down; }      // dB
 private:
     struct Two { double a = 0, b = 0; }; struct Side { Two low, high; };
-    static double pass (Two& s, double g, double x, bool above) { constexpr double k = 1.4142135623730951; const double hp = (x - (g + k) * s.a - s.b) / (1.0 + g * (g + k)), bp = g * hp + s.a, lp = g * bp + s.b; s.a = g * hp + bp; s.b = g * bp + lp; return above ? hp : lp; }
+    static double pass (Two& s, double g, double x, bool above) { static constexpr double k = 1.4142135623730951; const double hp = (x - (g + k) * s.a - s.b) / (1.0 + g * (g + k)), bp = g * hp + s.a, lp = g * bp + s.b; s.a = g * hp + bp; s.b = g * bp + lp; return above ? hp : lp; }
     std::atomic<float> *low = nullptr, *high = nullptr; Glide comp; Side side[2]; double fs = 48000, attack = 1, release = 1, mean = 1, soft = 1, power = 0, down = 0, lowHz = 20, highHz = 20000, lowIn = 0, highIn = 0, toLow = 0, toHigh = 0, gl = 0, gh = 1;
 };
 

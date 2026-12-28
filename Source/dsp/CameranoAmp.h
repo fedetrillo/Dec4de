@@ -78,7 +78,7 @@ namespace camerano
             n.j[0] = -ib; n.j[1] = -ic; n.j[2] = ib + ic;
         }
     };
-    constexpr double kSi = 1.0e-14, kGe = 1.5e-6;
+    static constexpr double kSi = 1.0e-14, kGe = 1.5e-6;
 
     // An output 2N3055 with its base circuit and its 0.51 ohm: emitter current against the open base drive, far from saturation
     struct OutputTable
@@ -105,7 +105,7 @@ namespace camerano
             const double x = std::clamp ((w - lo) * (1.0 / step), 0.0, kN - 0.001); const int k = (int) x; const double f = x - k;
             const double i0 = g[k] + f * (g[k + 1] - g[k]), d0 = (g[k + 1] - g[k]) * (1.0 / step);
             const double b0 = b[k] + f * (b[k + 1] - b[k]), db = (b[k + 1] - b[k]) * (1.0 / step);
-            constexpr double Gs = 1.0 / (Re + 0.2);
+            static constexpr double Gs = 1.0 / (Re + 0.2);
             const double x0 = room - 0.15, sq = std::sqrt (x0 * x0 + 0.04), s = 0.5 * Gs * (x0 + sq) + 1e-6, q = i0 / s, q4 = q * q * q * q, r = 1.0 / std::sqrt (std::sqrt (1.0 + q4)), r5 = r / (1.0 + q4);
             i = i0 * r; dw = d0 * r5; dr = q4 * q * r5 * 0.5 * Gs * (1.0 + x0 / sq);
             ib = b0 + (i0 - i) * (Re / Rb); dib = db + (d0 - dw) * (Re / Rb);        // a saturated one draws more base current
@@ -398,15 +398,15 @@ private:
     // TR11 (germanium PNP, right way up here), TR12, transformer, output pair, speaker, feedback: nodal equations, Newton
     inline double power (double ic)
     {
-        constexpr double Vt = 0.0259, Ge = 4.0e-6, Si = 1.0e-11, b11 = 110.0, b12 = 65.0;
-        constexpr double critG = 0.21, critS = 0.545;
+        static constexpr double Vt = 0.0259, Ge = 4.0e-6, Si = 1.0e-11, b11 = 110.0, b12 = 65.0;
+        static constexpr double critG = 0.21, critS = 0.545;
         const double h1 = -s.iLe * z1, h2 = (kCr / h * s.vRes - s.iLr) * z2, Vh = h1 + h2;
         const double B = s.B, Gfb = feedback / 3.9e3, Gcf = feedback * 2.2e-9 / h, GL = h / kLp + 1.0 / 2750.0;
-        constexpr double Cpi = 1.0e-6, Cm = 250e-12; const double Gpi = Cpi / h, Gm = Cm / h;
+        static constexpr double Cpi = 1.0e-6, Cm = 250e-12; const double Gpi = Cpi / h, Gm = Cm / h;
         auto& u = s.u; double v[5] { u[0], u[1], u[2], u[3], u[4] };
         double be1 = s.be11, bc1 = s.bc11, be2 = s.be12, bc2 = s.bc12, i12 = 0, it13 = 0, it14 = 0, bt = 0, bb = 0, last[5] {}, reach[5] { 1e9, 1e9, 1e9, 1e9, 1e9 };
         const double Ga = 1.0 / 8.2e3, G0 = Ga + 1.0 / 22e3 + 1.0 / 18e3, J0 = ic - s.va * Ga + E / 22e3;
-        constexpr double Gf = 1.0 / 22.0;
+        static constexpr double Gf = 1.0 / 22.0;
         const double J1 = E / 1.5e3 + s.vf * Gf + s.vfb * Gfb + s.vCf * Gcf, G1 = 1.0 / 1.5e3 + 1.0 / 3.3e3 + Gf + Gfb + Gcf;
         const double J2 = s.vq * 1e-3 + E / 820.0 + s.vPre * Gpi + s.vMil * Gm, G2 = 1e-3 + 1.0 / 820.0 + 1.0 / 560.0 + Gpi + Gm;
         for (int it = 0; it < 40; ++it)
@@ -422,7 +422,7 @@ private:
             const double ge1 = Ge * x1 / Vt, gc1 = Ge * y1 / Vt, ge2 = Si * x2 / Vt, gc2 = Si * y2 / Vt;
             const double If1 = Ge * (x1 - 1.0) + ge1 * (v[1] - v[0] - e1), Ir1 = Ge * (y1 - 1.0) + gc1 * (v[2] - s.vq - v[0] - c1);
             const double If2 = Si * (x2 - 1.0) + ge2 * (v[2] - s.ve12 - e2), Ir2 = Si * (y2 - 1.0) + gc2 * (v[2] - v[3] - c2);
-            constexpr double r4 = 0.25;
+            static constexpr double r4 = 0.25;
             const double iC1 = If1 - Ir1 * (1.0 + r4), iB1 = If1 / b11 + Ir1 * r4;      // out of the collector, out of the base
             const double iC2 = If2 - Ir2 * (1.0 + r4), iB2 = If2 / b12 + Ir2 * r4;
             i12 = std::clamp (iC2, -0.5, 2.0);
@@ -431,7 +431,7 @@ private:
             const double wt = d + (B - v[4]) * (kBias / 220.0), wb = v[4] * (kBias / 220.0) - d;
             camerano::outputs().at (wt, B - v[4], it13, dt, rt, bt, dbt);
             camerano::outputs().at (wb, v[4], it14, dl, rl, bb, dbl);
-            constexpr double kb = kBias / 220.0, in4 = 1.0 / n4;
+            static constexpr double kb = kBias / 220.0, in4 = 1.0 / n4;
             const double dio = v[3] - B - 0.7, iD = dio > 0.0 ? 0.5 * dio : 0.0, gD = dio > 0.0 ? 0.5 : 0.0;
 
             double A[5][6] {};
@@ -491,7 +491,7 @@ private:
     }
     static double iCollector (const double* v, double be, double bc)
     {
-        constexpr double Vt = 0.0259, Ge = 4.0e-6; (void) v;
+        static constexpr double Vt = 0.0259, Ge = 4.0e-6; (void) v;
         return Ge * ((be > -0.8 ? std::exp (be / Vt) : 0.0) - 1.0) - 1.25 * Ge * ((bc > -0.8 ? std::exp (bc / Vt) : 0.0) - 1.0);
     }
 

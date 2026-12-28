@@ -3,7 +3,7 @@
 using namespace juce;
 
 // ---------------------------------------------------------------------------------------------- editor
-namespace { constexpr int kW = 1320, kStageH = 500, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
+namespace { static constexpr int kW = 1320, kStageH = 500, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
 
 AmperEditor::AmperEditor (AmperProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -225,7 +225,7 @@ void AmperEditor::resized()
     cMic = s.removeFromLeft (170); s.removeFromLeft (10);
     cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     {
         auto bb = cPila.reduced (10, 8);
         bb.removeFromTop (26);

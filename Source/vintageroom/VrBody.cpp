@@ -428,7 +428,7 @@ namespace
     const Rectangle<int> roomScr (44, 134, 700, 294);
     const Rectangle<int> meterBox (1146, 150, 254, 132);
     const Rectangle<int> pSpk (26, 462, 316, 262), pRoom (356, 462, 540, 262), pMic (910, 462, 504, 262);
-    constexpr int kSmall = 64;
+    static constexpr int kSmall = 64;
 
     String charName (float m)
     {

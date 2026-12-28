@@ -3,7 +3,7 @@
 using namespace juce;
 
 // ---------------------------------------------------------------------------------------------- editor
-namespace { constexpr int kClosedH = 694, kOpenH = 694 + 438; }
+namespace { static constexpr int kClosedH = 694, kOpenH = 694 + 438; }
 
 PignoseEditor::PignoseEditor (PignoseProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -221,7 +221,7 @@ void PignoseEditor::resized()
     cFuzz = s.removeFromLeft (430); s.removeFromLeft (10);
     cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     layoutRow (layoutCardHeader (cFuzz, &fzToggle, 84, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 70, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);

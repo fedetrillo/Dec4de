@@ -31,7 +31,7 @@ class BucketRow
 {
 public:
     static constexpr int kTaps = 6, kCells = 1664;                 // a sample takes two buckets
-    static constexpr int stages (int tap) { constexpr int n[kTaps] { 396, 662, 1194, 1726, 2790, 3328 }; return n[tap]; }
+    static constexpr int stages (int tap) { static constexpr int n[kTaps] { 396, 662, 1194, 1726, 2790, 3328 }; return n[tap]; }
     void prepare (double rate, std::uint32_t s) { fs = rate; seed0 = s; reset(); }
     void reset() { cell.fill (0.0); held.fill (0.0); out.fill (0.0); at = 0; ph = last = 0.0; seed = seed0; }
     void clock (double hz) { step = hz / fs; }

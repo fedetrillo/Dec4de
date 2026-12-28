@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kDrawerH = 438;   // same drawer as DIC4DE (900 - 462)
+    static constexpr int kDrawerH = 438;   // same drawer as DIC4DE (900 - 462)
 }
 
 RockAceEditor::RockAceEditor (RockAceProcessor& p)
@@ -248,7 +248,7 @@ void RockAceEditor::resized()
     cGuide = s.removeFromLeft (s.getWidth() - 380 - 240 - 20); s.removeFromLeft (10);
     cCab = s.removeFromLeft (380); s.removeFromLeft (10);
     cRoom = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     {
         auto c = cComp.reduced (16, 12); c.removeFromTop (28);
         sustain.setBounds (c.removeFromLeft (80).withSizeKeepingCentre (70, kH));

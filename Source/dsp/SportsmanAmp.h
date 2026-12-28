@@ -236,7 +236,7 @@ public:
 
         // ---- reverb driver: primary inductance, the tank through 5:1, stray capacitance
         {
-            constexpr double n2 = 25.0, Lt = 0.23, Rt = 200.0, Lp = 18.0, Cs = 220e-12, Rp = 700.0;
+            static constexpr double n2 = 25.0, Lt = 0.23, Rt = 200.0, Lp = 18.0, Cs = 220e-12, Rp = 700.0;
             const double kt = 1.0 / (1.0 + h * Rt / Lt), Gt = kt * h / (n2 * Lt);
             const double Gg = h / Lp + Gt + Cs / h, I0 = s.iLp + kt * s.iLt - Cs / h * s.e3;
             triode (s.i3, g3, s.vk3, 0.0, s.H + I0 / Gg, Rp + 1.0 / Gg, 2.0);
@@ -435,8 +435,8 @@ private:
     {
         using namespace thunder;
         // two 8 ohm 12" in parallel as a Thevenin branch: Re + (Le || Rle) + (Lr || Cr || Rr), all times 1250 / 4
-        constexpr double k = kZ / 4.0;
-        constexpr double Re = 3.2 * k, Le = 0.38e-3 * k, Rle = 11.0 * k, Rr = 19.0 * k, Cr = 300e-6 / k, Lr = 9.2e-3 * k;   // ~96 Hz
+        static constexpr double k = kZ / 4.0;
+        static constexpr double Re = 3.2 * k, Le = 0.38e-3 * k, Rle = 11.0 * k, Rr = 19.0 * k, Cr = 300e-6 / k, Lr = 9.2e-3 * k;   // ~96 Hz
         const double z1 = 1.0 / (1.0 / Rle + h / Le), h1 = -s.iLe * z1;
         const double z2 = 1.0 / (1.0 / Rr + Cr / h + h / Lr), h2 = (Cr / h * s.vRes - s.iLr) * z2;
         const double Gl = 1.0 / (Re + z1 + z2), Vh = h1 + h2;

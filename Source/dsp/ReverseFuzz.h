@@ -74,7 +74,7 @@ private:
     }
     void build (int part, double beta, bool whole)
     {
-        constexpr double kIs = 5.9e-15, kBf = 400.0, kDi = 200e-9, kDn = 1.6;
+        static constexpr double kIs = 5.9e-15, kBf = 400.0, kDi = 200e-9, kDn = 1.6;
         static const double loads[] { 120e3, 180e3, 120e3, 180e3, 180e3, 180e3, 180e3 }, spread[] { 1.0, 0.94, 1.05, 0.98, 0.91, 1.0, 0.96 };
         auto& k = c[part]; k.setInput ("in", part == 0 ? 10.0e3 : 1.0); k.addRail ("v", 9.0); if (part == 0) k.addResistor ("in", "0", 1e6);
         auto stage = [&] (int n, const std::string& from)

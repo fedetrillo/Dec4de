@@ -5,8 +5,8 @@
 
 namespace echotime
 {
-    constexpr float kMinMs = 60.0f, kMaxMs = 360.0f, kLong = 4.0f;   // the Mini's slider; LONG = four times the tape
-    constexpr int kDivs = 9;
+    static constexpr float kMinMs = 60.0f, kMaxMs = 360.0f, kLong = 4.0f;   // the Mini's slider; LONG = four times the tape
+    static constexpr int kDivs = 9;
     const juce::StringArray& divisionNames();
     double divisionBeats (int i);
     double syncedMs (int division, double bpm);

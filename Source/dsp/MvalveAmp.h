@@ -200,7 +200,7 @@ private:
     // DRIVE: 1k5 + 100n into a virtual ground, and round the op-amp the pot, 120p and the zeners
     static inline double zener (double v, double& g)
     {
-        constexpr double Vz = 7.4, nV = 0.11, I0 = 1.0e-3;                // 6V8 and one diode drop; soft over a tenth of a volt or so
+        static constexpr double Vz = 7.4, nV = 0.11, I0 = 1.0e-3;                // 6V8 and one diode drop; soft over a tenth of a volt or so
         const double a = std::min (60.0, (std::abs (v) - Vz) / nV);
         if (a < -30.0) { g = 0.0; return 0.0; }
         const double e = I0 * std::exp (a); g = e / nV; return std::copysign (e, v);
@@ -280,7 +280,7 @@ private:
     // One lateral MOSFET: current for the gate's volts beyond its source, limited by what is left across it.
     static inline double fet (double vg, double vd, double& gg, double& gd)
     {
-        constexpr double Vt = 0.35, a = 0.22, gm = 1.1, Ron = 1.0;
+        static constexpr double Vt = 0.35, a = 0.22, gm = 1.1, Ron = 1.0;
         // the diode inside it catches the speaker when it kicks past the rail
         if (vd <= 0.0) { gg = 0.0; gd = vd < -0.7 ? 5.0 : 0.0; return std::min (0.0, (vd + 0.7) * 5.0); }
         const double x = (vg - Vt) / a; double sp, si;

@@ -178,7 +178,7 @@ private:
     static inline Pent an8 (double vg, double vs, double vp)  { return pentode (vg, vs, vp, 39.0, 45.0, 10.0, 1060.0, true, 0.20, 0.9); }
     static inline double an8triode (double vgk, double vpk, double& dg, double& dp)
     {
-        constexpr double mu = 20.0, kp = 84.0, kvb = 300.0, kg1 = 1190.0;
+        static constexpr double mu = 20.0, kp = 84.0, kvb = 300.0, kg1 = 1190.0;
         dg = dp = 0.0;
         if (vpk <= 1.0e-6) return 0.0;
         const double is = 1.0 / std::sqrt (kvb + vpk * vpk), a = kp * (1.0 / mu + vgk * is);

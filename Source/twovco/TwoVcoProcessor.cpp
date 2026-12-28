@@ -3,7 +3,7 @@
 
 namespace
 {
-    constexpr double kOutToFS = 0.5;   // voice output -> dBFS (presets land around -16 dBFS RMS)
+    static constexpr double kOutToFS = 0.5;   // voice output -> dBFS (presets land around -16 dBFS RMS)
 
     const double kArpBeats[] { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };          // 1/4 1/8 1/8T 1/16 1/16T 1/32
     const double kDlyBeats[] { 1.0, 0.75, 0.5, 1.0 / 3.0, 0.375, 0.25, 1.0 / 6.0 };     // 1/4 1/8. 1/8 1/8T 1/16. 1/16 1/16T

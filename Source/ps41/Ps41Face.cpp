@@ -16,7 +16,7 @@ namespace
         static const Image img = ImageCache::getFromMemory (Ps41Data::ps41_knob_strip_png, Ps41Data::ps41_knob_strip_pngSize);
         return img;
     }
-    constexpr int kKnobFrames = 128, kKnobFramePx = 212;
+    static constexpr int kKnobFrames = 128, kKnobFramePx = 212;
 
     const Colour inkSoft  (0xff3a3c40);
 

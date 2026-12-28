@@ -105,7 +105,7 @@ private:
     // NPN, base, collector and emitter at active nodes: Ebers-Moll; the exponentials go on straight past 20 mA
     template <int A> static inline void npn (const double* u, double* i, double (&d)[A][A], int b, int c, int e)
     {
-        constexpr double Is = 2e-14, Vt = 0.02585, bf = 220.0, br = 4.0, top = 27.6;
+        static constexpr double Is = 2e-14, Vt = 0.02585, bf = 220.0, br = 4.0, top = 27.6;
         auto ex = [] (double v, double& g) { const double x = v / Vt; if (x < -40.0) { g = 0.0; return -Is; } if (x > top) { const double m = Is * std::exp (top); g = m / Vt; return m * (1.0 + x - top) - Is; } const double m = Is * std::exp (x); g = m / Vt; return m - Is; };
         double gf, gr; const double f = ex (u[b] - u[e], gf), r = ex (u[b] - u[c], gr);
         const double ic = f - r * (1.0 + 1.0 / br), ib = f / bf + r / br;

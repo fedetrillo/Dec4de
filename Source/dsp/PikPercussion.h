@@ -118,7 +118,7 @@ private:
     // what reaches the 3080, by the implicit trapezoid: 1k5 over 47 ohms and the two 1u
     double network (double v)
     {
-        constexpr double g3 = 1.0 / 1500.0, g8 = 1.0 / 47.0;
+        static constexpr double g3 = 1.0 / 1500.0, g8 = 1.0 / 47.0;
         if (mode == attack) { const double gc = 2.0 * 1e-6 * fs, n = (v * g3 + cn) / (g3 + g8 + gc); cn = 2.0 * gc * n - cn; return n; }      // the second 1u to ground
         const double z = 1.0 / (2.0 * 0.5e-6 * fs), gb = 1.0 / (470.0 + z), n = (v * (g3 + gb) - cn * gb) / (g3 + g8 + gb), i = (v - n - cn) * gb; cn += 2.0 * z * i; return n;      // both in series across the 1k5
     }

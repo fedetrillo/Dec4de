@@ -25,7 +25,7 @@ float needleAngle (float vu)
     static constexpr float db[] { -30, -20, -10, -7, -5, -3, 0, 3, 5 }, deg[] { -47, -42, -27, -13, 0, 10, 20, 42, 45 };
     if (vu <= db[0]) return deg[0]; for (int i = 1; i < 9; ++i) if (vu <= db[i]) return deg[i - 1] + (deg[i] - deg[i - 1]) * (vu - db[i - 1]) / (db[i] - db[i - 1]); return deg[8];
 }
-constexpr int kKeysX = 148; constexpr float kKeyW = 1254.0f / 36.0f;
+constexpr int kKeysX = 148; static constexpr float kKeyW = 1254.0f / 36.0f;
 const char* const kOldOn[] { "drvon", "modon", "dlyon", "revon" };
 }
 

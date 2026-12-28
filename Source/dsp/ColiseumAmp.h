@@ -211,7 +211,7 @@ private:
     // BC107B with its emitter on the ground
     template <int A> static inline void bc107 (const double* u, double* i, double (&d)[A][A], int b)
     {
-        constexpr double Is = 1.5e-14, bf = 1.0 / 290.0, br = 1.0 / 4.0;
+        static constexpr double Is = 1.5e-14, bf = 1.0 / 290.0, br = 1.0 / 4.0;
         const int c = b + 1;
         double gf, gr; const double f = Is * expo (u[b], gf), r = Is * expo (u[b] - u[c], gr); gf *= Is; gr *= Is;
         i[c] += f - r * (1.0 + br); d[c][b] += gf - gr * (1.0 + br); d[c][c] += gr * (1.0 + br);
@@ -225,7 +225,7 @@ private:
         a.solve ([] (const double* u, double* i, double (&d)[4][4])
         {
             // the FET, either way round, and its gate
-            constexpr double k = 5.0e-3 / 9.0, vp = 3.0;
+            static constexpr double k = 5.0e-3 / 9.0, vp = 3.0;
             const double vds = u[2] - u[1], hi = vds >= 0 ? u[1] : u[2], on = std::max (0.0, u[0] - hi + vp), x = std::abs (vds);
             double I, gm, go;
             if (x < on) { I = k * x * (2 * on - x); gm = 2 * k * x; go = 2 * k * (on - x); } else { I = k * on * on; gm = 2 * k * on; go = 0; }
@@ -238,7 +238,7 @@ private:
             double g; const double q = 1e-14 * expo (u[0] - u[1], g); g *= 1e-14;
             i[0] += q; i[1] -= q; d[0][0] += g; d[0][1] -= g; d[1][0] -= g; d[1][1] += g;
             // 2N4250, emitter on the +23 V
-            constexpr double Is = 1.0e-14, bf = 1.0 / 250.0, br = 1.0 / 4.0;
+            static constexpr double Is = 1.0e-14, bf = 1.0 / 250.0, br = 1.0 / 4.0;
             double gf, gr; const double f = Is * expo (23.0 - u[2], gf), r = Is * expo (u[3] - u[2], gr); gf *= Is; gr *= Is;
             i[3] -= f - r * (1 + br); d[3][2] += gf - gr * (1 + br); d[3][3] += gr * (1 + br);
             i[2] -= f * bf + r * br; d[2][2] += gf * bf + gr * br; d[2][3] -= gr * br;
@@ -256,7 +256,7 @@ private:
     // the volume, the four bands and the transistor that adds them up: volts in -> volts at the power amp
     inline double adder (double vin)
     {
-        constexpr int NC = Compact::NC, NA = Compact::NA, W = NC + NA + 2;
+        static constexpr int NC = Compact::NC, NA = Compact::NA, W = NC + NA + 2;
         auto& n = bands; const auto& f = fast;
         alignas (16) double y[W];
         for (int k = 0; k < W; ++k) y[k] = f.fromDrive[NC][k] * (vin / kLink) + f.fromDrive[NC + 1][k];
@@ -333,7 +333,7 @@ private:
     // straight until the last half volt under each limit
     static inline double knee (double x, double lo, double hi)
     {
-        constexpr double k = 0.5;
+        static constexpr double k = 0.5;
         auto top = [] (double d) { return d >= k ? 0.0 : d <= -k ? d : -(k - d) * (k - d) / (4.0 * k); };    // d = room left
         const double mid = lo > hi ? 0.0 : 0.5 * (lo + hi);
         return x > mid ? x + top (hi - x) : x - top (x - lo);

@@ -30,7 +30,7 @@ namespace agudo
     struct Pent { double ip, is, dg, dp, ds; };
     inline Pent el34 (double vg, double vs, double vp)
     {
-        constexpr double mu = 9.97, ex = 1.35, kg1 = 1428.0, kg2 = 4830.0, kp = 86.0, kvb = 17.5, share = 0.35;
+        static constexpr double mu = 9.97, ex = 1.35, kg1 = 1428.0, kg2 = 4830.0, kp = 86.0, kvb = 17.5, share = 0.35;
         Pent r { 0, 0, 0, 0, 0 };
         if (vs < 1.0) return r;
         const double a = kp * (1.0 / mu + vg / vs);

@@ -190,7 +190,7 @@ private:
         c.addResistor ("vcc", "ct2", 0.05);
         c.addResistor ("s8w", "s8", 0.35);
         c.addResistor ("s16w", "s16", 0.15);
-        constexpr double n8 = 0.85, n16 = n8 * 0.41421356;
+        static constexpr double n8 = 0.85, n16 = n8 * 0.41421356;
         c.addTransformer ({ { "p2a", "ct2" }, { "ct2", "p2b" }, { "s8w", "0" }, { "s16w", "s8" } },
                           { 1.0, 1.0, n8, n16 }, 0.06, 0.997);
 

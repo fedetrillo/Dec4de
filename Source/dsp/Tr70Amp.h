@@ -37,7 +37,7 @@ namespace tr70
         // junction voltages may only climb a few Vt per step once the diode conducts
         static inline double limit (double x, double old)
         {
-            constexpr double crit = 0.62;
+            static constexpr double crit = 0.62;
             if (x > crit && std::abs (x - old) > 2.0 * Vt)
             {
                 if (old > 0.0) { const double a = 1.0 + (x - old) / Vt; return a > 0.0 ? old + Vt * std::log (a) : crit; }
@@ -263,7 +263,7 @@ private:
     // what the output transistors make of the drive v: a flatter stretch where one hands over to the other, then the rails
     static inline double stage (double v, double lo, double hi, double& g)
     {
-        constexpr double d = 0.3, w = 0.6;
+        static constexpr double d = 0.3, w = 0.6;
         const double th = std::tanh (v / w), u = v - d * th, gu = 1.0 - d / w * (1.0 - th * th), m = u < 0.0 ? lo : hi, a = std::abs (u) / m;
         if (a < 0.96) { g = gu; return u; }
         const double q = std::tanh ((a - 0.96) / 0.04); g = gu * (1.0 - q * q);

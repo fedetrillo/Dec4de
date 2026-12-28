@@ -10,8 +10,8 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kW = 1320, kStageH = 330, kClosedH = 86 + kStageH + 150, kOpenH = kClosedH + 438;
-    constexpr int kSlotX = 430, kSlotY = 214, kKnobY = 306;     // same px as blender/echomini/echo_front.py
+    static constexpr int kW = 1320, kStageH = 330, kClosedH = 86 + kStageH + 150, kOpenH = kClosedH + 438;
+    static constexpr int kSlotX = 430, kSlotY = 214, kKnobY = 306;     // same px as blender/echomini/echo_front.py
     const Colour amber (0xffffb547);
 
     Image fromMemory (const char* name)

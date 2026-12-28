@@ -76,7 +76,7 @@ public:
 private:
     void build()
     {
-        constexpr double A = 1e5, ro = 50.0;
+        static constexpr double A = 1e5, ro = 50.0;
         c.setInput ("in", 1.0);
         // U3.B: LOW / HI
         c.addCapacitor ("in", "x", 2.2e-6);                // C4

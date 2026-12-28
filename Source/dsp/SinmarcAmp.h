@@ -190,7 +190,7 @@ private:
     struct Pent { double ip, is, dg, dp; };
     static inline Pent el34 (double vg, double vs, double vp)
     {
-        constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
+        static constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
         if (vs < 1.0) return { 0, 0, 0, 0 };
         const auto& T = fast::tables;
         const double a = kp * (1.0 / mu + vg / vs);

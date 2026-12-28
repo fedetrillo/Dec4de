@@ -44,7 +44,7 @@ namespace thunder
     struct Pent { double ip = 0, is = 0, dg = 0, ds = 0, dp = 0; };
     inline Pent sixL6 (double vg, double vs, double vp)
     {
-        constexpr double mu = 8.7, ex = 1.35, kg1 = 1460.0, kg2 = 4500.0, kp = 48.0, kvb = 12.0;
+        static constexpr double mu = 8.7, ex = 1.35, kg1 = 1460.0, kg2 = 4500.0, kp = 48.0, kvb = 12.0;
         Pent r;
         if (vs < 1.0) return r;
         const double a = kp * (1.0 / mu + vg / vs);
@@ -54,7 +54,7 @@ namespace thunder
         const double e1 = vs / kp * L;
         const double pw = std::pow (e1, ex - 1.0);
         const double sat = 2.0 * pw * e1 / kg1, dsat = 2.0 * ex * pw / kg1;
-        constexpr double knee = 3.0;                       // no plate current backwards, but keep a slope for Newton
+        static constexpr double knee = 3.0;                       // no plate current backwards, but keep a slope for Newton
         const double v = vp > 0.0 ? vp : 0.0;
         const double t = std::atan (v / kvb);
         r.ip = sat * t;
@@ -149,7 +149,7 @@ public:
         using namespace thunder;
         // ---- input network and V1's grid
         {
-            constexpr double pad = 47.0 / (57.0 + 47.0);
+            static constexpr double pad = 47.0 / (57.0 + 47.0);
             if (cur.lo) vin *= pad;
             const double Gs = 1.0 / ((cur.lo ? 57e3 * pad : 57e3) + h / 5e-9), Gm = 110e-12 / h;
             double g = s.g1;
@@ -282,8 +282,8 @@ private:
     {
         using namespace thunder;
         // speaker as a Thevenin branch: Re + (Le || Rle) + (Lr || Cr || Rr), all times 1250 / 8
-        constexpr double k = kZ / 8.0;
-        constexpr double Re = 6.2 * k, Le = 0.8e-3 * k, Rle = 22.0 * k, Rr = 28.0 * k, Cr = 210e-6 / k, Lr = 24e-3 * k;
+        static constexpr double k = kZ / 8.0;
+        static constexpr double Re = 6.2 * k, Le = 0.8e-3 * k, Rle = 22.0 * k, Rr = 28.0 * k, Cr = 210e-6 / k, Lr = 24e-3 * k;
         const double z1 = 1.0 / (1.0 / Rle + h / Le), h1 = -s.iLe * z1;
         const double z2 = 1.0 / (1.0 / Rr + Cr / h + h / Lr), h2 = (Cr / h * s.vRes - s.iLr) * z2;
         const double Gl = 1.0 / (Re + z1 + z2), Vh = h1 + h2;

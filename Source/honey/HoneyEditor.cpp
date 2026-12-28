@@ -221,7 +221,7 @@ void HoneyEditor::resized()
     cBatt = s.removeFromLeft (300); s.removeFromLeft (10);
     cRoom = s.removeFromLeft (220); s.removeFromLeft (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     {
         auto b = layoutCardHeader (cBatt, nullptr, 0, nullptr, 0);
         battery.setBounds (b.removeFromLeft (100).withSizeKeepingCentre (76, kH));

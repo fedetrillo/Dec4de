@@ -69,7 +69,7 @@ struct Shop
 // one turn of each, with the harmonics that fit when it is played three octaves up
 Wave::Ptr turn (std::function<double (int)> sine, std::function<double (int)> cosine = {})
 {
-    constexpr int n = 2048; Wave::Ptr w = new Wave(); w->loops = true; w->rate = n * 130.8128; w->data.setSize (1, n); double top = 1.0e-9; std::vector<double> v ((size_t) n);
+    static constexpr int n = 2048; Wave::Ptr w = new Wave(); w->loops = true; w->rate = n * 130.8128; w->data.setSize (1, n); double top = 1.0e-9; std::vector<double> v ((size_t) n);
     for (int i = 0; i < n; ++i) { double s = 0; for (int k = 1; k <= 40; ++k) { const double a = sine (k), b = cosine ? cosine (k) : 0.0; if (a != 0) s += a * std::sin (kTwoPi * k * i / n); if (b != 0) s += b * std::cos (kTwoPi * k * i / n); } v[(size_t) i] = s; top = jmax (top, std::abs (s)); }
     for (int i = 0; i < n; ++i) w->data.setSample (0, i, (float) (0.7 * v[(size_t) i] / top)); return w;
 }

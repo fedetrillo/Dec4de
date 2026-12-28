@@ -27,7 +27,7 @@ namespace decade
 {
 namespace gold100
 {
-    constexpr double Vt = 0.0259;
+    static constexpr double Vt = 0.0259;
     // I = Is (exp (v / nVt) - 1), linear from vmax on
     inline double diode (double v, double Is, double nVt, double& g)
     {
@@ -42,7 +42,7 @@ namespace gold100
         }
         return x;
     }
-    constexpr double kDIs = 1.8e-8, kDn = 0.045;        // BYY31: 0.7 V at 100 mA
+    static constexpr double kDIs = 1.8e-8, kDn = 0.045;        // BYY31: 0.7 V at 100 mA
     inline double beta (double i) { return 70.0 / (1.0 + i / 5.0); }      // 2N3055
     // 680 ohm || diode
     inline double drop (double i)
@@ -265,7 +265,7 @@ private:
     bool solve (const double* J, double& iu, double& i2, int most)
     {
         using namespace gold100;
-        constexpr double Is1 = 1.0e-14, Is2 = 2.0e-14, ib1 = 1.0 / 100.0, ib2 = 1.0 / 120.0, ibr = 1.0 / 4.0, nD = 3.0 * kDn;
+        static constexpr double Is1 = 1.0e-14, Is2 = 2.0e-14, ib1 = 1.0 / 100.0, ib2 = 1.0 / 120.0, ibr = 1.0 / 4.0, nD = 3.0 * kDn;
         const auto& H = halves(); auto& u = p.u; const auto& s = p; double il;
         for (int it = 0; it < most; ++it)
         {

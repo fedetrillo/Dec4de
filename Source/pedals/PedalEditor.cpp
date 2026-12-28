@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBar = 86, kSlotW = 224, kHead = 30, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
+    static constexpr int kBar = 86, kSlotW = 224, kHead = 30, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
     const Rectangle<float> kWhole (0, 0, 560, 700);     // the stage of a single pedal
 }
 

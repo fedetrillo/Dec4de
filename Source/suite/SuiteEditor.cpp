@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kRowH = 56, kStageH = 300, kStripH = 164, kDrawerH = 438; }
+namespace { static constexpr int kW = 1320, kRowH = 56, kStageH = 300, kStripH = 164, kDrawerH = 438; }
 
 // ---------------------------------------------------------------------------------------------- CabBox
 CabBox::CabBox (AudioProcessorValueTreeState& s, const String& id)
@@ -307,7 +307,7 @@ void SuiteView::resized()
     advButton.setBounds (s.removeFromRight (40));
     s.removeFromRight (10);
     advPanel.setBounds (getLocalBounds().withTop (closedH));
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     auto oneKnob = [] (Rectangle<int> card, Component& k) { k.setBounds (card.reduced (10, 8).withTrimmedTop (26).withSizeKeepingCentre (80, kH)); };
     const bool tight = cards != nullptr && cards->width() > 300;    // the cab keeps room for its menu
     const int oneW = tight ? 84 : 110;

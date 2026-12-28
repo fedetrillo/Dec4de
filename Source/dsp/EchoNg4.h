@@ -21,7 +21,7 @@ namespace decade
 {
 namespace echong4
 {
-    constexpr city::TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
+    static constexpr city::TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
 
     template <int A> inline void valve (const double* u, double* i, double (&d)[A][A], int p, int k, double vg)
     {   // grid known, cathode at an active node

@@ -436,7 +436,7 @@ void G257Editor::resized()
     cEcho = s.removeFromLeft (300); s.removeFromLeft (10);
     cRoom = s.removeFromRight (230); s.removeFromRight (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     layoutRow (layoutCardHeader (cTape, &tapeToggle, 84, &tapeModel, 140), { &tapeRec, &tapeWow, &tapeHiss }, 76, kH);
     layoutRow (layoutCardHeader (cEcho, &echoToggle, 90, nullptr, 0), { &echoTime, &echoRep, &echoMix }, 76, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
@@ -456,7 +456,7 @@ void G257Editor::resized()
 // ---------------------------------------------------------------------------------------------- G257Analyzer
 namespace
 {
-    constexpr double kFMin = 20.0, kFMax = 20000.0, kEqRange = 20.0, kSpecTop = 0.0, kSpecBottom = -96.0;
+    static constexpr double kFMin = 20.0, kFMax = 20000.0, kEqRange = 20.0, kSpecTop = 0.0, kSpecBottom = -96.0;
 }
 
 Colour G257Analyzer::bandColour (int b)

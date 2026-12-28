@@ -26,7 +26,7 @@ namespace decade
 namespace saturn
 {
     using camerano::Bjt;
-    constexpr double kGe = 1.5e-6;
+    static constexpr double kGe = 1.5e-6;
 
     // a 2N457A with its base circuit and its 0.5 ohm: emitter current against the open base drive, far from saturation
     struct OutputTable
@@ -57,7 +57,7 @@ namespace saturn
             const double over = std::max (0.0, wBase - (lo + step * kN)) / Rb;      // the flyback of the primary can ask for more than the table holds
             const double b0 = over + b[kB] + fb * (b[kB + 1] - b[kB]); double db = (b[kB + 1] - b[kB]) * (1.0 / step);
             if (over > 0.0) db = 1.0 / Rb;
-            constexpr double Gs = 1.0 / (Re + 0.1);
+            static constexpr double Gs = 1.0 / (Re + 0.1);
             const double x0 = room - 0.15, sq = std::sqrt (x0 * x0 + 0.04), s = 0.5 * Gs * (x0 + sq) + 1e-6, q = i0 / s, q4 = q * q * q * q, r = 1.0 / std::sqrt (std::sqrt (1.0 + q4)), r5 = r / (1.0 + q4);
             i = i0 * r; dw = d0 * r5; dr = q4 * q * r5 * 0.5 * Gs * (1.0 + x0 / sq);
             ib = b0 + (i0 - i) * (Re / Rb); dib = db; dsat = (d0 - dw) * (Re / Rb);        // a saturated one draws more base current
@@ -286,10 +286,10 @@ private:
 
     inline double power (double ic)
     {
-        constexpr double Vt = 0.0259, Ge = 4.0e-6, Si = 1.0e-12, b8 = 100.0, b9 = 120.0, r4 = 0.25, critG = 0.21, critS = 0.60;
+        static constexpr double Vt = 0.0259, Ge = 4.0e-6, Si = 1.0e-12, b8 = 100.0, b9 = 120.0, r4 = 0.25, critG = 0.21, critS = 0.60;
         const double h1 = -s.iLe * z1, h2 = (kCr / h * s.vRes - s.iLr) * z2, Vh = h1 + h2;
         const double A = s.A, B = s.B, X0 = A - s.v47;
-        constexpr double Cm = 15e-12; const double Gm = Cm / h;
+        static constexpr double Cm = 15e-12; const double Gm = Cm / h;
         // the 100 ohm foot, worked out beforehand: vF = (v0 / 10k + from the speaker) / gF
         const double Gr = feedback / 10e3, Gc = feedback * 2.2e-9 / h, gF = 0.01 + 1e-4 + Gr + Gc, kF = 1e-4 / gF, kO = (Gr + Gc) / gF, vF0 = -(Gr * s.vo + Gc * (s.vo + s.vcf)) / gF;
         const double ea = std::max (ic, 0.0);
@@ -319,7 +319,7 @@ private:
             wt = s.wt + lag * (nt - s.wt); wb = s.wb + lag * (nb - s.wb);
             saturn::outputs().at (wt, nt, B - v[3], it, dt, rt, bt, dbt, dst);
             saturn::outputs().at (wb, nb, v[3], ib, dl, rl, bb, dbl, dsl);
-            const double lk = lag * kb, ln = lag / nT, db = dbt + dbl + lag * (dst + dsl); constexpr double kr = saturn::OutputTable::Re / saturn::OutputTable::Rb;
+            const double lk = lag * kb, ln = lag / nT, db = dbt + dbl + lag * (dst + dsl); static constexpr double kr = saturn::OutputTable::Re / saturn::OutputTable::Rb;
             const double vF = vF0 + kF * v[0] + kO * v[3];
 
             double M[4][5] {};

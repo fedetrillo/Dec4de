@@ -48,7 +48,7 @@ inline bool loadCabIR (juce::dsp::Convolution& conv, const juce::File& file)
     const float* h = trimmed.getReadPointer (0);
     const int nDft = juce::jmin (n, (int) (sr * 2.0));
     double sumDb = 0.0;
-    constexpr int kPoints = 32;
+    static constexpr int kPoints = 32;
     for (int k = 0; k < kPoints; ++k)
     {
         const double f = 200.0 * std::pow (5000.0 / 200.0, k / (double) (kPoints - 1));

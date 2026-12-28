@@ -74,7 +74,7 @@ public:
     // 6N2P-EV, plate current and its partials
     static inline double tube (double vgk, double vpk, double& dg, double& dp)
     {
-        constexpr city::TubeModel t { 100.5, 1.4, 940.0, 620.0, 300.0 };
+        static constexpr city::TubeModel t { 100.5, 1.4, 940.0, 620.0, 300.0 };
         dg = dp = 0.0;
         if (vpk <= 1.0e-6) return 0.0;
         const double is = 1.0 / std::sqrt (t.kvb + vpk * vpk), a = t.kp * (1.0 / t.mu + vgk * is);
@@ -166,7 +166,7 @@ private:
             I = tube (u[3] - u[4], kHV - u[4], gg, gp); G = mahaffay::gridD (u[3] - u[4], dg);
             i[3] += G; d[3][3] += dg; d[3][4] -= dg;
             i[4] -= I + G; d[4][3] -= gg + dg; d[4][4] += gg + gp + dg;
-            constexpr double Is = 6.0e-20, vt = 0.05;              // green: 1.9 V at 2 mA
+            static constexpr double Is = 6.0e-20, vt = 0.05;              // green: 1.9 V at 2 mA
             const double x = u[5] / vt, c = std::clamp (x, -40.0, 40.0), e = std::exp (c), ei = 1.0 / e, g = Is * (e + ei);
             il = Is * (e - ei) + g * (x - c);
             i[5] += il; d[5][5] += g / vt;
@@ -204,7 +204,7 @@ private:
     // straight until the last half volt under each limit
     static inline double knee (double x, double lo, double hi)
     {
-        constexpr double k = 0.5;
+        static constexpr double k = 0.5;
         auto top = [] (double d) { return d >= k ? 0.0 : d <= -k ? d : -(k - d) * (k - d) / (4.0 * k); };    // d = room left
         return x > 0.0 ? x + top (hi - x) : x - top (x - lo);
     }

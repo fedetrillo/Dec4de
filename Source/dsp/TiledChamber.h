@@ -153,7 +153,7 @@ public:
                 }
             }
             else copy (y, d, at - length[(size_t) j], n);
-            auto& q = spread[(size_t) j]; float old[kMax]; copy (old, q, at - spreadLen[(size_t) j], n); constexpr float g = 0.55f;
+            auto& q = spread[(size_t) j]; float old[kMax]; copy (old, q, at - spreadLen[(size_t) j], n); static constexpr float g = 0.55f;
             for (int i = 0; i < n; ++i) { const float v = y[i] + g * old[i]; q[(size_t) ((at + i) & mask)] = v; y[i] = old[i] - g * v; }
             low[(size_t) j].run (y, n); high[(size_t) j].run (y, n); air2[(size_t) j].run (y, n);
             const float k = keep[(size_t) j]; for (int i = 0; i < n; ++i) y[i] *= k;
@@ -280,7 +280,7 @@ private:
         std::vector<std::pair<double, double>> all;
         for (int m = 0; m < 2; ++m) for (int s = 0; s < 2; ++s)
         {
-            all.clear(); constexpr int N = 5;
+            all.clear(); static constexpr int N = 5;
             for (int i = -N; i <= N; ++i) for (int j = -N; j <= N; ++j) for (int k = -N; k <= N; ++k) for (int u = 0; u < 8; ++u)
             {
                 const int a = u & 1, b = (u >> 1) & 1, c = u >> 2, order = std::abs (2 * i - a) + std::abs (2 * j - b) + std::abs (2 * k - c);

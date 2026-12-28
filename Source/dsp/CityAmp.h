@@ -26,8 +26,8 @@ namespace decade
 namespace city
 {
     struct TubeModel { double mu, ex, kg1, kp, kvb; };
-    constexpr TubeModel ECC83 { 100.0, 1.4, 1060.0, 600.0, 300.0 };
-    constexpr TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
+    static constexpr TubeModel ECC83 { 100.0, 1.4, 1060.0, 600.0, 300.0 };
+    static constexpr TubeModel ECC81 { 60.0, 1.35, 460.0, 300.0, 300.0 };
 
     inline double korenIp (const TubeModel& t, double vgk, double vpk)
     {
@@ -225,7 +225,7 @@ private:
     // a cathode follower: unity until the grid swings past the cathode (soft top) or cuts off (bottom)
     static inline double cathodeFollower (double x)
     {
-        constexpr double top = 60.0, bot = -110.0;
+        static constexpr double top = 60.0, bot = -110.0;
         return x > 0.0 ? top * std::tanh (x / top) : bot * std::tanh (x / bot);
     }
     static double taper (double k) { k = std::clamp (k, 0.0, 1.0); return (std::pow (10.0, 2.0 * k) - 1.0) / 99.0; }   // 500k A

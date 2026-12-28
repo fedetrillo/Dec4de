@@ -31,8 +31,8 @@ namespace decade
 {
 namespace mahaffay
 {
-    constexpr city::TubeModel ECC83 = city::ECC83;
-    constexpr city::TubeModel ECC82 { 21.5, 1.3, 1180.0, 84.0, 300.0 };
+    static constexpr city::TubeModel ECC83 = city::ECC83;
+    static constexpr city::TubeModel ECC82 { 21.5, 1.3, 1180.0, 84.0, 300.0 };
 
     // Koren plate current with its partial derivatives (d/dVgk, d/dVpk)
     inline double korenD (const city::TubeModel& t, double vgk, double vpk, double& dg, double& dp)

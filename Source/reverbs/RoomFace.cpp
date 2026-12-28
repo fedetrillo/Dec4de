@@ -98,7 +98,7 @@ void RoomView::paintSpeaker (Graphics& g, const Lens& lens) const
 }
 void RoomView::paintMic (Graphics& g, const Lens& lens, float y, float z) const
 {
-    constexpr float arm = 0.52f;       // from the microphone back to its stand
+    static constexpr float arm = 0.52f;       // from the microphone back to its stand
     const float k = lens.scale (y); const auto foot = lens.at (now.mx + arm, y, 0), head = lens.at (now.mx, y, z);
     shadow (g, foot, 0.34f * k, 0.12f * k, 0.45f);
     Path cable; cable.startNewSubPath (head.translated (0.27f * k, 0.02f * k)); cable.quadraticTo (head.translated (0.44f * k, 0.55f * z * k), foot.translated (0.02f * k, -0.05f * k));

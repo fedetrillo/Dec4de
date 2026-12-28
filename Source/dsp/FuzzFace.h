@@ -60,7 +60,7 @@ private:
     }
     void build (bool proper)
     {
-        constexpr double kIs = 1.0e-6, kBf = 100.0, kBr = 8.0;
+        static constexpr double kIs = 1.0e-6, kBf = 100.0, kBr = 8.0;
         auto& k = c;
         k.setInput ("in", 10.0e3); k.addRail ("v", 9.0);
         k.addCapacitor ("in", "b1", 2.2e-6); k.addResistor ("v", "c1", 30e3); k.addNPN ("b1", "c1", "0", kIs, kBf, kBr);

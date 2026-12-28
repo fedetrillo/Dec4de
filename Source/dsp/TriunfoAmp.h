@@ -30,7 +30,7 @@ namespace triunfo
     // EL84, the EL34's equations. Fitted to the data sheet: 250 V, -7.3 V: 48 + 5.5 mA, 11.3 mA/V; a pair at 300 V on 130 ohm: 2 x (36 + 4) mA
     inline commander::Pent el84 (double vg, double vs, double vp)
     {
-        constexpr double mu = 19.5, ex = 1.35, kg1 = 620.0, kg2 = 2970.0, kp = 110.0, kvb = 24.0;
+        static constexpr double mu = 19.5, ex = 1.35, kg1 = 620.0, kg2 = 2970.0, kp = 110.0, kvb = 24.0;
         commander::Pent r { 0, 0, 0, 0 };
         if (vs < 1.0) return r;
         const double a = kp * (1.0 / mu + vg / vs);
@@ -50,7 +50,7 @@ namespace triunfo
     // cathode and is no light load there: weak echoes lose more than strong ones
     inline double contact (double v, double& d)
     {
-        constexpr double top = 2.7e-5;                        // at -0.1 V
+        static constexpr double top = 2.7e-5;                        // at -0.1 V
         if (v > -0.1) { d = top * 10.0; return top * (1.0 + 10.0 * (v + 0.1)); }
         const double i = 0.3e-6 * std::exp ((v + 0.55) * 10.0); d = 10.0 * i; return i;
     }

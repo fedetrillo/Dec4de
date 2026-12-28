@@ -201,7 +201,7 @@ public:
         }
         if (first || p.ultraLo != applied.ultraLo)
         {
-            constexpr double kOn = 0.05, kOff = 1e9;
+            static constexpr double kOn = 0.05, kOff = 1e9;
             ulo.setResistance (sOutPQ,  p.ultraLo ? kOff : kOn);
             ulo.setResistance (sOutR9,  p.ultraLo ? kOff : kOn);
             ulo.setResistance (sInCQ,   p.ultraLo ? kOn : kOff);

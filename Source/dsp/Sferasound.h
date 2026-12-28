@@ -124,7 +124,7 @@ private:
     // current out of a node at v into Rs and then a transistor (base current ib) with Rp beside it
     static double branch (double v, double Rs, double Rp, double ib)
     {
-        constexpr double Vt = 0.0259, bf = 300.0, br = 5.0;
+        static constexpr double Vt = 0.0259, bf = 300.0, br = 5.0;
         double lo = std::min (v, 0.0), hi = std::max (v, 0.0), c = 0.5 * v;
         for (int it = 0; it < 40; ++it)
         {

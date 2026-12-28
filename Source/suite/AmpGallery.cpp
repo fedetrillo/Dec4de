@@ -147,7 +147,7 @@ void AmpGallery::resized()
 }
 void AmpGallery::layoutCards()
 {
-    constexpr int kCols = 3, kGap = 14;
+    static constexpr int kCols = 3, kGap = 14;
     const int w = (view.getWidth() - view.getScrollBarThickness() - kGap * (kCols - 1) - 4) / kCols;
     const int h = (w - 2 * Card::kPad) * 250 / 1320 + 2 * Card::kPad + Card::kFoot;
     int n = 0;

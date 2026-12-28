@@ -171,7 +171,7 @@ void AdvancedPanel::paintWave (Graphics& g) const
     g.setColour (Colour (0xff0d0e10)); g.fillRoundedRectangle (r, 6.0f);
     auto plot = r.reduced (6.0f, 18.0f).withTrimmedTop (4.0f);
     const float cy = plot.getCentreY(), half = plot.getHeight() * 0.5f;
-    constexpr float kFloor = -36.0f;
+    static constexpr float kFloor = -36.0f;
     auto yFor = [&] (float lin, float sign)
     {
         const float db = Decibels::gainToDecibels (lin, kFloor - 1.0f);
@@ -325,7 +325,7 @@ void AdvancedPanel::resized()
 // ---------------------------------------------------------------------------------------------- AdvancedAnalyzer
 namespace
 {
-    constexpr double kFMin = 20.0, kFMax = 20000.0, kEqRange = 20.0, kSpecTop = 0.0, kSpecBottom = -96.0;
+    static constexpr double kFMin = 20.0, kFMax = 20000.0, kEqRange = 20.0, kSpecTop = 0.0, kSpecBottom = -96.0;
 }
 
 Colour AdvancedAnalyzer::bandColour (int b)

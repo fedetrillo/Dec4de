@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBaseH = 406, kDrawerH = 438;   // same drawer as DIC4DE / B1-15R
+    static constexpr int kBaseH = 406, kDrawerH = 438;   // same drawer as DIC4DE / B1-15R
 }
 
 Ps41Editor::Ps41Editor (Ps41Processor& p)

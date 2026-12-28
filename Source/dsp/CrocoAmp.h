@@ -152,7 +152,7 @@ private:
         const double vbe = std::min (0.95, camerano::Bjt::limit (v[b] - v[e], s.be[k], crit)), vbc = std::min (0.95, camerano::Bjt::limit (v[b] - v[c], s.bc[k], crit));
         const double held = std::abs (vbe - v[b] + v[e]) + std::abs (vbc - v[b] + v[c]);
         s.be[k] = vbe; s.bc[k] = vbc;
-        constexpr double r = 0.25;
+        static constexpr double r = 0.25;
         const double x = vbe > -0.5 ? Is * std::exp (vbe * (1.0 / Vt)) : 0.0, y = vbc > -0.5 ? Is * std::exp (vbc * (1.0 / Vt)) : 0.0;
         const double gf = x * (1.0 / Vt) + 1e-12, gr = y * (1.0 / Vt) + 1e-12;
         const double iF = x - Is + gf * (v[b] - v[e] - vbe), iR = y - Is + gr * (v[b] - v[c] - vbc);
@@ -171,7 +171,7 @@ private:
         const double jT = gT * s.vT + s.iT, j1 = g1n * s.v1 + s.i1, toneJ = jT - toneT * (jT - j1);      // trapezoidal: i = g (v - v0) - i0
         const double hLe = zLe * (s.iLe + h / (2.0 * kLe) * s.eLe), hRes = zRes * (kCr / h * s.vRes - s.iLr);
         const double gL = gLoad / (n1 * n1) + 1.0 / kRcore + h / kLp, jL = s.iLp - gLoad * (hRes - hLe) / n1;
-        const double c2s = s.B * (750.0 / 1080.0); constexpr double g2 = 1080.0 / (330.0 * 750.0), g47 = 1.0 / 470.0;
+        const double c2s = s.B * (750.0 / 1080.0); static constexpr double g2 = 1080.0 / (330.0 * 750.0), g47 = 1.0 / 470.0;
         for (int it = 0; it < 40; ++it)
         {
             worst = std::max (worst, it + 1);
@@ -237,7 +237,7 @@ private:
         const double vbe = std::min (0.95, camerano::Bjt::limit (v[b], s.be[0], 0.68)), vbc = std::min (0.95, camerano::Bjt::limit (v[b] - v[c], s.bc[0], 0.68));
         const double held = std::abs (vbe - v[b]) + std::abs (vbc - v[b] + v[c]);
         s.be[0] = vbe; s.bc[0] = vbc;
-        constexpr double Is = 1.4e-14, bf = 200.0, r = 0.25;
+        static constexpr double Is = 1.4e-14, bf = 200.0, r = 0.25;
         const double x = vbe > -0.5 ? Is * std::exp (vbe * (1.0 / Vt)) : 0.0, y = vbc > -0.5 ? Is * std::exp (vbc * (1.0 / Vt)) : 0.0;
         const double gf = x * (1.0 / Vt) + 1e-12, gr = y * (1.0 / Vt) + 1e-12, iF = x + gf * (v[b] - vbe), iR = y + gr * (v[b] - v[c] - vbc);
         A[c][7] += iF - iR * (1.0 + r); A[b][7] += iF / bf + iR * r;

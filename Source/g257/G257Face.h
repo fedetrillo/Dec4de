@@ -8,7 +8,7 @@
 // camera, pixel for pixel, for whatever moves. Render pixel (x, y) sits at (x / 2, kTop + y / 2) of the front.
 namespace g257ui
 {
-    constexpr float kTop = 9.06f;
+    static constexpr float kTop = 9.06f;
     inline juce::Rectangle<float> rr (int x0, int y0, int x1, int y1)
     {
         return { (float) x0 * 0.5f, kTop + (float) y0 * 0.5f, (float) (x1 - x0) * 0.5f, (float) (y1 - y0) * 0.5f };

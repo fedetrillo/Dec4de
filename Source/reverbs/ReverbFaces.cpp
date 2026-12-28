@@ -6,7 +6,7 @@ using namespace juce;
 Image reverbPicture (const char* name) { int n = 0; auto* d = ReverbSuiteImg::getNamedResource (name, n); return d != nullptr ? ImageCache::getFromMemory (d, n) : Image(); }
 
 // ---------------------------------------------------------------------------------------------- SpringWindow
-namespace { constexpr int kFrames = 16; }
+namespace { static constexpr int kFrames = 16; }
 
 SpringWindow::SpringWindow (ReverbSuiteProcessor& p, const char* picture, bool frame) : proc (p), framed (frame), film (reverbPicture (picture))
 {
@@ -32,7 +32,7 @@ void SpringWindow::paint (Graphics& g)
 BoxFace::BoxFace (ReverbSuiteProcessor& p, const char* picture, Rectangle<int> box) : ReverbFace (p), part (box), panel (reverbPicture (picture).getClippedImage (box * 2).createCopy().convertedToFormat (Image::ARGB))
 {
     setSize (box.getWidth(), box.getHeight());
-    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; if (box.getWidth() >= kStageW) return; constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
+    Image::BitmapData bits (panel, Image::BitmapData::readWrite); const int w = bits.width, h = bits.height; if (box.getWidth() >= kStageW) return; static constexpr float fade = 18.0f;      // the ground it was photographed on melts into the stage
     for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
         if (const float in = (float) jmin (x, w - 1 - x, h - 1 - y) / fade; in < 1.0f) bits.setPixelColour (x, y, bits.getPixelColour (x, y).withMultipliedAlpha (in));
 }
@@ -291,8 +291,8 @@ private:
             { 189.6f, 386.6f, 4.4f }, { 199.5f, 392.7f, 4.1f }, { 211.4f, 396.7f, 3.8f }, { 223.9f, 398.5f, 3.5f }, { 235.2f, 398.0f, 3.2f }, { 245.7f, 393.8f, 2.9f },
             { 256.1f, 386.4f, 2.5f }, { 265.0f, 378.6f, 2.1f }, { 271.3f, 373.3f, 1.9f }
         };
-        constexpr int kLine = (int) std::size (line); float along[kLine] {}; for (int i = 1; i < kLine; ++i) along[i] = along[i - 1] + std::hypot (line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
-        std::vector<uint8> whose ((size_t) (w * h), 255), much ((size_t) (w * h), 0); constexpr float glow = 16.0f;
+        static constexpr int kLine = (int) std::size (line); float along[kLine] {}; for (int i = 1; i < kLine; ++i) along[i] = along[i - 1] + std::hypot (line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+        std::vector<uint8> whose ((size_t) (w * h), 255), much ((size_t) (w * h), 0); static constexpr float glow = 16.0f;
         for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
         {
             const Point<float> q (0.5f * (float) x + (float) kGlass.getX(), 0.5f * (float) y + (float) kGlass.getY()); float best = 1.0e9f, place = 0.0f; bool before = false;
@@ -347,7 +347,7 @@ public:
     }
     void paint (Graphics& g) override
     {
-        const Colour glow (0xff7df5dc); const auto area = getLocalBounds().toFloat(); constexpr float dot = 3.2f, line = 9.4f * dot; const Point<float> from (0.5f * (area.getWidth() - (6 * kColumns - 1) * dot), 0.5f * (area.getHeight() - (3 * line + 7 * dot)));
+        const Colour glow (0xff7df5dc); const auto area = getLocalBounds().toFloat(); static constexpr float dot = 3.2f, line = 9.4f * dot; const Point<float> from (0.5f * (area.getWidth() - (6 * kColumns - 1) * dot), 0.5f * (area.getHeight() - (3 * line + 7 * dot)));
         if (shown.lit) { g.setGradientFill (ColourGradient (glow.withAlpha (0.10f), area.getCentre(), glow.withAlpha (0.03f), area.getTopLeft(), true)); g.fillRoundedRectangle (area.reduced (1.0f), 6.0f); }
         RectangleList<float> dark, light;
         for (int r = 0; r < kRows; ++r) for (int c = 0; c < kColumns; ++c) for (int y = 0; y < 7; ++y) for (int x = 0; x < 5; ++x)

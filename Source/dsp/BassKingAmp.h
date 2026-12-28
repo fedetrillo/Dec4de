@@ -250,7 +250,7 @@ private:
     struct Pent { double ip, is, dg, dp; };
     static inline Pent el34 (double vg, double vs, double vp)
     {
-        constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
+        static constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
         if (vs < 1.0) return { 0, 0, 0, 0 };
         const auto& T = fast::tables;
         const double a = kp * (1.0 / mu + vg / vs);
@@ -267,7 +267,7 @@ private:
     static inline double ecc83 (double vgk, double vpk, double& dg, double& dp) { return fast::triode (vgk, vpk, dg, dp); }
     static inline double ecc81 (double vgk, double vpk, double& dg, double& dp)
     {
-        constexpr auto t = city::ECC81;
+        static constexpr auto t = city::ECC81;
         dg = dp = 0.0;
         if (vpk <= 1.0e-6) return 0.0;
         const double is = 1.0 / std::sqrt (t.kvb + vpk * vpk), a = t.kp * (1.0 / t.mu + vgk * is);
@@ -349,7 +349,7 @@ private:
             i[3] -= I + G; d[3][2] -= gg + dg; d[3][3] += gg + gp + dg;
             if (lim)
             {
-                constexpr double Is = 3.6e-11, vt = 0.04;        // 0.75 V at 5 mA
+                static constexpr double Is = 3.6e-11, vt = 0.04;        // 0.75 V at 5 mA
                 const double x = u[4] / vt, c = std::clamp (x, -22.0, 22.0), e = std::exp (c), ei = 1.0 / e, g = Is * (e + ei);
                 i[4] += Is * (e - ei) + g * (x - c); d[4][4] += g / vt;        // a straight line beyond 0.13 A
             }

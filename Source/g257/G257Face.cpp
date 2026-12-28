@@ -186,7 +186,7 @@ void G257Face::paint (Graphics& g)
                             AffineTransform::scale (0.5f, g257ui::kTop + 0.5f));
     g.drawImageTransformed (pl.getClippedImage ({ 0, pl.getHeight() - 1, pl.getWidth(), 1 }),
                             AffineTransform::scale (0.5f, (float) getHeight() - bottom + 0.5f).translated (0.0f, bottom - 0.5f));
-    constexpr float third = MathConstants<float>::twoPi / 3.0f;   // three windows: the flange repeats every 120 degrees
+    static constexpr float third = MathConstants<float>::twoPi / 3.0f;   // three windows: the flange repeats every 120 degrees
     auto frameFor = [] (float a) { const float m = std::fmod (a, third); return (int) ((m < 0 ? m + third : m) / third * 16.0f) % 16; };
     g257ui::drawFrame (g, g257ui::reel0, 16, frameFor (reelAngle), g257ui::rp (708, 50));
     g257ui::drawFrame (g, g257ui::reel1, 16, frameFor (reelAngle * 1.12f), g257ui::rp (1485, 50));

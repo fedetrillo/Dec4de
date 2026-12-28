@@ -31,10 +31,10 @@ public:
     {
         ab = CircuitStage();
         c = CircuitStage();
-        constexpr double Is = 2.52e-9, n = 1.752;   // 1N4148 as in the schematic
-        constexpr double VSAT = 10.5;               // ~23 V single supply, biased at 11 V
-        constexpr double A_OL = 3.0e5;              // 4558 open-loop gain
-        constexpr double ROUT = 10.0;
+        static constexpr double Is = 2.52e-9, n = 1.752;   // 1N4148 as in the schematic
+        static constexpr double VSAT = 10.5;               // ~23 V single supply, biased at 11 V
+        static constexpr double A_OL = 3.0e5;              // 4558 open-loop gain
+        static constexpr double ROUT = 10.0;
 
         // ---------- input + X1 gain stage ----------
         ab.setInput ("n2", 1.0e3);                 // R1 1k

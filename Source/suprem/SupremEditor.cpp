@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-namespace { constexpr int kW = 1320, kStageH = 240, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
+namespace { static constexpr int kW = 1320, kStageH = 240, kClosedH = 86 + kStageH + 164, kOpenH = kClosedH + 438; }
 
 SupremEditor::SupremEditor (SupremProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -215,7 +215,7 @@ void SupremEditor::resized()
     cBoost = s.removeFromLeft (150); s.removeFromLeft (10);
     cRoom = s.removeFromRight (210); s.removeFromRight (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     {
         auto bb = cBoost.reduced (10, 8);
         bb.removeFromTop (26);

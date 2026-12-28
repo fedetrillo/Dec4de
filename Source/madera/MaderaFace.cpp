@@ -14,7 +14,7 @@ namespace
     }
     // Blender: blender/madera/md_front.py, same px. The left slide; the right one is its mirror image
     const Point<float> kZero { 320, 214 }, kTravel { -160, -104 };      // where the handle hangs at 0, and its way to 6
-    constexpr int kHandle = 90, kHang = 12;                             // side of its picture, and where in it the hanging corner is
+    static constexpr int kHandle = 90, kHang = 12;                             // side of its picture, and where in it the hanging corner is
 }
 
 // ---------------------------------------------------------------------------------------------- MdKnob

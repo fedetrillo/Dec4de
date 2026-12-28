@@ -167,7 +167,7 @@ namespace suprem
         double sat = 0, base = 0;
         EL34Drive (double vg, double vs)
         {
-            constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0;
+            static constexpr double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0;
             if (vs < 1.0) return;
             const double a = kp * (1.0 / mu + vg / vs);
             const double L = a > 30.0 ? a : a < -30.0 ? 0.0 : std::log1p (std::exp (a));
@@ -177,7 +177,7 @@ namespace suprem
         }
         inline Pent at (double vp) const
         {
-            constexpr double kvb = 24.0;
+            static constexpr double kvb = 24.0;
             const double v = vp > 0.0 ? vp : 0.0, t = std::atan (v / kvb);
             return { sat * t, base + 0.35 * sat * (1.5707963 - t), vp > -3.0 ? sat * kvb / (kvb * kvb + v * v) : 0.0 };
         }
@@ -400,7 +400,7 @@ private:
 
     void buildTone()
     {
-        constexpr double P = 1e6;
+        static constexpr double P = 1e6;
         const double v = model == super80 ? (std::pow (10.0, 3.0 * lin (cur.volume)) - 1.0) / 999.0 : mahaffay::aTaper (cur.volume);
         if (model == super80)
         {
@@ -504,7 +504,7 @@ private:
         {
             double gg, gp;
             i1 = korenD (ECC83, std::min (vg, s.hk + 0.3) - s.hk, u[0] - s.hk, gg, gp); i[0] += i1; d[0][0] += gp;
-            constexpr city::TubeModel ecl80 { 9.0, 1.4, 1730.0, 40.0, 300.0 };
+            static constexpr city::TubeModel ecl80 { 9.0, 1.4, 1730.0, 40.0, 300.0 };
             i2 = korenD (ecl80, g2 - s.hk2, u[1] - s.hk2, gg, gp); i[1] += i2; d[1][1] += gp;
         });
         s.iTank = gc * (hallNet.v[3] + 0.2 / h * s.iTank);

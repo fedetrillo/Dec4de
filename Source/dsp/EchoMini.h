@@ -357,7 +357,7 @@ private:
     inline void record (Side& s, double w, double fb, bool run)
     {
         // T11 (0.16 V in, 0.17 V out) through 28k + 82k; the wiper of DURATION through 220k; T12's bootstrapped base, about 300k
-        constexpr double g = 1.0 / 110e3 + 1.0 / 220e3 + 1.0 / 300e3;
+        static constexpr double g = 1.0 / 110e3 + 1.0 / 220e3 + 1.0 / 300e3;
         const double vb = par.hall ? s.hpRec.highPass ((w * 1.06 / 82e3 * 0.98 + fb / 220e3) / g) : s.hpRec.highPass (0.0);
         double v = q12 (s.emph.process (vb)) * 10.3e3;
         const double a = std::abs (v);                               // zeners behind the 12k collector load

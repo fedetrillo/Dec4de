@@ -8,7 +8,7 @@ namespace
     const Colour amber     (0xffffa23a);
     const Colour amberDark (0xffa4500e);
     const Colour chanCol[3] { Colour (0xff4fc36b), Colour (0xffffb43a), Colour (0xffff4a2e) };   // green / amber / red LEDs
-    constexpr int kFrames = 64, kFrame = 132;   // knob film strip: 64 frames of 132 x 132 (66 px at 1x)
+    static constexpr int kFrames = 64, kFrame = 132;   // knob film strip: 64 frames of 132 x 132 (66 px at 1x)
 
     Image loadImg (const char* name)
     {
@@ -24,7 +24,7 @@ namespace
         if (im.isNull()) return im;
         Image out (Image::ARGB, im.getWidth(), im.getHeight(), true);
         Image::BitmapData src (im, Image::BitmapData::readOnly), dst (out, Image::BitmapData::writeOnly);
-        constexpr int kF = 12;
+        static constexpr int kF = 12;
         const int w = im.getWidth();
         for (int y = 0; y < im.getHeight(); ++y)
         {

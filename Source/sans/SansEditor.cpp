@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBaseH = 694, kDrawerH = 438;   // same drawer as DIC4DE
+    static constexpr int kBaseH = 694, kDrawerH = 438;   // same drawer as DIC4DE
     const Colour yellow    (0xfff5c518);
 }
 
@@ -211,6 +211,6 @@ void SansEditor::resized()
     advPanel.setBounds (drawer);
     cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
     cGuide = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
 }

@@ -38,7 +38,7 @@ private:
     void apply() { c.setResistance (rDepth, 1.0 + 25e3 * (1.0 - std::clamp (now.depth, 0.0, 1.0))); c.rebuild(); }
     void build()
     {
-        constexpr double kIs = 0.8e-6, kBf = 120.0, kBr = 10.0, kCb = 20e-12, kFar = 300.0, kLeak = 1.5e-6;      // kFar: a battery so far away that a resistor from it is a source of current
+        static constexpr double kIs = 0.8e-6, kBf = 120.0, kBr = 10.0, kCb = 20e-12, kFar = 300.0, kLeak = 1.5e-6;      // kFar: a battery so far away that a resistor from it is a source of current
         auto& k = c;
         k.setInput ("in", 27e3); k.addRail ("v", 3.0); k.addRail ("far", kFar);
         k.addCapacitor ("in", "b1", 25e-6); k.addResistor ("v", "b1", 39e3); k.addResistor ("b1", "0", 15e3); k.addNPN ("b1", "c1", "e1", kIs, kBf, kBr); k.addResistor ("e1", "0", 1e3); k.addResistor ("v", "c1", 2.2e3);

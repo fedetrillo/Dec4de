@@ -74,9 +74,9 @@ public:
 private:
     void build()
     {
-        constexpr double kDIs = 2.52e-9, kDn = 1.75;          // 1N4148
-        constexpr double kA = 2.0e5;                           // TL072 open-loop gain
-        constexpr double kLo = -3.3, kHi = 2.7;                // swing around the 4.8 V bias on 9 V
+        static constexpr double kDIs = 2.52e-9, kDn = 1.75;          // 1N4148
+        static constexpr double kA = 2.0e5;                           // TL072 open-loop gain
+        static constexpr double kLo = -3.3, kHi = 2.7;                // swing around the 4.8 V bias on 9 V
         auto& k = c;
         k.setInput ("in", 100.0);
         k.addCapacitor ("in", "0", 1e-9);

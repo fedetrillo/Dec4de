@@ -155,7 +155,7 @@ void B115Knob::Lnf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, f
     const auto c = area.getCentre();
     if (const auto& st = strip(); st.isValid())
     {
-        constexpr int kFrames = 96, kF = 240;
+        static constexpr int kFrames = 96, kF = 240;
         const int i = jlimit (0, kFrames - 1, roundToInt (pos * (float) (kFrames - 1)));
         g.setImageResamplingQuality (Graphics::highResamplingQuality);
         g.setOpacity (1.0f);

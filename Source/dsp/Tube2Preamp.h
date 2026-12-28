@@ -205,7 +205,7 @@ public:
 private:
     void buildFront()
     {
-        constexpr double kA = 1.0e5, kSat = 10.5, kRo = 50.0;   // NE5532 on +/-12 V
+        static constexpr double kA = 1.0e5, kSat = 10.5, kRo = 50.0;   // NE5532 on +/-12 V
         auto& k = front;
         // ---- input buffer and gain stage
         k.setInput ("j", 1e3);

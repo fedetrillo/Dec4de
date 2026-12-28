@@ -270,7 +270,7 @@ void DecadeOctEditor::resized()
     cRoom = s.removeFromRight (200); s.removeFromRight (10);
     cCab = s;
 
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     layoutRow (layoutCardHeader (cOct, &octToggle, 104, &octPos, 104), { &down1, &up, &dry }, 70, kH);
     layoutRow (layoutCardHeader (cFuzz, nullptr, 0, nullptr, 0), { &fzDrive, &fzTone, &fzGate, &fzBlend, &fzVol }, 68, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);

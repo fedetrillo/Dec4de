@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int kBaseH = 494, kDrawerH = 438;   // same drawer as DIC4DE
+    static constexpr int kBaseH = 494, kDrawerH = 438;   // same drawer as DIC4DE
 }
 
 // ============================================================ LID slider
@@ -241,7 +241,7 @@ void Tube2Editor::resized()
     advPanel.setBounds (getLocalBounds().withTop (kBaseH));
     cRoom = s.removeFromLeft (300); s.removeFromLeft (10);
     cCab = s;
-    constexpr int kH = 100;
+    static constexpr int kH = 100;
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);
     cb.removeFromTop (12);

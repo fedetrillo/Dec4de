@@ -252,7 +252,7 @@ private:
 
     static void buildDist (CircuitStage& k, const Values& v, Switches& s)
     {
-        constexpr double kA = 2.0e5, kSat = 3.3, kRo = 75.0;   // TL074 on 9 V
+        static constexpr double kA = 2.0e5, kSat = 3.3, kRo = 75.0;   // TL074 on 9 V
         k.setInput ("u", 50.0);
         // SEMI path
         k.addResistor ("u", "a1", 4.7e3);
@@ -331,7 +331,7 @@ private:
     // 47n added through the switch (MODERN, more bass), 100k into the 50k-A VOLUME with Cx 470p.
     void buildMockman()
     {
-        constexpr double kA = 1.0e5, kSat = 3.4, kRo = 75.0;   // JRC4558 on 9 V
+        static constexpr double kA = 1.0e5, kSat = 3.4, kRo = 75.0;   // JRC4558 on 9 V
         auto& k = mock;
         k.setInput ("j", 1e3);
         k.addResistor ("j", "0", 1e6);
@@ -366,7 +366,7 @@ private:
     // The trace marks the 10k and one 390 as unsure; the switches' sense is a guess.
     void buildFetman()
     {
-        constexpr double kA = 1.0e5, kSat = 3.3, kRo = 75.0;
+        static constexpr double kA = 1.0e5, kSat = 3.3, kRo = 75.0;
         auto& k = fet;
         k.setInput ("j", 1e3);
         k.addCapacitor ("j", "b", 27e-9);
@@ -467,7 +467,7 @@ private:
 
     void buildX100Out()
     {
-        constexpr double kA = 2.0e5, kSat = 4.5, kRo = 75.0;   // TL072 on +-6 V
+        static constexpr double kA = 2.0e5, kSat = 4.5, kRo = 75.0;   // TL072 on +-6 V
         auto& k = xout;
         k.setInput ("u", 75.0);
         // DIST AMP

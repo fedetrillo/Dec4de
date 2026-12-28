@@ -142,13 +142,13 @@ private:
         int at = 0; float l = 0.5f * x.l, r = 0.5f * x.r;
         for (int i = 0; i < 4; ++i) { l = allpass (l, at, inL[i], 0.6f); at += inL[i] + 1; r = allpass (r, at, inR[i], 0.6f); at += inR[i] + 1; }
         float yl = 0, yr = 0;
-        { constexpr int n = 2850; put (at, l); put (at + n + 1, r); if (! shining) for (auto [t, g] : { std::pair { 641, 0.30f }, { 1297, 0.40f }, { 1933, 0.45f }, { 2711, 0.45f } }) { yl += g * word (at + t); yr += g * word (at + n + 1 + t + 61); } at += 2 * n + 2; }
+        { static constexpr int n = 2850; put (at, l); put (at + n + 1, r); if (! shining) for (auto [t, g] : { std::pair { 641, 0.30f }, { 1297, 0.40f }, { 1933, 0.45f }, { 2711, 0.45f } }) { yl += g * word (at + t); yr += g * word (at + n + 1 + t + 61); } at += 2 * n + 2; }
         const Pair y = tank (at, longLines, l, r, shining); return { yl + kHall * y.l, yr + kHall * y.r };
     }
     // an octave up: two readers at twice the speed that take turns
     float octave (int at, float x)
     {
-        constexpr double n = 2000.0; put (at, x); ramp += 1.0 / n; if (ramp >= 1.0) ramp -= 1.0; float y = 0;
+        static constexpr double n = 2000.0; put (at, x); ramp += 1.0 / n; if (ramp >= 1.0) ramp -= 1.0; float y = 0;
         for (int k = 0; k < 2; ++k) { const double t = std::fmod (ramp + 0.5 * k, 1.0), w = std::sin (0.5 * kTwoPi * t); y += (float) (w * w) * between (at, (1.0 - t) * n); }
         return y;
     }
@@ -168,7 +168,7 @@ private:
         if (now == tremolo) { const float gl = 1.0f - much * (0.5f + 0.5f * sl), gr = 1.0f - much * (0.5f + 0.5f * sr); y = { x.l * gl * 0.7f, x.r * gr * 0.7f }; }
         else
         {
-            constexpr int n = 1300; const bool jet = now == flange; const double mid = jet ? 75.0 : 420.0, reach = jet ? 68.0 : 90.0;
+            static constexpr int n = 1300; const bool jet = now == flange; const double mid = jet ? 75.0 : 420.0, reach = jet ? 68.0 : 90.0;
             const float dl = between (at, mid + reach * sl), dr = between (at + n + 1, mid + reach * sr); put (at, x.l + (jet ? 0.6f * much * dl : 0.0f)); put (at + n + 1, x.r + (jet ? 0.6f * much * dr : 0.0f));
             y = { 0.7f * (x.l + much * dl), 0.7f * (x.r + much * dr) }; if (! jet) { y.l += 0.25f * much * between (at, 610.0 - 70.0 * sr); y.r += 0.25f * much * between (at + n + 1, 610.0 - 70.0 * sl); }
         }
@@ -179,7 +179,7 @@ private:
     // PITCH ECHO: A how far, in semitones; B the time of the echoes; C how much of them
     Pair echoes (Pair x)
     {
-        constexpr double n = 1800.0; const double ratio = std::pow (2.0, semitones (p.a) / 12.0); put (0, 0.5f * (x.l + x.r)); float v = 0;
+        static constexpr double n = 1800.0; const double ratio = std::pow (2.0, semitones (p.a) / 12.0); put (0, 0.5f * (x.l + x.r)); float v = 0;
         ramp += (ratio - 1.0) / n; ramp -= std::floor (ramp);
         for (int k = 0; k < 2; ++k) { const double t = std::fmod (ramp + 0.5 * k, 1.0), w = std::sin (0.5 * kTwoPi * t); v += (float) (w * w) * between (0, (1.0 - t) * n + 1.0); }
         int at = 1810; const double t = kept; const float e = between (at, t), f = between (at, 0.75 * t); auto& lp = high[0]; lp += 0.45f * (e - lp); put (at, 0.8f * v + 0.55f * (float) (0.3 + 0.9 * p.c) * lp); at += 26900;

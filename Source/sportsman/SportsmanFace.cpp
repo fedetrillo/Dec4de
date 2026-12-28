@@ -236,7 +236,7 @@ void SportsmanFace::resized()
         const int x[] = { 110, 220, 365, 475, 865, 975, 1160 };
         for (int i = 0; i < knobs.size(); ++i) knobs[i]->setBounds (x[i] - 54, 78, 108, 120);
     }
-    constexpr int by = 262;
+    static constexpr int by = 262;
     stdJacks.setBounds (80, by - 25, 170, 50);
     fxJacks.setBounds (335, by - 25, 170, 50);
     for (auto* j : { &stdJacks, &fxJacks }) { j->c[0] = { 30.0f, 25.0f }; j->c[1] = { 140.0f, 25.0f }; }

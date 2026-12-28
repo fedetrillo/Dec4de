@@ -366,7 +366,7 @@ private:
         drv.start(); drv.J[0] += s.D / 100e3;
         drv.solve ([&] (const double* u, auto& w)
         {
-            constexpr city::TubeModel ecl80 { 20.0, 1.35, 1500.0, 90.0, 300.0 };
+            static constexpr city::TubeModel ecl80 { 20.0, 1.35, 1500.0, 90.0, 300.0 };
             double gg, gp; w.i[0] = mahaffay::korenD (ecl80, g, u[0], gg, gp); w.q[0][0] = gp;
         });
         // the pentode swings its 17 mA down to nothing, and a bit further up until its grid conducts

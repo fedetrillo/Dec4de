@@ -229,7 +229,7 @@ public:
         cOct = s.removeFromLeft (264); s.removeFromLeft (10);
         cAmp = s.removeFromRight (156); s.removeFromRight (10);
         cFuzz = s;
-        constexpr int w = 66, h = 100;
+        static constexpr int w = 66, h = 100;
         layoutRow (layoutCardHeader (cBlend, &blendOn, 108, nullptr, 0), { &blend, &cut }, w, h);
         auto body = layoutCardHeader (cComp, &compOn, 92, nullptr, 0);
         meter.setBounds (body.removeFromRight (70).withSizeKeepingCentre (70, h));

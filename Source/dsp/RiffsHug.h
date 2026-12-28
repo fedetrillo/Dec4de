@@ -87,10 +87,10 @@ private:
 
     void build()
     {
-        constexpr double kA = 2.0e5, kRo = 75.0;
-        constexpr double kSat4558 = 3.3;                     // 9 V, bias 4.5 V: about 1.2 V from each rail
-        constexpr double kLo741 = -3.1, kHi741 = 2.2;        // bias 4.95 V, the 741 stops ~1.8 V short of its rails
-        constexpr double kDIs = 2.52e-9, kDn = 1.752;        // 1N4148
+        static constexpr double kA = 2.0e5, kRo = 75.0;
+        static constexpr double kSat4558 = 3.3;                     // 9 V, bias 4.5 V: about 1.2 V from each rail
+        static constexpr double kLo741 = -3.1, kHi741 = 2.2;        // bias 4.95 V, the 741 stops ~1.8 V short of its rails
+        static constexpr double kDIs = 2.52e-9, kDn = 1.752;        // 1N4148
         auto& k = c;
         k.setInput ("j", 1.0e3);
         k.addResistor ("j", "0", 2.2e6);

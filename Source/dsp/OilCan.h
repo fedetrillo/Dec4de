@@ -158,14 +158,14 @@ private:
     // 7199 pentode section: 12.5 mA and 7 mA/V at 130 V on the screen, with the slow start every valve has at a few tenths of a mA
     static double current (double v, double& g)
     {
-        constexpr double w = 0.10; const double z = v / w, s = z > 30 ? z : std::log1p (std::exp (z)), e = w * s, r = std::sqrt (e);
+        static constexpr double w = 0.10; const double z = v / w, s = z > 30 ? z : std::log1p (std::exp (z)), e = w * s, r = std::sqrt (e);
         g = 2.85e-3 * 1.5 * r * (z > 30 ? 1.0 : 1.0 / (1.0 + std::exp (-z))); return 2.85e-3 * e * r;
     }
     static double grid (double v, double& g) { if (v <= -0.4) { g = 0; return 0; } const double u = v + 0.4; g = 4.2e-4 * u; return 2.1e-4 * u * u; }
     double zeners (double v, double& g) const { const double a = std::abs (v) - w.zener; if (a <= 0) { g = 0; return 0; } g = a < 2.0 ? a * 5e-4 : 1e-3; const double i = a < 2.0 ? 2.5e-4 * a * a : 1e-3 * (a - 1.0); return v > 0 ? i : -i; }
     // ---- the Duette II from its follower on
     // 7199 triode section: mu 17, 9 mA at 215 V and -8.5 V. Over the cathode's 10k, with the plate where its 10n holds it
-    static double triode (double vgk, double vpk, double& g) { constexpr double q = 0.12; const double z = (vgk + vpk / 17.0) / q, s = z > 30 ? z : std::log1p (std::exp (z)), e = q * s, r = std::sqrt (e); g = 1.07e-3 * 1.5 * r * (z > 30 ? 1.0 : 1.0 / (1.0 + std::exp (-z))) * (1.0 + 1.0 / 17.0); return 1.07e-3 * e * r; }
+    static double triode (double vgk, double vpk, double& g) { static constexpr double q = 0.12; const double z = (vgk + vpk / 17.0) / q, s = z > 30 ? z : std::log1p (std::exp (z)), e = q * s, r = std::sqrt (e); g = 1.07e-3 * 1.5 * r * (z > 30 ? 1.0 : 1.0 / (1.0 + std::exp (-z))) * (1.0 + 1.0 / 17.0); return 1.07e-3 * e * r; }
     double cathodeAt (double u) { for (int i = 0; i < 12; ++i) { double g; const double s = std::clamp ((vk2 / 10e3 - triode (u - vk2, vp2 - vk2, g)) / (1 / 10e3 + g), -1.0, 1.0); vk2 -= s; if (std::abs (s) < 1e-7) break; } return vk2; }
     double standel (double u)
     {

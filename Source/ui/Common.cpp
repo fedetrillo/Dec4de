@@ -114,7 +114,7 @@ void DecadeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int 
         g.fillEllipse (skirt.translated (2.5f, 5.0f).expanded (1.0f));
         // fluted outline: 16 scallops that turn with the knob
         Path flutes;
-        constexpr int nF = 16;
+        static constexpr int nF = 16;
         const float ro = K * 0.5f, ri = K * 0.5f - 3.2f;
         for (int i = 0; i <= nF * 8; ++i)
         {
