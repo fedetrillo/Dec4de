@@ -191,7 +191,7 @@ public:
         double vol1 = 0.5, vol2 = 0.0, tone = 0.5;              // 0..1
         double strength = 0.5, duration = 0.4, echoTone = 1.0;  // echoTone: 1 = open
         double timeMs = 210.0;
-        double wow = 0.3, wear = 0.2, hiss = 0.2;
+        double wow = 0.3, wear = 0.2, hiss = 0.2; bool magnetic = false;      // which tape: tape::Oxide
         bool motor = true, hall = true;                         // grey key; the HALL footswitch (off = nothing more is recorded)
         int output = mono;
         double dry = 1.0;                                       // the original through T5; 0 = echo alone
@@ -365,7 +365,7 @@ private:
         s.lastRec = v;
         if (! run) return;
         const double worn = 1.0 + 0.8 * par.wear;                    // a worn tape saturates earlier
-        const double m = s.oxide.process (v * worn / kOxide) * kOxide / worn;
+        const double m = s.oxide.process (v * worn / kOxide, par.magnetic) * kOxide / worn;
         s.track.record (m * std::min (1.0, tr.speed * 1.2), tr.S + tr.x);
         dirty = true;
     }

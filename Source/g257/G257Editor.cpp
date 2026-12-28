@@ -36,7 +36,7 @@ G257Editor::G257Editor (G257Processor& p)
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
       face (p.apvts, {}),
-      tapeRec (p.apvts, "taperec", "REC"), tapeWow (p.apvts, "tapewow", "WOW"), tapeHiss (p.apvts, "tapehiss", "HISS"),
+      tapeRec (p.apvts, "taperec", "REC"), tapeWow (p.apvts, "tapewow", "WOW"), tapeHiss (p.apvts, "tapehiss", "HISS"), tapeModel (p.apvts, "tapemodel", { "CLASSIC", "MAGNET" }),
       tapeAtt (p.apvts, "tape", tapeToggle),
       echoTime (p.apvts, "echotime", "TIME"), echoRep (p.apvts, "echorep", "REPEATS"), echoMix (p.apvts, "echomix", "MIX"),
       echoAtt (p.apvts, "echoon", echoToggle),
@@ -99,6 +99,7 @@ G257Editor::G257Editor (G257Processor& p)
     tapeRec.slider.setTooltip ("Record level into the tape: more = more oxide saturation and squash");
     tapeWow.slider.setTooltip ("Wow and flutter of the transport");
     tapeHiss.slider.setTooltip ("Tape hiss");
+    tapeModel.setTooltip ("Which tape. CLASSIC: the one this plugin always had. MAGNET: the oxide holds on to its magnetism (hysteresis), so soft notes also take some of the tape's colour");
     lid.slider.setTooltip ("Lid: left = a lid shut in front of the speaker, right = open. Works on every cab, IR included");
     irButton.onClick = [this]
     {
@@ -118,7 +119,7 @@ G257Editor::G257Editor (G257Processor& p)
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
              &face,
-             &tapeRec, &tapeWow, &tapeHiss, &tapeToggle, &echoTime, &echoRep, &echoMix, &echoToggle,
+             &tapeRec, &tapeWow, &tapeHiss, &tapeModel, &tapeToggle, &echoTime, &echoRep, &echoMix, &echoToggle,
              &roomMix, &roomSize, &roomToggle, &cabToggle, &cabType, &irButton, &lid })
         addAndMakeVisible (c);
 
@@ -436,7 +437,7 @@ void G257Editor::resized()
     cRoom = s.removeFromRight (230); s.removeFromRight (10);
     cCab = s;
     constexpr int kH = 100;
-    layoutRow (layoutCardHeader (cTape, &tapeToggle, 84, nullptr, 0), { &tapeRec, &tapeWow, &tapeHiss }, 76, kH);
+    layoutRow (layoutCardHeader (cTape, &tapeToggle, 84, &tapeModel, 140), { &tapeRec, &tapeWow, &tapeHiss }, 76, kH);
     layoutRow (layoutCardHeader (cEcho, &echoToggle, 90, nullptr, 0), { &echoTime, &echoRep, &echoMix }, 76, kH);
     layoutRow (layoutCardHeader (cRoom, &roomToggle, 84, nullptr, 0), { &roomMix, &roomSize }, 70, kH);
     auto cb = layoutCardHeader (cCab, &cabToggle, 84, nullptr, 0);

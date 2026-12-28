@@ -33,7 +33,7 @@ private:
     suite::Picker machineBar { "Previous machine", "Next machine", "Click for every machine" };
     std::array<std::unique_ptr<EchoFace>, echoes::kModels> faces;       // made when first shown
     int shown = -1;
-    EmSegmented division, length, dry, outMini, outMode, in2;
+    EmSegmented division, length, dry, outMini, outMode, in2, tapeModel;
     MiniKnob wow, wear, hiss;
     juce::Rectangle<int> topBar, row, stage, inMeter, outMeter, grRect, cTime, cTape, cOut, cIn2;
     AdvancedTab advButton;

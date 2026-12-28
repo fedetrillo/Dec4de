@@ -132,7 +132,7 @@ public:
         double hall[3] { 0.7, 0.6, 0.5 };                        // the 62a's three trimmers
         bool presto = true, motor = true, send = true;
         double stretch = 1.0;                                    // a longer or shorter tape path (sync, long tape)
-        double wow = 0.3, wear = 0.2, hiss = 0.2;
+        double wow = 0.3, wear = 0.2, hiss = 0.2; bool magnetic = false;      // which tape: tape::Oxide
         double dry = 1.0;                                        // the original through the machine; 0 = echo alone
         bool stereo = false;                                     // two machines side by side
     };
@@ -346,7 +346,7 @@ private:
         if (deck.speed > 0.0)
         {
             const double worn = 1.0 + 0.8 * par.wear, at = kOxide / worn;
-            s.tape.record (s.oxide.process (heads * gSend / at) * at, deck.S);
+            s.tape.record (s.oxide.process (heads * gSend / at, par.magnetic) * at, deck.S);
             // the tape passes ECHO 3's head first, then 2, then 1; each one that is on wipes part of what is there
             const double keep1 = 1.0 - 0.35 * std::min (1.0, gHead[0]), keep2 = keep1 * (1.0 - 0.35 * std::min (1.0, gHead[1]));
             const double g[3] { gHead[0], gHead[1] * keep1, gHead[2] * keep2 };

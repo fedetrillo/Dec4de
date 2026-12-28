@@ -4,6 +4,7 @@
 #include "../dsp/SpeakerBank.h"
 #include "../g257/G257Face.h"
 #include "../g257/G257Params.h"
+#include "../echomini/EchoWidgets.h"
 
 namespace
 {
@@ -13,7 +14,7 @@ public:
     G257Voice (juce::AudioProcessorValueTreeState& s, const juce::String& pre)
     {
         auto P = [&] (const char* id) { return s.getRawParameterValue (pre + id); };
-        pVolume = P ("volume"); pTape = P ("tape"); pTapeRec = P ("taperec"); pTapeWow = P ("tapewow"); pTapeHiss = P ("tapehiss");
+        pVolume = P ("volume"); pTape = P ("tape"); pTapeRec = P ("taperec"); pTapeWow = P ("tapewow"); pTapeHiss = P ("tapehiss"); pTapeModel = P ("tapemodel");
         pEchoOn = P ("echoon"); pEchoTime = P ("echotime"); pEchoRep = P ("echorep"); pEchoMix = P ("echomix");
         supply = 183.0f;
     }
@@ -32,7 +33,7 @@ public:
         sEcho.setTargetValue (echoOn());
         tapeOn = pTape->load() > 0.5f;
         decade::TapeMachine::Params t;
-        t.rec = pTapeRec->load() / 10.0; t.wow = pTapeWow->load() / 10.0; t.hiss = pTapeHiss->load() / 10.0;
+        t.rec = pTapeRec->load() / 10.0; t.wow = pTapeWow->load() / 10.0; t.hiss = pTapeHiss->load() / 10.0; t.magnetic = pTapeModel->load() > 0.5f;
         for (auto& a : amp) a.tape.set (t);
         setEcho();
         eye = 0.0f;
@@ -77,7 +78,7 @@ private:
     void setEcho()
     {
         decade::TapeEcho::Params p;
-        p.timeMs = pEchoTime->load(); p.repeats = pEchoRep->load() / 10.0; p.mix = pEchoMix->load(); p.wow = 0.3;
+        p.timeMs = pEchoTime->load(); p.repeats = pEchoRep->load() / 10.0; p.mix = pEchoMix->load(); p.wow = 0.3; p.magnetic = pTapeModel->load() > 0.5f;
         echo.set (p);
     }
     void snap()
@@ -92,7 +93,7 @@ private:
     float tapeGain = 0.0f, tapeFrom = 0.0f, eye = 0.0f;
     int echoTail = 0;
     bool tapeOn = false;
-    std::atomic<float> *pVolume, *pTape, *pTapeRec, *pTapeWow, *pTapeHiss, *pEchoOn, *pEchoTime, *pEchoRep, *pEchoMix;
+    std::atomic<float> *pVolume, *pTape, *pTapeRec, *pTapeWow, *pTapeHiss, *pTapeModel, *pEchoOn, *pEchoTime, *pEchoRep, *pEchoMix;
 };
 
 class G257Cards : public AmpCards
@@ -100,7 +101,7 @@ class G257Cards : public AmpCards
 public:
     G257Cards (juce::AudioProcessorValueTreeState& s, const juce::String& pre)
         : tapeAtt (s, pre + "tape", tape), echoAtt (s, pre + "echoon", echo),
-          rec (s, pre + "taperec", "REC"), wow (s, pre + "tapewow", "WOW"), hiss (s, pre + "tapehiss", "HISS"),
+          rec (s, pre + "taperec", "REC"), wow (s, pre + "tapewow", "WOW"), hiss (s, pre + "tapehiss", "HISS"), model (s, pre + "tapemodel", { "CLASSIC", "MAGNET" }),
           time (s, pre + "echotime", "TIME"), repeats (s, pre + "echorep", "REPEATS"), mix (s, pre + "echomix", "MIX")
     {
         tape.setButtonText ("TAPE"); echo.setButtonText ("ECHO");
@@ -109,7 +110,8 @@ public:
         rec.slider.setTooltip ("Record level into the tape: more = more oxide saturation and squash");
         wow.slider.setTooltip ("Wow and flutter of the transport");
         hiss.slider.setTooltip ("Tape hiss");
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &tape, &echo, &rec, &wow, &hiss, &time, &repeats, &mix }) addAndMakeVisible (c);
+        model.setTooltip ("Which tape. CLASSIC: the one this plugin always had. MAGNET: the oxide holds on to its magnetism (hysteresis), so soft notes also take some of the tape's colour");
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &tape, &echo, &rec, &wow, &hiss, &model, &time, &repeats, &mix }) addAndMakeVisible (c);
         tick();
     }
     int width() const override { return 2 * kCard + 10; }
@@ -123,14 +125,16 @@ public:
     {
         auto r = getLocalBounds();
         cTape = r.removeFromLeft (kCard); r.removeFromLeft (10); cEcho = r;
-        layoutRow (layoutCardHeader (cTape, &tape, 84, nullptr, 0), { &rec, &wow, &hiss }, 68, 100);
+        layoutRow (layoutCardHeader (cTape, &tape, 78, &model, 124), { &rec, &wow, &hiss }, 68, 100);
         layoutRow (layoutCardHeader (cEcho, &echo, 90, nullptr, 0), { &time, &repeats, &mix }, 68, 100);
     }
 private:
     static constexpr int kCard = 232;
     juce::ToggleButton tape, echo;
     juce::AudioProcessorValueTreeState::ButtonAttachment tapeAtt, echoAtt;
-    MiniKnob rec, wow, hiss, time, repeats, mix;
+    MiniKnob rec, wow, hiss;
+    EmSegmented model;
+    MiniKnob time, repeats, mix;
     juce::Rectangle<int> cTape, cEcho;
 };
 

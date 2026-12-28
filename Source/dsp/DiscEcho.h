@@ -32,7 +32,7 @@ public:
         int selector = repeat, heads = 0;                        // heads: the SWITCH, 0..11
         double stretch = 1.0;                                    // a slower or faster disc: SYNC, LENGTH, DISC SPEED
         bool motor = true, send = true, finger = false;          // finger: somebody holds the disc
-        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;                                     // two machines side by side
     };
     static constexpr double kSpeed = 44.4, kGap = 3.302, kTurn = 37.5, kMaxSeconds = 6.0;
@@ -199,7 +199,7 @@ private:
         meter = std::max (meter * (1.0 - 5.0 / fs), std::abs (rec)); double v = 0.0, w = 0.0;
         if (deck.speed > 0.0)
         {
-            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.disc.record (s.oxide.process (rec / lim) * lim, deck.S);
+            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.disc.record (s.oxide.process (rec / lim, par.magnetic) * lim, deck.S);
             for (int k = 0; k < 4; ++k) if (tied[k] > 1e-4 || all[k] > 1e-4) { const double r = s.disc.play (deck.S - deck.stretch * kGap * (k + 1), s.p[k]); v += tied[k] * r; w += all[k] * r; }
             const double g = dp * std::min (1.0, deck.speed / kSpeed); v *= g; w *= g;
         }

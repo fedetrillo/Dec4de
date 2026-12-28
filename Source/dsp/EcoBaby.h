@@ -30,7 +30,7 @@ public:
         double record = 0.5, repeats = 0.4, echo = 0.6, tone = 1.0;      // tone: 1 = open
         double timeMs = kStockMs;
         bool motor = true, pedal = true;                                  // pedal: false = the footswitch down, no echo
-        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;                                              // two machines side by side
     };
     static constexpr double kSpeed = 19.0, kStockMs = 263.0, kMinMs = 30.0, kMaxMs = 500.0, kMaxSeconds = 4.0;
@@ -216,7 +216,7 @@ private:
         if (deck.speed > 0.0)
         {
             const double lim = kOxide / (1.0 + 0.8 * par.wear);
-            s.tape.record (s.oxide.process (heads / lim) * lim, deck.S);
+            s.tape.record (s.oxide.process (heads / lim, par.magnetic) * lim, deck.S);
             v = s.tape.play (deck.S - deck.stretch * kGapCm, s.p) * dp * std::min (1.0, deck.speed / kSpeed);
         }
         v = s.loss.process (s.l1.lowPass (v));

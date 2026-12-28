@@ -5,6 +5,7 @@
 #include "G257Face.h"
 #include "../ui/Common.h"
 #include "../ui/TunerKit.h"
+#include "../echomini/EchoWidgets.h"
 
 class G257Slide : public juce::Component
 {
@@ -84,6 +85,7 @@ private:
     G257Face face;
 
     MiniKnob tapeRec, tapeWow, tapeHiss;
+    EmSegmented tapeModel;
     juce::ToggleButton tapeToggle;
     juce::AudioProcessorValueTreeState::ButtonAttachment tapeAtt;
     MiniKnob echoTime, echoRep, echoMix;

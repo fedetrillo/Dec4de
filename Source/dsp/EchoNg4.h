@@ -64,7 +64,7 @@ public:
         double strength = 0.6, duration = 0.4, echoTone = 1.0;   // echoTone: 1 = open
         double input = 0.5;                                      // the trimmer behind the EF86
         bool fast = true, motor = true, echo = true;             // keys 2 / 1; echo off = key 0
-        double stretch = 1.0, wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double stretch = 1.0, wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;
     };
     static constexpr double kSlow = 22.0, kFast = 44.0, kMaxSeconds = 4.0;
@@ -220,7 +220,7 @@ private:
             double keep = 1.0;
             for (int k = 0; k < 3; ++k)                          // 3 writes first; 2 and 1 wipe part of it
             {
-                s.tape[k].record (gHead[k] > 1e-4 ? s.oxide[k].process (pl * gHead[k] * gEcho / lim) * lim : 0.0, deck.S);
+                s.tape[k].record (gHead[k] > 1e-4 ? s.oxide[k].process (pl * gHead[k] * gEcho / lim, par.magnetic) * lim : 0.0, deck.S);
                 v += keep * s.tape[k].play (deck.S - deck.stretch * headCm (k), s.p[k]);
                 keep *= 1.0 - 0.35 * std::min (1.0, 2.0 * gHead[k]);
             }

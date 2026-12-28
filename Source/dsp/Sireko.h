@@ -26,7 +26,7 @@ public:
     {
         double level = 0.7, sustain = 0.4, volume = 0.5, timeMs = 350.0;
         bool motor = true, pedal = true;                          // pedal: false = the footswitch, no echo
-        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;                                      // two machines side by side
     };
     static constexpr double kSpeed = 20.3, kMinMs = 80.0, kMaxMs = 700.0, kMaxSeconds = 4.0;
@@ -161,7 +161,7 @@ private:
         meter = std::max (meter * (1.0 - 5.0 / fs), std::abs (head)); double v = 0.0;
         if (deck.speed > 0.0)
         {
-            const double lim = kOxide / (1.0 + 0.8 * par.wear); const double m = s.oxide.process (head / lim) * lim; if (writes) s.tape.record (m, put);
+            const double lim = kOxide / (1.0 + 0.8 * par.wear); const double m = s.oxide.process (head / lim, par.magnetic) * lim; if (writes) s.tape.record (m, put);
             v = s.tape.play (deck.S, s.p) * dp * std::min (1.0, deck.speed / kSpeed);
         }
         v = s.gap.process (s.loss.process (v)); if (par.wear > 1e-3) v = s.wearLp.process (v);

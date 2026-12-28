@@ -39,7 +39,7 @@ struct Common
     bool motor = true, send = true, sync = false, longTape = false, power = true;
     int output = 0;                       // 0 mono, 1 stereo, 2 ping-pong (the Mini alone)
     double syncMs = 375.0;                // the division at the host's tempo
-    double wow = 0.0, wear = 0.0, hiss = 0.0, original = 1.0;     // original: through the machine's own preamp
+    double wow = 0.0, wear = 0.0, hiss = 0.0, original = 1.0; bool magnetic = false;     // magnetic: which model of the tape. original: through the machine's own preamp
 };
 
 // a parameter that glides to where it was put
@@ -78,7 +78,7 @@ public:
         decade::EchoMini::Params p;
         p.vol1 = vol1.go (g); p.vol2 = vol2.go (g); p.tone = tone.go (g); p.strength = strength.go (g); p.duration = duration.go (g); p.echoTone = echoTone.go (g);
         p.timeMs = c.sync ? c.syncMs : time->load() * (c.longTape ? echotime::kLong : 1.0f);
-        p.motor = c.motor; p.hall = c.send; p.output = c.output; p.dry = c.original; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss;
+        p.motor = c.motor; p.hall = c.send; p.output = c.output; p.dry = c.original; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic;
         times[0] = p.timeMs; e.set (p);
     }
     void process (const double (&a)[2], const double (&b)[2], double (&o)[2]) override
@@ -112,7 +112,7 @@ public:
         p.strength = strength.go (g); p.duration = duration.go (g); p.echoTone = echoTone.go (g);
         for (int k = 0; k < 3; ++k) { p.head[k] = key[k]->load() > 0.5f; p.hall[k] = hall[k].go (g); }
         p.reverb = reverb->load() > 0.5f; p.presto = presto->load() > 0.5f;
-        p.motor = c.motor; p.send = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = 2.0 * original.go (g) * c.original;    // 6 = the trimmer as it left the factory
+        p.motor = c.motor; p.send = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = 2.0 * original.go (g) * c.original;    // 6 = the trimmer as it left the factory
         // SYNC moves the heads apart: the last echo of the keys that are down falls on the division
         int lastHead = 0; for (int k = 0; k < 3; ++k) if (p.head[k]) lastHead = k;
         const double cms = p.presto ? E::kFast : E::kSlow, longest = 1000.0 * ((p.reverb ? E::kPlayB : E::kPlayA) + E::kStep * (p.reverb ? 2 : lastHead)) / cms;
@@ -151,7 +151,7 @@ public:
         for (int k = 0; k < 3; ++k) { p.head[k] = head[k].go (g) * (c.send ? 1.0 : 0.0); if (head[k].want() > 0.02) lastHead = k; }
         p.strength = strength.go (g); p.duration = duration.go (g); p.echoTone = echoTone.go (g);
         const int s = (int) speed->load(); p.echo = s > 0; p.fast = s != 1;
-        p.motor = c.motor; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         p.stretch = c.sync ? c.syncMs / E::echoMs (lastHead, p.fast) : c.longTape ? echotime::kLong : 1.0;
         for (int k = 0; k < 3; ++k) times[k] = p.echo && head[k].want() > 0.02 ? E::echoMs (k, p.fast, p.stretch) : 0.0;
         e.set (p);
@@ -182,7 +182,7 @@ public:
         decade::EcoBaby::Params p;
         p.record = record.go (g); p.repeats = repeats.go (g); p.echo = echo.go (g); p.tone = tone.go (g);
         p.timeMs = c.sync ? c.syncMs : time->load() * (c.longTape ? echotime::kLong : 1.0f);
-        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         times[0] = p.timeMs; e.set (p);
     }
     void process (const double (&a)[2], const double (&)[2], double (&o)[2]) override      // one input
@@ -273,7 +273,7 @@ public:
         for (int k = 0; k < 4; ++k) if (E::heard (p.selector, p.heads, k)) longest = E::timeMs (k);
         const double way = std::pow (2.0, 1.0 - 2.0 * speed.go (g));
         p.stretch = c.sync ? c.syncMs / longest : way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
-        p.motor = c.motor; p.send = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.send = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         for (int k = 0; k < 4; ++k) times[k] = E::heard (p.selector, p.heads, k) ? E::timeMs (k) * p.stretch : 0.0;
         e.set (p);
     }
@@ -304,7 +304,7 @@ public:
         p.modulation = modulation.go (g); p.strength = strength.go (g); p.duration = duration.go (g); p.tone = tone.go (g);
         const double way = std::pow (2.0, 1.0 - 2.0 * speed.go (g));
         p.stretch = c.sync && longest > 0.0 ? c.syncMs / longest : way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
-        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         for (int k = 0; k < 3; ++k) times[k] = p.head[k] ? E::timeMs (k, b) * p.stretch : 0.0;
         e.set (p);
     }
@@ -328,7 +328,7 @@ public:
     {
         decade::Sireko::Params p; p.level = level.go (g); p.sustain = sustain.go (g); p.volume = volume.go (g);
         p.timeMs = c.sync ? c.syncMs : time->load() * (c.longTape ? echotime::kLong : 1.0f);
-        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         times[0] = p.timeMs; e.set (p);
     }
     void process (const double (&a)[2], const double (&)[2], double (&o)[2]) override
@@ -362,7 +362,7 @@ public:
         p.micro = micro.go (g); p.repeat = repeat.go (g); p.treble = treble.go (g); p.bass = bass.go (g); p.volume = volume.go (g); p.echo = 1.0 - mix.go (g);
         const double way = std::pow (2.0, 1.0 - 2.0 * speed.go (g));
         p.stretch = c.sync && longest > 0.0 ? c.syncMs / longest : way * (c.longTape ? echotime::kLong : 1.0f);      // SYNC: the last echo falls on the division
-        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.dry = c.original;
+        p.motor = c.motor; p.pedal = c.send; p.stereo = c.output > 0; p.wow = c.wow; p.wear = c.wear; p.hiss = c.hiss; p.magnetic = c.magnetic; p.dry = c.original;
         for (int k = 0; k < E::kHeads; ++k) times[k] = heard[k] ? E::kMs[k] * p.stretch : 0.0;
         e.set (p);
     }

@@ -36,7 +36,7 @@ public:
         bool halo[4] { true, true, true, true };                                                  // the switches inside
         double stretch = 1.0;
         bool motor = true, pedal = true;
-        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;
     };
     static constexpr double kSpeed = 19.0, kMs[kHeads] { 121, 280, 360, 420, 503, 603 }, kMaxSeconds = 4.0;
@@ -201,7 +201,7 @@ private:
         const double fall = 1.0 - 5.0 / fs; meterRec = std::max (meterRec * fall, std::abs (head)); double v = 0.0, w = 0.0;
         if (deck.speed > 0.0)
         {
-            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.tape.record (s.oxide.process (head / lim) * lim, deck.S);
+            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.tape.record (s.oxide.process (head / lim, par.magnetic) * lim, deck.S);
             for (int k = 0; k < kHeads; ++k) if (gPlay[k] + gRep[k] > 1e-4) { const double y = s.tape.play (deck.S - deck.stretch * kMs[k] * 0.001 * kSpeed, s.p[k]); v += gPlay[k] * y; w += gRep[k] * y; }
             const double g = dp * std::min (1.0, deck.speed / kSpeed); v *= g; w *= g;
         }

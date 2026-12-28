@@ -210,6 +210,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EchoSuiteProcessor::createLa
         AudioParameterFloatAttributes().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return v >= 19500.0f ? String ("OFF") : String (v / 1000.0f, 1) + " kHz"; })));
     echoes::addMachineParameters (p);
     decade::Advanced::addParameters (p);
+    choice ("tapemodel", "Tape Model", { "Classic", "Magnetic" }, 0);
     return { p.begin(), p.end() };
 }
 
@@ -220,7 +221,7 @@ EchoSuiteProcessor::EchoSuiteProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout()), machines (echoes::makeMachines (apvts))
 {
     auto P = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pLong = P ("long"); pSync = P ("sync"); pDiv = P ("div"); pTape = P ("tape"); pSend = P ("send"); pPower = powerSwitch = P ("power");
+    pModel = P ("model"); pIn = P ("input"); pOut = P ("output"); pLong = P ("long"); pSync = P ("sync"); pDiv = P ("div"); pTape = P ("tape"); pTapeModel = P ("tapemodel"); pSend = P ("send"); pPower = powerSwitch = P ("power");
     pDry = P ("dry"); pOutMini = P ("mi_out"); pOutMode = P ("outmode"); pIn2 = P ("in2"); pLimit = P ("limiton");
     gWow.bind (apvts, "wow"); gWear.bind (apvts, "wear"); gHiss.bind (apvts, "hiss");
     adv.bind (apvts);
@@ -264,7 +265,7 @@ echoes::Common EchoSuiteProcessor::readCommon() const
     echoes::Common c;
     c.motor = pTape->load() > 0.5f; c.send = pSend->load() > 0.5f; c.sync = pSync->load() > 0.5f; c.longTape = pLong->load() > 0.5f; c.power = pPower->load() > 0.5f;
     c.syncMs = echotime::syncedMs ((int) pDiv->load(), hostBpm.load());
-    c.output = output; c.wow = gWow.v; c.wear = gWear.v; c.hiss = gHiss.v; c.original = preamp;
+    c.output = output; c.wow = gWow.v; c.wear = gWear.v; c.hiss = gHiss.v; c.magnetic = pTapeModel->load() > 0.5f; c.original = preamp;
     return c;
 }
 

@@ -65,6 +65,7 @@ inline void addTapeParameters (std::vector<std::unique_ptr<juce::RangedAudioPara
     }
     knob ("echorep", "Echo Repeats", 4.0f);
     unit ("echomix", "Echo Mix", 0.3f);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { pre + "tapemodel", 1 }, label + "Tape Model", StringArray { "Classic", "Magnetic" }, 0));      // of the tape and of the echo: tape::Oxide
 }
 
 } // namespace g257kit

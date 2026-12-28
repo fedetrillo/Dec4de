@@ -106,7 +106,7 @@ G257Processor::G257Processor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pIn = P ("input"); pOut = P ("output"); pGateOn = P ("gateon"); pGateThr = P ("gatethr");
-    pVolume = P ("volume"); pTape = P ("tape"); pTapeRec = P ("taperec"); pTapeWow = P ("tapewow"); pTapeHiss = P ("tapehiss");
+    pVolume = P ("volume"); pTape = P ("tape"); pTapeRec = P ("taperec"); pTapeWow = P ("tapewow"); pTapeHiss = P ("tapehiss"); pTapeModel = P ("tapemodel");
     pEchoOn = P ("echoon"); pEchoTime = P ("echotime"); pEchoRep = P ("echorep"); pEchoMix = P ("echomix");
     pLid = P ("lid"); pCabOn = P ("cabon"); pCabType = P ("cabtype");
     pRoomOn = P ("roomon"); pRoomMix = P ("roommix"); pRoomSize = P ("roomsize");
@@ -229,10 +229,10 @@ void G257Processor::render (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
     const bool tapeOn = pTape->load() > 0.5f;
     {
         decade::TapeMachine::Params tp;
-        tp.rec = pTapeRec->load() / 10.0; tp.wow = pTapeWow->load() / 10.0; tp.hiss = pTapeHiss->load() / 10.0;
+        tp.rec = pTapeRec->load() / 10.0; tp.wow = pTapeWow->load() / 10.0; tp.hiss = pTapeHiss->load() / 10.0; tp.magnetic = pTapeModel->load() > 0.5f;
         amp[0].tape.set (tp); amp[1].tape.set (tp);
         decade::TapeEcho::Params ep;
-        ep.timeMs = pEchoTime->load(); ep.repeats = pEchoRep->load() / 10.0; ep.mix = pEchoMix->load(); ep.wow = 0.3;
+        ep.timeMs = pEchoTime->load(); ep.repeats = pEchoRep->load() / 10.0; ep.mix = pEchoMix->load(); ep.wow = 0.3; ep.magnetic = tp.magnetic;
         echo.set (ep);
     }
 

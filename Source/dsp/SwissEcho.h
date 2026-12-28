@@ -31,7 +31,7 @@ public:
         bool head[3] { true, false, false }, playB = false;                        // the keys: 1 is the shortest echo
         double stretch = 1.0;                                                     // of the tape's way: speed, SYNC, long tape
         bool motor = true, pedal = true;                                          // pedal: false = the footswitch, no echo
-        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0;
+        double wow = 0.3, wear = 0.2, hiss = 0.2, dry = 1.0; bool magnetic = false;      // which tape: tape::Oxide
         bool stereo = false;                                                      // two machines side by side
     };
     static constexpr double kSpeed = 19.0, kHead[3] { 4.15, 8.30, 10.05 }, kNext = 1.71, kMaxSeconds = 4.0;
@@ -174,7 +174,7 @@ private:
         meter = std::max (meter * (1.0 - 5.0 / fs), std::abs (heads)); double v = 0.0;
         if (deck.speed > 0.0)
         {
-            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.tape.record (s.oxide.process (heads / lim) * lim, deck.S);
+            const double lim = kOxide / (1.0 + 0.8 * par.wear); s.tape.record (s.oxide.process (heads / lim, par.magnetic) * lim, deck.S);
             for (int k = 0; k < 3; ++k) if (gHead[k] > 1e-4) v += gHead[k] * s.tape.play (deck.S - deck.stretch * (kHead[k] + where * kNext), s.p[k]);
             v *= dp * std::min (1.0, deck.speed / kSpeed);
         }

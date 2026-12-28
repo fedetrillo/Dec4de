@@ -75,13 +75,43 @@ namespace tape
         }
     };
 
+    // The oxide as it magnetises (Jiles and Atherton's model, 1986, as Chowdhury took it to tape, DAFx 2019), for a tape that is biased
+    // as it should: part of the magnetisation follows the field and comes back (kGives), the rest lags behind it and stays (the
+    // hysteresis loop). The grains' pull on each other is left out, it changes nothing at these levels: without it each step has an
+    // exact answer, which cannot blow up. A small signal goes through at 1; it saturates where Oxide does.
+    struct Hysteresis
+    {
+        static constexpr double kFull = 0.66, kGives = 0.85, kCoercive = 0.12;
+        double h = 0.0, stays = 0.0;
+        void reset() { h = stays = 0.0; }
+        static double langevin (double x) { return std::abs (x) < 1.0e-2 ? x * (1.0 / 3.0) * (1.0 - x * x * (1.0 / 15.0)) : 1.0 / std::tanh (x) - 1.0 / x; }
+        inline double process (double x)
+        {
+            const double to = kFull * langevin (x * (3.0 / kFull)), dh = x - h, pull = to - stays;
+            if (pull * dh > 0.0) stays += pull * (1.0 - std::exp (-std::abs (dh) / kCoercive));      // a wall moves only the way the field goes
+            h = x;
+            return (kGives * to + (1.0 - kGives) * stays) * (1.0 / kGives);
+        }
+    };
+
     // oxide: soft saturation with a slow "memory" (bias-point shift) so loud lows compress the rest
     struct Oxide
     {
-        double env = 0, a = 0;
-        void prepare (double fs) { a = std::exp (-1.0 / (0.03 * fs)); env = 0; }
-        void reset() { env = 0; }
-        inline double process (double x)
+        double env = 0, a = 0, mix = 0.0, by = 0.01;
+        bool magnetic = false;          // which tape: this curve, or Hysteresis. Changing it is a 10 ms crossfade
+        Hysteresis magnet;
+        void prepare (double fs) { a = std::exp (-1.0 / (0.03 * fs)); by = 1.0 / (0.01 * fs); reset(); }
+        void reset() { env = 0; magnet.reset(); mix = magnetic ? 1.0 : 0.0; }
+        inline double process (double x, bool withMagnet = false)
+        {
+            magnetic = withMagnet;
+            if (! magnetic && mix <= 0.0) return curve (x);
+            if (mix <= 0.0) magnet.reset();
+            mix = magnetic ? std::min (1.0, mix + by) : std::max (0.0, mix - by);
+            const double y = magnet.process (x);
+            return mix >= 1.0 ? y : mix * y + (1.0 - mix) * curve (x);
+        }
+        inline double curve (double x)
         {
             const double ax = std::abs (x);
             env = ax > env ? ax : ax + a * (env - ax);
@@ -100,6 +130,7 @@ public:
         double rec = 0.5;     // 0..1 record level (drive into the oxide)
         double wow = 0.3;     // 0..1
         double hiss = 0.3;    // 0..1
+        bool magnetic = false;    // which tape: tape::Oxide
     };
 
     void prepare (double sampleRate, uint32_t seed = 0x51ED27u)
@@ -134,7 +165,7 @@ public:
     {
         const double drive = std::pow (10.0, (-14.0 + 30.0 * par.rec) / 20.0);   // -14 .. +16 dB
         double v = preEmph.process (x * drive);
-        v = oxide.process (v * 0.7) / 0.7;
+        v = oxide.process (v * 0.7, par.magnetic) / 0.7;
         v = deEmph.process (v);
         v = gap2.process (gap1.process (v));
         v = lowLoss.process (bump.process (v));
@@ -170,6 +201,7 @@ public:
         double repeats = 0.4;    // 0..1 (past ~0.9 it runs away, held by the tape)
         double mix = 0.3;        // 0..1
         double wow = 0.3;
+        bool magnetic = false;
     };
 
     void prepare (double sampleRate)
@@ -194,7 +226,7 @@ public:
         const double wet = line.read (d);
         const double g = 1.15 * par.repeats;
         double rec = x + g * fb;
-        rec = oxide.process (rec * 1.4) / 1.4;
+        rec = oxide.process (rec * 1.4, par.magnetic) / 1.4;
         line.push (rec);
         fb = loopHp.process (loopLp.process (wet));
         return x + par.mix * 1.2 * fb;

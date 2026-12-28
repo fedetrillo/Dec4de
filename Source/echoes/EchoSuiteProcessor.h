@@ -77,6 +77,6 @@ private:
     juce::SmoothedValue<float> sInGain, sOutGain, sPower, sClean;
     echoes::Glide gWow, gWear, gHiss; double preamp = 1.0;
 
-    std::atomic<float> *pModel, *pIn, *pOut, *pLong, *pSync, *pDiv, *pTape, *pSend, *pPower, *pDry, *pOutMini, *pOutMode, *pIn2, *pLimit;
+    std::atomic<float> *pModel, *pIn, *pOut, *pLong, *pSync, *pDiv, *pTape, *pTapeModel, *pSend, *pPower, *pDry, *pOutMini, *pOutMode, *pIn2, *pLimit;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EchoSuiteProcessor)
 };

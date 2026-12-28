@@ -8,7 +8,7 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     : proc (p), inKnob (p.apvts, "input", "INPUT"), outKnob (p.apvts, "output", "OUTPUT"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       limitAtt (p.apvts, "limiton", limitToggle), syncAtt (p.apvts, "sync", syncToggle), sendAtt (p.apvts, "send", sendToggle), motorAtt (p.apvts, "tape", motorToggle),
       division (p.apvts, "div", echotime::divisionNames()), length (p.apvts, "long", { "ORIGINAL", "LONG x4" }), dry (p.apvts, "dry", { "PREAMP", "CLEAN", "OFF" }),
-      outMini (p.apvts, "mi_out", { "MONO", "STEREO", "PING-PONG" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), in2 (p.apvts, "in2", { "SAME AS I", "SIDECHAIN" }),
+      outMini (p.apvts, "mi_out", { "MONO", "STEREO", "PING-PONG" }), outMode (p.apvts, "outmode", { "MONO", "STEREO" }), in2 (p.apvts, "in2", { "SAME AS I", "SIDECHAIN" }), tapeModel (p.apvts, "tapemodel", { "CLASSIC", "MAGNET" }),
       wow (p.apvts, "wow", "WOW"), wear (p.apvts, "wear", "WEAR"), hiss (p.apvts, "hiss", "HISS"), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf);
@@ -22,9 +22,9 @@ EchoSuiteView::EchoSuiteView (EchoSuiteProcessor& p)
     in2.setTooltip ("What the second input of the machine hears");
     wow.slider.setTooltip ("Speed drift of the motor, the roller and the loop. 0 = a perfect transport");
     wear.slider.setTooltip ("Age of the tape: duller, dirtier, with drop-outs and the bump of the splice each time the loop comes round");
-    hiss.slider.setTooltip ("Tape hiss. 0 = none");
+    hiss.slider.setTooltip ("Tape hiss. 0 = none"); tapeModel.setTooltip ("Which tape. CLASSIC: the one this plugin always had. MAGNET: the oxide holds on to its magnetism (hysteresis), so soft notes also take some of the tape's colour");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &outKnob, &lowCut, &highCut, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn, &sizeBtn, &title, &machineBar, &compare,
-             &syncToggle, &sendToggle, &motorToggle, &division, &length, &dry, &outMini, &outMode, &in2, &wow, &wear, &hiss, &advButton })
+             &syncToggle, &sendToggle, &motorToggle, &division, &length, &dry, &outMini, &outMode, &in2, &wow, &wear, &hiss, &tapeModel, &advButton })
         addAndMakeVisible (c);
     addChildComponent (advPanel); advPanel.setWaveView (true); advButton.onClick = [this] { setAdvanced (! advOpen); };
 
@@ -54,7 +54,7 @@ void EchoSuiteView::showMachine()
     auto& f = faces[(size_t) m];
     if (! f) { f = makeEchoFace (m, proc); f->setBounds (0, stage.getY() + (kStageH - f->height()) / 2, kW, f->height()); addChildComponent (*f); }
     for (auto& o : faces) if (o) o->setVisible (o == f);
-    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (hasInput2 (m)); repaint();
+    f->tick(); outMini.setVisible (m == echoes::mini); outMode.setVisible (m != echoes::mini); in2.setEnabled (hasInput2 (m)); tapeModel.setVisible (m != echoes::oilcan && m != echoes::slapback && m != echoes::duette); repaint();      // those three have oil or a chip in the place of tape
 }
 void EchoSuiteView::machineMenu()
 {
@@ -132,7 +132,7 @@ void EchoSuiteView::resized()
     auto a = cTime.reduced (14, 16); auto top = a.removeFromTop (28), bot = a.removeFromBottom (28);
     syncToggle.setBounds (top.removeFromLeft (78)); top.removeFromLeft (12); division.setBounds (top);
     sendToggle.setBounds (bot.removeFromLeft (78)); bot.removeFromLeft (14); motorToggle.setBounds (bot.removeFromLeft (88)); length.setBounds (bot.removeFromRight (154));
-    layoutRow (cTape.reduced (8, 6).withTrimmedTop (22), { &wow, &wear, &hiss }, 66, 88);
+    layoutRow (cTape.reduced (8, 6).withTrimmedTop (22), { &wow, &wear, &hiss }, 66, 88); tapeModel.setBounds (cTape.reduced (12, 6).removeFromTop (22).removeFromRight (136));
     auto o = cOut.reduced (14, 16); dry.setBounds (o.removeFromTop (28).withTrimmedLeft (58)); const auto e = o.removeFromBottom (28).withTrimmedLeft (58); outMini.setBounds (e); outMode.setBounds (e);
     in2.setBounds (cIn2.reduced (12, 0).withSizeKeepingCentre (cIn2.getWidth() - 24, 28).translated (0, 10));
 }
