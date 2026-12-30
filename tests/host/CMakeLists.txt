@@ -8,7 +8,7 @@ target_link_libraries(PluginCheck PRIVATE juce::juce_audio_utils PUBLIC juce::ju
 
 # M4ST3RS is set aside: it does not have to pass
 foreach(plugin DecadeOct Century Bass400 Denoise City Honey Tube2 Sans Ps41 B115 Pignose RockAce G257 Mahaffay Thunder Suprem Sportsman Amper
-               GuitarSuite BassSuite PedalBoard Gold51 EchoMini EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco DrumBox)
+               GuitarSuite BassSuite PedalBoard Gold51 EchoMini EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco DrumBox Natilla)
     if(TARGET ${plugin}_VST3)
         get_target_property(bundle ${plugin}_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
         add_test(NAME ${plugin} COMMAND PluginCheck "${bundle}" check)
