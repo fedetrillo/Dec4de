@@ -10,7 +10,7 @@
 #include "../ui/Compare.h"
 #include "../shared/PluginBase.h"
 
-// N4T1LL4: the one bit pocket keyboard of 1981, in custard yellow (an instrument: MIDI in, stereo out).
+// C4S1T0N3: the one bit pocket keyboard of 1981, in fluorescent yellow (an instrument: MIDI in, stereo out).
 // MIDI or its keys -> ARP / STEPS / ONE KEY -> up to eight one bit voices \
 //        the drum sequencer: its ten rhythms and six of yours -> three drum sounds -> batteries -> speaker -> pedals -> ADVANCED -> VOLUME
 // All of it at twice the rate and in mono, up to ADVANCED. The drums go through the pedals only if asked to. Channel 10 plays the drums.
@@ -25,7 +25,7 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void render (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override; bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "N4T1LL4"; }
+    const juce::String getName() const override { return "C4S1T0N3"; }
     bool acceptsMidi() const override { return true; } bool producesMidi() const override { return false; } bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 8.0; }
     int getNumPrograms() override; int getCurrentProgram() override { return currentProgram; } void setCurrentProgram (int) override; const juce::String getProgramName (int) override; void changeProgramName (int, const juce::String&) override {}
@@ -35,7 +35,7 @@ public:
     juce::AudioProcessorValueTreeState apvts; decade::Advanced adv; suite::Compare compare { apvts }; fx::PedalRow row;
     steps::Bank bank; steps::BeatBank beats; juce::MidiKeyboardState keyboardState;      // the keys of the window feed this
     int chosen() const { return juce::jlimit (0, acid::kPatterns - 1, (int) pPattern->load()); } acid::Dice dice() const;
-    juce::File exportMidi (int i) const { return bank.exportMidi (i, "N4T1LL4", steps::beatsOf ((int) pArpRate->load()), 0.01 * pArpGate->load()); }
+    juce::File exportMidi (int i) const { return bank.exportMidi (i, "C4S1T0N3", steps::beatsOf ((int) pArpRate->load()), 0.01 * pArpGate->load()); }
 
     // the sound as eight digits, as its calculator had it: which one, attack, decay, level, time, release, vibrato, tremolo
     static const char* const kDigit[kDigits]; juce::String code() const; void setCode (const juce::String&); static const char* factoryCode (int wave);
@@ -44,7 +44,7 @@ public:
     bool rhythmGoes() const { return pRhythmOn->load() > 0.5f && ! waits.load(); } void pressStart();
     std::atomic<float> outLevel { 0.0f }, limitGR { 0.0f }; std::atomic<int> lastNote { -1 }, beatNow { -1 };
     std::atomic<bool> autoPlay { false }; void oneKey (bool down) { ++(down ? oneDown : oneUp); }      // AUTO PLAY: the pattern goes by itself, and the keys are free. The two keys of ONE KEY PLAY
-    juce::File exportBeat (int i) const { return beats.exportMidi (i, "N4T1LL4", steps::beatsOf ((int) pDrumRate->load()), { 36, 40, 42 }); } int rhythm() const { return juce::jlimit (0, steps::kBeats - 1, (int) pRhythm->load()); } static steps::Beat factoryBeat (int);
+    juce::File exportBeat (int i) const { return beats.exportMidi (i, "C4S1T0N3", steps::beatsOf ((int) pDrumRate->load()), { 36, 40, 42 }, 0.005 * pDrumSwing->load()); } int rhythm() const { return juce::jlimit (0, steps::kBeats - 1, (int) pRhythm->load()); } static steps::Beat factoryBeat (int);
 private:
     static constexpr int kChunk = 32;
     struct Arp : steps::Player::Out
@@ -67,7 +67,7 @@ private:
 
     std::atomic<float>* P (const char* id) { return apvts.getRawParameterValue (id); }
     std::array<std::atomic<float>*, kDigits - 1> pDigit {}; std::array<std::atomic<float>*, decade::toy::kDrums> pLaneLevel {}, pLaneTune {}, pLaneLen {}, pLaneDrop {}; std::array<std::atomic<float>*, kOuts> pOut {};
-    std::atomic<float> *pWave, *pOwnWave, *pOctave, *pTune, *pVolume, *pLevel, *pBalance, *pVoices, *pGlide, *pVel, *pBend, *pSmooth, *pTwin, *pInterval, *pDetune, *pSpeaker, *pBattery, *pRhythm, *pRhythmOn, *pDrumRate, *pDrumSwing, *pDrumFx, *pSync, *pTempo,
+    std::atomic<float> *pWave, *pOwnWave, *pOctave, *pTune, *pVolume, *pLevel, *pBalance, *pVoices, *pGlide, *pVel, *pBend, *pSmooth, *pTwin, *pInterval, *pDetune, *pSpeaker, *pBattery, *pRhythm, *pRhythmOn, *pDrumRate, *pDrumSwing, *pDrumMidi, *pDrumFx, *pSync, *pTempo,
         *pArpMode, *pArpRate, *pArpOct, *pArpGate, *pArpSwing, *pArpHold, *pPattern, *pScale, *pDensity, *pRndAcc, *pRndSlide, *pLimit;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NatillaProcessor)
 };

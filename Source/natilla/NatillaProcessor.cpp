@@ -20,8 +20,8 @@ const std::vector<Preset>& presets()
     static const std::vector<Preset> p {
         { "Piano 1981", "00453200", { { "keylevel", 2.7f } } }, { "Fantasy 1981", "10099630", { { "keylevel", -2 } } }, { "Violin 1981", "23099130", { { "keylevel", -0.5f } } }, { "Flute 1981", "33099130", { { "keylevel", -1.5f } } }, { "Guitar 1981", "41071200", { { "keylevel", 8 } } }, { "Horn 1981", "61079130", { { "keylevel", 4.5f } } }, { "Electro 1981", "70099924", { { "keylevel", 2.5f } } },
         // ---- its sounds with what it never had
-        { "Custard Organ", "10099100", { { "keylevel", -6.5f }, { "voices", 3 }, { "twin", 6 }, { "detune", 7 }, { "smooth", 1 } }, { { fx::tide, { 4, 3, 5 } } } },
-        { "Biscuit Piano", "00463300", { { "keylevel", -2 }, { "voices", 3 }, { "speaker", 6 }, { "velocity", 40 }, { "twin", 3 }, { "detune", 9 } } },
+        { "Neon Organ", "10099100", { { "keylevel", -6.5f }, { "voices", 3 }, { "twin", 6 }, { "detune", 7 }, { "smooth", 1 } }, { { fx::tide, { 4, 3, 5 } } } },
+        { "Pocket Piano", "00463300", { { "keylevel", -2 }, { "voices", 3 }, { "speaker", 6 }, { "velocity", 40 }, { "twin", 3 }, { "detune", 9 } } },
         { "Flute Quartet", "32099230", { { "keylevel", -8.5f }, { "voices", 2 }, { "twin", 7 }, { "detune", 11 }, { "smooth", 1 } }, { { fx::surf, { 5, 4, 5 }, { 0 } } } },
         { "String Machine", "25099400", { { "keylevel", -7.5f }, { "voices", 3 }, { "twin", 9 }, { "detune", 16 }, { "smooth", 1 } }, { { fx::lover, { 3, 4, 3 } }, { fx::surf, { 5, 5, 5 }, { 0 } } } },
         { "Toy Bass", "00362100", { { "keylevel", 3 }, { "octave", 0 }, { "speaker", 3 }, { "glide", 25 } }, { { fx::rat, { 3, 4, 4 } } } },
@@ -31,7 +31,7 @@ const std::vector<Preset>& presets()
         { "Chainsaw Toy", "20099200", { { "keylevel", 9 }, { "octave", 0 }, { "twin", 7 }, { "detune", 9 } }, { { fx::saw, { 3, 6, 5, 6 } } } },
         // ---- playing by itself
         { "Arcade", "00352100", { { "keylevel", -1.3f }, { "arpmode", 1 }, { "arprate", 5 }, { "arpoct", 2 }, { "arpgate", 70 }, { "arplatch", 0 } } },
-        { "Custard Line", "10052100", { { "keylevel", 2.5f }, { "arpmode", 6 }, { "octave", 0 }, { "arpgate", 60 }, { "pattern", 1 }, { "speaker", 2 } }, { { fx::champ, { 6, 3.5f, 3.5f } } } },
+        { "Neon Line", "10052100", { { "keylevel", 2.5f }, { "arpmode", 6 }, { "octave", 0 }, { "arpgate", 60 }, { "pattern", 1 }, { "speaker", 2 } }, { { fx::champ, { 6, 3.5f, 3.5f } } } },
         { "Pocket Sequence", "00352100", { { "keylevel", -1.5f }, { "arpmode", 6 }, { "octave", 0 }, { "arpgate", 45 }, { "pattern", 0 }, { "twin", 5 }, { "detune", 9 } }, { { fx::champ, { 6, 4, 4 } } } },
         { "Four Note Phaser", "30063200", { { "arpmode", 3 }, { "arprate", 3 }, { "arpoct", 2 }, { "arpgate", 60 }, { "voices", 2 } }, { { fx::tide, { 5, 5, 5 } }, { fx::champ, { 6, 4, 4 } }, { fx::surf, { 5, 4, 5 }, { 0 } } } },
         { "One Finger Tune", "33099130", { { "keylevel", -1 }, { "arpmode", 7 }, { "pattern", 7 } } },
@@ -91,7 +91,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NatillaProcessor::createLayo
     {
         const String i (kLane[d]), n = String (kLaneName[d]) + " "; real ((i + "level").toRawUTF8(), (n + "Level").toRawUTF8(), -30, 12, 0.1f, 0, "dB", 1, 0, true); real ((i + "tune").toRawUTF8(), (n + "Tune").toRawUTF8(), -24, 24, 0.1f, 0, "st", 1, 0, true); real ((i + "len").toRawUTF8(), (n + "Length").toRawUTF8(), 0.25f, 6, 0.01f, 1, "x", 2, 1); knob ((i + "drop").toRawUTF8(), (n + "Drop").toRawUTF8(), 0); choice ((i + "out").toRawUTF8(), (n + "Output").toRawUTF8(), { "Main", "Own" }, 0);
     }
-    choice ("keysout", "Keys Output", { "Main", "Own" }, 0); choice ("drumrate", "Drum Rate", steps::rateNames(), 3); real ("drumswing", "Drum Swing", 0, 60, 0.1f, 0, "%", 0); onoff ("power", "Power", true);
+    choice ("keysout", "Keys Output", { "Main", "Own" }, 0); choice ("drumrate", "Drum Rate", steps::rateNames(), 3); real ("drumswing", "Drum Swing", 0, 60, 0.1f, 0, "%", 0); choice ("drummidi", "Drum MIDI", { "Ch 10", "Ch 10 + Low" }, 0); onoff ("power", "Power", true);
     onoff ("drumfx", "Drums To Pedals", false); onoff ("sync", "Sync", true); real ("tempo", "Tempo", 40, 400, 1, 131, "bpm", 0, 140);
     // ---- arpeggiator and steps
     choice ("arpmode", "Arp Mode", steps::modeNames(), 0); choice ("arprate", "Arp Rate", steps::rateNames(), 3); whole ("arpoct", "Arp Octaves", 1, 4, 1); real ("arpgate", "Arp Gate", 5, 100, 0.1f, 50, "%", 0); real ("arpswing", "Arp Swing", 0, 60, 0.1f, 0, "%", 0); onoff ("arplatch", "Arp Hold", false);
@@ -112,7 +112,7 @@ NatillaProcessor::NatillaProcessor() : PluginBase (BusesProperties().withOutput 
 {
     pWave = P ("wave"); for (size_t i = 0; i < pDigit.size(); ++i) pDigit[i] = P (kDigit[i + 1]); for (int d = 0; d < toy::kDrums; ++d) { const juce::String i (kLane[d]); auto at = [&] (const char* w) { return apvts.getRawParameterValue (i + w); }; const auto k = (size_t) d; pLaneLevel[k] = at ("level"); pLaneTune[k] = at ("tune"); pLaneLen[k] = at ("len"); pLaneDrop[k] = at ("drop"); pOut[k + 1] = at ("out"); } pOut[0] = P ("keysout"); powerSwitch = P ("power");
     pOwnWave = P ("own"); pOctave = P ("octave"); pTune = P ("tune"); pVolume = P ("volume"); pLevel = P ("keylevel"); pBalance = P ("balance"); pVoices = P ("voices"); pGlide = P ("glide"); pVel = P ("velocity"); pBend = P ("bendrange"); pSmooth = P ("smooth"); pTwin = P ("twin"); pInterval = P ("twinint"); pDetune = P ("detune"); pSpeaker = P ("speaker"); pBattery = P ("battery");
-    pRhythm = P ("rhythm"); pRhythmOn = P ("rhythmon"); pDrumRate = P ("drumrate"); pDrumSwing = P ("drumswing"); pDrumFx = P ("drumfx"); pSync = P ("sync"); pTempo = P ("tempo");
+    pRhythm = P ("rhythm"); pRhythmOn = P ("rhythmon"); pDrumRate = P ("drumrate"); pDrumSwing = P ("drumswing"); pDrumMidi = P ("drummidi"); pDrumFx = P ("drumfx"); pSync = P ("sync"); pTempo = P ("tempo");
     pArpMode = P ("arpmode"); pArpRate = P ("arprate"); pArpOct = P ("arpoct"); pArpGate = P ("arpgate"); pArpSwing = P ("arpswing"); pArpHold = P ("arplatch"); pPattern = P ("pattern"); pScale = P ("scale"); pDensity = P ("density"); pRndAcc = P ("rndacc"); pRndSlide = P ("rndslide"); pLimit = P ("limiton");
     held.reserve (32); row.bind (apvts, *this); adv.bind (apvts); for (size_t i = 0; i < std::size (kPatternText); ++i) bank.set ((int) i, steps::Bank::written (kPatternText[i])); for (int i = 0; i < steps::kBeats; ++i) beats.set (i, factoryBeat (i));
     compare.save = [this] (juce::ValueTree& t) { t.setProperty ("bank", bank.text(), nullptr); t.setProperty ("beats", beats.text(), nullptr); t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", currentProgram, nullptr); };
@@ -195,7 +195,8 @@ void NatillaProcessor::keyUp (int note)
 void NatillaProcessor::drum (int which, float vel) { drums[(size_t) which].hit (which, vel); }
 void NatillaProcessor::handleMidi (const juce::MidiMessage& m)
 {
-    if (m.isNoteOn() && m.getChannel() == 10) { const int n = m.getNoteNumber(); drum (n == 35 || n == 36 || n == 41 || n == 43 || n == 45 ? toy::po : n == 42 || n == 44 || n == 46 || n >= 49 ? toy::sha : toy::pi, m.getFloatVelocity()); }
+    if (m.isNoteOn() && (m.getChannel() == 10 || (pDrumMidi->load() > 0.5f && m.getNoteNumber() >= 35 && m.getNoteNumber() < 48))) {      // the low octave too: some DAWs forget the channel of a clip
+        const int n = m.getNoteNumber(); drum (n == 35 || n == 36 || n == 41 || n == 43 || n == 45 ? toy::po : n == 42 || n == 44 || n == 46 || n >= 49 ? toy::sha : toy::pi, m.getFloatVelocity()); }
     else if (m.isNoteOn()) keyDown (m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff()) { if (m.getChannel() != 10) keyUp (m.getNoteNumber()); }
     else if (m.isPitchWheel()) bend = (m.getPitchWheelValue() - 8192) / 8192.0;

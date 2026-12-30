@@ -1,6 +1,6 @@
 #pragma once
 // Beats.h - patterns of drums for a synth with a few drum sounds of its own: a lane for each, up to 32 steps, every hit with its level, its repeats
-// and how often it comes. First in N4T1LL4. BeatGrid.h draws them. Threads as in Bank.h.
+// and how often it comes. First in C4S1T0N3. BeatGrid.h draws them. Threads as in Bank.h.
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <array>
 #include <atomic>
@@ -41,10 +41,10 @@ public:
         }
     }
     static void mutate (Beat& b) { auto& r = juce::Random::getSystemRandom(); for (int k = juce::jmax (1, b.length / 6); --k >= 0;) { auto& h = b.lanes[(size_t) r.nextInt (kLanes)][(size_t) r.nextInt (b.length)]; if (h.level == 0) h.level = 2; else if (r.nextInt (2) == 0) h = {}; else h.level = (juce::int8) (1 + r.nextInt (3)); } }
-    juce::File exportMidi (int i, const juce::String& plugin, double stepBeats, const std::array<int, kLanes>& notes) const
+    juce::File exportMidi (int i, const juce::String& plugin, double stepBeats, const std::array<int, kLanes>& notes, double swing = 0.0) const
     {
         const auto b = get (i); juce::MidiMessageSequence q; const double step = 480.0 * stepBeats;
-        for (int l = 0; l < kLanes; ++l) for (int s = 0; s < b.length; ++s) { const auto& h = b.lanes[(size_t) l][(size_t) s]; if (h.level > 0) for (int k = 0; k < h.hits; ++k) { const double at = (s + (double) k / h.hits) * step; static constexpr int v[] { 0, 55, 90, 127 }; q.addEvent (juce::MidiMessage::noteOn (10, notes[(size_t) l], (juce::uint8) v[h.level]), at); q.addEvent (juce::MidiMessage::noteOff (10, notes[(size_t) l]), at + 0.5 * step / h.hits); } }
+        for (int l = 0; l < kLanes; ++l) for (int s = 0; s < b.length; ++s) { const auto& h = b.lanes[(size_t) l][(size_t) s]; if (h.level > 0) for (int k = 0; k < h.hits; ++k) { const double at = (s + (s % 2) * swing + (double) k / h.hits) * step; static constexpr int v[] { 0, 55, 90, 127 }; q.addEvent (juce::MidiMessage::noteOn (10, notes[(size_t) l], (juce::uint8) v[h.level]), at); q.addEvent (juce::MidiMessage::noteOff (10, notes[(size_t) l]), at + 0.5 * step / h.hits); } }
         q.sort(); q.updateMatchedPairs(); q.addEvent (juce::MidiMessage::endOfTrack(), b.length * step); juce::MidiFile f; f.setTicksPerQuarterNote (480); f.addTrack (q);
         auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (plugin + " drums " + juce::String (i + 1) + ".mid"); file.deleteFile(); if (juce::FileOutputStream o (file); o.openedOk()) f.writeTo (o); return file;
     }

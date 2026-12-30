@@ -6,7 +6,7 @@
 #include "../ui/AdvancedPanel.h"
 #include "../synthfx/PedalRowView.h"
 
-// N4T1LL4's window: the rendered keyboard, always in view, and under it what the keys of the header open.
+// C4S1T0N3's window: the rendered keyboard, always in view, and under it what the keys of the header open.
 class NatillaWindow : public juce::Component, private juce::Timer
 {
 public:
