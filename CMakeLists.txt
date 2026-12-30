@@ -688,6 +688,30 @@ juce_add_plugin(Natilla
     VST3_CATEGORIES Instrument Synth)
 target_sources(Natilla PRIVATE ${NATILLA_SOURCES})
 
+# ---- CL4SSICB04RD: an organ of two manuals with the machines of the sixties and seventies inside (an instrument: MIDI in)
+set(CLASSIC_SOURCES
+    ${SYNTH_FX_SOURCES}
+    Source/classic/ClassicProcessor.cpp
+    Source/steps/StepGrid.cpp
+    Source/ui/AdvancedPanel.cpp
+    Source/ui/Common.cpp)
+juce_add_plugin(ClassicBoard
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.classicboard"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Cb01
+    FORMATS ${FORMATS}
+    PRODUCT_NAME "CL4SSICB04RD"
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    VST3_CATEGORIES Instrument Synth)
+target_sources(ClassicBoard PRIVATE ${CLASSIC_SOURCES})
+
 # ---- TR31NT4: a rhythm programmer of 1991 (an instrument: MIDI in, stereo out and eight more outs). It carries no samples: Source/drumbox/Waves.h
 set(DRUM_SOURCES
     ${SYNTH_FX_SOURCES}
@@ -1427,7 +1451,7 @@ juce_add_binary_data(B115Img HEADER_NAME B115Img.h NAMESPACE B115Img SOURCES
     Resources/b115/jewel_off.jpg)
 set_target_properties(B115Img PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco DrumBox Natilla)
+foreach(t DecadeOct Century Bass400 Honey City Tube2 Sans Ps41 B115 Pignose RockAce Masters G257 Mahaffay Amper Thunder Suprem EchoMini Sportsman GuitarSuite BassSuite PedalBoard Gold51 EchoSuite VintageRoom ReverbSuite AcidBox Six TwoVco DrumBox Natilla ClassicBoard)
 if(NOT MSVC)
     # faster maths in the circuit solvers (no errno from exp/sqrt, fused multiply-add)
     target_compile_options(${t} PRIVATE -fno-math-errno -ffp-contract=fast)
@@ -1474,6 +1498,7 @@ target_link_libraries(AcidBox PRIVATE SynthFxImg AcidImg)
 target_link_libraries(Six PRIVATE SynthFxImg SixImg)
 target_link_libraries(TwoVco PRIVATE SynthFxImg TwoVcoImg)
 target_link_libraries(Natilla PRIVATE SynthFxImg NatillaImg)
+target_link_libraries(ClassicBoard PRIVATE SynthFxImg)
 target_link_libraries(DrumBox PRIVATE SynthFxImg DrumImg)
 target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
 target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
@@ -1645,13 +1670,19 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderNatilla PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="CU4SIT0N3")
     target_link_libraries(RenderNatilla PRIVATE SynthFxImg NatillaImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(RenderClassic PRODUCT_NAME "RenderClassic")
+    target_sources(RenderClassic PRIVATE tests/render_classic.cpp ${CLASSIC_SOURCES})
+    target_compile_options(RenderClassic PRIVATE -fno-math-errno -ffp-contract=fast)
+    target_compile_definitions(RenderClassic PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="CL4SSICB04RD")
+    target_link_libraries(RenderClassic PRIVATE SynthFxImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+        PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderDrumBox PRODUCT_NAME "RenderDrumBox")
     target_sources(RenderDrumBox PRIVATE tests/render_drumbox.cpp ${DRUM_SOURCES})
     target_compile_options(RenderDrumBox PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderDrumBox PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TR31NT4")
     target_link_libraries(RenderDrumBox PRIVATE SynthFxImg DrumImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
-    foreach(s "Six|SIX|SixImg" "AcidBox|ACID|AcidImg" "TwoVco|TWOVCO|TwoVcoImg" "DrumBox|DRUM|DrumImg" "Natilla|NATILLA|NatillaImg")      # what each synth costs
+    foreach(s "Six|SIX|SixImg" "AcidBox|ACID|AcidImg" "TwoVco|TWOVCO|TwoVcoImg" "DrumBox|DRUM|DrumImg" "Natilla|NATILLA|NatillaImg" "ClassicBoard|CLASSIC|SynthFxImg")      # what each synth costs
         string(REPLACE "|" ";" s "${s}")
         list(GET s 0 name)
         list(GET s 1 sources)
