@@ -51,6 +51,8 @@ public:
         if (now.hold) { armed = armed || held.empty(); return; }
         forget (latched, note); if (latched.empty()) quit();
     }
+    // ONE KEY from a button of its own, whatever the mode
+    void single (float vel) { nextNote (vel); } void singleUp() { out.release(); if (! running) { bank.running.store (false); bank.nowStep.store (-1); } }
     void allOff() { held.clear(); latched.clear(); out.release(); stop(); }
     void tick()
     {

@@ -668,6 +668,7 @@ set(NATILLA_SOURCES
     Source/natilla/NatillaProcessor.cpp
     Source/natilla/NatillaEditor.cpp
     Source/steps/StepGrid.cpp
+    Source/steps/BeatGrid.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
 juce_add_plugin(Natilla
@@ -1175,7 +1176,7 @@ juce_add_binary_data(TwoVcoImg HEADER_NAME TwoVcoImg.h NAMESPACE TwoVcoImg SOURC
     Resources/twovco/big.jpg Resources/twovco/small.jpg Resources/twovco/cap.png Resources/twovco/capred.png)
 set_target_properties(TwoVcoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(NatillaImg HEADER_NAME NatillaImg.h NAMESPACE NatillaImg SOURCES
-    Resources/natilla/face.jpg Resources/natilla/lit.jpg Resources/natilla/knob.jpg)
+    Resources/natilla/face.jpg Resources/natilla/handle.png)
 set_target_properties(NatillaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(DrumImg HEADER_NAME DrumImg.h NAMESPACE DrumImg SOURCES
     Resources/drumbox/face.jpg Resources/drumbox/screen.jpg Resources/drumbox/wheel.jpg Resources/drumbox/capv.jpg Resources/drumbox/caph.jpg)

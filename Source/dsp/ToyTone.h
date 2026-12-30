@@ -176,7 +176,7 @@ public:
             if (which == sha)
             {
                 const int step = t < 0.04 ? (int) (t / 0.005) : 8 + (int) ((t - 0.04) / 0.02);
-                if (step >= 14) which = -1; else y = (15 - step) / 15.0 * hiss (50000.0 * k.tune / rate);
+                if (step >= 14) which = -1; else y = (15 - step) / 15.0 * hiss (50000.0 * k.tune * (k.drop > 0.0 ? std::exp2 (-k.drop * std::min (1.0, t * 8.0)) : 1.0) / rate);
             }
             else
             {
