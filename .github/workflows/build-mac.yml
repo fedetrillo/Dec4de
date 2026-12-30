@@ -163,7 +163,7 @@ jobs:
           [ $six = 1 ] && targets="$targets Six_AU Six_VST3" && packs="$packs Six:2SIX:Sx06"
           [ $tvc = 1 ] && targets="$targets TwoVco_AU TwoVco_VST3" && packs="$packs TwoVco:2VC0:Tv01"
           [ $drb = 1 ] && targets="$targets DrumBox_AU DrumBox_VST3" && packs="$packs DrumBox:TR31NT4:Tr30"
-          [ $nat = 1 ] && targets="$targets Natilla_AU Natilla_VST3" && packs="$packs Natilla:C4S1T0N3:Nt01"
+          [ $nat = 1 ] && targets="$targets Natilla_AU Natilla_VST3" && packs="$packs Natilla:CU4SIT0N3:Nt01"
           [ $bst = 1 ] && targets="$targets BassSuite_AU BassSuite_VST3" && packs="$packs BassSuite:ZURR4_B4SS:Bu01"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
@@ -211,7 +211,7 @@ jobs:
           sleep 2; bad=""
           for p in ${{ steps.pick.outputs.packs }}; do
             code="${p##*:}"
-            type=aufx; case "$code" in Ac03|Sx06|Tv01|Tr30|Nt01) type=aumu ;; esac   # CH1CL3, 2SIX, 2VC0, TR31NT4 and C4S1T0N3 are instruments
+            type=aufx; case "$code" in Ac03|Sx06|Tv01|Tr30|Nt01) type=aumu ;; esac   # CH1CL3, 2SIX, 2VC0, TR31NT4 and CU4SIT0N3 are instruments
             if ! auval -v $type "$code" Csro > auval.txt 2>&1; then
               tail -12 auval.txt; sleep 15      # where it stopped: the system writes its report a little later
               for r in $(ls -t ~/Library/Logs/DiagnosticReports/*auval* 2>/dev/null | head -1); do echo "== $r"; python3 - "$r" <<'EOF' || head -c 6000 "$r"

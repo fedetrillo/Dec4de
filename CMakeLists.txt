@@ -662,7 +662,7 @@ juce_add_plugin(TwoVco
     VST3_CATEGORIES Instrument Synth)
 target_sources(TwoVco PRIVATE ${TWOVCO_SOURCES})
 
-# ---- C4S1T0N3: the one bit pocket keyboard of 1981 in fluorescent yellow (an instrument: MIDI in). Source/steps is its arpeggiator and step player, for any synth
+# ---- CU4SIT0N3: the one bit pocket keyboard of 1981 in fluorescent yellow (an instrument: MIDI in). Source/steps is its arpeggiator and step player, for any synth
 set(NATILLA_SOURCES
     ${SYNTH_FX_SOURCES}
     Source/natilla/NatillaProcessor.cpp
@@ -677,7 +677,7 @@ juce_add_plugin(Natilla
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Nt01
     FORMATS ${FORMATS}
-    PRODUCT_NAME "C4S1T0N3"
+    PRODUCT_NAME "CU4SIT0N3"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -1642,7 +1642,7 @@ if(DECADE_BUILD_TESTS)
     juce_add_console_app(RenderNatilla PRODUCT_NAME "RenderNatilla")
     target_sources(RenderNatilla PRIVATE tests/render_natilla.cpp ${NATILLA_SOURCES})
     target_compile_options(RenderNatilla PRIVATE -fno-math-errno -ffp-contract=fast)
-    target_compile_definitions(RenderNatilla PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="C4S1T0N3")
+    target_compile_definitions(RenderNatilla PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="CU4SIT0N3")
     target_link_libraries(RenderNatilla PRIVATE SynthFxImg NatillaImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderDrumBox PRODUCT_NAME "RenderDrumBox")

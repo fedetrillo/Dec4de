@@ -6,12 +6,12 @@
 #include "../ui/AdvancedPanel.h"
 #include "../synthfx/PedalRowView.h"
 
-// C4S1T0N3's window: the rendered keyboard, always in view, and under it what the keys of the header open.
+// CU4SIT0N3's window: the rendered keyboard, always in view, and under it what the keys of the header open.
 class NatillaWindow : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int kW = 1440, kHead = 50, kFace = 372;
-    enum Drawer { Steps, Drums, Sound, Fx, Advanced, kDrawers }; static constexpr int kTall[] { 374, 262, 200, 0, 480 };      // the pedals know their own height
+    enum Drawer { Steps, Drums, Sound, Fx, Advanced, kDrawers }; static constexpr int kTall[] { 374, 340, 200, 0, 480 };      // the pedals know their own height
     explicit NatillaWindow (NatillaProcessor&); ~NatillaWindow() override;
     void paint (juce::Graphics&) override; void resized() override;
     void open (Drawer, bool); bool isOpen (int d) const { return d == Fx ? pedals.isOpen() : shownDrawer[(size_t) d]; } void refresh();

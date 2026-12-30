@@ -1,5 +1,5 @@
 #pragma once
-// Bank.h - sixteen patterns of steps for a synth of the house, with what a window and a DAW need of them. First in C4S1T0N3;
+// Bank.h - sixteen patterns of steps for a synth of the house, with what a window and a DAW need of them. First in CU4SIT0N3;
 // 2VC0 and CH1CL3 have the same inside their processors. The steps are those of acidbox/Sequencer.h, here two octaves each way.
 //   message thread:  get, set, randomise, mutate, text (for the state and A / B), exportMidi
 //   audio thread:    refresh() at the start of a block, then live

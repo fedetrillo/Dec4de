@@ -44,11 +44,15 @@ const std::vector<Preset>& presets()
     };
     return p;
 }
-const char* const kLane[] { "po", "pi", "sha" }; const char* const kLaneName[] { "Po", "Pi", "Sha" };
+const char* const kLane[] { "po", "pi", "sha", "dum", "ka", "tss", "clap", "bell" }; const char* const kLaneName[] { "Po", "Pi", "Sha", "Dum", "Ka", "Tss", "Clap", "Bell" };
 // six of ours after the ten of 1981: a lane for each drum
-const char* const kOwnBeats[6][3] {
-    { "x..x..x...x.x...", "....x.......x..-", "x.x.x.x.x.x.x.2." }, { "x...x...x...x...", "....x.......x...", "..x...x...x...x." }, { "x.....x.x.......", "....X.......X...", "xxxxxxxxxxxxxx3x" },
-    { "x..-..x....x..x.", "...x..x.....x...", "x-x-x-x-x-x-x-x-" }, { "x.........x.....", "........x.......", "x...x.x.x...x.2." }, { "x.x...x.x...x...", "...x..x..x....xx", "..x...x...x...x." } };
+const char* const kOwnBeats[6][toy::kDrums] {
+    { "", "......x.......x.", "x.x.x.x.x.x...x.", "x..x..x...x.x...", "....x.......x..-", "............x...", "", "" },
+    { "", "..-..x....-..x..", "xx.xxx.xxx.xxx.x", "x...x...x...x...", "", "..x...x...x...x.", "....x.......x...", "" },
+    { "..x.....x..x....", "", "xxxxxxxxxxxxxx3x", "x.....x.x.......", "....X.......X...", "", "............-...", "" },
+    { "...x..x.........", "..........x.x...", "x-x-x-x-x-x-x-x-", "x..-..x....x..x.", "....x.......x...", "", "", "x..x..x...x.x..." },
+    { "", "", "x...x.x.x...x.2.", "x.........x.....", "", "......x.........", "........x.......", "..............-." },
+    { "x...x...x..x....", ".x...x.x....x...", "xxx.xxx.xxx.xxx.", "x..x..x.x..x..x.", "....X..-....X..-", "...x...x...x...x", "....x.......x.xx", "x.x..x.x.x..x.x." } };
 const char* const kPatternText[] {
     "C C' G C A# C G C' C C' G C D# F G A#", "C . C C' . C D# . F . F F' . D# C A#,", "C E G C' E' C' G E A, C E A C' A E C", "C ~ G, . C ~ E . F ~ E . D ~ G, .",
     "C' B A G F E D C D E F G A B C' .", "C . C'! . D# . G . C . A#! . G . D# D", "C C'' G' C C'' D#' C G' C C'' F' C A#' G' D#' C'",
@@ -108,7 +112,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout NatillaProcessor::createLayo
     return { p.begin(), p.end() };
 }
 
-NatillaProcessor::NatillaProcessor() : PluginBase (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true).withOutput ("Keys", juce::AudioChannelSet::stereo(), true).withOutput ("Po", juce::AudioChannelSet::stereo(), true).withOutput ("Pi", juce::AudioChannelSet::stereo(), true).withOutput ("Sha", juce::AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "PARAMS", createLayout())
+juce::AudioProcessor::BusesProperties NatillaProcessor::outputs() { const auto two = juce::AudioChannelSet::stereo(); auto b = juce::AudioProcessor::BusesProperties().withOutput ("Main", two, true).withOutput ("Keys", two, true); for (auto* n : kLaneName) b.addBus (false, n, two, true); return b; }
+NatillaProcessor::NatillaProcessor() : PluginBase (outputs()), apvts (*this, nullptr, "PARAMS", createLayout())
 {
     pWave = P ("wave"); for (size_t i = 0; i < pDigit.size(); ++i) pDigit[i] = P (kDigit[i + 1]); for (int d = 0; d < toy::kDrums; ++d) { const juce::String i (kLane[d]); auto at = [&] (const char* w) { return apvts.getRawParameterValue (i + w); }; const auto k = (size_t) d; pLaneLevel[k] = at ("level"); pLaneTune[k] = at ("tune"); pLaneLen[k] = at ("len"); pLaneDrop[k] = at ("drop"); pOut[k + 1] = at ("out"); } pOut[0] = P ("keysout"); powerSwitch = P ("power");
     pOwnWave = P ("own"); pOctave = P ("octave"); pTune = P ("tune"); pVolume = P ("volume"); pLevel = P ("keylevel"); pBalance = P ("balance"); pVoices = P ("voices"); pGlide = P ("glide"); pVel = P ("velocity"); pBend = P ("bendrange"); pSmooth = P ("smooth"); pTwin = P ("twin"); pInterval = P ("twinint"); pDetune = P ("detune"); pSpeaker = P ("speaker"); pBattery = P ("battery");
@@ -122,7 +127,7 @@ NatillaProcessor::NatillaProcessor() : PluginBase (BusesProperties().withOutput 
 
 steps::Beat NatillaProcessor::factoryBeat (int i)
 {
-    steps::Beat b; if (i >= 10) { for (int l = 0; l < 3; ++l) b.write (l, kOwnBeats[juce::jmin (5, i - 10)][l]); return b; }
+    steps::Beat b; if (i >= 10) { for (int l = 0; l < toy::kDrums; ++l) b.write (l, kOwnBeats[juce::jmin (5, i - 10)][l]); return b; }
     const auto& r = toy::rhythms()[(size_t) juce::jmax (0, i)]; b.length = r.length / 2; for (int k = 0; k < r.count; ++k) b.lanes[(size_t) r.beats[(size_t) k].drum][(size_t) (r.beats[(size_t) k].at / 2)].level = 2; return b;
 }
 int NatillaProcessor::getNumPrograms() { return (int) presets().size(); }
@@ -192,11 +197,12 @@ void NatillaProcessor::keyUp (int note)
     if (count == 1 && ! held.empty() && keyOf[0] == note) { const auto k = held.back(); voiceOn (k.note, k.vel, false, true, 0); keyOf[0] = k.note; return; }      // back to the one still down
     voiceOff (note);
 }
-void NatillaProcessor::drum (int which, float vel) { drums[(size_t) which].hit (which, vel); }
+void NatillaProcessor::drum (int which, float vel) { if (which == toy::sha) drums[toy::tss].stop(); drums[(size_t) which].hit (which, vel); }      // Sha closes the open one
 void NatillaProcessor::handleMidi (const juce::MidiMessage& m)
 {
     if (m.isNoteOn() && (m.getChannel() == 10 || (pDrumMidi->load() > 0.5f && m.getNoteNumber() >= 35 && m.getNoteNumber() < 48))) {      // the low octave too: some DAWs forget the channel of a clip
-        const int n = m.getNoteNumber(); drum (n == 35 || n == 36 || n == 41 || n == 43 || n == 45 ? toy::po : n == 42 || n == 44 || n == 46 || n >= 49 ? toy::sha : toy::pi, m.getFloatVelocity()); }
+        switch (const int n = m.getNoteNumber(); n) { case 35: case 36: drum (toy::dum, m.getFloatVelocity()); break; case 37: case 38: case 40: drum (toy::ka, m.getFloatVelocity()); break; case 39: drum (toy::clap, m.getFloatVelocity()); break; case 41: case 43: drum (toy::po, m.getFloatVelocity()); break;
+            case 42: case 44: drum (toy::sha, m.getFloatVelocity()); break; case 46: drum (toy::tss, m.getFloatVelocity()); break; case 47: case 53: case 56: drum (toy::bell, m.getFloatVelocity()); break; default: drum (n > 48 && n < 60 && n != 50 ? toy::tss : toy::pi, m.getFloatVelocity()); } }      // where any kit of a DAW has them
     else if (m.isNoteOn()) keyDown (m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff()) { if (m.getChannel() != 10) keyUp (m.getNoteNumber()); }
     else if (m.isPitchWheel()) bend = (m.getPitchWheelValue() - 8192) / 8192.0;

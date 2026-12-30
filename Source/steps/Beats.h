@@ -1,13 +1,13 @@
 #pragma once
 // Beats.h - patterns of drums for a synth with a few drum sounds of its own: a lane for each, up to 32 steps, every hit with its level, its repeats
-// and how often it comes. First in C4S1T0N3. BeatGrid.h draws them. Threads as in Bank.h.
+// and how often it comes. First in CU4SIT0N3. BeatGrid.h draws them. Threads as in Bank.h.
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <array>
 #include <atomic>
 
 namespace steps
 {
-constexpr int kLanes = 3, kBeatSteps = 32, kBeats = 16;
+constexpr int kLanes = 8, kBeatSteps = 32, kBeats = 16;
 struct Hit { juce::int8 level = 0, hits = 1, chance = 10; bool operator== (const Hit& o) const { return level == o.level && hits == o.hits && chance == o.chance; } };      // level: 0 nothing, 1 soft, 2 as it is, 3 accent
 struct Beat
 {
@@ -30,17 +30,21 @@ public:
     std::atomic<int> version { 0 };
     juce::String text() const { juce::StringArray t; for (int i = 0; i < kBeats; ++i) t.add (get (i).toText()); return t.joinIntoString ("|"); }
     void fromText (const juce::String& s) { const auto t = juce::StringArray::fromTokens (s, "|", ""); if (t.size() == kBeats) for (int i = 0; i < kBeats; ++i) set (i, Beat::fromText (t[i])); }
-    // lane 0 holds the time, 1 answers it and 2 fills in
+    // the lanes, in the order of toy::Drum: Po, Pi, Sha, kick, snare, open hat, clap, bell
     static void randomise (Beat& b, double density)
     {
-        auto& r = juce::Random::getSystemRandom(); const auto d = (float) density; for (auto& l : b.lanes) l = {};
+        auto& r = juce::Random::getSystemRandom(); const auto d = (float) density; for (auto& l : b.lanes) l = {}; const bool claps = r.nextInt (3) == 0, toy = r.nextInt (3) > 0, rings = r.nextInt (3) == 0;
         for (int i = 0; i < b.length; ++i)
         {
             const bool beat = i % 4 == 0, half = i % 8 == 4, off = i % 2 == 1; auto put = [&] (int lane, float chance) { if (r.nextFloat() < chance) { auto& h = b.lanes[(size_t) lane][(size_t) i]; h.level = (juce::int8) (beat && r.nextInt (3) == 0 ? 3 : off && r.nextInt (2) == 0 ? 1 : 2); if (lane == 2 && r.nextInt (12) == 0) h.hits = 2; } };
-            put (0, i == 0 ? 1.0f : beat ? 0.55f * (0.4f + d) : 0.28f * d); put (1, half ? 0.85f : 0.16f * d); put (2, off ? 0.55f * d : 0.25f + 0.7f * d);
+            put (3, i == 0 ? 1.0f : beat ? 0.55f * (0.4f + d) : 0.28f * d); put (claps ? 6 : 4, half ? 0.85f : 0.14f * d); put (2, off ? 0.55f * d : 0.25f + 0.7f * d); put (5, i % 4 == 2 ? 0.3f * d : 0.0f); if (toy) { put (0, 0.22f * d); put (1, 0.18f * d); } if (rings) put (7, 0.2f * d);
         }
     }
-    static void mutate (Beat& b) { auto& r = juce::Random::getSystemRandom(); for (int k = juce::jmax (1, b.length / 6); --k >= 0;) { auto& h = b.lanes[(size_t) r.nextInt (kLanes)][(size_t) r.nextInt (b.length)]; if (h.level == 0) h.level = 2; else if (r.nextInt (2) == 0) h = {}; else h.level = (juce::int8) (1 + r.nextInt (3)); } }
+    static void mutate (Beat& b)
+    {
+        auto& r = juce::Random::getSystemRandom(); std::array<bool, kLanes> used {}; for (size_t l = 0; l < kLanes; ++l) for (int i = 0; i < b.length; ++i) used[l] = used[l] || b.lanes[l][(size_t) i].level > 0;
+        for (int k = juce::jmax (1, b.length / 6); --k >= 0;) { auto l = (size_t) r.nextInt (kLanes); for (int tries = 4; ! used[l] && --tries >= 0;) l = (size_t) r.nextInt (kLanes); auto& h = b.lanes[l][(size_t) r.nextInt (b.length)]; if (h.level == 0) h.level = 2; else if (r.nextInt (2) == 0) h = {}; else h.level = (juce::int8) (1 + r.nextInt (3)); }
+    }
     juce::File exportMidi (int i, const juce::String& plugin, double stepBeats, const std::array<int, kLanes>& notes, double swing = 0.0) const
     {
         const auto b = get (i); juce::MidiMessageSequence q; const double step = 480.0 * stepBeats;

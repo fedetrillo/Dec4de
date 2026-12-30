@@ -159,13 +159,13 @@ private:
 };
 
 // ---- the drums: a beep, the same one an octave up, and a hiss
-enum Drum { po, pi, sha, kDrums };
+enum Drum { po, pi, sha, dum, ka, tss, clap, bell, kDrums };      // the three of 1981, and five of ours that it could have had: one bit, a falling staircase of fifteen levels, nothing else
 struct Kit { double tune = 1.0, length = 1.0, drop = 0.0; };      // drop: octaves it falls while it sounds
 class Drummer
 {
 public:
     void prepare (double r) { rate = r; which = -1; last = 0.0; }
-    void hit (int drum, double gain) { which = drum; at = 0.0; loud = gain; beep.start(); }
+    void hit (int drum, double gain) { which = drum; at = 0.0; loud = gain; beep.start(); second.start(); } void stop() { which = -1; }
     bool sounding() const { return which >= 0 || std::abs (last) > 1.0e-6; }
     double next (const Kit& k)
     {
@@ -178,6 +178,17 @@ public:
                 const int step = t < 0.04 ? (int) (t / 0.005) : 8 + (int) ((t - 0.04) / 0.02);
                 if (step >= 14) which = -1; else y = (15 - step) / 15.0 * hiss (50000.0 * k.tune * (k.drop > 0.0 ? std::exp2 (-k.drop * std::min (1.0, t * 8.0)) : 1.0) / rate);
             }
+            else if (which > sha)
+            {
+                static constexpr double stair[] { 0.014, 0.009, 0.024, 0.0085, 0.019 }; const int step = (int) (t / stair[which - dum]), up = 15 - step; const double bent = k.tune * (k.drop > 0.0 ? std::exp2 (-k.drop * std::min (1.0, (double) step / 8.0)) : 1.0), hiss0 = 1.0 / rate;
+                auto tone = [&] (Reader& r, double hz) { return 0.5 + r.next (square, std::min (0.45, hz * bent / rate)); };
+                if (step >= 15) which = -1;
+                else if (which == dum) y = up / 15.0 * 1.25 * tone (beep, 52.0 * std::exp2 (2.4 * std::exp2 (-0.9 * step)));      // it falls a stair at a time
+                else if (which == ka) y = up / 15.0 * (0.6 * hiss (17000.0 * bent * hiss0) + (step < 7 ? 0.5 * tone (beep, step < 2 ? 392.0 : 196.0) : 0.0));
+                else if (which == tss) y = up / 15.0 * 0.85 * hiss (62000.0 * bent * hiss0, true);
+                else if (which == clap) { const int burst = (int) (t / 0.011); y = (burst < 3 ? 1.0 - (t - 0.011 * burst) / 0.011 : up / 15.0) * hiss (12500.0 * bent * hiss0); }
+                else { const double a = tone (beep, 554.0), b = tone (second, 831.0); y = up / 15.0 * (step < 2 ? 1.0 : 0.7) * (a + b - 2.0 * a * b); }      // two beeps through one gate: either, not both
+            }
             else
             {
                 const double hz = which == po ? 780.0 : 1560.0; const int step = (int) (t * hz / 2.0);       // a level less every two cycles, 30 of them
@@ -187,13 +198,13 @@ public:
         last += (y * loud - last) * std::min (1.0, 60000.0 / rate); return last;
     }
 private:
-    double hiss (double clocks)       // a shift register of 16 bits, heard as the mean of what comes out during a sample
+    double hiss (double clocks, bool metal = false)       // a shift register of 16 bits, heard as the mean of what comes out during a sample
     {
         double left = clocks, sum = 0.0;
-        while (left > 0.0) { const double take = std::min (left, toNext); if (reg & 0x8000u) sum += take; left -= take; toNext -= take; if (toNext <= 1.0e-12) { toNext = 1.0; const unsigned b = ~((reg >> 15) ^ (reg >> 14) ^ (reg >> 12) ^ (reg >> 3)) & 1u; reg = ((reg << 1) | b) & 0xffffu; } }
+        while (left > 0.0) { const double take = std::min (left, toNext); if (reg & (metal ? 0x200u : 0x8000u)) sum += take; left -= take; toNext -= take; if (toNext <= 1.0e-12) { toNext = 1.0; const unsigned b = metal ? ~((reg >> 9) ^ (reg >> 6)) & 1u : ~((reg >> 15) ^ (reg >> 14) ^ (reg >> 12) ^ (reg >> 3)) & 1u; reg = ((reg << 1) | b) & (metal ? 0x3ffu : 0xffffu); } }
         return sum / clocks;
     }
-    double rate = 96000.0, at = 0.0, loud = 1.0, last = 0.0, toNext = 1.0; int which = -1; unsigned reg = 0; Bits square { 2, 1 }; Reader beep;
+    double rate = 96000.0, at = 0.0, loud = 1.0, last = 0.0, toNext = 1.0; int which = -1; unsigned reg = 0; Bits square { 2, 1 }; Reader beep, second;
 };
 
 // the ten rhythms: what sounds and when, in eighths of a beat
