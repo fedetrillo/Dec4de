@@ -1,0 +1,44 @@
+# L4 S4L4: the bus mixer (Source/busmixer). VST3 only, Intel + Apple Silicon.
+# Adds its installer to the latest-builds release and touches nothing else there.
+name: bus-mixer
+on:
+  push:
+    paths: ['Source/busmixer/**', '.github/workflows/bus-mixer.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S Source/busmixer -B build -DCMAKE_BUILD_TYPE=Release -DMIXER_TESTS=ON -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          cmake --build build -j4 --target BusMixer_VST3 MixerTest MixerHost
+      - name: Check the sound, the sessions and the window
+        run: |
+          t=$(find build/MixerTest_artefacts -name MixerTest -type f | head -1)
+          perl -e 'alarm 300; exec @ARGV' "$t"
+          mkdir shots; perl -e 'alarm 120; exec @ARGV' "$t" shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, if-no-files-found: ignore }
+      - name: Check it in the pretend DAW
+        run: |
+          v="build/BusMixer_artefacts/Release/VST3/L4 S4L4.vst3"
+          codesign --force --deep -s - "$v"
+          lipo -info "$v/Contents/MacOS/L4 S4L4"
+          h=$(find build/MixerHost_artefacts -name MixerHost -type f | head -1)
+          perl -e 'alarm 180; exec @ARGV' "$h" "$v"
+      - name: Installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          d=root/Library/Audio/Plug-Ins/VST3; mkdir -p "$d"
+          cp -R "build/BusMixer_artefacts/Release/VST3/L4 S4L4.vst3" "$d/"
+          pkgbuild --analyze --root root c.plist
+          /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" c.plist || /usr/libexec/PlistBuddy -c "Add :0:BundleIsRelocatable bool false" c.plist
+          pkgbuild --root root --component-plist c.plist --identifier com.casero.l4s4l4 --version 0.1.0 --install-location / L4S4L4.pkg
+          gh release upload latest-builds L4S4L4.pkg --clobber
