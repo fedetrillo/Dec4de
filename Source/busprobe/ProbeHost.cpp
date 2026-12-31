@@ -18,6 +18,21 @@ int main (int argc, char** argv)
     fmt.findAllTypesForFile (found, argv[1]);
     if (found.isEmpty()) { std::cout << "no plugin\n"; return 1; }
     const int block = 512; const double sr = 48000.0; int bad = 0;
+    if (found[0]->name.contains ("RETARDO"))   // the fixed delay: right latency once prepared, and the audio really that late
+    {
+        juce::String err; auto p = fmt.createInstanceFromDescription (*found[0], sr, block, err);
+        if (! p) { std::cout << err << "\n"; return 1; }
+        p->enableAllBuses(); p->prepareToPlay (sr, block);
+        juce::MidiBuffer m; int at = -1;
+        for (int i = 0; i < 20; ++i)
+        {
+            juce::AudioBuffer<float> b (2, block); b.clear(); if (i == 0) { b.setSample (0, 0, 1.0f); b.setSample (1, 0, 1.0f); }
+            p->processBlock (b, m);
+            for (int k = 0; k < block; ++k) if (at < 0 && b.getSample (1, k) > 0.5f) at = i * block + k;
+        }
+        std::cout << "fixed delay: reported " << p->getLatencySamples() << ", measured " << at << "\n";
+        return p->getLatencySamples() == 4096 && at == 4096 ? 0 : 1;
+    }
     juce::Random rnd (7); std::vector<float> clip ((size_t) (sr * 40));
     float e = 0; for (auto& s : clip) { if (rnd.nextInt (9000) == 0) e = 0.7f; e *= 0.9995f; s = e * (rnd.nextFloat() * 2 - 1); }
 

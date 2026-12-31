@@ -31,6 +31,25 @@ target_compile_definitions(BusProbe PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JU
 target_link_libraries(BusProbe PRIVATE juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# the late track with a latency that never changes
+juce_add_plugin(BusDelay
+    COMPANY_NAME "Zurra"
+    BUNDLE_ID "com.casero.l4s4l4retardo"
+    PLUGIN_MANUFACTURER_CODE Csro
+    PLUGIN_CODE Lsr0
+    FORMATS VST3
+    PRODUCT_NAME "L4 S4L4 RETARDO"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Fx Delay)
+target_sources(BusDelay PRIVATE FixedDelay.cpp)
+target_compile_definitions(BusDelay PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(BusDelay PRIVATE juce::juce_audio_utils
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 option(PROBE_TESTS "Build the little DAW that checks the plugin" OFF)
 if(PROBE_TESTS)
     juce_add_console_app(ProbeHost PRODUCT_NAME "ProbeHost")
