@@ -1,4 +1,5 @@
 #include "ClassicProcessor.h"
+#include "ClassicEditor.h"
 
 using namespace decade; using namespace juce;
 
@@ -88,7 +89,8 @@ AudioProcessorValueTreeState::ParameterLayout ClassicProcessor::createLayout()
     // ---- arpeggiator and steps
     choice ("stepsto", "Steps Play", { "Upper", "Lower", "Both" }, 1); onoff ("sync", "Sync", true); real ("tempo", "Tempo", 40, 300, 1, 120, "bpm", 0, 120);
     choice ("arpmode", "Arp Mode", steps::modeNames(), 0); choice ("arprate", "Arp Rate", steps::rateNames(), 3); whole ("arpoct", "Arp Octaves", 1, 4, 1); real ("arpgate", "Arp Gate", 5, 100, 0.1f, 50, "%", 0); real ("arpswing", "Arp Swing", 0, 60, 0.1f, 0, "%", 0); onoff ("arplatch", "Arp Hold", false);
-    { StringArray n; for (int i = 0; i < acid::kPatterns; ++i) n.add (steps::Bank::name (i)); choice ("pattern", "Pattern", n, 0); }
+    { StringArray n; for (int i = 0; i < acid::kPatterns; ++i) n.add (steps::Bank::name (i)); choice ("pattern", "Pattern", n, 0); } { StringArray n; for (auto& c : acid::scales()) n.add (c.name); choice ("scale", "Random Scale", n, 7); }
+    knob ("density", "Random Density", 7.5f); knob ("rndacc", "Random Accents", 1.5f); knob ("rndslide", "Random Slides", 1.0f);
     // ---- ADVANCED and the pedals
     onoff ("limiton", "Limiter", true);
     {
@@ -109,7 +111,7 @@ ClassicProcessor::ClassicProcessor() : PluginBase (BusesProperties().withOutput 
     }
     for (int e = 0; e < kEffects; ++e) { pFx[(size_t) (2 * e)] = P (fxId (e, kFx[e].a)); pFx[(size_t) (2 * e + 1)] = P (fxId (e, kFx[e].b)); }
     pVolume = P ("volume"); pBalance = P ("balance"); pTune = P ("tune"); pBend = P ("bendrange"); pVel = P ("velocity"); pWidth = P ("enswidth"); pKeys = P ("keys"); pSplit = P ("split"); pHold = P ("hold"); pChannels = P ("channels"); pStepsTo = P ("stepsto"); pSync = P ("sync"); pTempo = P ("tempo");
-    pArpMode = P ("arpmode"); pArpRate = P ("arprate"); pArpOct = P ("arpoct"); pArpGate = P ("arpgate"); pArpSwing = P ("arpswing"); pArpHold = P ("arplatch"); pPattern = P ("pattern"); pLimit = P ("limiton");
+    pArpMode = P ("arpmode"); pArpRate = P ("arprate"); pArpOct = P ("arpoct"); pArpGate = P ("arpgate"); pArpSwing = P ("arpswing"); pArpHold = P ("arplatch"); pPattern = P ("pattern"); pLimit = P ("limiton"); pScale = P ("scale"); pDensity = P ("density"); pRndAcc = P ("rndacc"); pRndSlide = P ("rndslide");
     row.bind (apvts, *this); right.bind (apvts, *this); adv.bind (apvts); for (size_t i = 0; i < std::size (kPatternText); ++i) bank.set ((int) i, steps::Bank::written (kPatternText[i]));
     compare.save = [this] (ValueTree& t) { t.setProperty ("bank", bank.text(), nullptr); t.setProperty ("order", row.orderText(), nullptr); t.setProperty ("program", currentProgram, nullptr); };
     compare.load = [this] (const ValueTree& t) { bank.fromText (t["bank"].toString()); row.orderFrom (t["order"].toString()); currentProgram = t.getProperty ("program", 0); };
@@ -135,7 +137,7 @@ bool ClassicProcessor::isBusesLayoutSupported (const BusesLayout& l) const { con
 void ClassicProcessor::prepareDsp (double sampleRate, int)
 {
     sr = sampleRate; over = std::make_unique<dsp::Oversampling<float>> (2, sr > 80000.0 ? 0 : 1, dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true); over->initProcessing ((size_t) kChunk); const double rate = sr * (double) over->getOversamplingFactor();
-    board.prepare (rate); adv.prepare (sr); row.prepare (rate); right.prepare (rate); wide.setSize (2, kChunk); router.allOff(); player.reset(); for (auto& m : played) m.fill (-1); stepPlayed.fill (-1); stepNote = -1; stepsNow = 0; keyboardState.reset(); bendNow = bend; wheelNow = wheel;
+    board.prepare (rate); adv.prepare (sr); row.prepare (rate); right.prepare (rate); wide.setSize (2, kChunk); router.allOff(); player.reset(); for (auto& m : played) m.fill (-1); stepPlayed.fill (-1); stepNote = -1; stepsNow = 0; waiting.reset(); showKeys(); bendNow = bend; wheelNow = wheel;
     sVol.reset (sr, 0.03); sVol.setCurrentAndTargetValue (Decibels::decibelsToGain (pVolume->load(), -40.0f)); sSwell.reset (rate, 0.03); sSwell.setCurrentAndTargetValue (swell); setLatencySamples ((int) std::round (over->getLatencyInSamples()) + adv.latency() + kGrain); grainAt = 0; for (auto& g : grain) g.fill (0.0f);
 }
 
@@ -164,6 +166,12 @@ void ClassicProcessor::handleMidi (const MidiMessage& m)
     else if (m.isController() && m.getControllerNumber() == 11) { const float v = (float) m.getControllerValue() / 127.0f; swell = v * v; }      // the swell pedal
 }
 
+bool ClassicProcessor::press (int manual, int key, float vel) { const auto w = waiting.write (1); if (w.blockSize1 + w.blockSize2 < 1) return false; presses[(size_t) (w.blockSize1 > 0 ? w.startIndex1 : w.startIndex2)] = { manual, key, vel }; return true; }
+void ClassicProcessor::showKeys()
+{
+    for (int m = 0; m < 2; ++m) { std::array<uint64, 2> b {}; for (int k = 0; k < 128; ++k) if (played[(size_t) m][(size_t) k] >= 0) b[(size_t) (k >> 6)] |= (uint64) 1 << (k & 63); if (stepPlayed[(size_t) m] >= 0 && isPositiveAndBelow (stepNote, 128)) b[(size_t) (stepNote >> 6)] |= (uint64) 1 << (stepNote & 63); for (size_t i = 0; i < 2; ++i) down[(size_t) m][i].store (b[i], std::memory_order_relaxed); }
+}
+
 // ------------------------------------------------------------------ audio
 void ClassicProcessor::readControls()
 {
@@ -177,13 +185,14 @@ void ClassicProcessor::readControls()
 }
 void ClassicProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
-    ScopedNoDenormals noDenormals; const int total = buffer.getNumSamples(), outs = getTotalNumOutputChannels(); keyboardState.processNextMidiBuffer (midi, 0, total, true); bank.refresh(); readControls(); if (right.getOrder() != row.getOrder()) right.setOrder (row.getOrder());
+    ScopedNoDenormals noDenormals; const int total = buffer.getNumSamples(), outs = getTotalNumOutputChannels(); bank.refresh(); readControls(); if (right.getOrder() != row.getOrder()) right.setOrder (row.getOrder());
     // ---- the time: the host's while its song runs, else its own
     double bpm = pTempo->load(), ppq = 0.0; bool host = false;
     if (auto* ph = getPlayHead(); ph != nullptr && pSync->load() > 0.5f) if (auto pos = ph->getPosition()) { if (auto b = pos->getBpm()) bpm = jlimit (20.0, 400.0, *b); if (auto q = pos->getPpqPosition()) { ppq = *q; host = pos->getIsPlaying(); } }
     const double perSample = bpm / 60.0 / sr; if (host) freeBeat = ppq;
     steps::Settings s; s.mode = (int) pArpMode->load(); s.octaves = (int) pArpOct->load(); s.chosen = chosen(); s.stepBeats = steps::beatsOf ((int) pArpRate->load()); s.gate = 0.01 * pArpGate->load(); s.swing = 0.01 * pArpSwing->load(); s.hold = pArpHold->load() > 0.5f; player.set (s, 1.0 / perSample, host, freeBeat);
     classic::KeyRouter::Settings k; k.mode = (int) pKeys->load(); k.splitAt = (int) pSplit->load(); k.hold = pHold->load() > 0.5f; k.twoChannels = pChannels->load() > 0.5f; k.steps = s.mode == steps::off ? 0 : 1 + (int) pStepsTo->load(); if (s.mode != modeNow) { modeNow = s.mode; auto none = k; none.steps = 0; if (stepsNow != 0 && k.steps != 0) router.set (none); } router.set (k); stepsNow = k.steps;
+    waiting.read (waiting.getNumReady()).forEach ([this] (int i) { const auto& q = presses[(size_t) i]; if (q.vel > 0.0f) router.keyDown (q.key, q.vel, q.manual == 0 ? classic::screenUpper : classic::screenLower); else router.keyUp (q.key); });
 
     sVol.setTargetValue (pVolume->load() <= -39.9f ? 0.0f : Decibels::decibelsToGain (pVolume->load())); const bool limit = pLimit->load() > 0.5f; adv.update(); const int factor = (int) over->getOversamplingFactor(); auto it = midi.cbegin(); float peak = 0.0f; const double range = pBend->load();
     for (int start = 0; start < total; start += kChunk)
@@ -207,7 +216,7 @@ void ClassicProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
             if (outs >= 2) { buffer.setSample (0, start + i, x); buffer.setSample (1, start + i, y); } else if (outs == 1) buffer.setSample (0, start + i, 0.5f * (x + y));
         }
     }
-    for (; it != midi.cend(); ++it) handleMidi ((*it).getMessage()); adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction());
+    for (; it != midi.cend(); ++it) handleMidi ((*it).getMessage()); adv.endBlock(); outLevel.store (peak); limitGR.store (adv.gainReduction()); showKeys();
 }
 
 // ------------------------------------------------------------------ state
@@ -220,5 +229,5 @@ void ClassicProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size); xml != nullptr && xml->hasTagName (apvts.state.getType()))
     { const auto s = ValueTree::fromXml (*xml); apvts.replaceState (s); currentProgram = jlimit (0, getNumPrograms() - 1, (int) s.getProperty ("program", 0)); bank.fromText (s["bank"].toString()); row.orderFrom (s["order"].toString()); }
 }
-AudioProcessorEditor* ClassicProcessor::createEditor() { return new GenericAudioProcessorEditor (*this); }      // until its front is chosen
+AudioProcessorEditor* ClassicProcessor::createEditor() { return new ClassicEditor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ClassicProcessor(); }

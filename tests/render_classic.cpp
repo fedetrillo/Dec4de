@@ -1,6 +1,7 @@
 // Offline render of CL4SSICB04RD: its programs as WAVs, its checks and the demos.
-// RenderClassic outDir     ONLY=text: only those; CHECK=1: filters, notes, KEYS, steps, state; DEMO=1: what goes to be heard; NORENDER=1
+// RenderClassic outDir     ONLY=text: only those; CHECK=1: filters, notes, KEYS, steps, state; DEMO=1: what goes to be heard; NORENDER=1; GUI=1: the window with a pretend mouse, and its pictures
 #include "../Source/classic/ClassicProcessor.h"
+#include "../Source/classic/ClassicEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <complex>
 #include <set>
@@ -105,6 +106,33 @@ int main (int argc, char** argv)
         tabs ("Wide Strings", solina, { 2, 3, 4, 5, 0, 1 }, { { "ensu", 0 } }); part ("Wide Strings", { { "ensu", 0 }, { "ensl", 0 } }, slow (0.55, 0), 9.8); part ("Wide Strings", {}, slow (0.55, 0), 10.5); part ("Brass And Bass", {}, slow (0.55, 0), 10); save ("3_selenio_solina.wav");
         part ("Sixties Strings", {}, slow (0.55, 0), 10); part ("Chord And Lead", {}, [&] { std::vector<Ev> e; for (int k : { 57, 60, 64 }) e.push_back ({ 0, k, 1.0 }); for (auto x : tune (0.4, 0)) if (x.t < 2.9) { x.t += 1.2; e.push_back (x); } for (int k : { 53, 57, 60 }) e.push_back ({ 4.4, k, 1.0 }); for (auto x : tune (0.4, 0)) if (x.t >= 2.9 && x.t < 6.5) { x.t += 2.6; e.push_back (x); } return e; }(), 10.4); part ("Steps Below", { { "tempo", 126 } }, [&] { std::vector<Ev> e { { 0, 45, 0.3 }, { 3.81, 41, 0.3 } }; for (auto x : tune (0.476, 0)) { x.t += 0.95; if (x.t < 7.4) e.push_back (x); } return e; }(), 7.9); save ("4_dos_teclados.wav");
         part ("Continental Ensemble", {}, slow (0.5, 0), 9); part ("Banjo Repeat", {}, slow (0.5, 0), 9); part ("Plucked Compact", {}, tune (0.36, 0), 7); part ("Wah Combo", {}, riff (q, 0, false), 16 * q + 0.5); part ("Radioactive Arp", { { "tempo", 126 } }, slow (0.476, 0), 9); part ("Phased Strings", {}, slow (0.55, 0), 10); save ("5_lo_que_no_existia.wav");
+    }
+    if (std::getenv ("GUI"))
+    {
+        {
+            auto p = fresh (0); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor()); auto& v = static_cast<ClassicEditor&> (*ed).view; const int hy = 50; auto at = [&p] (const juce::String& id) { return p->apvts.getRawParameterValue (id)->load(); }; auto settle = [&] { render (*p, {}, 0.06); v.refresh(); };
+            auto mouse = [] (juce::Component& c, juce::Point<float> a, juce::Point<float> from, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), a, juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, moved); };
+            auto drag = [&] (int x, int y, int dx, int dy) { y += hy; auto* c = v.getComponentAt (x, y); if (c == nullptr) return; const auto a = c->getLocalPoint (&v, juce::Point<int> (x, y)).toFloat(), b2 = a + juce::Point<int> (dx, dy).toFloat(); const bool moved = dx != 0 || dy != 0; c->mouseDown (mouse (*c, a, a, false)); if (moved) c->mouseDrag (mouse (*c, b2, a, true)); c->mouseUp (mouse (*c, b2, a, moved)); v.refresh(); }; auto press = [&] (int x, int y) { drag (x, y, 0, 0); };
+            // ---- the keys of both manuals, each alone though KEYS says BOTH
+            for (int m = 0; m < 2; ++m) { int good = 0, white = 0; for (int k = 0; k < 61; ++k) { const bool black = (0x54a >> (k % 12) & 1) != 0; const juce::Point<int> q (juce::roundToInt (62 + 36.5556 * white + (black ? 0 : 18.3)), hy + (m == 0 ? (black ? 320 : 400) : (black ? 590 : 690))); white += ! black; auto* c = v.getComponentAt (q); const auto a = c->getLocalPoint (&v, q).toFloat(); c->mouseDown (mouse (*c, a, a, false)); render (*p, {}, 0.012); good += p->isDown (m, 36 + k) && ! p->isDown (1 - m, 36 + k); c->mouseUp (mouse (*c, a, a, false)); render (*p, {}, 0.012); good -= p->isDown (m, 36 + k) ? 100 : 0; } check (good == 61, juce::String (good) + " keys of the " + (m == 0 ? "upper" : "lower") + " manual play it alone"); }
+            // ---- every register of every machine
+            for (int m = 0; m < 2; ++m) for (int i = 0; i < kMachines; ++i)
+            {
+                static constexpr int angle[] { -126, -54, 90 }; const double turn = juce::degreesToRadians ((double) angle[i]); const int y = m == 0 ? 158 : 422; press (juce::roundToInt (118 + 54.5 * std::sin (turn)), juce::roundToInt (y + 60 - 51.5 * std::cos (turn))); const bool chosen = (int) at (m == 0 ? "umachine" : "lmachine") == i; int good = 0;
+                static const std::vector<int> xs[] { { 702, 766, 846, 910, 974, 1038, 1118, 1182, 1246, 1326 }, { 755, 799, 843, 887, 931, 1030, 1074, 1236, 1302 }, { 760, 824, 904, 968, 1048, 1112, 1252, 1296 } }; for (int s = 0; s < machine (i).stopCount(); ++s) { const auto id = ClassicProcessor::stopId (m, i, s); if (machine (i).stop (s).bar) { setP (*p, id, 0); v.refresh(); drag (xs[i][(size_t) s], y + 40, 0, 25); good += std::abs (at (id) - 5.0f) < 0.05f; } else { const float was = at (id); press (xs[i][(size_t) s], y + 70); good += at (id) != was; } } check (chosen && good == machine (i).stopCount(), juce::String (machine (i).name()) + (m == 0 ? " above: " : " below: ") + juce::String (good) + " registers move");
+            }
+            { int dead = 0; for (int i = 0; i < 8; ++i) { static const char* id[] { "vibdepth", "percdecay", "suslength", "glidetime", "ensslow", "wahtune", "springlevel", "balance" }, *fx[] { "vib", "perc", "sus", "glide", "ens", "wah", "spring" }; const int x = juce::roundToInt (955 + 54.5 * i); const float was = at (id[i]); drag (x, 68, 0, -30); dead += at (id[i]) <= was; if (i < 7) for (auto [q, dx] : { std::pair { "u", -9 }, { "l", 9 } }) { const float b4 = at (juce::String (fx[i]) + q); press (x + dx, 118); dead += at (juce::String (fx[i]) + q) == b4; } } check (dead == 0, "the knobs and the lamps of the effects"); }
+            { int dead = 0; for (int i : { 1, 2, 3, 0 }) { press (555 + 62 * i, 121); dead += (int) at ("keys") != i; } press (555 + 62 * 4, 121); dead += at ("hold") != 1; press (555 + 62 * 4, 121); for (int m = 0; m < 2; ++m) for (int o : { 0, 1, 3, 4, 2 }) { press (502 + 22 * o, (m == 0 ? 158 : 422) + 54); dead += (int) at (m == 0 ? "uoct" : "loct") != o - 2; } check (dead == 0, "KEYS, HOLD and the octaves"); }
+            { setP (*p, "keys", 1); setP (*p, "split", 60); v.refresh(); drag (62 + juce::roundToInt (36.5556 * 14), 278 + 6, 73, 0); check (at ("split") == 64, "the split dragged two keys up: " + juce::String (at ("split"))); setP (*p, "keys", 0); }
+            settle(); const int tab[] { 1048, 1130, 1220, 1320 }; int wrong = 0; for (int i = 0; i < 4; ++i) { drag (tab[i], -25, 0, 0); wrong += v.opened() != i; } drag (tab[3], -25, 0, 0); check (wrong == 0 && v.opened() == -1 && v.getHeight() == ClassicWindow::kH, "the drawers take turns and the window keeps its size");
+            press (tab[0], -25); const int top = 754 - 380; const auto was = p->bank.get (0); press (128, top + 142); check (! (p->bank.get (0).steps == was.steps), "RANDOM"); press (362, top + 67); check (p->bank.get (0).steps == was.steps, "UNDO");
+        }
+        struct Shot { const char* file; int prog, drawer; Set set; }; for (auto& sh : { Shot { "1_sixties_strings.png", 0, -1, {} }, Shot { "2_compact_garage.png", 1, -1, {} }, Shot { "3_seq.png", 15, 0, {} }, Shot { "4_sound.png", 10, 1, {} }, Shot { "5_pedals.png", 16, 2, {} }, Shot { "6_advanced.png", 8, 3, {} } })
+        {
+            auto p = fresh (sh.prog, sh.set); p->apvts.state.setProperty ("drawer", sh.drawer, nullptr); p->apvts.state.setProperty ("uiScale", 1.0f, nullptr); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor()); auto& v = static_cast<ClassicEditor&> (*ed).view;
+            for (int n : { 48, 52, 55, 72, 76, 78 }) p->press (n < 60 ? 1 : 0, n, 0.8f); for (int i = 0; i < 40; ++i) { render (*p, {}, 0.04); v.refresh(); }
+            const auto img = v.createComponentSnapshot (v.getLocalBounds(), true, std::getenv ("GUI2X") ? 2.0f : 1.0f); auto f = outDir.getChildFile (sh.file); f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os); printf ("%s %d x %d\n", sh.file, v.getWidth(), v.getHeight());
+        }
     }
     printf ("%d failed\n", bad); return bad;
 }

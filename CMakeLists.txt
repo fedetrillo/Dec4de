@@ -692,6 +692,7 @@ target_sources(Natilla PRIVATE ${NATILLA_SOURCES})
 set(CLASSIC_SOURCES
     ${SYNTH_FX_SOURCES}
     Source/classic/ClassicProcessor.cpp
+    Source/classic/ClassicEditor.cpp
     Source/steps/StepGrid.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)
@@ -1202,6 +1203,9 @@ set_target_properties(TwoVcoImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(NatillaImg HEADER_NAME NatillaImg.h NAMESPACE NatillaImg SOURCES
     Resources/natilla/face.jpg Resources/natilla/handle.png)
 set_target_properties(NatillaImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+file(GLOB CLASSIC_PICTURES CONFIGURE_DEPENDS Resources/classic/*.jpg)      # from project-files blender/cl4ssicb04rd
+juce_add_binary_data(ClassicImg HEADER_NAME ClassicImg.h NAMESPACE ClassicImg SOURCES ${CLASSIC_PICTURES})
+set_target_properties(ClassicImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(DrumImg HEADER_NAME DrumImg.h NAMESPACE DrumImg SOURCES
     Resources/drumbox/face.jpg Resources/drumbox/screen.jpg Resources/drumbox/wheel.jpg Resources/drumbox/capv.jpg Resources/drumbox/caph.jpg)
 set_target_properties(DrumImg PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -1498,7 +1502,7 @@ target_link_libraries(AcidBox PRIVATE SynthFxImg AcidImg)
 target_link_libraries(Six PRIVATE SynthFxImg SixImg)
 target_link_libraries(TwoVco PRIVATE SynthFxImg TwoVcoImg)
 target_link_libraries(Natilla PRIVATE SynthFxImg NatillaImg)
-target_link_libraries(ClassicBoard PRIVATE SynthFxImg)
+target_link_libraries(ClassicBoard PRIVATE SynthFxImg ClassicImg)
 target_link_libraries(DrumBox PRIVATE SynthFxImg DrumImg)
 target_link_libraries(GuitarSuite PRIVATE ${GUITAR_IMAGES})
 target_link_libraries(BassSuite PRIVATE ${BASS_IMAGES})
@@ -1674,7 +1678,7 @@ if(DECADE_BUILD_TESTS)
     target_sources(RenderClassic PRIVATE tests/render_classic.cpp ${CLASSIC_SOURCES})
     target_compile_options(RenderClassic PRIVATE -fno-math-errno -ffp-contract=fast)
     target_compile_definitions(RenderClassic PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="CL4SSICB04RD")
-    target_link_libraries(RenderClassic PRIVATE SynthFxImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
+    target_link_libraries(RenderClassic PRIVATE SynthFxImg ClassicImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(RenderDrumBox PRODUCT_NAME "RenderDrumBox")
     target_sources(RenderDrumBox PRIVATE tests/render_drumbox.cpp ${DRUM_SOURCES})
@@ -1682,7 +1686,7 @@ if(DECADE_BUILD_TESTS)
     target_compile_definitions(RenderDrumBox PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TR31NT4")
     target_link_libraries(RenderDrumBox PRIVATE SynthFxImg DrumImg DecadeOctData juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats
         PUBLIC juce::juce_recommended_config_flags)
-    foreach(s "Six|SIX|SixImg" "AcidBox|ACID|AcidImg" "TwoVco|TWOVCO|TwoVcoImg" "DrumBox|DRUM|DrumImg" "Natilla|NATILLA|NatillaImg" "ClassicBoard|CLASSIC|SynthFxImg")      # what each synth costs
+    foreach(s "Six|SIX|SixImg" "AcidBox|ACID|AcidImg" "TwoVco|TWOVCO|TwoVcoImg" "DrumBox|DRUM|DrumImg" "Natilla|NATILLA|NatillaImg" "ClassicBoard|CLASSIC|ClassicImg")      # what each synth costs
         string(REPLACE "|" ";" s "${s}")
         list(GET s 0 name)
         list(GET s 1 sources)

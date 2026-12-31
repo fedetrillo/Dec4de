@@ -29,7 +29,10 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     static juce::String stopId (int manual, int machine, int stop);
 
-    juce::AudioProcessorValueTreeState apvts; decade::Advanced adv; suite::Compare compare { apvts }; fx::PedalRow row; steps::Bank bank; juce::MidiKeyboardState keyboardState;      // the keys of the window feed this
+    juce::AudioProcessorValueTreeState apvts; decade::Advanced adv; suite::Compare compare { apvts }; fx::PedalRow row; steps::Bank bank;
+    bool press (int manual, int key, float vel);      // the keys of the window; vel 0 lets go. False: too many waiting
+    bool isDown (int manual, int key) const { return juce::isPositiveAndBelow (key, 128) && (down[(size_t) manual][(size_t) (key >> 6)].load (std::memory_order_relaxed) >> (key & 63) & 1) != 0; }      // what each manual plays, for the window
+    acid::Dice dice() const { return { (int) pScale->load(), pDensity->load() * 0.1, pRndAcc->load() * 0.1, pRndSlide->load() * 0.1 }; }
     int chosen() const { return juce::jlimit (0, acid::kPatterns - 1, (int) pPattern->load()); }
     juce::File exportMidi (int i) const { return bank.exportMidi (i, "CL4SSICB04RD", steps::beatsOf ((int) pArpRate->load()), 0.01 * pArpGate->load()); }
     std::atomic<float> outLevel { 0.0f }, limitGR { 0.0f };
@@ -41,11 +44,12 @@ private:
 
     decade::combo::Board board; decade::combo::Board::Params want; classic::KeyRouter router { *this }; steps::Player player { bank, *this };
     std::array<std::array<short, 128>, 2> played {}; std::array<short, 2> stepPlayed {}; int stepNote = -1, stepsNow = 0, modeNow = 0;      // the note each key started: OCTAVE may have moved since
+    struct Press { int manual, key; float vel; }; std::array<Press, 64> presses {}; juce::AbstractFifo waiting { 64 }; std::array<std::array<std::atomic<juce::uint64>, 2>, 2> down {}; void showKeys();
     std::unique_ptr<juce::dsp::Oversampling<float>> over; fx::PedalRow right; juce::AudioBuffer<float> wide; std::array<std::array<float, 2 * kGrain>, 2> grain {}; int grainAt = 0;
     double sr = 48000.0, freeBeat = 0.0, bend = 0.0, wheel = 0.0, bendNow = 0.0, wheelNow = 0.0; float swell = 1.0f; juce::SmoothedValue<float> sVol, sSwell; int currentProgram = 0;
 
     std::atomic<float>* P (const juce::String& id) { return apvts.getRawParameterValue (id); }
     struct Side { std::atomic<float>*machine, *octave; std::array<std::array<std::atomic<float>*, decade::combo::kStops>, decade::combo::kMachines> stops {}; std::array<std::atomic<float>*, kEffects> fx {}; }; std::array<Side, 2> side;
-    std::array<std::atomic<float>*, 2 * kEffects> pFx {}; std::atomic<float> *pVolume, *pBalance, *pTune, *pBend, *pVel, *pWidth, *pKeys, *pSplit, *pHold, *pChannels, *pStepsTo, *pSync, *pTempo, *pArpMode, *pArpRate, *pArpOct, *pArpGate, *pArpSwing, *pArpHold, *pPattern, *pLimit;
+    std::array<std::atomic<float>*, 2 * kEffects> pFx {}; std::atomic<float> *pVolume, *pBalance, *pTune, *pBend, *pVel, *pWidth, *pKeys, *pSplit, *pHold, *pChannels, *pStepsTo, *pSync, *pTempo, *pArpMode, *pArpRate, *pArpOct, *pArpGate, *pArpSwing, *pArpHold, *pPattern, *pLimit, *pScale, *pDensity, *pRndAcc, *pRndSlide;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClassicProcessor)
 };

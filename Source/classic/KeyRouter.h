@@ -4,6 +4,7 @@
 //   UPPER / LOWER   only that one              two channels: channel 1 is the upper and channel 2 the lower, whatever the mode
 //   HOLD    the lower keeps its last chord until the next one. In BOTH only chords of three keys or more reach the lower, and it keeps them:
 //           what is played over them, a note or two at a time, is for the upper alone
+//   A key pressed in the window names its manual (screenUpper, screenLower instead of a channel), and only that one hears it
 //   The arpeggiator and the steps can have the keys of either manual (or of both), and play that one instead of them
 #include <array>
 #include <cstdint>
@@ -11,6 +12,7 @@
 namespace classic
 {
 enum Keys { both, split, upper, lower };
+constexpr int screenUpper = 101, screenLower = 102;
 
 class KeyRouter
 {
@@ -38,16 +40,16 @@ public:
 
 private:
     struct Key { bool down = false, wait = false, high = false, low = false; float vel = 0.0f; int channel = 1; };
-    bool toUpper (int k, int channel) const { return now.twoChannels ? channel != 2 : now.mode == both || now.mode == upper || (now.mode == split && k >= now.splitAt); }
-    bool toLower (int k, int channel) const { return now.twoChannels ? channel == 2 : now.mode == both || now.mode == lower || (now.mode == split && k < now.splitAt); }
-    bool chordsOnly() const { return now.hold && now.mode == both && ! now.twoChannels; }
+    bool toUpper (int k, int channel) const { return channel > 16 ? channel == screenUpper : now.twoChannels ? channel != 2 : now.mode == both || now.mode == upper || (now.mode == split && k >= now.splitAt); }
+    bool toLower (int k, int channel) const { return channel > 16 ? channel == screenLower : now.twoChannels ? channel == 2 : now.mode == both || now.mode == lower || (now.mode == split && k < now.splitAt); }
+    bool chordsOnly (int channel) const { return channel <= 16 && now.hold && now.mode == both && ! now.twoChannels; }
 
     void down (int k, float vel, int channel)
     {
         auto& key = keys[(size_t) k]; key.down = true; key.vel = vel; key.channel = channel;
         // the two hear the steps: they are one player, and it takes the key once
         if (toUpper (k, channel) && ! ((now.steps & 1) != 0 && (now.steps & 2) != 0 && toLower (k, channel))) { key.high = true; if ((now.steps & 1) != 0) sink.stepsOn (k, vel); else sink.keyOn (0, k, vel); }
-        if (! toLower (k, channel)) return; if (! chordsOnly()) { takeLow (k); return; }
+        if (! toLower (k, channel)) return; if (! chordsOnly (channel)) { takeLow (k); return; }
         int n = 0; for (auto& q : keys) n += q.down && ! q.wait; if (n >= 3) for (int i = 0; i < 128; ++i) if (keys[(size_t) i].down && ! keys[(size_t) i].wait && ! keys[(size_t) i].low) takeLow (i);
     }
     void takeLow (int k)
