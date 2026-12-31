@@ -160,7 +160,7 @@ void ClassicWindow::buildFront()
     static const char* tip[] { "Every key plays the two manuals", "The left of your keyboard plays the lower manual and the right the upper. The green mark over the keys says where: drag it", "Your keyboard plays the upper manual", "Your keyboard plays the lower manual", "The lower manual keeps its last chord. With BOTH, chords of three keys or more go to the lower and stay, and what you play over them is the upper alone" };
     for (int i = 0; i < 5; ++i)
     {
-        const auto r = Rectangle<int> (60, 34).withCentre ({ 555 + 62 * i, 121 }); auto* s = switches.add (new Switch); put (s, r.translated (0, kHead), r.getPosition() - hood, hoodOn, tip[i], [this, i] { return i == 4 ? choice ("hold") != 0 : choice ("keys") == i; }, [this, i] { if (i == 4) choose ("hold", choice ("hold") == 0); else choose ("keys", i); }); addAndMakeVisible (s);
+        const auto r = Rectangle<int> (60, 34).withCentre ({ 551 + 62 * i, 121 }); auto* s = switches.add (new Switch); put (s, r.translated (0, kHead), r.getPosition() - hood, hoodOn, tip[i], [this, i] { return i == 4 ? choice ("hold") != 0 : choice ("keys") == i; }, [this, i] { if (i == 4) choose ("hold", choice ("hold") == 0); else choose ("keys", i); }); addAndMakeVisible (s);
     }
     for (int m = 0; m < 2; ++m)
     {
