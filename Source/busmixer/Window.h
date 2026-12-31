@@ -53,7 +53,7 @@ private:
     MixerProcessor& mine; juce::Graphics* g = nullptr; const scene::Look* look = nullptr;
     juce::Typeface::Ptr bold, medium; std::vector<juce::Path> lines, solids;
     std::vector<MixerProcessor*> buses; std::vector<Seat> seats; std::vector<Hit> hits;
-    juce::String sel, focus; std::vector<int> open { 0, 1 }; bool picking = false, menu = false, linking = false; int tour = -1, seen = 0; float hover = -1, turned = 0; P pointer;
+    juce::String sel, focus; std::vector<int> open { 0, 1 }; bool picking = false, menu = false, linking = false, graphOnly = false; int tour = -1, seen = 0; float hover = -1, turned = 0; P pointer;
     std::unique_ptr<Hit> held; bool wasMoving = false;
     std::array<float, mix::kBands> leadNow {}, meNow {}, cutNow {}; bool live = false; R graphArea;
     std::unique_ptr<juce::TextEditor> name; R nameArea; juce::TooltipWindow tips { this, 600 };

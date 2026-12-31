@@ -124,6 +124,7 @@ public:
     void applyKind();                                           // the usual place for what its name says
 
     juce::String picture(); void restore (const juce::String&);
+    bool upToDate() const { return planned == mix::Hub::get().version.load(); }
     void plan();                                                // tells the audio thread what changed
     struct Shown { std::atomic<mix::Slot*> key { nullptr }; std::atomic<float> cut[mix::kBands] {}; };
     std::array<Shown, mix::Plan::most> shown;                   // what each arrow is taking away right now

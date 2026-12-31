@@ -357,6 +357,7 @@ void Window::endRename (bool keep)
 void Window::drawYields (float y)
 {
     auto* p = chosen(); const auto id = p->uid(); const int mi = chosenIndex(); const auto& q = seats[(size_t) mi]; auto gives = givesOf (*p); auto* pair = pairOf (gives); auto& hub = Hub::get(); const float cy = y + 22;
+    if (! graphOnly || pair == nullptr) {
     g->setColour (COL (well)); g->fillEllipse (1047, cy - 18, 36, 36); g->setColour (q.colour); g->drawEllipse (1047, cy - 18, 36, 36, 2); icon (q.kind, q.colour, 1065, cy, 26); line (iGo, 1099, cy, COL (mu));
     float x = 1115; const float stop = pair != nullptr ? 1482.0f : 1528.0f;
     // no room for every tab: the chosen one stays in view
@@ -370,8 +371,9 @@ void Window::drawYields (float y)
         juce::PopupMenu m; auto ids = std::make_shared<juce::StringArray>(); auto* b = Hub::get().find (id); if (b == nullptr) return; for (auto* c : Hub::get().copies) if (c != b && ! b->linkTo (c->uid()).isValid()) { ids->add (c->uid()); m.addItem (ids->size(), c->busName()); } if (ids->isEmpty()) m.addItem (99, "Put a copy on another bus first", false);
         const float s = (float) getWidth() / 1600.0f; m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal ((R (1488, 130, 40, 40) * s).toNearestInt()).withPosition (juce::Desktop::getMousePosition())), [w = juce::Component::SafePointer<Window> (this), id, ids] (int r) { auto &h = Hub::get(); if (w != nullptr && r > 0 && r <= ids->size()) if (auto *a = h.find (id), *c = h.find ((*ids)[r - 1]); a != nullptr && c != nullptr) { w->link (*a, *c); w->repaint(); } }); });
     if (pair == nullptr) { text (buses.size() > 1 ? "This bus doesn't give way to anyone yet. Press + to choose." : "Put a copy of L4 S4L4 on another bus to make them give way.", 1310, y + 200, 15, COL (mu), 500, .5f); return; }
+    }
     const auto other = pair->to->uid(); const bool lead = pair->lead; int oi = 0; for (size_t n = 0; n < buses.size(); ++n) if (buses[n] == pair->to) oi = (int) n; const auto& o = seats[(size_t) oi]; const Give gv = *pair;
-    square ({ 1534, cy - 20, 40, 40 }, iCross, lead ? "Nobody yields to " + o.name + " any more" : "Remove " + o.name, [id, other, lead] { auto &h = Hub::get(); h.save(); if (lead) { if (auto* c = h.find (other)) c->set ("lead", 0); } else if (auto* b = h.find (id)) b->dropLink (other); });
+    if (! graphOnly) square ({ 1534, cy - 20, 40, 40 }, iCross, lead ? "Nobody yields to " + o.name + " any more" : "Remove " + o.name, [id, other, lead] { auto &h = Hub::get(); h.save(); if (lead) { if (auto* c = h.find (other)) c->set ("lead", 0); } else if (auto* b = h.find (id)) b->dropLink (other); });
 
     const auto d = duckOf (*p, *pair); const float most = p->get ("sum"); const bool yon = mine.get ("yield") > .5f;
     const auto change = [this, id, other, lead] (auto f) { auto *a = Hub::get().find (id), *b = Hub::get().find (other); if (a == nullptr || b == nullptr) return; const Give v { b, 0, false, lead }; if (! lead && ! a->linkTo (other).isValid()) return; auto k = duckOf (*a, v); f (k); setDuck (*a, v, k); refreshListening(); };
@@ -393,6 +395,7 @@ void Window::drawYields (float y)
             auto& h = hit ({ 1041 + (ex - 18) * k, gy, 36 * k, FL * k }, n ? "High cut" : "Low cut"); h.cursor = juce::MouseCursor::LeftRightResizeCursor; h.tip = false; h.down = [] (P) { Hub::get().save(); }; h.drag = [this, change, n, k] (P z) { hover = z.x; const float oc = kLow + juce::jlimit (0.0f, 540.0f, (z.x - 1041) / k) / 540 * (kHigh - kLow); change ([n, oc] (Duck& e) { if (n) e.high = std::max (oc, e.low + .5f); else e.low = std::min (oc, e.high - .5f); }); };
             h.twice = [change, n] { Hub::get().save(); change ([n] (Duck& e) { if (n) e.high = kHigh; else e.low = kLow; }); }; }
     }
+    if (graphOnly) return;
     // switches
     const float my = gy + 218; box ({ 1047, my, 122, 40 }, 8, C(), COL (ln)); for (int n = 0; n < 2; ++n) { const R r (1051 + (float) n * 57, my + 4, 57, 32); const bool on = d.ms == (n == 1); if (on) box (r, 5, COL (ac)); text (n ? "M/S" : "L/R", r.getCentreX(), my + 25, 14, on ? COL (ona) : COL (mu), 700, .5f); hit (r, n ? "Mid and sides" : "Left and right", [change, n] (P) { Hub::get().save(); change ([n] (Duck& e) { e.ms = n == 1; }); }); }
     float bx = 1574; const auto flip = [&] (const char* t, const char* tip, bool on, std::function<void()> f) { const float w = textWidth (t, 14, 700) + 28; bx -= w; const R r (bx, my + 1, w, 38); box (r, 7, on ? COL (ac) : COL (btn), COL (ln)); text (t, r.getCentreX(), my + 25, 14, on ? COL (ona) : COL (mid), 700, .5f); hit (r, tip, [f] (P) { f(); }); bx -= 6; }; const auto ear = hub.ear == p->slot ? hub.listen.load() : Listen::off;
@@ -481,6 +484,6 @@ void Window::paint (juce::Graphics& gr)
     g = &gr; const juce::ScopedLock sl (Hub::get().lock); auto before = std::move (hits); hits.clear(); chosen(); sit(); g->fillAll (COL (win)); g->addTransform (juce::AffineTransform::scale ((float) getWidth() / 1600.0f));
     // while it plays only the graph moves, so only the graph is drawn
     if (! picking && ! menu && tour < 0 && has (1) && ! graphArea.isEmpty() && ! before.empty() && graphArea.expanded (3).contains (g->getClipBounds().toFloat().reduced (2)))
-    { const float y = 116 + (has (0) ? moduleHeight (0) : 0); box ({ 1032, y, 556, 46 + moduleHeight (1) }, 10, COL (pan)); drawYields (y + 45); hits = std::move (before); g = nullptr; return; }
+    { const float y = 116 + (has (0) ? moduleHeight (0) : 0); g->setColour (COL (pan)); g->fillRect (graphArea.expanded (3)); graphOnly = true; drawYields (y + 45); graphOnly = false; hits = std::move (before); g = nullptr; return; }
     drawTop(); drawRoom(); drawModules(); if (menu) drawMenu(); if (tour >= 0) drawTour(); g = nullptr;
 }

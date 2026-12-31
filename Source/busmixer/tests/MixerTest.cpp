@@ -12,6 +12,8 @@ struct Band
     double sr; int block; Head head; std::vector<Copy> c; std::vector<juce::AudioBuffer<float>> in, out;
     Band (double r, int b) : sr (r), block (b) {}
     MixerProcessor& add (const juce::String& name) { c.push_back (std::make_unique<MixerProcessor>()); auto& p = *c.back(); p.setPlayHead (&head); p.setPlayConfigDetails (2, 2, sr, block); if (name.isNotEmpty()) { juce::AudioProcessor::TrackProperties t; t.name = name; p.updateTrackProperties (t); pump (20); } p.prepareToPlay (sr, block); return p; }
+    // the copies agree on what changed on their own timers, which a busy main thread can hold back for a while
+    void settle() { const auto t = juce::Time::getMillisecondCounter(); for (;;) { pump (10); bool all = true; for (auto& x : c) all = all && x->upToDate(); if (all) return; if (juce::Time::getMillisecondCounter() - t > 3000) { check (false, "the copies never heard about the change"); return; } } }
     void run (int samples, bool backwards = false)
     {
         juce::MidiBuffer m; out = in;
@@ -88,15 +90,15 @@ int main (int argc, char** argv)
     }
     {
         std::cout << "place\n"; Band b (48000, 512); auto& p = b.add ({}); b.in = { tone (48000, 96000, 500, 0.25f) };
-        p.set ("pan", 100); p.set ("width", 0); pump (120); b.run (96000); const float l = dbOf (rms (b.out[0], 0, 48000, 40000)), r = dbOf (rms (b.out[0], 1, 48000, 40000)), dry = dbOf (rms (b.in[0], 0, 48000, 40000)); check (l < -90, "hard right: left " + juce::String (l, 1) + ", right " + juce::String (r - dry, 1));
-        p.set ("pan", 0); p.set ("width", 100); p.set ("distance", 50); pump (120); b.run (96000); check (std::abs (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry + 7.0f) < 1.6f, "half way back: " + juce::String (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry, 1) + " dB");
-        p.set ("keep", 1); pump (120); b.run (96000); check (std::abs (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry) < 1.6f, "with keep level: " + juce::String (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry, 1) + " dB");
-        p.set ("mute", 1); pump (120); b.run (96000); check (dbOf (rms (b.out[0], 0, 48000, 40000)) < -90, "mute");
+        p.set ("pan", 100); p.set ("width", 0); b.settle(); b.run (96000); const float l = dbOf (rms (b.out[0], 0, 48000, 40000)), r = dbOf (rms (b.out[0], 1, 48000, 40000)), dry = dbOf (rms (b.in[0], 0, 48000, 40000)); check (l < -90, "hard right: left " + juce::String (l, 1) + ", right " + juce::String (r - dry, 1));
+        p.set ("pan", 0); p.set ("width", 100); p.set ("distance", 50); b.settle(); b.run (96000); check (std::abs (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry + 7.0f) < 1.6f, "half way back: " + juce::String (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry, 1) + " dB");
+        p.set ("keep", 1); b.settle(); b.run (96000); check (std::abs (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry) < 1.6f, "with keep level: " + juce::String (dbOf (rms (b.out[0], 0, 48000, 40000)) - dry, 1) + " dB");
+        p.set ("mute", 1); b.settle(); b.run (96000); check (dbOf (rms (b.out[0], 0, 48000, 40000)) < -90, "mute");
     }
     for (double sr : { 44100.0, 48000.0, 96000.0 }) for (int block : { 32, 512, 1024 }) for (bool back : { false, true })
     {
         std::cout << "bass under drums, " << sr << " / " << block << (back ? ", bass first\n" : ", drums first\n"); const int n = (int) (sr * 6); Band b (sr, block); auto& d = b.add ({}); auto& s = b.add ({});
-        b.in = { hits (sr, n, 62.5, 0.5f, 0.5, 0.12), tone (sr, n, 62.5, 0.2f) }; auto k = Duck::forHits (true); k.amount = 6; s.makeLink (d, k); pump (150); b.run (n, back);
+        b.in = { hits (sr, n, 62.5, 0.5f, 0.5, 0.12), tone (sr, n, 62.5, 0.2f) }; auto k = Duck::forHits (true); k.amount = 6; s.makeLink (d, k); b.settle(); b.run (n, back);
         // how loud the bass is just after each hit, and just before the next one
         double in = 0, off = 0; int cnt = 0; for (int h = 4; h < 11; ++h) { const int at = (int) (h * 0.5 * sr) + kLatency; in += dbOf (rms (b.out[1], 0, at, (int) (0.032 * sr))) - dbOf (rms (b.in[1], 0, at, (int) (0.032 * sr))); off += dbOf (rms (b.out[1], 0, at + (int) (0.40 * sr), (int) (0.064 * sr))) - dbOf (rms (b.in[1], 0, at, (int) (0.064 * sr))); ++cnt; }
         check (in / cnt < -4.0 && in / cnt > -7.0 && off / cnt > -1.5, "on the hit " + juce::String (in / cnt, 1) + " dB, before the next " + juce::String (off / cnt, 1) + " dB");
@@ -104,12 +106,12 @@ int main (int argc, char** argv)
     }
     {
         std::cout << "everyone under the voice\n"; const double sr = 48000; const int n = 48000 * 5; Band b (sr, 256); auto& v = b.add ({}); auto& g = b.add ({}); auto& h = b.add ({}); b.in = { noise (n, 0.1f, 5), noise (n, 0.2f, 6), noise (n, 0.2f, 7) };
-        v.set ("lead", 1); v.set ("leadamt", 5); pump (150); b.run (n); for (size_t i = 1; i < 3; ++i) { const float c = dbOf (rms (b.out[i], 0, 96000, 96000)) - dbOf (rms (b.in[i], 0, 96000, 96000)); check (c < -2 && c > -5.5f, "gives way " + juce::String (c, 1) + " dB"); }
-        g.set ("sum", 1); pump (150); b.run (n); const float c = dbOf (rms (b.out[1], 0, 96000, 96000)) - dbOf (rms (b.in[1], 0, 96000, 96000)); check (c > -1.3f && c < -0.5f, "stops at the max sum: " + juce::String (c, 1) + " dB");
-        for (auto& x : b.c) x->set ("yield", 0); pump (150); b.run (n); check (std::abs (dbOf (rms (b.out[2], 0, 96000, 96000)) - dbOf (rms (b.in[2], 0, 96000, 96000))) < 0.1f, "nothing with Yield off");
-        for (auto& x : b.c) x->set ("yield", 1); v.set ("mute", 1); pump (150); b.run (n); check (std::abs (dbOf (rms (b.out[2], 0, 96000, 96000)) - dbOf (rms (b.in[2], 0, 96000, 96000))) < 0.2f, "nothing with the voice muted"); v.set ("mute", 0);
-        h.set ("solo", 1); pump (150); b.run (n); check (dbOf (rms (b.out[1], 0, 96000, 96000)) < -90 && dbOf (rms (b.out[2], 0, 96000, 96000)) > -40, "solo silences the others"); h.set ("solo", 0);
-        hub.listen = Listen::key; hub.ear = g.slot; hub.source = v.slot; pump (150); b.run (n); check (dbOf (rms (b.out[2], 0, 96000, 96000)) < -90 && std::abs (dbOf (rms (b.out[1], 0, 96000, 96000)) - dbOf (rms (b.in[0], 0, 96000, 96000))) < 0.5f, "listen plays the voice through the bus");
+        v.set ("lead", 1); v.set ("leadamt", 5); b.settle(); b.run (n); for (size_t i = 1; i < 3; ++i) { const float c = dbOf (rms (b.out[i], 0, 96000, 96000)) - dbOf (rms (b.in[i], 0, 96000, 96000)); check (c < -2 && c > -5.5f, "gives way " + juce::String (c, 1) + " dB"); }
+        g.set ("sum", 1); b.settle(); b.run (n); const float c = dbOf (rms (b.out[1], 0, 96000, 96000)) - dbOf (rms (b.in[1], 0, 96000, 96000)); check (c > -1.3f && c < -0.5f, "stops at the max sum: " + juce::String (c, 1) + " dB");
+        for (auto& x : b.c) x->set ("yield", 0); b.settle(); b.run (n); check (std::abs (dbOf (rms (b.out[2], 0, 96000, 96000)) - dbOf (rms (b.in[2], 0, 96000, 96000))) < 0.1f, "nothing with Yield off");
+        for (auto& x : b.c) x->set ("yield", 1); v.set ("mute", 1); b.settle(); b.run (n); check (std::abs (dbOf (rms (b.out[2], 0, 96000, 96000)) - dbOf (rms (b.in[2], 0, 96000, 96000))) < 0.2f, "nothing with the voice muted"); v.set ("mute", 0);
+        h.set ("solo", 1); b.settle(); b.run (n); check (dbOf (rms (b.out[1], 0, 96000, 96000)) < -90 && dbOf (rms (b.out[2], 0, 96000, 96000)) > -40, "solo silences the others"); h.set ("solo", 0);
+        hub.listen = Listen::key; hub.ear = g.slot; hub.source = v.slot; b.settle(); b.run (n); check (dbOf (rms (b.out[2], 0, 96000, 96000)) < -90 && std::abs (dbOf (rms (b.out[1], 0, 96000, 96000)) - dbOf (rms (b.in[0], 0, 96000, 96000))) < 0.5f, "listen plays the voice through the bus");
         float w = 0; for (int i = 96000; i < 100000; ++i) w = std::max (w, std::abs (b.out[1].getSample (0, i) - b.in[0].getSample (0, i - kLatency))); check (w < 1.0e-4f, "and in time: " + juce::String (w, 6));
         hub.stopListening();
     }
@@ -117,7 +119,7 @@ int main (int argc, char** argv)
         std::cout << "session\n"; Band b (48000, 512); auto& d = b.add ("Drums"); auto& s = b.add ("Bass"); auto& v = b.add ("Drumverb"); auto& g = b.add ("GTR L"); auto& g2 = b.add ("GTR R");
         check (d.get ("limit") == 85.0f && d.get ("keep") > 0.5f && std::abs (d.get ("punch") - 4) < 0.01f, "the drums place themselves"); check (v.owners().size() == 1 && v.owners()[0] == &d, "drumverb is the halo of the drums"); check (std::abs (g.place().x - g2.place().x) > 0.1f, "two guitars don't fall on top of each other");
         startRoom ("Punk", false); check (std::abs (g.place().x + 0.855f) < 0.01f && std::abs (g2.place().x - 0.855f) < 0.01f && s.linkTo (d.uid()).isValid() && g.linkTo (d.uid()).isValid(), "Punk sends the guitars to the sides, under the drums");
-        d.setPlace (0.3f, 0.4f); pump (150); check (std::abs (v.place().x - 0.3f) < 0.001f && std::abs (v.place().z - 0.52f) < 0.001f, "the halo follows");
+        d.setPlace (0.3f, 0.4f); b.settle(); check (std::abs (v.place().x - 0.3f) < 0.001f && std::abs (v.place().z - 0.52f) < 0.001f, "the halo follows");
         check (hub.undo() && s.linkTo (d.uid()).isValid() == false, "undo"); check (hub.redo() && s.linkTo (d.uid()).isValid(), "redo");
         auto k = s.duckOf (s.linkTo (d.uid())); k.freeze = true; for (auto& x : k.held) x = 0.5f; k.low = 6; k.ms = true; s.setDuck (s.linkTo (d.uid()), k); s.note ("colour", "ff112233"); s.note ("name", "Bajo gordo");
         std::vector<juce::MemoryBlock> saved (b.c.size()); for (size_t i = 0; i < b.c.size(); ++i) b.c[i]->getStateInformation (saved[i]);
@@ -128,14 +130,14 @@ int main (int argc, char** argv)
         check (q.c[2]->owners().size() == 1 && std::abs (q.c[3]->place().x + 0.855f) < 0.01f, "places and halo too");
     }
     {
-        std::cout << "loop, jump, garbage\n"; const double sr = 48000; Band b (sr, 480); auto& d = b.add ({}); auto& s = b.add ({}); s.makeLink (d, {}); d.set ("lead", 1); s.set ("distance", 60); pump (150); juce::MidiBuffer m; juce::Random r (4); float peak = 0; bool fine = true;
+        std::cout << "loop, jump, garbage\n"; const double sr = 48000; Band b (sr, 480); auto& d = b.add ({}); auto& s = b.add ({}); s.makeLink (d, {}); d.set ("lead", 1); s.set ("distance", 60); b.settle(); juce::MidiBuffer m; juce::Random r (4); float peak = 0; bool fine = true;
         for (int i = 0; i < 3000; ++i) { b.head.pos = (i % 170) * 480 + (i / 170) * 33; b.head.on = i % 700 < 600; if (i % 400 == 399) pump (60);
             for (auto& p : b.c) { const int n = 1 + r.nextInt (480); juce::AudioBuffer<float> x (2, n); for (int c = 0; c < 2; ++c) for (int k = 0; k < n; ++k) x.setSample (c, k, r.nextInt (4000) == 0 ? std::numeric_limits<float>::quiet_NaN() : 0.3f * (r.nextFloat() - 0.5f)); p->processBlock (x, m); for (int c = 0; c < 2; ++c) for (int k = 0; k < n; ++k) { const float v = x.getSample (c, k); fine = fine && std::isfinite (v); peak = std::max (peak, std::abs (v)); } } }
         check (fine && peak < 1.0f, "stays sane, peak " + juce::String (peak, 2));
     }
     {
         std::cout << "cost\n"; const double sr = 48000; const int n = 48000 * 10; Band b (sr, 256); for (auto* w : { "Drums", "Bass", "GTR L", "GTR R", "Synths", "Vox", "BVs", "Drumverb" }) { b.add (w); b.in.push_back (noise (n, 0.2f, (int) b.in.size())); }
-        startRoom ("Rock", false); hub.windows = 1; hub.touch(); pump (200); const auto t = juce::Time::getMillisecondCounterHiRes(); b.run (n); const auto ms = juce::Time::getMillisecondCounterHiRes() - t; hub.windows = 0; std::cout << "  8 buses with the window open: " << ms / 100.0 << " % of one core\n";
+        startRoom ("Rock", false); hub.windows = 1; hub.touch(); b.settle(); const auto t = juce::Time::getMillisecondCounterHiRes(); b.run (n); const auto ms = juce::Time::getMillisecondCounterHiRes() - t; hub.windows = 0; std::cout << "  8 buses with the window open: " << ms / 100.0 << " % of one core\n";
         float over = 0; for (auto& o : b.out) over = std::max (over, o.getMagnitude (96000, n - 96000 - 256)); check (over < 1.0f && over > 0.05f, "levels " + juce::String (over, 2));
     }
     windows ({});
