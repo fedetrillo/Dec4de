@@ -36,7 +36,7 @@ jobs:
           cp -R "build/BusProbe_artefacts/Release/VST3/L4 S4L4 PRUEBA.vst3" "$d/"
           pkgbuild --analyze --root root c.plist
           /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" c.plist || /usr/libexec/PlistBuddy -c "Add :0:BundleIsRelocatable bool false" c.plist
-          pkgbuild --root root --component-plist c.plist --identifier com.casero.l4s4l4prueba --version 0.2.0 --install-location / L4S4L4-PRUEBA.pkg
+          pkgbuild --root root --component-plist c.plist --identifier com.casero.l4s4l4prueba --version 0.3.0 --install-location / L4S4L4-PRUEBA.pkg
           gh release upload latest-builds L4S4L4-PRUEBA.pkg --clobber
           e=root2/Library/Audio/Plug-Ins/VST3; mkdir -p "$e"
           cp -R "build/BusDelay_artefacts/Release/VST3/L4 S4L4 RETARDO.vst3" "$e/"

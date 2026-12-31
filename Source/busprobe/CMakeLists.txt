@@ -1,7 +1,7 @@
 # L4 S4L4 PRUEBA: a throwaway measuring plugin, apart from the main project.
 # Three copies in one DAW hand each other their audio and measure how late and how far off it arrives.
 cmake_minimum_required(VERSION 3.22)
-project(BusProbe VERSION 0.2.0)
+project(BusProbe VERSION 0.3.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")

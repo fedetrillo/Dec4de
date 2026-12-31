@@ -39,7 +39,13 @@ int main (int argc, char** argv)
     const auto make = [&] (int role, int margin, Head* h) {
         juce::String err; Plug p = fmt.createInstanceFromDescription (*found[0], sr, block, err);
         for (auto* q : p->getParameters()) { const auto n = q->getName (40); if (n == "Papel") q->setValueNotifyingHost ((float) role / 4.0f); if (n == "Margen") q->setValueNotifyingHost ((float) margin / 5.0f); }
-        p->setPlayHead (h); p->enableAllBuses(); p->prepareToPlay (sr, block); return p; };
+        p->setPlayHead (h); p->enableAllBuses(); p->prepareToPlay (sr, block);
+        if (role < 4)   // Live sends the colour and the name in separate calls, each with the other one blank
+        {
+            juce::AudioProcessor::TrackProperties a; a.colour = juce::Colour (role == 1 ? 0xff2f7de1 : role == 2 ? 0xffe9d64a : 0xffb183f0); a.name = juce::String(); p->updateTrackProperties (a);
+            a.name = juce::String (role == 1 ? "BATERIA" : role == 2 ? "VOZ" : "BAJO"); a.colour = juce::Colour(); p->updateTrackProperties (a);
+        }
+        return p; };
     const auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
 
     // late: the drums carry a 4096-sample delay. shifted: the DAW moves their song position by it. bassFirst: the bass runs before the others.

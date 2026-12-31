@@ -36,6 +36,7 @@ struct Hub
 {
     std::array<Track, 2> leads;                      // drums, voice
     std::array<std::atomic<int>, numRoles> count {};
+    std::array<std::atomic<juce::uint32>, numRoles> colour {};   // the DAW's colour of each bus; 0 = not told
     static Hub& get() { static Hub h; return h; }
 };
 

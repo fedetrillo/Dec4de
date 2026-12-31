@@ -109,6 +109,7 @@ public:
         const int r = role();
         if (r != counted) { if (counted != off) --hub.count[(size_t) counted]; if (r != off) ++hub.count[(size_t) r]; counted = r; }
         if (getLatencySamples() != wantedLatency()) { setLatencySamples (wantedLatency()); restart(); }
+        if (r != off && ! trackColour.isTransparent()) hub.colour[(size_t) r] = trackColour.getARGB();
         const bool lateNow = hub.count[delay].load() > 0;
         if (lateNow != wasLate) { wasLate = lateNow; restart(); }
         if (r == bass && ++ticks % 2 == 0) measure();
@@ -168,10 +169,12 @@ public:
     {
         auto& hub = Hub::get();
         juce::String s;
-        s << "L4 S4L4 PRUEBA 0.2\n" << juce::PluginHostType().getHostDescription() << ", " << juce::SystemStats::getOperatingSystemName()
+        s << "L4 S4L4 PRUEBA 0.3\n" << juce::PluginHostType().getHostDescription() << ", " << juce::SystemStats::getOperatingSystemName()
           << "\n" << juce::String (rate, 0) << " Hz, bloque " << maxBlock << (noTimeline.load() ? ", SIN posicion de la cancion" : "") << "\nPista: "
           << (trackName.isEmpty() ? juce::String ("el DAW no da el nombre") : trackName) << "\nCopias: bateria " << hub.count[drums].load() << ", voz " << hub.count[voice].load()
           << ", bajo " << hub.count[bass].load() << ", retardo " << hub.count[delay].load() << "\n";
+        const auto col = [&hub] (int r) { const auto v = hub.colour[(size_t) r].load(); return v == 0 ? juce::String ("no llega") : "#" + juce::Colour (v).toDisplayString (false); };
+        s << "Colores: bateria " << col (drums) << ", voz " << col (voice) << ", bajo " << col (bass) << "\n";
         for (auto& w : rows)
         {
             s << (w.offline ? "Exportando" : "En directo") << (w.late ? ", con retardo" : ", sin retardo") << ", margen " << w.margin << ":";
@@ -187,7 +190,12 @@ public:
         return "desfase " + (l.offsetKnown ? juce::String (l.offset) + " (" + ms (l.offset) + ")" : juce::String (kWhy[l.why])) + ", falta " + juce::String (juce::jmax (0, l.gap)) + " (" + ms (juce::jmax (0, l.gap)) + ") en el " + juce::String (l.latePct, 0) + " %";
     }
 
-    void updateTrackProperties (const TrackProperties& p) override { if (p.name.has_value()) { const auto nm = *p.name; juce::MessageManager::callAsync ([ref = juce::WeakReference<ProbeProcessor> (this), nm] { if (ref != nullptr) ref->trackName = nm; }); } }
+    void updateTrackProperties (const TrackProperties& p) override
+    { 
+        // some hosts send only what changed: an empty name or a see-through colour then means "as before"
+        const auto nm = p.name.value_or (juce::String()); const auto col = p.colour.value_or (juce::Colour());
+        juce::MessageManager::callAsync ([ref = juce::WeakReference<ProbeProcessor> (this), nm, col] { if (ref != nullptr) { if (nm.isNotEmpty()) ref->trackName = nm; if (! col.isTransparent()) ref->trackColour = col.withAlpha (1.0f); } });
+    }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -206,6 +214,7 @@ public:
     juce::AudioProcessorValueTreeState state;
     std::vector<Row> rows;
     juce::String trackName;
+    juce::Colour trackColour;                          // see-through until the DAW says one
 
 private:
     std::atomic<float> *roleP, *marginP;
@@ -262,12 +271,22 @@ public:
         const auto text = [&g] (juce::String s, int x, int y, int w, float size, juce::Colour c = juce::Colours::white, bool bold = false)
         { g.setColour (c); g.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain)); g.drawText (s, x, y, w, 26, juce::Justification::centredLeft); };
         const auto soft = juce::Colour (0xffd3d6da);
-        text ("L4 S4L4 PRUEBA 0.2", 24, 14, 400, 22.0f, juce::Colours::white, true);
+        text ("L4 S4L4 PRUEBA 0.3", 24, 14, 400, 22.0f, juce::Colours::white, true);
         auto& hub = Hub::get();
         const juce::String seen = juce::String::fromUTF8 ("Copias que se ven:  batería ") + juce::String (hub.count[drums].load()) + "   voz " + juce::String (hub.count[voice].load())
             + "   bajo " + juce::String (hub.count[bass].load()) + "   retardo " + juce::String (hub.count[delay].load());
         text (seen, 24, 112, 860, 17.0f);
-        text ("Pista: " + (p.trackName.isEmpty() ? juce::String ("el DAW no da el nombre") : p.trackName) + "      " + juce::PluginHostType().getHostDescription(), 24, 138, 860, 15.0f, soft);
+        text ("Pista: " + (p.trackName.isEmpty() ? juce::String ("el DAW no da el nombre") : p.trackName) + "      " + juce::PluginHostType().getHostDescription(), 24, 138, 500, 15.0f, soft);
+        // the colour the DAW gives each track
+        text ("Color de la pista:", 540, 138, 140, 15.0f, soft);
+        int cx = 676;
+        for (const auto& [r, nm] : { std::pair<int, const char*> { drums, "B" }, { voice, "V" }, { bass, "Bj" } })
+        {
+            const auto v = hub.colour[(size_t) r].load();
+            if (v != 0) { g.setColour (juce::Colour (v)); g.fillEllipse ((float) cx, 142.0f, 18.0f, 18.0f); }
+            g.setColour (soft); g.drawEllipse ((float) cx, 142.0f, 18.0f, 18.0f, 1.0f);
+            text (nm, cx + 23, 138, 34, 15.0f, soft); cx += 62;
+        }
         if (p.role() != bass)
         {
             text (p.role() == off ? juce::String::fromUTF8 ("Elige arriba qué bus es este.") : juce::String::fromUTF8 ("Listo. Los resultados salen en la copia puesta como BAJO."), 24, 190, 860, 20.0f);
