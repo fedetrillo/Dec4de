@@ -71,7 +71,7 @@ void ClassicWindow::Strip::show (int machine)
     for (int i = 0; i < (int) l.regs.size(); ++i)
     {
         const auto r = l.regs[(size_t) i]; const auto id = ClassicProcessor::stopId (manual, machine, i); const int x = r.x - kStripX; const String name = String (CharPointer_UTF8 (m.stop (i).name));
-        if (r.bar) { auto* b = bars.add (new Bar (owner, id)); b->setBounds (x - 22, 22, 44, 88); b->empty = off; b->full = on; b->travel = 50.0f; b->downIsMore = true; b->setTooltip (name + ": pull it down for more of it"); b->setRepaintsOnMouseActivity (true); addAndMakeVisible (b); }
+        if (r.bar) { auto* b = bars.add (new Bar (owner, id)); b->setBounds (x - 22, 22, 44, 88); b->empty = off; b->full = on; b->travel = 50.0f; b->downIsMore = true; b->setTooltip (name + (id.endsWith ("_sus") ? ": how long they go on when you let go. Pull it down for more" : ": pull it down for more of it")); b->setRepaintsOnMouseActivity (true); addAndMakeVisible (b); }
         else { auto* t = tabs.add (new Switch); owner.put (t, { x - 32, 6, 64, 102 }, { x - 32, 6 }, on, name, [this, id] { return owner.choice (id) != 0; }, [this, id] { owner.choose (id, owner.choice (id) == 0); }); addAndMakeVisible (t); }
     }
     repaint();
@@ -201,29 +201,56 @@ void ClassicWindow::buildSound()
     soundBox.draw = [w] (Graphics& g) { g.setFont (ui::Fonts::get().anton (18.0f)); g.setColour (kGreen); for (int i = 0; i < 7; ++i) g.drawText (kFx[i].name, 20 + i * w, 14, w, 28, Justification::centredLeft); g.drawText ("KEYBOARD", 1052, 14, 200, 28, Justification::centredLeft); };
 }
 
+// ------------------------------------------------------------------ the guide: numbers on the front, and what they are below it
+namespace
+{
+struct Help { juce::Point<int> at; const char *title, *text; };      // at: where its number goes in the window; nowhere at 0, 0
+const Help kHelp[] {
+    { { 376, 14 }, "SOUNDS", "The arrows go from one to the next, and the name opens the list. A and B keep two versions of a sound, to compare them." },
+    { { 508, 171 }, "ONE KEYBOARD, TWO MANUALS", "BOTH plays the two at once. SPLIT shares your keyboard out: drag the green mark over the keys. UP and LO play one alone. HOLD keeps the chord of the lower." },
+    { { 187, 216 }, "THE MACHINE", "Each manual has its own: click a symbol, or the knob for the list. Se is the string machine, and Mx takes registers from them all." },
+    { { 1400, 268 }, "REGISTERS", "They make the sound, and with none there is silence. Click a tab to put it in or take it out. Pull a drawbar down for more of it." },
+    { { 922, 100 }, "EFFECTS", "A knob for how much, and two lamps for where: the left one is the upper manual and the right one the lower. SOUND has the rest of their controls." },
+    { { 1336, 84 }, "BALANCE", "To the left, more of the upper manual. To the right, more of the lower. VOLUME, at the top, moves both." },
+    { { 1188, 60 }, "MORE, INSIDE", "SEQ: arpeggiator and step sequencer. SOUND: every effect, and how the keys behave. PEDALS: a row of them. ADVANCED: EQ, with a SOLO for each band, analyser and limiter." },
+    { {}, "IT GOES ON WHEN YOU LET GO?", "Look at the drawbar SU of the string machine, at the lamps of SUSTAIN and SPRINGS, and at HOLD, here and in SEQ." } };
+void badge (Graphics& g, Point<int> c, const String& t, bool rim) { const auto r = Rectangle<float> (22.0f, 22.0f).withCentre (c.toFloat()); if (rim) { g.setColour (kCream); g.fillEllipse (r.expanded (2.0f)); } g.setColour (rim ? kDark : kGreen); g.fillEllipse (r); g.setColour (rim ? kGreen : kDark); g.setFont (bold (13.0f)); g.drawText (t, r, Justification::centred, false); }
+}
+void ClassicWindow::buildGuide()
+{
+    guideBox.draw = [] (Graphics& g)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto& h = kHelp[i]; const int x = 24 + 352 * (i % 4), y = 20 + 154 * (i / 4); badge (g, { x + 11, y + 13 }, i == 7 ? String ("?") : String (i + 1), false); g.setColour (kGreen); g.setFont (ui::Fonts::get().anton (18.0f)); g.drawText (h.title, x + 32, y, 300, 26, Justification::centredLeft);
+            AttributedString s; s.setLineSpacing (3.0f); s.append (h.text, ui::Fonts::get().interBold (13.5f), Colour (0xffd6d9ce)); s.draw (g, Rectangle<float> ((float) x + 32.0f, (float) y + 32.0f, 292.0f, 116.0f));
+        }
+    };
+}
+
 // ------------------------------------------------------------------ the window
 ClassicWindow::ClassicWindow (ClassicProcessor& p) : proc (p), grid (p.apvts, p.bank, ink()), pedals (p.apvts, p.row, kGreen), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf); getProperties().set ("accent", kGreen.toString()); face = picture ("face"); hoodOn = picture ("hood_on"); knobs = picture ("knob");
     addAndMakeVisible (presets); addAndMakeVisible (compare); addAndMakeVisible (sizeBtn); presets.onStep = [this] (int d) { const int n = proc.getNumPrograms(); proc.setCurrentProgram ((proc.getCurrentProgram() + d + n) % n); showPreset(); }; presets.onOpen = [this] { presetMenu(); };
     field (*this, { 146, 9, 168, 32 }, "volume", "VOLUME", "Volume");
-    { const std::tuple<const char*, const char*, int> d[kDrawers] { { "SEQ", "The arpeggiator and the sequencer", 72 }, { "SOUND", "All of the effects, and how the keys behave", 84 }, { "PEDALS", "The pedals. Hidden, they keep working", 88 }, { "ADVANCED", "Analyser, six-band EQ and limiter", 104 } }; int x = 1012; for (int i = 0; i < kDrawers; ++i) { auto [t, tip, w] = d[i]; pad (*this, { x, 10, w, 30 }, t, tip, [this, i] { open (drawer == i ? -1 : i); }, [this, i] { return drawer == i; }); x += w + 4; } }
-    buildFront(); buildSteps(); buildSound(); advPanel.setWaveView (true); fxBox.addAndMakeVisible (pedals); advBox.addAndMakeVisible (advPanel);
-    Component* const boxes[kDrawers] { &stepBox, &soundBox, &fxBox, &advBox }; for (int d = 0; d < kDrawers; ++d) { addChildComponent (boxes[d]); boxes[d]->setBounds (0, kH - kTall[d], kW, kTall[d]); } advPanel.setBounds (0, 4, kW, 480);
+    { const std::tuple<const char*, const char*, int> d[Guide] { { "SEQ", "The arpeggiator and the sequencer", 72 }, { "SOUND", "All of the effects, and how the keys behave", 84 }, { "PEDALS", "The pedals. Hidden, they keep working", 88 }, { "ADVANCED", "Analyser, six-band EQ and limiter", 104 } }; int x = 1004; for (int i = 0; i < Guide; ++i) { auto [t, tip, w] = d[i]; pad (*this, { x, 10, w, 30 }, t, tip, [this, i] { open (drawer == i ? -1 : i); }, [this, i] { return drawer == i; }); x += w + 4; } pad (*this, { x, 12, 26, 26 }, "?", "What everything is, in short", [this] { open (drawer == Guide ? -1 : Guide); }, [this] { return drawer == Guide; }); }
+    buildFront(); buildSteps(); buildSound(); buildGuide(); advPanel.setWaveView (true); fxBox.addAndMakeVisible (pedals); advBox.addAndMakeVisible (advPanel);
+    Component* const boxes[kDrawers] { &stepBox, &soundBox, &fxBox, &advBox, &guideBox }; for (int d = 0; d < kDrawers; ++d) { addChildComponent (boxes[d]); boxes[d]->setBounds (0, kH - kTall[d], kW, kTall[d]); } advPanel.setBounds (0, 4, kW, 480);
     pedals.onSize = [this] { pedals.setTopLeftPosition ((kW - pedals.getWidth()) / 2, 10); }; pedals.setOpen (true); pedals.onSize();
     setSize (kW, kH); showPreset(); open (jlimit (-1, kDrawers - 1, (int) proc.apvts.state.getProperty ("drawer", -1))); refresh(); startTimerHz (30);
 }
 ClassicWindow::~ClassicWindow() { for (auto& k : manuals) k.go (-1, 0.0f); setLookAndFeel (nullptr); }
 void ClassicWindow::open (int d)
 {
-    drawer = d; proc.apvts.state.setProperty ("drawer", d, nullptr); if (d == Fx && ! pedals.isOpen()) pedals.setOpen (true); Component* const boxes[kDrawers] { &stepBox, &soundBox, &fxBox, &advBox }; for (int i = 0; i < kDrawers; ++i) { boxes[i]->setVisible (i == d); if (i == d) boxes[i]->toFront (false); } refresh();
+    drawer = d; repaint(); proc.apvts.state.setProperty ("drawer", d == Guide ? -1 : d, nullptr); if (d == Fx && ! pedals.isOpen()) pedals.setOpen (true); advPanel.setVisible (d == Advanced); Component* const boxes[kDrawers] { &stepBox, &soundBox, &fxBox, &advBox, &guideBox }; for (int i = 0; i < kDrawers; ++i) { boxes[i]->setVisible (i == d); if (i == d) boxes[i]->toFront (false); } refresh();
 }
 void ClassicWindow::resized() { sizeBtn.setBounds (1396, 16, 18, 18); compare.setBounds (Rectangle<int> (830, 0, compare.width(), kHead).withSizeKeepingCentre (compare.width(), compare.kHeight)); presets.setBounds (Rectangle<int> (330, 0, 484, kHead).withSizeKeepingCentre (484, 36)); }
 void ClassicWindow::paint (Graphics& g)
 {
     g.fillAll (kDark); g.setImageResamplingQuality (Graphics::highResamplingQuality); paintMakerLogo (g, { 10, 3, 122, (float) kHead - 6 }); paintMeter (g, { kW - 16, 9, 4, kHead - 18 }, outLv); g.setOpacity (1.0f); g.drawImage (face, Rectangle<float> (0, (float) kHead, (float) kW, (float) kFace));
 }
-void ClassicWindow::paintOverChildren (Graphics& g) { if (drawer < 0) return; const float y = (float) (kH - kTall[drawer]); g.setGradientFill ({ Colours::black.withAlpha (0.45f), 0.0f, y, Colours::transparentBlack, 0.0f, y - 14.0f, false }); g.fillRect (0.0f, y - 14.0f, (float) kW, 14.0f); }
+void ClassicWindow::paintOverChildren (Graphics& g) { if (drawer < 0) return; const float y = (float) (kH - kTall[drawer]); g.setGradientFill ({ Colours::black.withAlpha (0.45f), 0.0f, y, Colours::transparentBlack, 0.0f, y - 14.0f, false }); g.fillRect (0.0f, y - 14.0f, (float) kW, 14.0f); if (drawer == Guide) for (int i = 0; i < 7; ++i) badge (g, kHelp[i].at, String (i + 1), true); }
 void ClassicWindow::say (const String& s) { saying = true; saidAt = Time::getMillisecondCounter(); presets.show (s, false); }
 void ClassicWindow::showPreset() { saying = false; shownPreset = proc.getCurrentProgram(); presets.show (proc.getProgramName (shownPreset), false); }
 void ClassicWindow::presetMenu()

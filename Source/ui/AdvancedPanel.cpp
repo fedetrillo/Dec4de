@@ -53,13 +53,17 @@ AdvancedPanel::AdvancedPanel (AudioProcessorValueTreeState& s, Advanced& a, std:
         on->setLookAndFeel (&bandLnf);
         on->setTooltip ("Band " + String (b + 1) + " on / off");
         bandOnAtt.add (new AudioProcessorValueTreeState::ButtonAttachment (s, Advanced::bandId (b, "on"), *on));
-        on->onClick = [this, b] { selectBand (b); };
+        on->onClick = [this, b] { if (! eqToggle.getToggleState()) AdvancedAnalyzer::wake (apvts, b); selectBand (b); };      // with the EQ off, the number brings it in
         addAndMakeVisible (on);
         addAndMakeVisible (bandType.add (new Segmented (s, Advanced::bandId (b, "type"), { "LS", "PK", "HS" })));
         const char* ids[] { "freq", "gain", "q" };
         const char* names[] { "FREQ", "GAIN", "Q" };
         for (int k = 0; k < 3; ++k)
-            addAndMakeVisible (bandKnobs.add (new MiniKnob (s, Advanced::bandId (b, ids[k]), names[k])));
+        {
+            auto* knob = bandKnobs.add (new MiniKnob (s, Advanced::bandId (b, ids[k]), names[k]));
+            knob->slider.onDragStart = [this, b] { AdvancedAnalyzer::wake (apvts, b); selectBand (b); };
+            addAndMakeVisible (knob);
+        }
     }
     limToggle.setButtonText ("ON");
     limAuto.setButtonText ("AUTO REL");
@@ -69,8 +73,11 @@ AdvancedPanel::AdvancedPanel (AudioProcessorValueTreeState& s, Advanced& a, std:
     limGain.slider.setTooltip ("Gain into the limiter: push it for loudness");
     analyzer.onSelect = [this] (int b) { selectBand (b); };
     eqToggle.setButtonText ("EQ");
-    eqToggle.setTooltip ("Six-band EQ at the very end, before the limiter. Drag a point: frequency / gain. Wheel or shift-drag: Q. Double-click: 0 dB");
-    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &lowCut, &highCut, &lowSlope, &highSlope,
+    eqToggle.setTooltip ("Six-band EQ at the very end, before the limiter. Click a point to turn it on, drag it: frequency / gain. Wheel or shift-drag: Q. Double-click: 0 dB");
+    soloToggle.setButtonText ("SOLO");
+    soloToggle.setTooltip ("Hear only the frequencies of the selected band, to find what to cut or raise. It ends when you close ADVANCED, and is not saved");
+    soloToggle.onClick = [this] { selectBand (analyzer.selected); };
+    for (Component* c : std::initializer_list<Component*> { &analyzer, &eqToggle, &soloToggle, &lowCut, &highCut, &lowSlope, &highSlope,
                                                             &limToggle, &limAuto, &limSoft, &limGain, &limCeil, &limRel, &limSoftness, &limMode })
         addAndMakeVisible (c);
     updateLimiterMode();
@@ -78,7 +85,9 @@ AdvancedPanel::AdvancedPanel (AudioProcessorValueTreeState& s, Advanced& a, std:
     startTimerHz (30);
 }
 
-AdvancedPanel::~AdvancedPanel() { for (auto* b : bandOn) b->setLookAndFeel (nullptr); }
+void AdvancedPanel::endSolo() { soloToggle.setToggleState (false, dontSendNotification); advRef.soloBand.store (-1); }
+
+AdvancedPanel::~AdvancedPanel() { endSolo(); for (auto* b : bandOn) b->setLookAndFeel (nullptr); }
 
 void AdvancedPanel::BandLnf::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
 {
@@ -106,13 +115,14 @@ void AdvancedPanel::updateLimiterMode()
 void AdvancedPanel::selectBand (int b)
 {
     analyzer.selected = b;
+    advRef.soloBand.store (soloToggle.getToggleState() ? b : -1);
     analyzer.repaint();
     repaint (cBand);
 }
 
 void AdvancedPanel::timerCallback()
 {
-    if (! isShowing()) return;
+    if (! isShowing()) { if (soloToggle.getToggleState()) endSolo(); return; }
     grLv = jmax (grSource.load(), grLv * 0.85f);
     repaint (waveView ? cWave : grBig.withHeight (30).expanded (2));
     updateLimiterMode();
@@ -258,7 +268,10 @@ void AdvancedPanel::resized()
     cGraph = d;
     {
         auto gh = cGraph.reduced (16, 8);
-        eqToggle.setBounds (gh.removeFromTop (28).withWidth (84));
+        auto top = gh.removeFromTop (28);
+        eqToggle.setBounds (top.removeFromLeft (84));
+        top.removeFromLeft (22);
+        soloToggle.setBounds (top.removeFromLeft (98));
         analyzer.setBounds (cGraph.withTrimmedTop (34).reduced (6, 2));
     }
     auto bb = cBand.reduced (10, 8);
@@ -504,6 +517,7 @@ void AdvancedAnalyzer::paint (Graphics& g)
         const Colour col = bandColour (b).withAlpha (on && eqOn ? 1.0f : 0.4f);
         if (b == selected) { g.setColour (col.withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (r * 2.0f + 10.0f, r * 2.0f + 10.0f).withCentre (c)); }
         g.setColour (col); g.fillEllipse (Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
+        if (adv.soloBand.load() == b) { g.setColour (Colours::white); g.drawEllipse (Rectangle<float> (r * 2.0f + 6.0f, r * 2.0f + 6.0f).withCentre (c), 2.0f); }
         g.setColour (Colour (0xff101113)); g.setFont (F.interBold (12.0f));
         g.drawText (String (b + 1), Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), Justification::centred);
     }
@@ -522,6 +536,11 @@ void AdvancedAnalyzer::paint (Graphics& g)
     g.setColour (ui::accentFor (this)); g.drawText ("OUT", Rectangle<float> (plot.getRight() - 76.0f, plot.getY() + 6.0f, 40.0f, 14.0f), Justification::centredRight);
 }
 
+void AdvancedAnalyzer::wake (AudioProcessorValueTreeState& s, int band)
+{
+    for (auto& id : { String ("eqon"), decade::Advanced::bandId (band, "on") })
+        if (auto* p = s.getParameter (id); p->getValue() < 0.5f) { p->beginChangeGesture(); p->setValueNotifyingHost (1.0f); p->endChangeGesture(); }
+}
 void AdvancedAnalyzer::mouseDown (const MouseEvent& e)
 {
     dragging = -1;
@@ -540,10 +559,18 @@ void AdvancedAnalyzer::mouseDown (const MouseEvent& e)
     }
     else if (dragging >= 0)
     {
+        wake (apvts, dragging);
         selected = dragging;
         if (onSelect) onSelect (selected);
         bp (dragging, "freq")->beginChangeGesture(); bp (dragging, "gain")->beginChangeGesture(); bp (dragging, "q")->beginChangeGesture();
         lastY = e.position.y;
+        repaint();
+    }
+    else if (plot.contains (e.position))      // between the points: the nearest one, where it is
+    {
+        for (int b = 0; b < DynamicEq::kBands; ++b) if (std::abs (nodePos (b).x - e.position.x) < std::abs (nodePos (selected).x - e.position.x)) selected = b;
+        wake (apvts, selected);
+        if (onSelect) onSelect (selected);
         repaint();
     }
 }

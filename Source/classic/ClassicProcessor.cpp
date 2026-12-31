@@ -25,7 +25,7 @@ const std::vector<std::pair<const char*, float>>& initPatch()
 }
 const std::vector<Preset>& presets()
 {
-    static const Stops full { { "16", 7 }, { "8", 10 }, { "4", 7 }, { "iii", 8 }, { "sine", 6 }, { "reed", 9 } }, strings { { "viola", 1 }, { "violin", 1 }, { "cres", 4 }, { "sus", 5 } };
+    static const Stops full { { "16", 7 }, { "8", 10 }, { "4", 7 }, { "iii", 8 }, { "sine", 6 }, { "reed", 9 } }, strings { { "viola", 1 }, { "violin", 1 }, { "cres", 4 }, { "sus", 2 } }, wide { { "viola", 1 }, { "violin", 1 }, { "cres", 4 }, { "sus", 5 } };      // beside an organ they stop soon, or they pass for a reverb
     static const std::vector<Preset> p {
         { "Sixties Strings", V, full, Se, strings, { { "volume", 0.5f }, { "ensl", 1 }, { "vibu", 1 }, { "balance", -1.5f }, { "springu", 1 }, { "springlevel", 3 } } },
         { "Compact Garage", Co, { { "flute8", 1 }, { "trumpet8", 1 }, { "strings8", 1 }, { "strings4", 1 } }, Co, { { "bass16", 1 }, { "flute8", 1 } }, { { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
@@ -35,7 +35,7 @@ const std::vector<Preset>& presets()
         { "Continental", V, { { "16", 6 }, { "8", 10 }, { "4", 8 }, { "iii", 10 }, { "sine", 4 }, { "reed", 10 } }, V, { { "8", 10 }, { "sine", 10 } }, { { "volume", -2.5f }, { "keys", 2 }, { "vibu", 1 } } },
         { "Rising Organ", V, { { "16", 8 }, { "8", 10 }, { "4", 5 }, { "ii", 3 }, { "iii", 5 }, { "sine", 10 }, { "reed", 6 } }, V, { { "16", 10 }, { "8", 7 }, { "sine", 10 } }, { { "volume", -0.5f }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "vibdepth", 6 }, { "springu", 1 } } },
         { "Percussion Jazz", V, { { "16", 8 }, { "8", 8 }, { "sine", 10 }, { "percshort", 1 } }, V, { { "16", 8 }, { "8", 10 }, { "sine", 10 } }, { { "volume", 2.5f }, { "keys", 1 }, { "split", 55 }, { "springu", 1 } } },
-        { "Wide Strings", Se, strings, Se, { { "contra", 1 }, { "cello", 1 }, { "cres", 3 }, { "sus", 4 } }, { { "volume", 1 }, { "ensu", 1 }, { "ensl", 1 }, { "enswidth", 8 } } },
+        { "Wide Strings", Se, wide, Se, { { "contra", 1 }, { "cello", 1 }, { "cres", 3 }, { "sus", 4 } }, { { "volume", 1 }, { "ensu", 1 }, { "ensl", 1 }, { "enswidth", 8 } } },
         { "Brass And Bass", Se, { { "trumpet", 1 }, { "horn", 1 }, { "cres", 2 }, { "sus", 3 } }, Se, { { "contra", 1 }, { "cello", 1 }, { "sus", 3 } }, { { "volume", -1 }, { "ensu", 1 }, { "ensl", 1 } } },
         { "VIP Flutes", Fm, { { "f16", 6 }, { "f8", 10 }, { "f4", 8 }, { "f2", 8 } }, Fm, { { "f16", 10 }, { "f8", 8 } }, { { "volume", 4.5f }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
         { "VIP Sharps", Fm, { { "f16", 7 }, { "f8", 10 }, { "f5", 5 }, { "s4", 10 }, { "s3", 6 }, { "s2", 8 } }, Fm, { { "f8", 10 }, { "f4", 6 } }, { { "volume", 2.5f }, { "keys", 2 }, { "vibu", 1 }, { "vibdepth", 6 }, { "springu", 1 } } },

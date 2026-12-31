@@ -10,7 +10,7 @@ class ClassicWindow : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int kW = 1440, kHead = 50, kFace = 754, kH = kHead + kFace;
-    enum Drawer { Steps, Sound, Fx, Advanced, kDrawers }; static constexpr int kTall[] { 380, 204, 322, 484 };
+    enum Drawer { Steps, Sound, Fx, Advanced, Guide, kDrawers }; static constexpr int kTall[] { 380, 204, 322, 484, 330 };      // Guide: what the ? opens
     explicit ClassicWindow (ClassicProcessor&); ~ClassicWindow() override;
     void paint (juce::Graphics&) override; void resized() override; void paintOverChildren (juce::Graphics&) override;
     void open (int d); int opened() const { return drawer; } void refresh();      // -1: none
@@ -59,11 +59,11 @@ private:
     Switch& put (Switch*, juce::Rectangle<int> where, juce::Point<int> from, juce::Image on, const juce::String& tip, std::function<bool()> isOn, std::function<void()> press); Switch& lampOf (juce::Point<int> centre, juce::Image on, juce::Point<int> origin, const juce::String& tip, std::function<bool()> isOn, std::function<void()> press);
     ScreenField& field (juce::Component& on, juce::Rectangle<int>, const juce::String& id, const char* name, const char* tip); Pad& pad (juce::Component& on, juce::Rectangle<int>, const juce::String& text, const juce::String& tip, std::function<void()> press, std::function<bool()> isOn = {});
     int choice (const juce::String& id) const { return juce::roundToInt (proc.apvts.getRawParameterValue (id)->load()); } void choose (const juce::String& id, int);
-    void buildFront(); void buildSteps(); void buildSound(); void showPreset(); void presetMenu(); void timerCallback() override { refresh(); }
+    void buildFront(); void buildSteps(); void buildSound(); void buildGuide(); void showPreset(); void presetMenu(); void timerCallback() override { refresh(); }
 
     ClassicProcessor& proc; DecadeLookAndFeel lnf; juce::TooltipWindow tips { this, 700 }; juce::Image face, hoodOn, knobs; int drawer = -1, shownPreset = -1; juce::uint32 saidAt = 0; bool saying = false;
     juce::OwnedArray<Switch> switches; juce::OwnedArray<Knob> dials; juce::OwnedArray<ScreenField> fields; juce::OwnedArray<Pad> pads; Strip strips[2] { { *this, 0 }, { *this, 1 } }; Selector selectors[2] { { *this, 0 }, { *this, 1 } }; Keys manuals[2] { { *this, 0 }, { *this, 1 } };
-    Deck stepBox, soundBox, fxBox, advBox; steps::StepGrid grid; fx::PedalRowView pedals; AdvancedPanel advPanel; suite::Picker presets { "Previous sound", "Next sound", "Click for every sound" }; suite::CompareBar compare { proc.compare, nullptr }; float outLv = 0.0f;
+    Deck stepBox, soundBox, fxBox, advBox, guideBox; steps::StepGrid grid; fx::PedalRowView pedals; AdvancedPanel advPanel; suite::Picker presets { "Previous sound", "Next sound", "Click for every sound" }; suite::CompareBar compare { proc.compare, nullptr }; float outLv = 0.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClassicWindow)
 };
 

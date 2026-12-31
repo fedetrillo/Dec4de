@@ -15,6 +15,7 @@
 #include <atomic>
 #include "../dsp/DynamicEq.h"
 #include "../dsp/AdvLimiter.h"
+#include "../dsp/BandSolo.h"
 
 namespace decade
 {
@@ -30,6 +31,8 @@ public:
     struct Wave { std::array<float, kWaveCols> pre {}, post {}, gr {}; std::atomic<int> write { 0 }; };
     Wave wave;
     std::atomic<bool> waveOn { false };
+    // the band heard by itself (0..5), or -1. Not a parameter: a session never comes back with it on
+    std::atomic<int> soloBand { -1 };
 
     static juce::String bandId (int band, const char* what) { return "eq" + juce::String (band + 1) + what; }
 
@@ -117,6 +120,7 @@ public:
         cuts.prepare (fs);
         eq.prepare (fs);
         limiter.prepare (fs);
+        solo.prepare (fs);
         waveSpan = std::max (1, (int) (fs * 3.0 / kWaveCols));
         update();
     }
@@ -140,6 +144,9 @@ public:
             bd.gain = pBand[b].gain->load(); bd.q = pBand[b].q->load(); bd.range = 0.0;
             eq.setBand (b, bd);
         }
+        const int alone = soloBand.load (std::memory_order_relaxed);
+        if (alone >= 0 && alone < DynamicEq::kBands) solo.set (true, (int) pBand[alone].type->load(), pBand[alone].freq->load(), pBand[alone].q->load());
+        else solo.off();
         sw = scope.write.load();
     }
 
@@ -149,6 +156,7 @@ public:
     inline void finish (float& l, float& r, bool limitOn, float inTap)
     {
         eq.process (l, r);
+        if (solo.active()) solo.process (l, r);
         if (waveOn.load (std::memory_order_relaxed))
         {
             wPre = std::max (wPre, std::max (std::abs (l), std::abs (r)) * (limitOn ? limPre : 1.0f));
@@ -172,6 +180,7 @@ public:
     DynamicEq eq;
     CutFilters cuts;
     AdvLimiter limiter;
+    BandSolo solo;
     Scope scope;
     double sampleRate = 48000.0;
     juce::AudioProcessorValueTreeState* apvts = nullptr;

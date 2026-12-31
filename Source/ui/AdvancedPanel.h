@@ -24,6 +24,7 @@ public:
     void updateSpectrum();
     int selected = 0;
     std::function<void (int)> onSelect;
+    static void wake (juce::AudioProcessorValueTreeState&, int band);      // the EQ on, and that band of it
     static juce::Colour bandColour (int b);
 private:
     void timerCallback() override { if (isShowing()) { updateSpectrum(); repaint(); } }
@@ -68,6 +69,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void selectBand (int b);
+    void visibilityChanged() override { if (! isVisible()) endSolo(); }
     // limiter box with the scrolling waveform (in / out / gain reduction, ceiling and threshold lines)
     // between its switches and its knobs; opt-in: only the newer plugins
     // use it (Fede), the older ones keep the plain GR bar
@@ -76,6 +78,7 @@ private:
     void paintWave (juce::Graphics&) const;
     void timerCallback() override;
     void updateLimiterMode();
+    void endSolo();
     struct BandLnf : DecadeLookAndFeel
     {
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
@@ -83,7 +86,7 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
     std::atomic<float>& grSource;
     AdvancedAnalyzer analyzer;
-    juce::ToggleButton eqToggle;
+    juce::ToggleButton eqToggle, soloToggle;      // SOLO: the selected band by itself, while the drawer is open
     juce::AudioProcessorValueTreeState::ButtonAttachment eqAtt;
     MiniKnob lowCut, highCut;
     Segmented lowSlope, highSlope;
