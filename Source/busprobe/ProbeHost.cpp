@@ -28,7 +28,7 @@ int main (int argc, char** argv)
     const auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
 
     // late: the drums carry a 4096-sample delay. shifted: the DAW moves their song position by it. bassFirst: the bass runs before the others.
-    const auto run = [&] (const char* name, bool late, bool shifted, bool bassFirst, int margin, bool offline, const char* expect) {
+    const auto run = [&] (const char* name, bool late, bool shifted, bool bassFirst, int margin, bool offline, const char* expect, bool replay = false) {
         Head h[4]; Plug p[4] = { make (1, 0, &h[0]), make (2, 0, &h[1]), make (3, margin, &h[2]), late ? make (4, 0, &h[3]) : Plug() };
         pump (600); for (auto& q : p) if (q) { q->setNonRealtime (offline); q->prepareToPlay (sr, block); }
         if (late && p[3]->getLatencySamples() != 4096) { std::cout << "latency " << p[3]->getLatencySamples() << "\n"; ++bad; }
@@ -44,6 +44,18 @@ int main (int argc, char** argv)
             if (bassFirst) { track (2, pos); track (0, pos); track (1, pos); } else { track (0, pos); track (1, pos); track (2, pos); }
             if (i % 40 == 0) pump (30);
         }
+        // stop, change the setup and play again from the top, as a person does; then a silent tail
+        if (replay)
+        {
+            for (auto* q : p[2]->getParameters()) if (q->getName (40) == "Margen") q->setValueNotifyingHost (0.4f);
+            pump (600);
+            for (int i = 0; i < 700; ++i)
+            {
+                const auto pos = (juce::int64) i * block;
+                if (i == 560) std::fill (clip.begin() + pos, clip.begin() + pos + 140 * block, 0.0f);
+                track (0, pos); track (1, pos); track (2, pos); if (i % 40 == 0) pump (30);
+            }
+        }
         pump (700);
         std::unique_ptr<juce::AudioProcessorEditor> ed (p[2]->createEditorIfNeeded()); juce::MemoryBlock mb;
         ed->addToDesktop (juce::ComponentPeer::windowHasTitleBar); ed->setVisible (true); pump (700);
@@ -55,5 +67,6 @@ int main (int argc, char** argv)
     run ("3-late-raw",        true,  false, false, 0, false, "drums offset 4096, missing 0");
     run ("4-late-shifted",    true,  true,  false, 0, false, "drums offset 0, missing 4096");
     run ("5-export-margin",   false, false, true,  1, true,  "export, offset 0, missing 512 at margin 512");
+    run ("6-stop-and-replay", true,  false, false, 0, false, "a second row at margin 1024, drums 4096", true);
     return bad;
 }

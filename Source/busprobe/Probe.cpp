@@ -5,13 +5,14 @@
 using namespace probe;
 
 static constexpr int kDelay = 4096;                       // what the DELAY role adds and reports
+static const char* const kWhy[] = { "esperando", "sin audio", "no coincide" };
 static const int kMargins[] = { 0, 512, 1024, 2048, 4096, 8192 };
 
 class ProbeProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     // one line of results per situation: live or export, with or without a late track, and margin
-    struct Row { bool offline = false, late = false; int margin = 0; struct Lead { bool seen = false, offsetKnown = false; int gap = 0, offset = 0; double latePct = 0; } lead[2]; };
+    struct Row { bool offline = false, late = false; int margin = 0; struct Lead { bool seen = false, offsetKnown = false; int gap = 0, offset = 0, why = 0; double latePct = 0; } lead[2]; };
 
     ProbeProcessor()
         : AudioProcessor (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo()).withOutput ("Out", juce::AudioChannelSet::stereo())),
@@ -52,8 +53,6 @@ public:
             if (auto p = ph->getPosition())
                 if (auto t = p->getTimeInSamples()) { pos = *t; rolling = p->getIsPlaying() || p->getIsRecording(); noTimeline = false; }
         if (n == 0) return;
-        const bool offl = isNonRealtime();
-        if (offl != offline.load()) { offline = offl; arrivals[0].clear(); arrivals[1].clear(); settle = 0; }
 
         if (r == drums || r == voice) { if (rolling) hub.leads[(size_t) (r - drums)].write (pos, b, ch); return; }
         if (r != bass && r != delay) return;
@@ -61,7 +60,14 @@ public:
         const int lat = wantedLatency();
         if (r == bass && rolling)
         {
-            if (pos != lastEnd) settle = 0;               // the song jumped: let every copy get there before counting
+            // the song jumped, or the setup changed: let every copy get there before counting
+            const double nowMs = juce::Time::getMillisecondCounterHiRes();
+            if (newRun.exchange (false) || pos != lastEnd) { settle = 0; runStart = pos; runMs = nowMs; fast = false; }
+            // some hosts export without saying so: a song that runs well ahead of the clock is an export too
+            const double played = (double) (pos - runStart.load()) / rate;
+            if (played > 2.0 && ! fast) fast = played * 1000.0 > 1.5 * (nowMs - runMs);
+            const bool offl = isNonRealtime() || fast;
+            if (offl != offline.load()) { offline = offl; arrivals[0].clear(); arrivals[1].clear(); settle = 0; }
             own.write (pos, b, ch);
             lastEnd = pos + n;
             if (++settle > 40)
@@ -107,7 +113,7 @@ public:
         if (lateNow != wasLate) { wasLate = lateNow; restart(); }
         if (r == bass && ++ticks % 2 == 0) measure();
     }
-    void restart() { arrivals[0].clear(); arrivals[1].clear(); shift[0] = shift[1] = 0; since = own.end.load(); }
+    void restart() { arrivals[0].clear(); arrivals[1].clear(); shift[0] = shift[1] = 0; newRun = true; }
     void clearRows() { rows.clear(); restart(); }
 
     // finds how many samples apart the same clip lies in a lead and in this track
@@ -115,7 +121,8 @@ public:
     {
         auto& hub = Hub::get();
         const auto ownEnd = own.end.load (std::memory_order_acquire);
-        if (ownEnd < 0 || ownEnd == lastMeasured) return;
+        const auto start = runStart.load();
+        if (newRun || ownEnd < 0 || ownEnd == lastMeasured || (double) (ownEnd - start) < 3.0 * rate) return;
         lastMeasured = ownEnd;
         Row now; now.offline = offline; now.late = wasLate; now.margin = margin();
         constexpr int win = 1 << 16, N = 1 << 17;
@@ -126,29 +133,34 @@ public:
             const auto blocks = a.blocks.load();
             if (hub.count[k + drums].load() == 0 || blocks < 20) continue;
             any = L.seen = true; L.gap = a.worst; L.latePct = 100.0 * (double) a.late.load() / (double) blocks;
-            const auto e = juce::jmin (ownEnd, hub.leads[k].end.load()) - 1024;
-            if (e < since + win || e < win) { keep (now, k); continue; }
-            x.assign ((size_t) (2 * N), 0.0f); y.assign ((size_t) (2 * N), 0.0f);
-            double ex = 0, ey = 0;
-            for (int i = 0; i < win; ++i)
+            // newest stretch first, then older ones: the song may have ended in silence
+            for (int back = 0; back < 3 && ! L.offsetKnown; ++back)
             {
-                x[(size_t) i] = hub.leads[k].at (e - win + i); y[(size_t) i] = own.at (e - win + i);
-                ex += x[(size_t) i] * x[(size_t) i]; ey += y[(size_t) i] * y[(size_t) i];
+                const auto e = juce::jmin (ownEnd, hub.leads[k].end.load()) - 1024 - (juce::int64) back * win;
+                if (e < start + win || e < win) break;
+                x.assign ((size_t) (2 * N), 0.0f); y.assign ((size_t) (2 * N), 0.0f);
+                double ex = 0, ey = 0;
+                for (int i = 0; i < win; ++i)
+                {
+                    x[(size_t) i] = hub.leads[k].at (e - win + i); y[(size_t) i] = own.at (e - win + i);
+                    ex += x[(size_t) i] * x[(size_t) i]; ey += y[(size_t) i] * y[(size_t) i];
+                }
+                if (ex < 1e-3 || ey < 1e-3) { L.why = juce::jmax (L.why, 1); continue; }
+                L.why = 2;
+                fft.performRealOnlyForwardTransform (x.data()); fft.performRealOnlyForwardTransform (y.data());
+                auto* X = reinterpret_cast<std::complex<float>*> (x.data()); auto* Y = reinterpret_cast<std::complex<float>*> (y.data());
+                for (int i = 0; i < N; ++i) X[i] *= std::conj (Y[i]);
+                fft.performRealOnlyInverseTransform (x.data());
+                int best = 0; for (int i = 0; i < N; ++i) if (std::abs (x[(size_t) i]) > std::abs (x[(size_t) best])) best = i;
+                const int off = best > N / 2 ? best - N : best;
+                const double fit = std::abs (x[(size_t) best]) / std::sqrt (ex * ey) / (1.0 - std::abs (off) / (double) win + 1e-9);
+                if (std::abs (off) < 20000 && fit > 0.7) { L.offsetKnown = true; L.offset = off; shift[k] = off; }   // from here on the ducking reads the right moment
             }
-            if (ex < 1e-3 || ey < 1e-3) { keep (now, k); continue; }
-            fft.performRealOnlyForwardTransform (x.data()); fft.performRealOnlyForwardTransform (y.data());
-            auto* X = reinterpret_cast<std::complex<float>*> (x.data()); auto* Y = reinterpret_cast<std::complex<float>*> (y.data());
-            for (int i = 0; i < N; ++i) X[i] *= std::conj (Y[i]);
-            fft.performRealOnlyInverseTransform (x.data());
-            int best = 0; for (int i = 0; i < N; ++i) if (std::abs (x[(size_t) i]) > std::abs (x[(size_t) best])) best = i;
-            const int off = best > N / 2 ? best - N : best;
-            const double fit = std::abs (x[(size_t) best]) / std::sqrt (ex * ey) / (1.0 - std::abs (off) / (double) win + 1e-9);
-            if (std::abs (off) < 20000 && fit > 0.8) { L.offsetKnown = true; L.offset = off; shift[k] = off; }   // from here on the ducking reads the right moment
-            else keep (now, k);
+            if (! L.offsetKnown) keep (now, k);
         }
         if (! any) return;
         for (auto& w : rows) if (w.offline == now.offline && w.late == now.late && w.margin == now.margin) { w = now; return; }
-        if (rows.size() < 8) rows.push_back (now);
+        if (rows.size() < 9) rows.push_back (now);
     }
     void keep (Row& now, size_t k) { for (auto& w : rows) if (w.offline == now.offline && w.late == now.late && w.margin == now.margin) { now.lead[k].offset = w.lead[k].offset; now.lead[k].offsetKnown = w.lead[k].offsetKnown; } }
 
@@ -156,7 +168,7 @@ public:
     {
         auto& hub = Hub::get();
         juce::String s;
-        s << "L4 S4L4 PRUEBA 0.1\n" << juce::PluginHostType().getHostDescription() << ", " << juce::SystemStats::getOperatingSystemName()
+        s << "L4 S4L4 PRUEBA 0.2\n" << juce::PluginHostType().getHostDescription() << ", " << juce::SystemStats::getOperatingSystemName()
           << "\n" << juce::String (rate, 0) << " Hz, bloque " << maxBlock << (noTimeline.load() ? ", SIN posicion de la cancion" : "") << "\nPista: "
           << (trackName.isEmpty() ? juce::String ("el DAW no da el nombre") : trackName) << "\nCopias: bateria " << hub.count[drums].load() << ", voz " << hub.count[voice].load()
           << ", bajo " << hub.count[bass].load() << ", retardo " << hub.count[delay].load() << "\n";
@@ -172,7 +184,7 @@ public:
     {
         if (! l.seen) return "no llega";
         const auto ms = [this] (int n) { return juce::String (1000.0 * n / rate, 1) + " ms"; };
-        return "desfase " + (l.offsetKnown ? juce::String (l.offset) + " (" + ms (l.offset) + ")" : juce::String ("?")) + ", falta " + juce::String (juce::jmax (0, l.gap)) + " (" + ms (juce::jmax (0, l.gap)) + ") en el " + juce::String (l.latePct, 0) + " %";
+        return "desfase " + (l.offsetKnown ? juce::String (l.offset) + " (" + ms (l.offset) + ")" : juce::String (kWhy[l.why])) + ", falta " + juce::String (juce::jmax (0, l.gap)) + " (" + ms (juce::jmax (0, l.gap)) + ") en el " + juce::String (l.latePct, 0) + " %";
     }
 
     void updateTrackProperties (const TrackProperties& p) override { if (p.name.has_value()) { const auto nm = *p.name; juce::MessageManager::callAsync ([ref = juce::WeakReference<ProbeProcessor> (this), nm] { if (ref != nullptr) ref->trackName = nm; }); } }
@@ -204,7 +216,10 @@ private:
     juce::AudioBuffer<float> line;
     float env[2] {};
     double rate = 44100.0; int maxBlock = 0, writePos = 0, settle = 0, counted = off, ticks = 0;
-    juce::int64 lastEnd = -1, lastMeasured = -1, since = 0;
+    juce::int64 lastEnd = -1, lastMeasured = -1;
+    std::atomic<juce::int64> runStart { 0 };
+    std::atomic<bool> newRun { true };
+    double runMs = 0.0; bool fast = false;
     bool wasLate = false;
     juce::dsp::FFT fft;
     std::vector<float> x, y;
@@ -247,7 +262,7 @@ public:
         const auto text = [&g] (juce::String s, int x, int y, int w, float size, juce::Colour c = juce::Colours::white, bool bold = false)
         { g.setColour (c); g.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain)); g.drawText (s, x, y, w, 26, juce::Justification::centredLeft); };
         const auto soft = juce::Colour (0xffd3d6da);
-        text ("L4 S4L4 PRUEBA", 24, 14, 400, 22.0f, juce::Colours::white, true);
+        text ("L4 S4L4 PRUEBA 0.2", 24, 14, 400, 22.0f, juce::Colours::white, true);
         auto& hub = Hub::get();
         const juce::String seen = juce::String::fromUTF8 ("Copias que se ven:  batería ") + juce::String (hub.count[drums].load()) + "   voz " + juce::String (hub.count[voice].load())
             + "   bajo " + juce::String (hub.count[bass].load()) + "   retardo " + juce::String (hub.count[delay].load());
@@ -271,7 +286,7 @@ public:
                 const auto& l = w.lead[k];
                 const int gap = juce::jmax (0, l.gap - w.margin);
                 const auto c = ! l.seen ? juce::Colour (0xffff8a7a) : l.offsetKnown && l.offset == 0 && gap == 0 ? juce::Colour (0xff8fe3a8) : juce::Colour (0xffffc35a);
-                text (! l.seen ? juce::String ("no llega") : "desfase " + (l.offsetKnown ? juce::String (l.offset) : juce::String ("?")) + "   falta " + juce::String (juce::jmax (0, l.gap)), 330 + 276 * k, y, 270, 16.0f, c, true);
+                text (! l.seen ? juce::String ("no llega") : "desfase " + (l.offsetKnown ? juce::String (l.offset) : juce::String (kWhy[l.why])) + "   falta " + juce::String (juce::jmax (0, l.gap)), 330 + 276 * k, y, 270, 16.0f, c, true);
             }
             y += 28;
         }
