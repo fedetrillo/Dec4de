@@ -29,7 +29,7 @@ jobs:
       run:
         shell: bash      # with pipefail: a failure before a pipe is a failure
     env:
-      TARGETS: ${{ github.event.inputs.targets || 'GuitarSuite BassSuite PedalBoard EchoSuite ReverbSuite AcidBox Six TwoVco DrumBox Natilla Denoise' }}
+      TARGETS: ${{ github.event.inputs.targets || 'GuitarSuite BassSuite PedalBoard EchoSuite ReverbSuite AcidBox Six TwoVco DrumBox Natilla ClassicBoard Denoise' }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux packages

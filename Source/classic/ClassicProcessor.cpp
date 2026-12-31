@@ -13,7 +13,7 @@ constexpr Effect kFx[] {
 
 using Stops = std::vector<std::pair<const char*, float>>;      // the tabs and drawbars that are out; the rest are in
 struct Preset { const char* name; int upper; Stops up; int lower; Stops low; std::vector<std::pair<const char*, float>> values; std::vector<fx::PedalRow::On> pedals {}; };
-enum { Co = combo::compact, V = combo::vox, Se = combo::solina };
+enum { Co = combo::compact, Fm = combo::vip, V = combo::vox, Ga = combo::gibson, Ac = combo::ace, W = combo::whitehall, Se = combo::solina, Mx = combo::mix };
 const std::vector<std::pair<const char*, float>>& initPatch()
 {
     static const std::vector<std::pair<const char*, float>> v {
@@ -37,7 +37,19 @@ const std::vector<Preset>& presets()
         { "Percussion Jazz", V, { { "16", 8 }, { "8", 8 }, { "sine", 10 }, { "percshort", 1 } }, V, { { "16", 8 }, { "8", 10 }, { "sine", 10 } }, { { "volume", 2.5f }, { "keys", 1 }, { "split", 55 }, { "springu", 1 } } },
         { "Wide Strings", Se, strings, Se, { { "contra", 1 }, { "cello", 1 }, { "cres", 3 }, { "sus", 4 } }, { { "volume", 1 }, { "ensu", 1 }, { "ensl", 1 }, { "enswidth", 8 } } },
         { "Brass And Bass", Se, { { "trumpet", 1 }, { "horn", 1 }, { "cres", 2 }, { "sus", 3 } }, Se, { { "contra", 1 }, { "cello", 1 }, { "sus", 3 } }, { { "volume", -1 }, { "ensu", 1 }, { "ensl", 1 } } },
+        { "VIP Flutes", Fm, { { "f16", 6 }, { "f8", 10 }, { "f4", 8 }, { "f2", 8 } }, Fm, { { "f16", 10 }, { "f8", 8 } }, { { "volume", 4.5f }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "VIP Sharps", Fm, { { "f16", 7 }, { "f8", 10 }, { "f5", 5 }, { "s4", 10 }, { "s3", 6 }, { "s2", 8 } }, Fm, { { "f8", 10 }, { "f4", 6 } }, { { "volume", 2.5f }, { "keys", 2 }, { "vibu", 1 }, { "vibdepth", 6 }, { "springu", 1 } } },
+        { "Gibson Strings On Top", Ga, { { "flute8", 1 }, { "string", 1 }, { "piccolo4", 1 } }, Ga, { { "flute16", 1 }, { "trombone", 1 } }, { { "volume", 4 }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "Kinura Smoke", Ga, { { "flute16", 1 }, { "flute8", 1 }, { "kinura", 1 }, { "nazard", 1 }, { "brilliance", 1 } }, Ga, { { "flute8", 1 } }, { { "volume", -2.5f }, { "keys", 2 }, { "vibu", 1 }, { "vibdepth", 4 }, { "springu", 1 } } },
+        { "Lowrey Brass", Ga, { { "trombone", 1 }, { "clarinet", 1 }, { "trumpet", 1 } }, Ga, { { "flute16", 1 } }, { { "volume", -4.5f }, { "keys", 2 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "Tokyo Garage", Ac, { { "sax8", 1 }, { "string8", 1 }, { "flute4", 1 } }, Ac, { { "bass16", 1 }, { "flute16", 1 } }, { { "volume", 3.5f }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "Tokyo Clarinet", Ac, { { "clarinet8", 1 }, { "flute8", 1 } }, Ac, { { "flute16", 1 } }, { { "volume", 2.5f }, { "keys", 2 }, { "vibu", 1 }, { "springu", 1 }, { "springlevel", 6 } } },
+        { "Ancona Horn", W, { { "horn8", 1 }, { "violin8", 1 }, { "diapason16", 1 } }, W, { { "clarinet16", 1 }, { "flute8", 1 } }, { { "volume", 3 }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "Differential", W, { { "flute8", 1 }, { "diff16", 1 }, { "diff8", 1 }, { "diff4", 1 }, { "diff3", 1 } }, W, { { "diapason16", 1 } }, { { "volume", 2 }, { "keys", 2 }, { "vibu", 1 }, { "springu", 1 } } },
         // ---- what none of them could do alone
+        { "Critical Mass", Mx, { { "oboe8", 1 }, { "violin", 1 }, { "sax8", 1 }, { "bar16", 8 }, { "bar3", 5 } }, Mx, { { "trombone16", 1 }, { "clarinet16", 1 }, { "flute16", 10 } }, { { "volume", -1 }, { "keys", 1 }, { "split", 55 }, { "vibu", 1 }, { "springu", 1 } } },
+        { "Alloy Choir", Mx, { { "violin", 1 }, { "horn8", 1 }, { "kinura8", 1 }, { "flute16", 8 } }, Se, strings, { { "volume", 1.5f }, { "ensu", 1 }, { "ensl", 1 }, { "enswidth", 8 }, { "susu", 1 }, { "suslength", 4 } } },
+        { "Gibson Over Strings", Ga, { { "flute8", 1 }, { "trumpet", 1 }, { "nazard", 1 } }, Se, strings, { { "volume", -0.5f }, { "ensl", 1 }, { "vibu", 1 }, { "springu", 1 } } },
         { "Continental Ensemble", V, full, V, { { "8", 10 }, { "sine", 10 } }, { { "volume", -4.5f }, { "keys", 2 }, { "ensu", 1 }, { "enswidth", 9 }, { "springu", 1 } } },
         { "Banjo Repeat", Co, { { "trumpet8", 1 }, { "strings4", 1 } }, Se, strings, { { "volume", 2 }, { "percu", 1 }, { "percdecay", 3 }, { "percrepeat", 6 }, { "ensl", 1 }, { "balance", -2 } } },
         { "Plucked Compact", Co, { { "strings8", 1 }, { "strings4", 1 }, { "flute4", 1 } }, Co, { { "bass16", 1 } }, { { "percu", 1 }, { "percdecay", 4.5f }, { "susu", 1 }, { "suslength", 5 }, { "springu", 1 }, { "volume", 8 } } },

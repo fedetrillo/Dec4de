@@ -2,6 +2,7 @@
 // It is written as it is drawn (nodes and parts), at most 48 nodes and 40 capacitors and coils; finish() turns it into x' = M x + N u, y = P x + Q u
 // (trapezoidal rule), which is all that runs at each sample. Nothing here allocates: it can be drawn again from the audio thread, about 0.1 ms.
 // The memory of the parts stays from one drawing to the next as long as they come in the same order: a switch is a resistor of 1 ohm or of 1 G.
+// pull() and follow() are its transistors, always inside their straight range.
 //   begin (rate);  int a = node();  source (input, a, ohms);  r (a, b, ohms);  c (a, b, farads);  l (a, b, henries, its ohms);  out (a);  finish();
 #pragma once
 #include <algorithm>
@@ -23,6 +24,8 @@ public:
     void l (int a, int b, double henries, double ohms) { const int mid = node(); r (a, mid, ohms); part (mid, b, 0.5 / (henries * rate), true); }
     void source (int input, int a, double ohms) { r (a, gnd, ohms); in[(size_t) input][(size_t) a] += 1.0 / ohms; }
     void out (int a) { output = a; }
+    void pull (int a, int plus, int minus, double siemens) { if (plus >= 0) g[(size_t) a][(size_t) plus] += siemens; if (minus >= 0) g[(size_t) a][(size_t) minus] -= siemens; }      // a transistor: takes from a what stands between plus and minus
+    int follow (int a) { const int b = node(); r (b, gnd, 1.0); pull (b, a, gnd, -1.0); return b; }                                                                                  // an emitter follower: the same volts, loading nothing
 
     void finish()
     {

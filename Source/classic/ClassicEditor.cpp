@@ -22,8 +22,13 @@ const Look& look (int machine)
 {
     static const Look all[combo::kMachines] {
         { "co", 0, { { false, 702 }, { false, 766 }, { false, 846 }, { false, 910 }, { false, 974 }, { false, 1038 }, { false, 1118 }, { false, 1182 }, { false, 1246 }, { false, 1326 } } },
+        { "fm", 1, { { true, 795 }, { true, 839 }, { true, 883 }, { true, 927 }, { true, 971 }, { true, 1015 }, { true, 1130 }, { true, 1174 }, { true, 1218 } } },
         { "v", 2, { { true, 755 }, { true, 799 }, { true, 843 }, { true, 887 }, { true, 931 }, { true, 1030 }, { true, 1074 }, { false, 1236 }, { false, 1302 } } },
-        { "se", 6, { { false, 760 }, { false, 824 }, { false, 904 }, { false, 968 }, { false, 1048 }, { false, 1112 }, { true, 1252 }, { true, 1296 } } } };
+        { "ga", 3, { { false, 634 }, { false, 698 }, { false, 762 }, { false, 826 }, { false, 906 }, { false, 970 }, { false, 1050 }, { false, 1114 }, { false, 1178 }, { false, 1242 }, { false, 1322 } } },
+        { "ac", 4, { { false, 730 }, { false, 794 }, { false, 874 }, { false, 938 }, { false, 1002 }, { false, 1066 }, { false, 1130 }, { false, 1210 }, { false, 1274 } } },
+        { "w", 5, { { false, 626 }, { false, 690 }, { false, 754 }, { false, 826 }, { false, 890 }, { false, 954 }, { false, 1018 }, { false, 1090 }, { false, 1154 }, { false, 1218 }, { false, 1282 }, { false, 1346 } } },
+        { "se", 6, { { false, 760 }, { false, 824 }, { false, 904 }, { false, 968 }, { false, 1048 }, { false, 1112 }, { true, 1252 }, { true, 1296 } } },
+        { "mx", 7, { { false, 680 }, { false, 744 }, { false, 808 }, { false, 872 }, { false, 936 }, { false, 1000 }, { false, 1064 }, { true, 1170 }, { true, 1264 }, { true, 1308 } } } };
     return all[machine];
 }
 constexpr const char* kSymbols[] { "Co", "Fm", "V", "Ga", "Ac", "W", "Se", "Mx" };

@@ -8,6 +8,7 @@
 // Nothing here allocates after prepare. Chosen by ear, with no drawing behind: the times and ranges of the common knobs, and the ensemble but for its two
 // oscillators (0.8 and 6.4 Hz, measured by their owners), its three phases and the 185 steps of its delays.
 #pragma once
+#include <utility>
 #include <vector>
 #include "ComboMachines.h"
 #include "QuickMath.h"
@@ -70,7 +71,7 @@ public:
         fs = rate; for (auto& p : phase) p = seed = seed * 1664525u + 1013904223u; for (auto& d : drift) { seed = seed * 1664525u + 1013904223u; d = (double) (seed >> 8) / 8388608.0 - 1.0; }
         shown = -1; reset();
     }
-    void reset() { keys = {}; for (auto& b : amp) for (auto& t : b) t = 0.0f; shape.fill (0.0f); touched.fill (false); live = 0; down = 0; net.reset(); crescendo = 0.0; first = 0.0; slide = 0.0; bassEnv = 0.0; bassKey = -1; again = 0.0; hpX = hpY = 0.0f; fade = 0.0f; stopsNow = {}; fresh = true; quiet = 0; }
+    void reset() { keys = {}; for (auto& b : amp) for (auto& t : b) t = 0.0f; shape.fill (0.0f); touched.fill (false); live = 0; down = 0; for (auto& n : nets) n.reset(); crescendo = 0.0; first = 0.0; slide = 0.0; bassEnv = 0.0; bassKey = -1; again = 0.0; hpX = hpY = 0.0f; fade = 0.0f; stopsNow = {}; fresh = true; quiet = 0; }
 
     void on (int note, float force)
     {
@@ -88,7 +89,7 @@ public:
     {
         // another machine: down in 5 ms, change, and up again with the keys where they are
         if (shown < 0) take (p); const float aim = p.machine == shown ? 1.0f : 0.0f, fadeWas = fade, step = (float) (n / (0.005 * fs)); fade = aim > fade ? std::min (aim, fade + step) : std::max (aim, fade - step); if (aim < 0.5f && fade <= 0.0f) take (p);
-        const auto& m = *mach; if (p.machine == shown) { const double glideStops = fresh ? 1.0 : 1.0 - quick::exp (-n / (0.008 * fs)); fresh = false; for (int i = 0; i < m.stopCount(); ++i) { auto& v = stopsNow[(size_t) i]; v = m.stop (i).bar ? v + (float) glideStops * (p.stops[(size_t) i] - v) : p.stops[(size_t) i]; } if (const unsigned w = m.wiring (stopsNow); w != wired) { wired = w; draw(); } }
+        const auto& m = *mach; if (p.machine == shown) { const double glideStops = fresh ? 1.0 : 1.0 - quick::exp (-n / (0.008 * fs)); fresh = false; for (int i = 0; i < m.stopCount(); ++i) { auto& v = stopsNow[(size_t) i]; v = m.stop (i).bar ? v + (float) glideStops * (p.stops[(size_t) i] - v) : p.stops[(size_t) i]; } for (int k = 0; k < m.stages(); ++k) if (const unsigned w = m.wiring (stopsNow, k); w != wired[(size_t) k]) draw (k); }
         if (down == 0 && quiet >= 4000) { std::fill (y, y + n, 0.0f); started = false; return; }
         const double dt = n / fs;
 
@@ -112,13 +113,13 @@ public:
             for (int r = 0; r < m.rankCount(); ++r)
             {
                 const auto rank = ranks[(size_t) r]; if (level[(size_t) r] == 0.0f || rank.bass) continue; int tone = note + rank.semis - kLowest; if (tone >= kTones) { if (! rank.folds) continue; while (tone >= kTones) tone -= 12; } if (tone < 0) continue;
-                const int bus = rank.byOctave ? std::clamp (tone / 12 - 2, 0, 5) : rank.bus; add (bus, tone, level[(size_t) r] * (float) (rank.first ? first * k.env * k.gain : e * (strings ? crescendo : 1.0))); load[(size_t) bus] += e;
+                const int bus = busOf[(size_t) r][(size_t) note]; add (bus, tone + kTones * rank.kind, level[(size_t) r] * (float) (rank.first ? first * k.env * k.gain : e * (strings ? crescendo : 1.0))); load[(size_t) bus] += e;
             }
         }
         if (strings)
         {
             const bool d = lowest >= 0 && lowest < kBassTop; if (d) bassKey = lowest; bassEnv = d ? bassEnv + rise * (1.0 - bassEnv) : bassEnv * quick::exp (-dt / std::min (hold, 0.6));
-            if (bassKey >= 0 && bassEnv > 2.0e-5) for (int r = 0; r < m.rankCount(); ++r) if (ranks[(size_t) r].bass && level[(size_t) r] > 0.0f) if (const int tone = bassKey + ranks[(size_t) r].semis - kLowest; tone >= 0) add (ranks[(size_t) r].bus, tone, level[(size_t) r] * (float) bassEnv);
+            if (bassKey >= 0 && bassEnv > 2.0e-5) for (int r = 0; r < m.rankCount(); ++r) if (ranks[(size_t) r].bass && level[(size_t) r] > 0.0f) if (const int tone = bassKey + ranks[(size_t) r].semis - kLowest; tone >= 0) add (ranks[(size_t) r].bus, tone + kTones * ranks[(size_t) r].kind, level[(size_t) r] * (float) bassEnv);
         }
 
         // ---- the notes, each made once and given to every bus that wants it
@@ -128,7 +129,7 @@ public:
             const int tone = list[(size_t) t]; float w[kStep]; bool made = false, stays = false;
             for (int b = 0; b < m.buses(); ++b)
             {
-                float& a = amp[(size_t) b][(size_t) tone]; const float to = want[(size_t) b][(size_t) tone]; if (a == 0.0f && to == 0.0f) continue; if (! made) { make (tone, w, n, inc[(size_t) (tone % 12)]); made = true; }
+                float& a = amp[(size_t) b][(size_t) tone]; const float to = want[(size_t) b][(size_t) tone]; if (a == 0.0f && to == 0.0f) continue; if (! made) { make (tone, w, n, inc[(size_t) (tone % kTones % 12)]); made = true; }
                 const float d = (to - a) * per; for (int i = 0; i < n; ++i) bus[b][i] += w[i] * (a + d * (float) (i + 1)); a = to; stays = stays || to != 0.0f;
             }
             if (stays) list[(size_t) kept++] = tone; else touched[(size_t) tone] = false;
@@ -136,9 +137,15 @@ public:
         live = kept; for (size_t i = 0; i < 12; ++i) phase[i] += inc[i] * (std::uint32_t) n;
 
         // ---- the filters
-        Gains to {}; m.gains (stopsNow, to); const double lo = m.loading(); std::array<float, kBuses> rob; for (int b = 0; b < m.buses(); ++b) rob[(size_t) b] = lo > 0.0 ? (float) ((1.0 + lo) / (std::max (1.0f, load[(size_t) b]) + lo)) : 1.0f;
-        float in[kStep][kIns] {}; for (int k = 0; k < m.inputs(); ++k) for (int b = 0; b < m.buses(); ++b) { float& g = gain[(size_t) k][(size_t) b]; const float goal = to[(size_t) k][(size_t) b] * rob[(size_t) b], d = (goal - g) * per; if (g != 0.0f || goal != 0.0f) for (int i = 0; i < n; ++i) in[i][k] += bus[b][i] * (g + d * (float) (i + 1)); g = goal; }
-        const float loud = (float) m.loud(), fd = (fade - fadeWas) * per; float peak = 0.0f; for (int i = 0; i < n; ++i) { const float x = net.process (in[i], m.inputs()); hpY = hpK * (hpY + x - hpX); hpX = x; y[i] = loud * hpY * (fadeWas + fd * (float) (i + 1)); peak = std::max (peak, std::abs (y[i])); }
+        Gains to {}; m.gains (stopsNow, to); std::array<float, kBuses> rob; for (int b = 0; b < m.buses(); ++b) { const double lo = m.loading (b); rob[(size_t) b] = lo > 0.0 ? (float) ((1.0 + lo) / (std::max (1.0f, load[(size_t) b]) + lo)) : 1.0f; }
+        float in[kIns][kStep] {}, out[kStep] {}; bool fed[kIns] {};
+        for (int k = 0; k < m.inputs(); ++k) for (int b = 0; b < m.buses(); ++b) { float& g = gain[(size_t) k][(size_t) b]; const float goal = to[(size_t) k][(size_t) b] * rob[(size_t) b], d = (goal - g) * per; if (g != 0.0f || goal != 0.0f) { fed[k] = true; for (int i = 0; i < n; ++i) in[k][i] += bus[b][i] * (g + d * (float) (i + 1)); } g = goal; }
+        for (int k = 0; k < m.stages(); ++k)
+        {
+            const auto& s = stage[(size_t) k]; auto& net = nets[(size_t) k]; bool any = false; for (int j = 0; j < s.inputs; ++j) any = any || fed[s.first + j]; if (! any && net.stored() < 1.0e-6f) { net.reset(); continue; }      // nothing goes in and nothing is left inside
+            float* const goes = s.to < 0 ? out : in[s.to]; if (s.to >= 0) fed[s.to] = true; float u[LinearNet::kIns]; for (int i = 0; i < n; ++i) { for (int j = 0; j < s.inputs; ++j) u[j] = in[s.first + j][i]; goes[i] += s.gain * net.process (u, s.inputs); }
+        }
+        const float loud = (float) m.loud(), fd = (fade - fadeWas) * per; float peak = 0.0f; for (int i = 0; i < n; ++i) { const float x = out[i]; hpY = hpK * (hpY + x - hpX); hpX = x; y[i] = loud * hpY * (fadeWas + fd * (float) (i + 1)); peak = std::max (peak, std::abs (y[i])); }
         quiet = down > 0 || live > 0 || peak > 1.0e-6f ? 0 : quiet + 1;
     }
     float now (int stop) const { return stopsNow[(size_t) stop]; }
@@ -146,18 +153,20 @@ public:
 private:
     struct Key { int count = 0; bool used = false; double env = 0.0, fall = 1.0; float gain = 1.0f; };
     void add (int bus, int tone, float a) { if (! touched[(size_t) tone]) { touched[(size_t) tone] = true; list[(size_t) live++] = tone; for (auto& b : want) b[(size_t) tone] = 0.0f; } want[(size_t) bus][(size_t) tone] += a; }
-    void draw() { net.begin (fs); mach->build (net, stopsNow); net.finish(); }
+    void draw (int k) { auto& net = nets[(size_t) k]; wired[(size_t) k] = mach->wiring (stopsNow, k); net.begin (fs); mach->build (net, stopsNow, k); net.finish(); }
     void take (const Params& p)
     {
-        shown = p.machine; mach = &machine (shown); stopsNow = p.stops; wired = mach->wiring (stopsNow); net.reset(); draw(); for (int r = 0; r < mach->rankCount(); ++r) ranks[(size_t) r] = mach->rank (r); for (auto& b : amp) b.fill (0.0f); for (auto& g : gain) g.fill (0.0f);
-        for (int t = 0; t < kTones; ++t) touched[(size_t) t] = false; live = 0; hpK = (float) std::exp (-2.0 * kPi * mach->lowCut() / fs); hpX = hpY = 0.0f;
+        shown = p.machine; mach = &machine (shown); stopsNow = p.stops; for (int k = 0; k < mach->stages(); ++k) { stage[(size_t) k] = mach->stage (k); nets[(size_t) k].reset(); draw (k); }
+        for (int r = 0; r < mach->rankCount(); ++r) { ranks[(size_t) r] = mach->rank (r); for (int note = 0; note < 128; ++note) { int tone = note + ranks[(size_t) r].semis - kLowest; while (tone >= kTones) tone -= 12; busOf[(size_t) r][(size_t) note] = (std::uint8_t) mach->busOf (r, note, std::max (0, tone)); } }
+         for (auto& b : amp) b.fill (0.0f); for (auto& g : gain) g.fill (0.0f);
+        touched.fill (false); live = 0; hpK = (float) std::exp (-2.0 * kPi * mach->lowCut() / fs); hpX = hpY = 0.0f;
         for (int i = 0; i < 12; ++i) base[(size_t) i] = 440.0 * std::exp2 ((i + kLowest - 69 + 0.01 * mach->spread() * drift[(size_t) i]) / 12.0) / fs * 4294967296.0;
-        for (int t = 0; t < kTones; ++t) { const auto w = mach->wave (t); wave[(size_t) t] = { w.saw, (float) w.duty, (float) (1.0 - std::exp (-2.0 * kPi * std::min (w.corner, 0.45 * fs) / fs)) }; }
+        for (int t = 0; t < kTones * mach->kinds(); ++t) { const auto w = mach->wave (t / kTones, t % kTones); wave[(size_t) t] = { w.saw, (float) w.duty, (float) (1.0 - std::exp (-2.0 * kPi * std::min (w.corner, 0.45 * fs) / fs)) }; }
     }
     // a note, with its corners rounded so that it does not fold, and then as its circuit rounds them
     void make (int tone, float* w, int n, std::uint32_t step)
     {
-        const int oct = tone / 12; std::uint32_t p = phase[(size_t) (tone % 12)] << oct; const std::uint32_t inc = step << oct; const float dt = (float) inc * 2.3283064e-10f, inv = 1.0f / dt; const auto& s = wave[(size_t) tone];
+        const int oct = tone % kTones / 12; std::uint32_t p = phase[(size_t) (tone % kTones % 12)] << oct; const std::uint32_t inc = step << oct; const float dt = (float) inc * 2.3283064e-10f, inv = 1.0f / dt; const auto& s = wave[(size_t) tone];
         auto corner = [dt, inv] (float t) { return t < dt ? (t * inv - 1.0f) * (1.0f - t * inv) : t > 1.0f - dt ? ((t - 1.0f) * inv + 1.0f) * ((t - 1.0f) * inv + 1.0f) : 0.0f; };
         if (s.saw) for (int i = 0; i < n; ++i, p += inc) { const float t = (float) p * 2.3283064e-10f; w[i] = 1.0f - 2.0f * t + corner (t); }
         else { const float d = s.duty, hi = 2.0f - 2.0f * d, low = -2.0f * d; for (int i = 0; i < n; ++i, p += inc) { const float t = (float) p * 2.3283064e-10f, u = t < d ? t - d + 1.0f : t - d; w[i] = (t < d ? hi : low) + corner (t) - corner (u); } }
@@ -165,9 +174,9 @@ private:
     }
 
     struct Shape { bool saw; float duty, k; };
-    double fs = 96000.0; const Machine* mach = nullptr; int shown = -1; unsigned wired = 0; LinearNet net; std::array<Rank, kRanks> ranks {}; std::array<Shape, kTones> wave {}; 
+    double fs = 96000.0; const Machine* mach = nullptr; int shown = -1; std::array<LinearNet, kStages> nets; std::array<Stage, kStages> stage {}; std::array<unsigned, kStages> wired {}; std::array<std::array<std::uint8_t, 128>, kRanks> busOf {}; std::array<Rank, kRanks> ranks {}; std::array<Shape, kVoices> wave {}; 
     std::array<std::uint32_t, 12> phase {}; std::array<double, 12> drift {}, base {}; std::array<Key, 128> keys {}; int down = 0, live = 0, quiet = 0; bool started = false, slideFrom = false, fresh = true;
-    std::array<std::array<float, kTones>, kBuses> amp {}, want {}; std::array<int, kTones> list {}; std::array<bool, kTones> touched {}; std::array<float, kTones> shape {}; Gains gain {};
+    std::array<std::array<float, kVoices>, kBuses> amp {}, want {}; std::array<int, kVoices> list {}; std::array<bool, kVoices> touched {}; std::array<float, kVoices> shape {}; Gains gain {};
     Stops stopsNow {}; double crescendo = 0.0, first = 0.0, slide = 0.0, bassEnv = 0.0, again = 0.0; int bassKey = -1; float hpK = 0.0f, hpX = 0.0f, hpY = 0.0f, fade = 0.0f;
 };
 
