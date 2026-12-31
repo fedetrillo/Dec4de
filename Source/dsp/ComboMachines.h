@@ -310,7 +310,7 @@ struct Ace final : Machine
         int from[3], to[3], strong[3]; static constexpr double c1[] { 10e-9, 22e-9, 33e-9 }, c2[] { 47e-9, 0.1e-6, 0.2e-6 };
         for (int k = 0; k < 3; ++k) { from[k] = n.node(); to[k] = n.node(); n.source (k, from[k], 6.2e3); n.r (from[k], gnd, 10e3); n.r (from[k], to[k], 10e3); n.r (to[k], gnd, 10e3); n.c (to[k], gnd, c1[k]); }
         n.r (from[0], to[1], 33e3); n.r (from[1], to[2], 33e3); n.r (from[1], to[0], 100e3); n.r (from[2], to[1], 100e3); for (int k = 0; k < 3; ++k) { const int b = n.node(); n.c (to[k], b, c2[k]); n.r (b, gnd, 20e3); strong[k] = n.follow (b); }
-        const int sum = n.node(); n.r (sum, gnd, 8e3); n.r (sum, gnd, 56e3); auto notch = [&n] (int a, int b, double ohms) { const int m = n.node(); n.c (a, b, 2.2e-9); n.r (a, m, ohms); n.r (m, b, ohms); n.c (m, gnd, 33e-9); };
+        const int sum = n.node(); n.r (sum, gnd, 8e3); n.r (sum, gnd, 56e3); auto notch = [&] (int a, int b, double ohms) { const int m = n.node(); n.c (a, b, 2.2e-9); n.r (a, m, ohms); n.r (m, b, ohms); n.c (m, gnd, 33e-9); };
         { const int a = n.node(), b = n.node(); n.r (strong[0], a, LinearNet::sw (tab (string4), 100.0)); n.r (a, gnd, LinearNet::sw (! tab (string4))); notch (a, b, 33e3); n.r (b, sum, 22e3); }
         { const int a = n.node(), b = n.node(); n.r (strong[1], a, 4.7e3); n.r (a, gnd, LinearNet::sw (! tab (string8))); notch (a, b, 27e3); n.r (b, sum, 4.7e3); }
         { const int a = n.node(), mid = n.node(), q = n.node(); n.r (strong[1], a, 4.7e3); n.r (a, mid, LinearNet::sw (! tab (sax8))); n.c (a, mid, 22e-9); n.r (a, q, 10e3); n.r (q, mid, 4.7e3); n.r (q, sum, 10e3); n.r (mid, gnd, LinearNet::sw (! tab (trumpet8))); n.c (mid, gnd, 33e-9); n.r (mid, gnd, 10e3); n.l (mid, gnd, 0.7, 150.0); }

@@ -21,7 +21,7 @@ void BeatGrid::refresh()
 void BeatGrid::mouseDown (const MouseEvent& e)
 {
     int l, s; const bool in = at (e.getPosition(), l, s); lane = -2; if (l < 0) { remember(); lane = -1; mouseDrag (e); return; } if (! in) return; if (e.mods.isPopupMenu()) { menu (l, s); return; }
-    lane = l; last = s; brush = shown.lanes[(size_t) l][(size_t) s]; if (e.mods.isShiftDown()) brush.level = (int8) (brush.level % 3 + 1); else { brush = {}; if (shown.lanes[(size_t) l][(size_t) s].level == 0) brush.level = 2; } change ([=, this] (Beat& b) { b.lanes[(size_t) l][(size_t) s] = brush; });
+    lane = l; last = s; brush = shown.lanes[(size_t) l][(size_t) s]; if (e.mods.isShiftDown()) brush.level = (int8) (brush.level % 3 + 1); else { brush = {}; if (shown.lanes[(size_t) l][(size_t) s].level == 0) brush.level = 2; } change ([this, l, s] (Beat& b) { b.lanes[(size_t) l][(size_t) s] = brush; });
 }
 void BeatGrid::mouseDrag (const MouseEvent& e)
 {
