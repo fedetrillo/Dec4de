@@ -1,0 +1,36 @@
+# L4 S4L4 PRUEBA: the measuring plugin of the bus mixer (Source/busprobe). VST3 only, Intel + Apple Silicon.
+# Adds its installer to the latest-builds release and touches nothing else there.
+name: bus-probe
+on:
+  push:
+    paths: ['Source/busprobe/**', '.github/workflows/bus-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S Source/busprobe -B build -DCMAKE_BUILD_TYPE=Release -DPROBE_TESTS=ON -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          cmake --build build -j4 --target BusProbe_VST3 ProbeHost
+      - name: Check it in the pretend DAW
+        run: |
+          v="build/BusProbe_artefacts/Release/VST3/L4 S4L4 PRUEBA.vst3"
+          codesign --force --deep -s - "$v"
+          lipo -info "$v/Contents/MacOS/L4 S4L4 PRUEBA"
+          h=$(find build/ProbeHost_artefacts -name ProbeHost -type f | head -1)
+          perl -e 'alarm 180; exec @ARGV' "$h" "$v"
+      - name: Installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          d=root/Library/Audio/Plug-Ins/VST3; mkdir -p "$d" pkgs
+          cp -R "build/BusProbe_artefacts/Release/VST3/L4 S4L4 PRUEBA.vst3" "$d/"
+          pkgbuild --analyze --root root c.plist
+          /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" c.plist || /usr/libexec/PlistBuddy -c "Add :0:BundleIsRelocatable bool false" c.plist
+          pkgbuild --root root --component-plist c.plist --identifier com.casero.l4s4l4prueba --version 0.1.0 --install-location / L4S4L4-PRUEBA.pkg
+          gh release upload latest-builds L4S4L4-PRUEBA.pkg --clobber
