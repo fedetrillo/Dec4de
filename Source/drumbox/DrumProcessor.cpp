@@ -92,11 +92,16 @@ void DrumProcessor::publish()       // to the audio thread; what it may still be
 {
     for (auto& a : waves) for (auto& w : a) if (w != nullptr && std::find (kept.begin(), kept.end(), w) == kept.end()) kept.push_back (w);
     { const SpinLock::ScopedLockType l (waveLock); shared = waves; } ++waveVersion; ++soundVersion;
-    kept.erase (std::remove_if (kept.begin(), kept.end(), [] (const drum::Wave::Ptr& w) { return w->getReferenceCount() <= 2; }), kept.end()); library.tidy();
+    kept.erase (std::remove_if (kept.begin(), kept.end(), [] (const drum::Wave::Ptr& w) { return w->getReferenceCount() <= (w->synth ? 1 : 2); }), kept.end()); library.tidy();
 }
 void DrumProcessor::setWave (int k, int w, const String& key)
 {
     keys[(size_t) k][(size_t) w] = key; waves[(size_t) k][(size_t) w] = library.load (key); publish(); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+void DrumProcessor::hear (int k, int part, drum::Wave::Ptr w)
+{
+    if (w == nullptr && heard.wave == nullptr) return; if (w != nullptr && std::find (kept.begin(), kept.end(), w) == kept.end()) kept.push_back (w); { const SpinLock::ScopedLockType l (waveLock); heard = { w, jlimit (0, drum::kPads - 1, k), jlimit (0, 1, part) }; } ++heardVersion;
+    kept.erase (std::remove_if (kept.begin(), kept.end(), [] (const drum::Wave::Ptr& q) { return q->getReferenceCount() <= (q->synth ? 1 : 2); }), kept.end()); library.tidy();
 }
 void DrumProcessor::setFolder (const File& f, bool keep) { library.setFolder (f, keep); for (size_t k = 0; k < drum::kPads; ++k) for (size_t w = 0; w < 2; ++w) if (keys[k][w].isNotEmpty() && waves[k][w] == nullptr) waves[k][w] = library.load (keys[k][w]); publish(); }
 String DrumProcessor::keysText() const { StringArray t; for (auto& a : keys) for (auto& k : a) t.add (k); return t.joinIntoString ("|"); }
@@ -136,9 +141,15 @@ bool DrumProcessor::kitFromFolder (const String& part, bool any)
     for (int k = 0; k < drum::kPads; ++k) { if (kit[(size_t) k].isEmpty()) continue; padToRest (k); if (k == 6 || k == 10) put (padId (k, "group"), 1); keys[(size_t) k] = { kit[(size_t) k], String() }; waves[(size_t) k] = { library.load (kit[(size_t) k]), nullptr }; }
     ownKit = part.isEmpty() ? library.folder().getFileName() : part.trimCharactersAtEnd ("/").fromLastOccurrenceOf ("/", false, false); if (part.isEmpty() || ! part.containsChar ('/')) ownKit = library.folder().getFileName(); put ("converter", 0); publish(); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); return true;
 }
+// of what is not in a pad, what belongs to a kit: the pedals, ADVANCED and the volume. Not the pattern, nor the tempo, nor the wheel
+static const StringArray& mixIds()
+{
+    static const StringArray all = [] { StringArray t { "volume", "fxto" }; std::vector<std::unique_ptr<RangedAudioParameter>> p; fx::PedalRow::addParameters (p); for (auto& q : p) t.add (q->paramID); for (auto& id : decade::Advanced::ids()) t.addIfNotAlreadyThere (id); return t; }(); return all;
+}
 bool DrumProcessor::saveKit (const File& f)
 {
     XmlElement x ("TR31NT4KIT"); x.setAttribute ("waves", keysText()); x.setAttribute ("converter", pConv->load());
+    { auto* m = x.createNewChildElement ("MIX"); m->setAttribute ("order", row.orderText()); for (auto& id : mixIds()) m->setAttribute (id, apvts.getRawParameterValue (id)->load()); for (int k = 0; k < drum::kPads; ++k) for (auto* id : { "fx", "mute" }) m->setAttribute (padId (k, id), apvts.getRawParameterValue (padId (k, id))->load()); }
     for (int k = 0; k < drum::kPads; ++k) { auto* e = x.createNewChildElement ("PAD"); auto one = [&] (const String& id) { e->setAttribute (id, apvts.getRawParameterValue (padId (k, id))->load()); }; for (auto* id : kPadIds) one (id); for (auto* id : kPartIds) { one ("a_" + String (id)); one ("b_" + String (id)); } }
     if (f.getParentDirectory().createDirectory().failed() || ! x.writeTo (f)) return false; ownKit = f.getFileNameWithoutExtension(); return true;
 }
@@ -146,6 +157,10 @@ bool DrumProcessor::loadKit (const File& f)
 {
     const auto x = parseXML (f); if (x == nullptr || ! x->hasTagName ("TR31NT4KIT")) return false; int k = 0;
     for (auto* e : x->getChildWithTagNameIterator ("PAD")) { if (k >= drum::kPads) break; padToRest (k); for (int i = 0; i < e->getNumAttributes(); ++i) if (const float v = e->getAttributeValue (i).getFloatValue(); std::isfinite (v)) put (padId (k, e->getAttributeName (i)), v); ++k; }
+    if (const auto* m = x->getChildByName ("MIX"); m != nullptr && kitsWhole())      // the kits of before have none: what there is stays
+    {
+        auto one = [&] (const String& id) { if (m->hasAttribute (id)) if (const float v = m->getStringAttribute (id).getFloatValue(); std::isfinite (v)) put (id, v); }; for (auto& id : mixIds()) one (id); for (int i = 0; i < drum::kPads; ++i) for (auto* id : { "fx", "mute" }) one (padId (i, id)); row.orderFrom (m->getStringAttribute ("order"));
+    }
     put ("converter", (float) x->getDoubleAttribute ("converter")); keysFrom (x->getStringAttribute ("waves")); ownKit = f.getFileNameWithoutExtension(); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); return true;
 }
 
@@ -209,7 +224,7 @@ File DrumProcessor::exportMidi (int i) const { auto f = File::getSpecialLocation
 bool DrumProcessor::writeMidi (int i, const File& file) const { return writeMidi (pattern (i), file); }
 bool DrumProcessor::writeMidi (const drum::Pattern& p, const File& file) const      // of a fill, from where it starts
 {
-    MidiMessageSequence seq; seq.addEvent (MidiMessage::textMetaEvent (3, drum::kMidiMark), 0); const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
+    MidiMessageSequence seq; seq.addEvent (MidiMessage::textMetaEvent (3, drum::kMidiMark), 0); if (p.from == 0) seq.addEvent (MidiMessage::textMetaEvent (1, drum::kWholeMark + String (kRateBeats[(int) pRate->load()], 6) + " " + String (0.005 * pSwing->load(), 4) + " " + p.toText()), 0); const double step = 480.0 * kRateBeats[(int) pRate->load()], swing = 0.005 * pSwing->load();
     for (int k = 0; k < drum::kPads; ++k) for (int n = p.from; n < p.length; ++n) if (const auto& s = p.tracks[(size_t) k][(size_t) n]; s.on) for (int h = 0; h < s.hits; ++h)
     { const double on = jmax (0.0, step * (n - p.from + (n & 1 ? swing : 0.0) + 0.01 * s.shift + (double) h / s.hits)); seq.addEvent (MidiMessage::noteOn (10, drum::kFirstKey + k, (uint8) s.vel), on); seq.addEvent (MidiMessage::noteOff (10, drum::kFirstKey + k), on + 0.4 * step / s.hits); }
     seq.sort(); seq.updateMatchedPairs(); seq.addEvent (MidiMessage::endOfTrack(), jmax ((p.length - p.from) * step, seq.getEndTime())); MidiFile f; f.setTicksPerQuarterNote (480); f.addTrack (seq);
@@ -319,6 +334,13 @@ void DrumProcessor::write (int pat, int step, int k, const drum::Hit& h)
 {
     liveBank[(size_t) pat].tracks[(size_t) k][(size_t) step] = h; const auto s = writtenFifo.write (1); s.forEach ([&] (int i) { written[(size_t) i] = { pat, step, k, h }; }); triggerAsyncUpdate();
 }
+static decade::DrumWave view (const drum::Wave::Ptr& p) { decade::DrumWave d; if (p == nullptr) return d; d.channels = p->channels(); d.length = p->length(); d.rate = p->rate; d.loops = p->loops; if (p->synth) { d.synth = &p->recipe; return d; } for (int c = 0; c < d.channels; ++c) d.data[c] = p->data.getReadPointer (c); return d; }
+void DrumProcessor::playHeard()
+{
+    { const SpinLock::ScopedTryLockType l (waveLock); if (! l.isLocked()) return; heardSeen = heardVersion.load(); heardLive = heard; }
+    for (auto& v : voices) if (v.trial && v.v.isLive()) v.v.stop(); if (heardLive.wave == nullptr) return; Voice* to = nullptr; for (auto& v : voices) { if (! v.v.isLive()) { to = &v; break; } if (to == nullptr || v.v.age > to->v.age) to = &v; }
+    const size_t p = (size_t) heardLive.part; to->trial = true; to->pad = heardLive.pad; to->hit = {}; to->w = {}; to->w[p] = heardLive.wave; to->v.start (view (to->w[0]), view (to->w[1]), 0.79, sr); ++strikes[(size_t) heardLive.pad];
+}
 void DrumProcessor::strike (const Event& e, double step)
 {
     const auto k = (size_t) e.pad; auto hit = e.hit;
@@ -330,8 +352,7 @@ void DrumProcessor::strike (const Event& e, double step)
     ++strikes[k]; if (now[k].silent) return; const auto& w = live[k]; if (w[0] == nullptr && w[1] == nullptr) return;
     for (auto& v : voices) if (v.v.isLive() && ((v.pad == e.pad && ! now[k].poly) || (now[k].group > 0 && v.pad >= 0 && now[(size_t) v.pad].group == now[k].group))) v.v.stop();
     Voice* to = nullptr; for (auto& v : voices) { if (! v.v.isLive()) { to = &v; break; } if (to == nullptr || v.v.age > to->v.age) to = &v; }
-    auto view = [] (const drum::Wave::Ptr& p) { decade::DrumWave d; if (p == nullptr) return d; d.channels = p->channels(); d.length = p->length(); d.rate = p->rate; d.loops = p->loops; if (p->synth) { d.synth = &p->recipe; return d; } for (int c = 0; c < d.channels; ++c) d.data[c] = p->data.getReadPointer (c); return d; };
-    to->pad = e.pad; to->hit = e.byHand ? drum::Hit() : hit; to->w = w; to->v.start (view (w[0]), view (w[1]), e.vel, sr);
+    to->trial = false; to->pad = e.pad; to->hit = e.byHand ? drum::Hit() : hit; to->w = w; to->v.start (view (w[0]), view (w[1]), e.vel, sr);
 }
 void DrumProcessor::readPads()
 {
@@ -383,6 +404,7 @@ void DrumProcessor::render (AudioBuffer<float>& buffer, MidiBuffer& midi)
         const int n = jmin (kChunk, total - start); events.clear(); double from = 0;
         // ---- the wheel: it glides, and what it does not move goes back to rest
         for (int t = 0; t < drum::kBends; ++t) { const double want = t == (int) pTarget->load() ? jlimit (-1.0, 1.0, range * (pWheel->load() + midiWheel)) : 0.0; wheelNow[(size_t) t] += (1.0 - std::exp (-n / (0.006 * sr))) * (want - wheelNow[(size_t) t]); }
+        if (heardVersion.load() != heardSeen) playHeard();
         for (size_t k = 0; k < drum::kPads; ++k) if (const int v = tapped[k].exchange (0); v > 0) { drum::Hit h; h.on = true; h.vel = (int8) v; events.push_back ({ 0, (int) k, (float) v / 127.0f, h, true }); }
         for (; it != midi.cend() && (*it).samplePosition < start + n; ++it) handle ((*it).getMessage(), jlimit (0, n - 1, (*it).samplePosition - start));
         if (runs)

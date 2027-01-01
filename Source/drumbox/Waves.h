@@ -38,7 +38,9 @@ public:
     juce::String keyFor (const juce::File&) const;          // inside the folder, its path from there; outside, the whole one
     juce::File fileFor (const juce::String& key) const;     // a file that moved is looked for by its name
     static juce::String nameOf (const juce::String& key);
+    static bool isLocked (const juce::File&); double secondsOf (const juce::File&);      // only Live can open it; 0: nobody can. From any thread
     juce::String labelOf (const juce::String& key) const;   // its name, or the one a names.txt beside it gives ("01.wav = Claves")
+    static std::map<juce::String, juce::String> namesIn (const juce::File& dir);      // of that names.txt, by file name
     void tidy();                                            // lets go of what nobody plays
     // a kit out of the folder, or of a part of it: what each pad finds by the names of the files. Empty where there was nothing
     std::array<juce::String, 12> kitFrom (const juce::String& part, juce::Random* any = nullptr) const;

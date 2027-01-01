@@ -237,12 +237,12 @@ void DrumWindow::field (Rectangle<int> r, const char* id, const char* name, cons
 void DrumWindow::choose (const String& id, int i) { auto& q = par (id); q.beginChangeGesture(); q.setValueNotifyingHost (q.convertTo0to1 ((float) i)); q.endChangeGesture(); refresh(); }
 
 // ------------------------------------------------------------------ the window
-DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), pedals (p.apvts, p.row, kGreen), wheel (*this), proc (p), advPanel (p.apvts, p.adv, p.limitGR)
+DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), sounds (p), lcd (p), pedals (p.apvts, p.row, kGreen), wheel (*this), proc (p), advPanel (p.apvts, p.adv, p.limitGR)
 {
     setLookAndFeel (&lnf); getProperties().set ("accent", kGreen.toString()); face = picture ("face_jpg"); screen = picture ("screen_jpg"); board.setInterceptsMouseClicks (false, true);
-    for (Component* c : std::initializer_list<Component*> { &board, &kits, &compare, &stepsButton, &pedals.toggleButton, &advButton, &sizeBtn, &lcd, &wheel }) addAndMakeVisible (c); addChildComponent (advPanel); advPanel.setWaveView (true);
+    for (Component* c : std::initializer_list<Component*> { &board, &kits, &compare, &stepsButton, &pedals.toggleButton, &advButton, &helpButton, &sizeBtn, &lcd, &wheel }) addAndMakeVisible (c); addChildComponent (advPanel); advPanel.setWaveView (true);
     kits.onStep = [this] (int d) { stepKit (d); }; kits.onOpen = [this] { kitMenu(); }; lcd.chooseFolder = [this] { pickFolder(); }; pedals.onSize = [this] { lay(); };
-    advButton.setTooltip ("Analyser, six-band EQ and limiter"); advButton.onClick = [this] { setAdvanced (! advOpen); }; stepsButton.setTooltip ("Show or hide the screen with the pattern"); stepsButton.onClick = [this] { setSteps (! stepsOpen); };
+    advButton.setTooltip ("Analyser, six-band EQ and limiter"); advButton.onClick = [this] { setAdvanced (! advOpen); }; helpButton.setTooltip ("What everything is, in short"); helpButton.onClick = [this] { setGuide (! guide.isVisible()); }; stepsButton.setTooltip ("Show or hide the screen with the pattern"); stepsButton.onClick = [this] { setSteps (! stepsOpen); };
     lcd.setBounds (292, 22 + kHead, 856, 290); wheel.setBounds (36, 124 + kHead, 66, 222);
     auto fader = [this] (Rectangle<int> r, const char* id, const char* img, bool v, bool up, const char* tip) { auto* f = faders.add (new Fader (par (id), picture (img), v, up)); f->setBounds (r.translated (0, kHead)); f->setTooltip (tip); addAndMakeVisible (f); };
     fader ({ 118, 134, 32, 202 }, "target", "capv_jpg", true, false, "What the wheel moves"); fader ({ 220, 177, 32, 116 }, "range", "capv_jpg", true, true, "How far the wheel goes");
@@ -250,7 +250,7 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), peda
     auto on = [this] (const char* id) { return [this, id] { return value (id) > 0; }; };
     key ({ 206, 362, 54, 24 }, "On: the wheel bends every pad. Off: only the chosen one", [this] { toggle ("wheelall"); }); lamps.push_back ({ { 182, 374 }, on ("wheelall") });
     const std::pair<const char*, std::function<void()>> under[] { { "Silence this pad", [this] { toggle (DrumProcessor::padId (proc.pad.load(), "mute")); } }, { "Hear only this pad", [this] { toggle (DrumProcessor::padId (proc.pad.load(), "solo")); } }, { "Everything of this pad at rest. Its sounds stay", [this] { proc.padToRest (proc.pad.load()); lcd.say ("PAD " + letter (proc.pad.load()) + " AT REST"); } },
-        { "A kit out of the sounds of your folder, each in its pad by its name. Without a folder, out of the ones TR31NT4 makes", [this] { folderKit (true); } }, { "Where your sounds are: a folder with WAV, AIFF or FLAC files. It is remembered", [this] { pickFolder(); } }, { "Save this kit, in the Kits folder of your sounds", [this] { saveKit(); } } };
+        { "A kit out of the sounds of your folder, each in its pad by its name. Without a folder, out of the ones TR31NT4 makes", [this] { folderKit (true); } }, { "Where your sounds are: a folder with WAV, AIFF or FLAC files. It is remembered", [this] { pickFolder(); } }, { "Save this kit whole, with its tuning, pedals, EQ and volume, in the Kits folder of your sounds", [this] { saveKit(); } } };
     for (int i = 0; i < 6; ++i) key ({ roundToInt (292 + 144.8 * i) + 74, 341, 58, 24 }, under[i].first, under[i].second);
     lamps.push_back ({ { 306, 353 }, [this] { return value (DrumProcessor::padId (proc.pad.load(), "mute")) > 0; } }); lamps.push_back ({ { 451, 353 }, [this] { return value (DrumProcessor::padId (proc.pad.load(), "solo")) > 0; } });
     for (int k = 0; k < drum::kPads; ++k) { auto* q = pads.add (new Pad (*this, k)); q->setBounds (padAt (k).translated (0, kHead)); q->setTooltip ("Play it: the lower you press, the harder. MIDI note " + String (drum::kFirstKey + k) + ". Drop a file on it for its first wave"); q->setRepaintsOnMouseActivity (true); addAndMakeVisible (q); }
@@ -277,15 +277,12 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), peda
     // ---- right
     const int gx = x0 + w + 16; grid.setBounds (gx, 52, 1412 - gx, DrumGrid::kTall); board.addAndMakeVisible (grid);
     const std::tuple<const char*, const char*, std::function<void()>> acts[] { { "UNDO", "Undo the last change to a pattern", [this] { grid.undo(); } }, { "REDO", "Redo it", [this] { grid.redo(); } }, { "COPY", "Copy this pattern", [this] { grid.copy(); } }, { "PASTE", "Paste it into the one on the screen", [this] { grid.paste(); } }, { "DOUBLE", "Twice as long: the second half repeats the first", [this] { grid.twice(); } }, { "CLEAR PAD", "Take away the hits of the chosen pad", [this] { grid.clear (true); } }, { "CLEAR ALL", "Empty the pattern. UNDO brings it back", [this] { grid.clear (false); } }, { "DRAG MIDI", "Drag it to a track of your DAW: the pattern as MIDI", {} } };
-    for (int i = 0; i < 8; ++i) { auto& k = soft ({ gx + (int) DrumGrid::kLeft + 92 * i, 24, 86, 25 }, std::get<0> (acts[i]), std::get<1> (acts[i]), std::get<2> (acts[i])); if (i == 7) k.dragOut = [this] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportMidi (proc.chosen()).getFullPathName() }, false, this); }; }
+    for (int i = 0; i < 8; ++i) { auto& k = soft ({ gx + (int) DrumGrid::kLeft + 86 * i, 24, 81, 25 }, std::get<0> (acts[i]), std::get<1> (acts[i]), std::get<2> (acts[i])); if (i == 7) k.dragOut = [this] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportMidi (proc.chosen()).getFullPathName() }, false, this); }; }
 
-    soft ({ gx + (int) DrumGrid::kLeft + 92 * 8 + 8, 24, 108, 25 }, "BROWSE", "Patterns to choose from: your MIDI files, and the ones it brings. Point at one and it sounds", [this] { setBrowsing (! browser.isVisible()); }).lit = [this] { return browser.isVisible(); };
-    soft ({ gx + (int) DrumGrid::kLeft + 92 * 8 + 122, 24, 108, 25 }, "SAVE MIDI", "Keep this pattern as a MIDI file, in your folder of patterns: BROWSE shows it from then on", [this]
-    {
-        const int i = proc.chosen(); auto dir = browser.shelf.folder(); if (! dir.isDirectory()) { dir = browser.fallback(); dir.createDirectory(); } chooser = std::make_unique<FileChooser> ("Save the pattern", dir.getChildFile (String ("Pattern ") + (i < 8 ? "A" : "B") + String (i % 8 + 1) + ".mid"), "*.mid");
-        SafePointer<DrumWindow> me (this);      // out here: Visual Studio takes the lambda for "this" in a capture of the inner one
-        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [safe = me, i] (const FileChooser& c) { if (! safe || c.getResult() == File()) return; safe->lcd.say (safe->proc.writeMidi (i, c.getResult().withFileExtension ("mid")) ? "PATTERN SAVED" : "IT COULD NOT BE SAVED THERE"); if (safe->browser.isVisible()) safe->browser.visibilityChanged(); });
-    });
+    const int kx = gx + (int) DrumGrid::kLeft + 86 * 8 + 6;
+    soft ({ kx, 24, 102, 25 }, "SOUNDS", "Every sound of your folders and of TR31NT4, to hear them and put them in the pads", [this] { setSounds (! sounds.isVisible()); }).lit = [this] { return sounds.isVisible(); };
+    soft ({ kx + 108, 24, 102, 25 }, "PATTERNS", "Patterns to choose from: yours, your MIDI files, the packs of Ableton, and the ones it brings. Point at one and it sounds", [this] { setBrowsing (! browser.isVisible()); }).lit = [this] { return browser.isVisible(); };
+    soft ({ kx + 216, 24, 102, 25 }, "SAVE...", "Keep this pattern, in My patterns or in the folder you want", [this] { savePattern(); });
     // ---- the fills, in a row of their own
     {
         const int y = kScreen + 7, tall = 30; auto& f = soft ({ 28, y - 1, 124, 33 }, "FILL", "This bar ends in a fill, made out of the pattern that plays. MIDI note E0 does it too, and so does your DAW's automation. With nothing playing, you hear it alone", {}); f.big = f.amber = true; f.hold = [this] (bool d) { pressFill (d); }; fillKey = &f; f.state = [this] { return proc.fillState.load(); };
@@ -295,39 +292,97 @@ DrumWindow::DrumWindow (DrumProcessor& p) : grid (p), browser (p), lcd (p), peda
         auto& draw = add (112, "DRAW FILL", "The fill of this pattern on the screen, to draw it: it is kept, and sounds every time round while you do", [this] { drawFill (! grid.isFill()); }); draw.amber = true; draw.lit = [this] { return grid.isFill(); };
         for (const bool bar : { false, true }) add (152, bar ? "DRAG BAR WITH FILL" : "DRAG ONLY FILL", bar ? "Drag it to a track of your DAW: the last bar of the pattern with its fill, as MIDI" : "Drag it to a track of your DAW: the fill alone, as MIDI", {}).dragOut = [this, bar] { DragAndDropContainer::performExternalDragDropOfFiles ({ proc.exportFill (proc.chosen(), bar).getFullPathName() }, false, this); };
     }
+    sounds.setBounds (gx, 54, 1412 - gx, DrumGrid::kTall - 2); sounds.say = [this] (const String& t) { lcd.say (t); }; board.addChildComponent (sounds); sounds.onCarry = [this] (const String& k, const MouseEvent& e, bool let)
+    {
+        const auto at = e.getEventRelativeTo (this).getPosition(); const auto was = std::pair { dropPad, dropPart }; drop (at.x, at.y); const int q = dropPad >= 0 ? dropPad : dropPart >= 0 ? proc.pad.load() : -1, w = dropPad >= 0 ? sounds.toPart() : jmax (0, dropPart);
+        if (let) { dropPad = dropPart = -1; if (q >= 0) { proc.pad = q; proc.setWave (q, w, k); if (! proc.running.load()) proc.tap (q, 0.8f); refresh(); } repaint(); } else if (was != std::pair { dropPad, dropPart }) repaint();
+    };
+    nameBox.setBounds (gx + (int) DrumGrid::kLeft - 8, 18, 1412 - gx - (int) DrumGrid::kLeft + 12, 36); board.addChildComponent (nameBox); nameBox.name.onReturnKey = [this] { keepPattern (drum::ClipShelf::myPatterns()); }; nameBox.name.onEscapeKey = [this] { nameBox.setVisible (false); }; nameBox.name.onTextChange = [this] { sure = File(); if (saveHere != nullptr) { saveHere->text = "IN MY PATTERNS"; saveHere->repaint(); } };
+    {
+        auto add = [this] (Rectangle<int> q, const char* t, const char* tip, std::function<void()> go) { auto& k = soft (q, t, tip, std::move (go)); nameBox.addAndMakeVisible (k); return &k; }; saveHere = add ({ 556, 6, 140, 25 }, "IN MY PATTERNS", "The first folder of PATTERNS, for every session", [this] { keepPattern (drum::ClipShelf::myPatterns()); });
+        add ({ 702, 6, 150, 25 }, "ANOTHER FOLDER...", "In the folder you want", [this] { chooser = std::make_unique<FileChooser> ("Where to keep the pattern", drum::ClipShelf::myPatterns().getParentDirectory()); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [safe = SafePointer<DrumWindow> (this)] (const FileChooser& c) { if (safe && c.getResult().isDirectory()) safe->keepPattern (c.getResult()); }); }); add ({ 858, 6, 90, 25 }, "CANCEL", "Leave it", [this] { nameBox.setVisible (false); });
+    }
     browser.setBounds (gx, 54, 1412 - gx, DrumGrid::kTall - 2); browser.say = [this] (const String& t) { lcd.say (t); }; browser.onLoad = [this] (const std::vector<drum::Pattern>& q, const String& n) { loadClip (q, n); }; board.addChildComponent (browser);
-    addAndMakeVisible (targets); addAndMakeVisible (pedals); if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
+    addAndMakeVisible (targets); addAndMakeVisible (pedals); addChildComponent (guide); addChildComponent (numbers); guide.close = [this] { setGuide (false); }; if (proc.apvts.state.hasProperty ("stepsOpen")) stepsOpen = proc.apvts.state["stepsOpen"]; lay(); refresh(); startTimerHz (30);
 }
 void DrumWindow::lay()
 {
-    int y = kHead + kFace; board.setVisible (stepsOpen); board.setBounds (0, y, kW, kScreen + kFills); if (stepsOpen) y += kScreen + kFills;
+    int y = kHead + kFace; board.setVisible (stepsOpen); board.setBounds (0, y, kW, kScreen + kFills); if (stepsOpen) y += kScreen + kFills; guide.setBounds (board.getBounds()); numbers.setBounds (0, 0, kW, kHead + kFace);
     targets.setBounds (0, y + 4, kW, Targets::kTall); y += Targets::kTall; pedals.setTopLeftPosition ((kW - pedals.getWidth()) / 2, y + 8); y += pedals.getHeight() + 14; advPanel.setBounds (0, y, kW, kDrawer); advPanel.setVisible (advOpen); if (advOpen) y += kDrawer;
     for (auto [b, open] : { std::pair { &stepsButton, stepsOpen }, std::pair { &advButton, advOpen } }) { b->getProperties().set ("active", open); b->repaint(); }
     if (y != getHeight()) { setSize (kW, y); if (changedSize) changedSize(); } repaint();
 }
-void DrumWindow::drawFill (bool o) { if (o) setBrowsing (false); grid.setFill (o); if (o) lcd.say ("DRAWING THE FILL OF " + DrumProcessor::nameOf (proc.chosen())); board.repaint(); }
+void DrumWindow::drawFill (bool o) { if (o) { setBrowsing (false); setSounds (false); } grid.setFill (o); if (o) lcd.say ("DRAWING THE FILL OF " + DrumProcessor::nameOf (proc.chosen())); board.repaint(); }
 void DrumWindow::pressFill (bool down)
 {
     if (down && ! proc.running.load()) { proc.hearFill(); return; } auto& q = par ("fill"); if (down) { fillHeld = true; proc.fillNow(); q.beginChangeGesture(); q.setValueNotifyingHost (1.0f); } else if (std::exchange (fillHeld, false)) { q.setValueNotifyingHost (0.0f); q.endChangeGesture(); }
 }
 void DrumWindow::anotherFill() { grid.newFill(); if (proc.running.load()) proc.fillNow(); else proc.hearFill(); board.repaint(); }
-void DrumWindow::setBrowsing (bool o) { if (o) grid.setFill (false); grid.setVisible (! o); browser.setVisible (o); board.repaint(); }
+void DrumWindow::setBrowsing (bool o) { if (o) { grid.setFill (false); sounds.setVisible (false); } browser.setVisible (o); grid.setVisible (! o && ! sounds.isVisible()); nameBox.setVisible (false); board.repaint(); }
+void DrumWindow::setSounds (bool o) { if (o) { grid.setFill (false); browser.setVisible (false); } sounds.setVisible (o); grid.setVisible (! o && ! browser.isVisible()); nameBox.setVisible (false); board.repaint(); }
+void DrumWindow::setGuide (bool o) { if (o && ! stepsOpen) setSteps (true); guide.setVisible (o); numbers.setVisible (o); if (o) { guide.toFront (false); numbers.toFront (false); } helpButton.getProperties().set ("active", o); helpButton.repaint(); repaint(); }
+// ---- keeping a pattern
+void DrumWindow::savePattern()
+{
+    const int i = proc.chosen(); nameBox.title = "SAVE " + DrumProcessor::nameOf (i) + " AS"; auto& t = names[(size_t) i]; nameBox.name.setText (t.isNotEmpty() ? t : proc.kitName() + " " + DrumProcessor::nameOf (i), false); sure = File(); saveHere->text = "IN MY PATTERNS"; nameBox.setVisible (true); nameBox.toFront (false); nameBox.repaint(); if (isShowing()) nameBox.name.grabKeyboardFocus(); nameBox.name.selectAll();
+}
+void DrumWindow::keepPattern (const File& folder)
+{
+    const auto n = File::createLegalFileName (nameBox.name.getText().trim()); if (n.isEmpty()) { lcd.say ("GIVE IT A NAME"); return; } const int i = proc.chosen(); const auto f = folder.getChildFile (n + ".mid");
+    if (f.existsAsFile() && sure != f) { sure = f; lcd.say ("THERE IS ONE WITH THIS NAME. AGAIN, TO REPLACE IT"); if (folder == drum::ClipShelf::myPatterns()) { saveHere->text = "REPLACE IT"; saveHere->repaint(); } return; }
+    const bool ok = folder.createDirectory().wasOk() && proc.writeMidi (i, f); lcd.say (ok ? n.toUpperCase() + " IS IN " + drum::ClipShelf::nameOf (folder).toUpperCase() : String ("IT COULD NOT BE SAVED THERE")); if (! ok) return; names[(size_t) i] = n; nameBox.setVisible (false); if (browser.isVisible()) browser.visibilityChanged();
+}
+DrumWindow::NameBox::NameBox()
+{
+    name.setFont (bold (13.0f)); name.setColour (TextEditor::backgroundColourId, Colour (0xff181a15)); name.setColour (TextEditor::textColourId, Colours::white); name.setColour (TextEditor::outlineColourId, Colour (0xff6f7f31)); name.setColour (TextEditor::focusedOutlineColourId, kGreen); name.setColour (TextEditor::highlightColourId, Colour (0xff47551a)); name.setColour (CaretComponent::caretColourId, kGreen); name.setIndents (7, 5); name.setInputRestrictions (80); name.setBounds (118, 6, 430, 25); addAndMakeVisible (name);
+}
+void DrumWindow::NameBox::paint (Graphics& g) { g.fillAll (Colour (0xff10110e)); g.setColour (kGreen); g.setFont (bold (12.0f)); g.drawText (title, 8, 0, 106, getHeight(), Justification::centredLeft, false); }
+
+// ---- the guide
+namespace
+{
+struct Help { Point<int> at; const char *title, *text; };      // at: where its number goes on the front; nowhere at 0, 0
+const Help kHelp[] {
+    { { 412, 25 }, "KITS", "The arrows go through them and the name opens the list. A kit of yours keeps sounds, tuning, pedals, EQ and volume. SAVE KIT, above the pads." },
+    { { 300, 448 }, "THE PADS", "Play them: the lower you press, the harder. MIDI notes C1 to B1. Drop a file, or drag a sound from SOUNDS, on any of them." },
+    { { 300, 80 }, "TWO SOUNDS A PAD", "Each a file, a sound of TR31NT4 or SYNTH. Click its name for the list, and drag the numbers up or down. Double click: at rest." },
+    { { 1180, 64 }, "PATTERNS", "Sixteen: 1 to 8, in A and in B. CHAIN plays several in a row. RANDOM makes a new one in the chosen STYLE, and MUTATE changes a few hits." },
+    { { 1196, 564 }, "START", "HOST SYNC: it runs with your DAW. Without it, START and TEMPO. RECORD writes what you play, and the wheel." },
+    { { 46, 182 }, "WHEEL", "It bends the chosen pad, or all: pitch, decay, pan, filter or balance. It springs back. Recorded, each hit keeps its own." },
+    { {}, "THE GRID", "Click for a hit, drag it up or down for how hard, right click for all about it. The lane below: one thing of every hit. Drag DRAG MIDI to a track." },
+    { {}, "SOUNDS", "ADD FOLDER for as many as you like. A click plays it, if AUTOPLAY is on, and double click puts it in the pad. Stars are favourites; headings sort." },
+    { {}, "PATTERNS, THE KEY", "Point at one and it sounds with your kit; double click loads it. 1/2 and x2: its speed. ADD FOLDER takes MIDI files and packs of Ableton, one by one." },
+    { {}, "SAVE...", "Keeps the pattern on the screen, in My patterns or where you like. It is a MIDI file, and here it comes back whole, with its chances and bends." },
+    { {}, "FILLS", "FILL ends this bar with one; AUTO, every so many. NEW for another, KEEP to fix it, DRAW FILL to draw it, and drag it to your DAW." },
+    { {}, "PEDALS AND ADVANCED", "PEDALS ON: the whole kit, or only the pads you light. ADVANCED: analyser, EQ with a SOLO for each band, and limiter. OUTPUT, on each pad: its own." } };
+void badge (Graphics& g, Point<int> c, const String& t, bool rim) { const auto r = Rectangle<float> (22.0f, 22.0f).withCentre (c.toFloat()); if (rim) { g.setColour (Colours::white); g.fillEllipse (r.expanded (2.0f)); } g.setColour (rim ? Colour (0xff141a05) : kGreen); g.fillEllipse (r); g.setColour (rim ? kGreen : Colour (0xff141a05)); g.setFont (bold (13.0f)); g.drawText (t, r, Justification::centred, false); }
+}
+void DrumWindow::Guide::paint (Graphics& g)
+{
+    g.fillAll (Colour (0xff10120d)); g.setColour (kGreen); g.fillRect (0, 0, getWidth(), 2);
+    for (int i = 0; i < 12; ++i)
+    {
+        const auto& h = kHelp[i]; const int x = 24 + 352 * (i % 4), y = 22 + 142 * (i / 4); const bool n = ! h.at.isOrigin(); if (n) badge (g, { x + 11, y + 13 }, String (i + 1), false); else { g.setColour (kGreen); g.fillRect (x + 8, y + 10, 6, 6); } g.setColour (kGreen); g.setFont (ui::Fonts::get().anton (18.0f)); g.drawText (h.title, x + 32, y, 300, 26, Justification::centredLeft);
+        AttributedString s; s.setLineSpacing (3.0f); s.append (h.text, bold (13.5f), Colour (0xffd6d9ce)); s.draw (g, Rectangle<float> ((float) x + 32.0f, (float) y + 32.0f, 296.0f, 106.0f));
+    }
+}
+void DrumWindow::Numbers::paint (Graphics& g) { for (int i = 0; i < 12; ++i) if (! kHelp[i].at.isOrigin()) badge (g, kHelp[i].at, String (i + 1), true); }
 void DrumWindow::loadClip (const std::vector<drum::Pattern>& q, const String& name)
 {
-    const int from = proc.chosen(), n = jmin ((int) q.size(), drum::kPatterns - from); auto say = [] (int i) { return String (i < 8 ? "A" : "B") + String (i % 8 + 1); }; grid.load (q); lcd.say (name.toUpperCase() + " IS IN " + say (from) + (n > 1 ? " TO " + say (from + n - 1) : String())); refresh();
+    const int from = proc.chosen(), n = jmin ((int) q.size(), drum::kPatterns - from); auto say = [] (int i) { return String (i < 8 ? "A" : "B") + String (i % 8 + 1); }; grid.load (q); names[(size_t) from] = File::createLegalFileName (name); lcd.say (name.toUpperCase() + " IS IN " + say (from) + (n > 1 ? " TO " + say (from + n - 1) : String())); refresh();
 }
 void DrumWindow::setAdvanced (bool o) { advOpen = o; lay(); }
-void DrumWindow::setSteps (bool o) { stepsOpen = o; if (! o) { setBrowsing (false); grid.setFill (false); } proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
+void DrumWindow::setSteps (bool o) { stepsOpen = o; if (! o) { setBrowsing (false); setSounds (false); setGuide (false); grid.setFill (false); } proc.apvts.state.setProperty ("stepsOpen", o, nullptr); lay(); }
 void DrumWindow::resized()
 {
     auto h = Rectangle<int> (0, 0, kW, kHead).reduced (14, 8); h.removeFromLeft (126);
-    sizeBtn.setBounds (h.removeFromRight (20).withSizeKeepingCentre (18, 18)); h.removeFromRight (38); for (auto [b, w] : { std::pair { &advButton, 104 }, std::pair { &pedals.toggleButton, 84 }, std::pair { &stepsButton, 72 } }) { b->setBounds (h.removeFromRight (w).withSizeKeepingCentre (w, 28)); h.removeFromRight (6); }
+    sizeBtn.setBounds (h.removeFromRight (20).withSizeKeepingCentre (18, 18)); h.removeFromRight (38); for (auto [b, w] : { std::pair { &helpButton, 28 }, std::pair { &advButton, 104 }, std::pair { &pedals.toggleButton, 84 }, std::pair { &stepsButton, 72 } }) { b->setBounds (h.removeFromRight (w).withSizeKeepingCentre (w, 28)); h.removeFromRight (6); }
     kits.setBounds (420, 7, 420, 36); h.removeFromRight (12); compare.setBounds (h.removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight));
 }
 void DrumWindow::refresh()
 {
     proc.endHearing(); if (const int s = proc.fillState.load() * 100 + (proc.hasFill (proc.chosen()) ? 10 : 0) + (grid.isFill() ? 1 : 0); s != fillLit) { fillLit = s; board.repaint (0, kScreen, kW, kFills); }
-    grid.refresh(); browser.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
+    grid.refresh(); browser.refresh(); sounds.refresh(); lcd.refresh(); pedals.refresh(); targets.refresh(); for (auto* f : fields) f->refresh(); for (auto* f : faders) f->refresh(); if (proc.kitName() != shownKit) showKit();
     for (auto& l : lamps) if (const bool b = l.on(); b != l.lit) { l.lit = b; repaint (Rectangle<int> (40, 40).withCentre (l.at.toInt().translated (0, kHead))); }
     for (auto* q : pads) { const int n = proc.strikes[(size_t) q->k].load(); const float was = q->glow; q->glow = n != std::exchange (q->seen, n) ? 1.0f : q->glow < 0.02f ? 0.0f : q->glow * 0.80f; if (q->glow != was) q->repaint(); }
     if (roundToInt (10 + 10 * proc.apvts.getRawParameterValue ("wheel")->load()) != wheel.shown) wheel.repaint();
@@ -358,10 +413,10 @@ void DrumWindow::kitMenu()
     auto own = proc.kitFolder().findChildFiles (File::findFiles, false, "*.tr31nt4"); own.sort(); PopupMenu m; m.setLookAndFeel (&lnf); const auto now = proc.kitName();
     if (! own.isEmpty()) { m.addSectionHeader ("YOUR KITS"); for (int i = 0; i < own.size(); ++i) m.addItem (1000 + i, own[i].getFileNameWithoutExtension(), true, own[i].getFileNameWithoutExtension() == now); }
     m.addSectionHeader ("MADE BY TR31NT4"); for (int i = 0; i < proc.getNumPrograms(); ++i) m.addItem (100 + i, proc.getProgramName (i), true, proc.getProgramName (i) == now);
-    m.addSectionHeader ("YOUR FOLDER: " + proc.library.folder().getFileName()); const bool any = ! proc.library.files().empty(); m.addItem (1, "A kit out of it, by the names of the files", any); m.addItem (2, "Another one, at random", any); m.addItem (3, "Another folder..."); m.addItem (5, "Look again for files"); m.addItem (4, "Save this kit...");
+    m.addSectionHeader ("YOUR FOLDER: " + proc.library.folder().getFileName()); const bool any = ! proc.library.files().empty(); m.addItem (1, "A kit out of it, by the names of the files", any); m.addItem (2, "Another one, at random", any); m.addItem (3, "Another folder..."); m.addItem (5, "Look again for files"); m.addItem (4, "Save this kit..."); m.addItem (6, "Open a kit from another folder..."); m.addSeparator(); m.addItem (7, "Your kits also bring their pedals, EQ and volume", true, proc.kitsWhole());
     kits.show (now, true); m.showMenuAsync (PopupMenu::Options().withTargetComponent (kits).withParentComponent (this).withMinimumWidth (kits.getWidth()), [safe = SafePointer<DrumWindow> (this), own] (int r)
     {
-        if (! safe) return; auto& w = *safe; if (r >= 1000) { if (! w.proc.loadKit (own[r - 1000])) w.lcd.say ("THIS KIT COULD NOT BE READ"); } else if (r >= 100) w.proc.setCurrentProgram (r - 100); else if (r == 1 || r == 2) w.folderKit (r == 2); else if (r == 3) w.pickFolder(); else if (r == 4) w.saveKit(); else if (r == 5) { w.proc.setFolder (w.proc.library.folder()); w.lcd.say (String ((int) w.proc.library.files().size()) + " SOUNDS"); } w.showKit(); w.refresh();
+        if (! safe) return; auto& w = *safe; if (r >= 1000) { if (! w.proc.loadKit (own[r - 1000])) w.lcd.say ("THIS KIT COULD NOT BE READ"); } else if (r >= 100) w.proc.setCurrentProgram (r - 100); else if (r == 1 || r == 2) w.folderKit (r == 2); else if (r == 3) w.pickFolder(); else if (r == 4) w.saveKit(); else if (r == 7) w.proc.setKitsWhole (! w.proc.kitsWhole()); else if (r == 6) { SafePointer<DrumWindow> me (&w); w.chooser = std::make_unique<FileChooser> ("A kit", w.proc.kitFolder(), "*.tr31nt4"); w.chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [me] (const FileChooser& c) { if (me && c.getResult().existsAsFile()) { me->lcd.say (me->proc.loadKit (c.getResult()) ? "HERE IT IS" : "THIS KIT COULD NOT BE READ"); me->refresh(); } }); } else if (r == 5) { w.proc.setFolder (w.proc.library.folder()); w.lcd.say (String ((int) w.proc.library.files().size()) + " SOUNDS"); } w.showKit(); w.refresh();
     });
 }
 void DrumWindow::folderKit (bool any)
@@ -371,7 +426,7 @@ void DrumWindow::folderKit (bool any)
 }
 void DrumWindow::pickFolder()
 {
-    chooser = std::make_unique<FileChooser> ("The folder with your sounds", proc.library.folder()); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [safe = SafePointer<DrumWindow> (this)] (const FileChooser& c) { if (safe && c.getResult().isDirectory()) { safe->proc.setFolder (c.getResult()); safe->lcd.say (String ((int) safe->proc.library.files().size()) + " SOUNDS IN " + c.getResult().getFileName().toUpperCase()); safe->refresh(); } });
+    chooser = std::make_unique<FileChooser> ("The folder with your sounds", proc.library.folder()); chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [safe = SafePointer<DrumWindow> (this)] (const FileChooser& c) { if (safe && c.getResult().isDirectory()) { safe->proc.setFolder (c.getResult()); if (safe->sounds.isVisible()) safe->sounds.visibilityChanged(); safe->lcd.say (String ((int) safe->proc.library.files().size()) + " SOUNDS IN " + c.getResult().getFileName().toUpperCase()); safe->refresh(); } });
 }
 void DrumWindow::saveKit()
 {
@@ -379,15 +434,17 @@ void DrumWindow::saveKit()
 }
 void DrumWindow::drop (int x, int y)
 {
-    dropPad = dropPart = -1; const Point<int> p (x, y); for (auto* q : pads) if (q->getBounds().contains (p)) dropPad = q->k; if (dropPad < 0 && lcd.getBounds().contains (p)) dropPart = lcd.partAt (p - lcd.getPosition()); if (dropPad < 0 && stepsOpen && board.getBounds().contains (p)) { const auto q = p - board.getPosition() - grid.getPosition(); if (q.x >= 0 && q.y >= DrumGrid::kRuler && q.y < DrumGrid::kRuler + 12 * DrumGrid::kRow) dropPad = (int) (((float) q.y - DrumGrid::kRuler) / DrumGrid::kRow); }
+    dropPad = dropPart = -1; const Point<int> p (x, y); for (auto* q : pads) if (q->getBounds().contains (p)) dropPad = q->k; if (dropPad < 0 && lcd.getBounds().contains (p)) dropPart = lcd.partAt (p - lcd.getPosition()); if (dropPad < 0 && stepsOpen && grid.isVisible() && board.getBounds().contains (p)) { const auto q = p - board.getPosition() - grid.getPosition(); if (q.x >= 0 && q.y >= DrumGrid::kRuler && q.y < DrumGrid::kRuler + 12 * DrumGrid::kRow) dropPad = (int) (((float) q.y - DrumGrid::kRuler) / DrumGrid::kRow); }
 }
-bool DrumWindow::isInterestedInFileDrag (const StringArray& f) { for (auto& p : f) if (const File x (p); x.isDirectory() || drum::Library::isAudio (x) || isMidi (x)) return true; return false; }
+bool DrumWindow::isInterestedInFileDrag (const StringArray& f) { for (auto& p : f) if (const File x (p); x.isDirectory() || drum::Library::isAudio (x) || isMidi (x) || x.hasFileExtension ("tr31nt4")) return true; return false; }
 void DrumWindow::fileDragMove (const StringArray&, int x, int y) { const auto was = std::pair { dropPad, dropPart }; drop (x, y); if (was != std::pair { dropPad, dropPart }) repaint(); }
 void DrumWindow::filesDropped (const StringArray& f, int x, int y)
 {
-    if (isMidi (File (f[0])))
+    const File one (f[0]); if (one.hasFileExtension ("tr31nt4")) { lcd.say (proc.loadKit (one) ? "HERE IT IS" : "THIS KIT COULD NOT BE READ"); refresh(); return; } if (one.isDirectory() && guide.isVisible()) setGuide (false);
+    if (one.isDirectory() && sounds.isVisible() && ! proc.library.files().empty()) { sounds.addFolder (one); return; } if (one.isDirectory() && browser.isVisible()) { browser.addFolder (one); return; }
+    if (isMidi (one))
     {
-        const auto c = drum::readMidi (File (f[0])); if (c.isEmpty()) lcd.say ("NO DRUMS IN THIS FILE"); else loadClip (proc.patternsOf (c, 1.0, drum::kPatterns - proc.chosen()), c.name); dropPad = dropPart = -1; repaint(); return;
+        const auto c = drum::ClipShelf::read (one); if (c.isEmpty()) lcd.say ("NO DRUMS IN THIS FILE"); else loadClip (proc.patternsOf (c, 1.0, drum::kPatterns - proc.chosen()), c.name); dropPad = dropPart = -1; repaint(); return;
     }
     drop (x, y); int k = dropPad >= 0 ? dropPad : proc.pad.load(); const int part = jmax (0, dropPart); if (File (f[0]).isDirectory()) { proc.setFolder (File (f[0])); lcd.say (String ((int) proc.library.files().size()) + " SOUNDS"); }
     else { proc.pad = k; for (auto& p : f) if (drum::Library::isAudio (File (p)) && k < drum::kPads) { proc.setWave (k, part, proc.library.keyFor (File (p))); if (proc.isMissing (k, part)) lcd.say ("THIS FILE COULD NOT BE READ"); ++k; } if (! proc.running.load()) proc.tap (proc.pad.load(), 0.8f); }      // several: one pad after another

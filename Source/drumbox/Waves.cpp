@@ -1,4 +1,5 @@
 #include "Waves.h"
+#include "Settings.h"
 #include <cmath>
 #include <set>
 
@@ -182,24 +183,38 @@ String synthKey (const String& name, const decade::DrumRecipe& r) { StringArray 
 const Model* modelOf (const String& key) { const auto n = Library::nameOf (key); for (auto& m : models()) if (n == m.name) return &m; return nullptr; }
 
 // ------------------------------------------------------------------ the folder
-static PropertiesFile::Options settings() { PropertiesFile::Options o; o.applicationName = "TR31NT4"; o.filenameSuffix = ".settings"; o.folderName = "Zurra"; o.osxLibrarySubFolder = "Application Support"; return o; }
 Library::Library()
 {
-    formats.registerBasicFormats(); PropertiesFile p (settings()); const auto kept = p.getValue ("folder"); root = kept.isNotEmpty() && File::isAbsolutePath (kept) ? File (kept) : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("TR31NT4"); scan();
+    formats.registerBasicFormats(); const auto was = kept ("folder"); root = was.isNotEmpty() && File::isAbsolutePath (was) ? File (was) : File::getSpecialLocation (File::userMusicDirectory).getChildFile ("TR31NT4"); scan();
 }
-void Library::setFolder (const File& f, bool keep) { root = f; if (keep) { PropertiesFile p (settings()); p.setValue ("folder", f.getFullPathName()); p.saveIfNeeded(); } scan(); }
+void Library::setFolder (const File& f, bool keep) { root = f; if (keep) drum::keep ("folder", f.getFullPathName()); scan(); }
 void Library::scan()
 {
     found.clear(); labels.clear(); if (! root.isDirectory()) return;
     for (const auto& e : RangedDirectoryIterator (root, true, "*", File::findFiles | File::ignoreHiddenFiles)) { const auto f = e.getFile(); if (! isAudio (f) || f.getFileName().startsWith ("._")) continue; found.push_back ({ f, f.getRelativePathFrom (root).replaceCharacter ('\\', '/') }); if ((int) found.size() >= kMostFiles) break; }
     std::set<File> seen; for (auto& e : found) if (const auto dir = e.file.getParentDirectory(); seen.insert (dir).second)
     {
-        const auto list = dir.getChildFile ("names.txt"); if (list.getSize() <= 0 || list.getSize() > 200000) continue; StringArray lines; list.readLines (lines); const auto at = e.path.upToLastOccurrenceOf ("/", true, false);
-        for (auto& l : lines) if (l.containsChar ('=')) labels[at + l.upToFirstOccurrenceOf ("=", false, false).trim()] = l.fromFirstOccurrenceOf ("=", false, false).trim().substring (0, 40);
+        const auto at = e.path.upToLastOccurrenceOf ("/", true, false); for (auto& [file, name] : namesIn (dir)) labels[at + file] = name;
     }
     std::sort (found.begin(), found.end(), [] (const Entry& a, const Entry& b) { return a.path.compareNatural (b.path) < 0; });
 }
+// the .aif of Ableton's packs: a compression of its own, "able", that no one else should open
+bool Library::isLocked (const File& f)
+{
+    if (! f.hasFileExtension ("aif;aiff")) return false; FileInputStream in (f); char id[4] {}; auto read = [&] { return in.read (id, 4) == 4; }; if (in.failedToOpen() || ! read() || std::memcmp (id, "FORM", 4) != 0) return false; in.readIntBigEndian(); if (! read() || std::memcmp (id, "AIFC", 4) != 0) return false;
+    for (int i = 0; i < 64 && read(); ++i) { const int64 size = (uint32) in.readIntBigEndian(), at = in.getPosition(); if (std::memcmp (id, "COMM", 4) == 0) return size >= 22 && in.setPosition (at + 18) && read() && std::memcmp (id, "able", 4) == 0; if (! in.setPosition (at + size + (size & 1))) break; } return false;
+}
+double Library::secondsOf (const File& f)
+{
+    static CriticalSection lock; static std::map<String, double> known; const auto id = f.getFullPathName() + "|" + String (f.getLastModificationTime().toMilliseconds()); { const ScopedLock l (lock); if (const auto it = known.find (id); it != known.end()) return it->second; }
+    double s = 0; if (! isLocked (f)) if (std::unique_ptr<AudioFormatReader> r (formats.createReaderFor (f)); r != nullptr && r->sampleRate >= 1000 && r->numChannels > 0) s = (double) r->lengthInSamples / r->sampleRate; const ScopedLock l (lock); return known[id] = s;
+}
 String Library::nameOf (const String& key) { return isSynth (key) ? key.substring (1).upToFirstOccurrenceOf (":", false, false) : key.startsWithChar ('@') ? key.substring (1) : key.fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false); }
+std::map<String, String> Library::namesIn (const File& dir)
+{
+    std::map<String, String> m; const auto list = dir.getChildFile ("names.txt"); if (list.getSize() <= 0 || list.getSize() > 200000) return m; StringArray lines; list.readLines (lines);
+    for (auto& l : lines) if (l.containsChar ('=')) m[l.upToFirstOccurrenceOf ("=", false, false).trim()] = l.fromFirstOccurrenceOf ("=", false, false).trim().substring (0, 40); return m;
+}
 String Library::labelOf (const String& key) const { const auto it = labels.find (key); return it != labels.end() && it->second.isNotEmpty() ? it->second : nameOf (key); }
 String Library::keyFor (const File& f) const { return f.isAChildOf (root) ? f.getRelativePathFrom (root).replaceCharacter ('\\', '/') : f.getFullPathName().replaceCharacter ('\\', '/'); }
 File Library::fileFor (const String& key) const
@@ -214,7 +229,7 @@ Wave::Ptr Library::load (const String& key)
     if (key.isEmpty()) return nullptr; if (key.startsWithChar ('@')) return makeBuiltin (key.substring (1));
     if (isSynth (key)) { Wave::Ptr w = new Wave(); w->key = key; w->name = nameOf (key); w->synth = true; w->recipe = recipeOf (key); w->rate = 24000; w->data.setSize (1, 12000); decade::DrumSynth s; s.start (w->recipe, w->rate, 0.79, 1); double x[100]; for (int i = 0; i < 12000; i += 100) { s.process (x, 100, 0); for (int j = 0; j < 100; ++j) w->data.setSample (0, i + j, (float) x[j]); } return w; }
     const auto file = fileFor (key); if (file == File()) return nullptr; const auto id = file.getFullPathName() + String (file.getLastModificationTime().toMilliseconds()); if (auto it = cache.find (id); it != cache.end()) return it->second;
-    std::unique_ptr<AudioFormatReader> r (formats.createReaderFor (file)); if (r == nullptr || r->lengthInSamples < 1 || r->numChannels < 1 || r->sampleRate < 1000) return nullptr;
+    if (isLocked (file)) return nullptr; std::unique_ptr<AudioFormatReader> r (formats.createReaderFor (file)); if (r == nullptr || r->lengthInSamples < 1 || r->numChannels < 1 || r->sampleRate < 1000) return nullptr;
     Wave::Ptr w = new Wave(); w->key = key; w->name = labelOf (key); w->rate = r->sampleRate; const int n = (int) jmin (r->lengthInSamples, (int64) (kMostSeconds * r->sampleRate)); w->data.setSize ((int) jmin (2u, r->numChannels), n); if (! r->read (&w->data, 0, n, 0, true, true)) return nullptr;
     for (int c = 0; c < w->channels(); ++c) for (int i = 0; i < n; ++i) if (! std::isfinite (w->data.getSample (c, i))) w->data.setSample (c, i, 0.0f);
     return cache[id] = w;

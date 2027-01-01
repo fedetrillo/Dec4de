@@ -720,7 +720,10 @@ set(DRUM_SOURCES
     Source/drumbox/DrumEditor.cpp
     Source/drumbox/DrumGrid.cpp
     Source/drumbox/DrumBrowser.cpp
+    Source/drumbox/SoundBrowser.cpp
     Source/drumbox/Clips.cpp
+    Source/drumbox/Live.cpp
+    Source/drumbox/Sounds.cpp
     Source/drumbox/Waves.cpp
     Source/ui/AdvancedPanel.cpp
     Source/ui/Common.cpp)

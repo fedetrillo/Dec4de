@@ -50,10 +50,12 @@ public:
     drum::Wave::Ptr wave (int pad, int part) const { return waves[(size_t) pad][(size_t) part]; }
     bool isMissing (int pad, int part) const { return waveKey (pad, part).isNotEmpty() && wave (pad, part) == nullptr; }
     void setWave (int pad, int part, const juce::String& key);
+    void hear (int pad, int part, drum::Wave::Ptr);              // a sound as it would be in that place of that pad, without touching it; none: silence
     void setFolder (const juce::File&, bool keep = true);        // what was missing is looked for again
     void padToRest (int pad);
     bool kitFromFolder (const juce::String& part, bool any);     // false: nothing there it can tell
-    juce::File kitFolder() const { return library.folder().getChildFile ("Kits"); } bool saveKit (const juce::File&); bool loadKit (const juce::File&);
+    juce::File kitFolder() const { return library.folder().getChildFile ("Kits"); } bool saveKit (const juce::File&); bool loadKit (const juce::File&);      // with its pedals, EQ, limiter and volume, unless one wants only the sounds
+    bool kitsWhole() const { return ! (bool) apvts.state.getProperty ("kitsounds", false); } void setKitsWhole (bool w) { apvts.state.setProperty ("kitsounds", ! w, nullptr); }
     juce::String kitName() const { return ownKit.isNotEmpty() ? ownKit : const_cast<DrumProcessor*> (this)->getProgramName (program); }
     std::atomic<int> soundVersion { 0 };
 
@@ -98,7 +100,8 @@ private:
         std::atomic<float> *level, *pitchEnv, *pitchRate, *toLevel, *toPitch, *toDecay, *toCutoff, *poly, *group, *out, *fx, *mute, *solo;
     };
     std::array<PadParams, drum::kPads> pp {}; struct PadNow { decade::DrumVoice::Params voice; bool poly = true, silent = false; int group = 0, out = 0; float fx = 0; }; std::array<PadNow, drum::kPads> now;
-    struct Voice { decade::DrumVoice v; int pad = -1; drum::Hit hit; std::array<drum::Wave::Ptr, 2> w; }; std::array<Voice, kVoices> voices;
+    struct Heard { drum::Wave::Ptr wave; int pad = 0, part = 0; } heard, heardLive; std::atomic<int> heardVersion { 0 }; int heardSeen = 0; void playHeard();
+    struct Voice { decade::DrumVoice v; int pad = -1; bool trial = false; drum::Hit hit; std::array<drum::Wave::Ptr, 2> w; }; std::array<Voice, kVoices> voices;
     std::array<double, drum::kBends> wheelNow {}; float midiWheel = 0.0f;
 
     std::array<std::array<juce::String, 2>, drum::kPads> keys; std::array<std::array<drum::Wave::Ptr, 2>, drum::kPads> waves, shared, live; std::vector<drum::Wave::Ptr> kept; mutable juce::SpinLock waveLock; std::atomic<int> waveVersion { 0 }; int liveWaves = -1;
