@@ -170,7 +170,7 @@ jobs:
           [ $nat = 1 ] && targets="$targets Natilla_AU Natilla_VST3" && packs="$packs Natilla:CU4SIT0N3:Nt01"
           [ $cls = 1 ] && targets="$targets ClassicBoard_AU ClassicBoard_VST3" && packs="$packs ClassicBoard:CL4SSICB04RD:Cb01"
           [ $bst = 1 ] && targets="$targets BassSuite_AU BassSuite_VST3" && packs="$packs BassSuite:ZURR4_B4SS:Bu01"
-          # the AAX for Pro Tools, only when asked for. It is not signed and is not published: it stays with the run, as an artifact
+          # the AAX for Pro Tools, only when asked for. It is not signed: only Pro Tools Developer opens it
           aax=""
           case " $only " in *" aax "*) [ $dic = 1 ] && aax="DecadeOct:DIC4DE"; for a in $aax; do targets="$targets ${a%%:*}_AAX"; done ;; esac
           echo "aax=$aax" >> "$GITHUB_OUTPUT"
@@ -256,14 +256,6 @@ jobs:
             python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("se abre")' "$PWD/$bin"
             ditto -c -k --keepParent "$b" "aax/${zipname}-AAX-sin-firmar.zip"
           done
-
-      - name: Keep the AAX with the run
-        if: steps.pick.outputs.aax != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: aax-sin-firmar
-          path: aax/*.zip
-          retention-days: 7
 
       - name: Publish to the 'builds' branch (keeps the other plugins' zips) and the installer to the 'builds' release
         if: steps.pick.outputs.targets != ''
@@ -378,6 +370,7 @@ jobs:
               echo "Subido single/$base.pkg"
             fi
           done
+          for z in ../aax/*.zip; do [ -f "$z" ] || continue; gh release upload latest-builds "$z" --clobber || { sleep 20; gh release upload latest-builds "$z" --clobber; }; done
           # there is no installer with every plugin any more (Fede, 2026-12-28): the one that was left goes away
           if echo "$assets" | grep -qxF Zurra-Plugins.pkg; then gh release delete-asset latest-builds Zurra-Plugins.pkg --yes || true; fi
           gh release edit latest-builds --notes "Un instalador por plugin; los del último build son de ${GITHUB_SHA}. Se sustituyen en cada compilación."
