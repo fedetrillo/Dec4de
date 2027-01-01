@@ -27,6 +27,25 @@ LidSlider::LidSlider (AudioProcessorValueTreeState& s, const String& id) : att (
 }
 LidSlider::~LidSlider() { slider.setLookAndFeel (nullptr); }
 
+// ============================================================ the guide behind the "?"
+// In the order of their numbers on the window (paintOverChildren); the last ones have no number.
+static std::vector<GuidePanel::Entry> guideEntries()
+{
+    return {
+        { "INPUT", "How hard you hit the amp. Press AUTO and play your loudest part for 4 seconds: it sets INPUT for you." },
+        { "GATE", "Silence between notes. Turn THRESHOLD up if noise gets through, and down if it cuts your notes short." },
+        { "PRESETS AND TUNER", "The arrows go from one preset to the next, and the name opens the list. Click the strip below for the big tuner." },
+        { "POWER AMP AND HQ", "POWER AMP adds the output stage, which clips when POST is high. HQ has cleaner highs; off, it takes about half the CPU." },
+        { "OUTPUT", "LOW CUT and HIGH CUT trim the ends of the sound. LIMIT holds the peaks, and OUTPUT sets the final level." },
+        { "THE AMP", "PRE is the drive and POST the volume of the amp. SATURATION and FUZZ change its character: click the lit one again for the normal channel." },
+        { "OCTAVE", "Adds an octave below (-1) and above (+1); DRY is your own note. PRE: they go through the amp. POST: added clean after it. One note at a time." },
+        { "FUZZ", "These knobs work while FUZZ is lit on the amp. BLEND mixes in the clean signal, and its GATE chokes the notes." },
+        { "CAB", "The speaker, by size. ORIG is the 8\" of the amp itself, and IR loads your own file. LID shuts a lid in front of it. MOD is our voicing, ORIGINAL the stock amp." },
+        { "ROOM", "The room around the speaker. MIX is how much of it you hear, and SIZE how big it is." },
+        { "ADVANCED", "Six-band EQ with an analyser, slopes for the cuts, and the limiter in detail. Click a frequency to start, and SOLO to hear only that band." },
+        { "NO SOUND, OR TOO THIN?", "See if GATE is too high, or MUTE is on in the big tuner. With CAB off, or IR and no file loaded, there is no speaker: it sounds thin and harsh." } };
+}
+
 DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
@@ -39,7 +58,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
       fzDrive (p.apvts, "fuzzdrive", "SUSTAIN"), fzTone (p.apvts, "fuzztone", "TONE"), fzGate (p.apvts, "fuzzgate", "GATE"),
       fzBlend (p.apvts, "fuzzblend", "BLEND"), fzVol (p.apvts, "fuzzvol", "VOLUME"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"), lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
-      lid (p.apvts, "lid"), advPanel (p.apvts, p.adv, p.limitGR)
+      lid (p.apvts, "lid"), advPanel (p.apvts, p.adv, p.limitGR), guide (guideEntries(), 4, 11)
 {
     setLookAndFeel (&lnf);
 
@@ -56,9 +75,13 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     cabToggle.setButtonText ("CAB");
     cabToggle.setTooltip ("Off = the power amp straight to the DAW, no speaker");
     lid.slider.setTooltip ("Lid: left = a lid shut in front of the speaker, right = open. Works on every cab, IR included");
-    advButton.onClick = [this] { setAdvanced (! advOpen); };
+    advButton.onClick = [this] { setDrawer (drawerShown == advanced ? closed : advanced); };
     addAndMakeVisible (advButton);
     addChildComponent (advPanel);
+    guideBtn.setTooltip ("What everything is, in short");
+    guideBtn.onClick = [this] { setDrawer (drawerShown == help ? closed : help); };
+    addAndMakeVisible (guideBtn);
+    addChildComponent (guide);
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
@@ -106,8 +129,7 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
     addAndMakeVisible (sizeBtn);
     sizeBtn.getScale = [this] { return (float) proc.apvts.state.getProperty ("uiScale", 1.0f); };
     sizeBtn.setScale = [this] (float sc) { proc.apvts.state.setProperty ("uiScale", sc, nullptr); setScaleFactor (sc); };
-    advOpen = (bool) proc.apvts.state.getProperty ("advOpen", false);
-    setAdvanced (advOpen);
+    setDrawer ((bool) proc.apvts.state.getProperty ("advOpen", false) ? advanced : closed);
     if (const float sc = (float) proc.apvts.state.getProperty ("uiScale", 1.0f); std::abs (sc - 1.0f) > 0.01f)
         setScaleFactor (sc);
     tuner.attach (*this);
@@ -116,13 +138,16 @@ DecadeOctEditor::DecadeOctEditor (DecadeOctProcessor& p)
 
 DecadeOctEditor::~DecadeOctEditor() { setLookAndFeel (nullptr); }
 
-void DecadeOctEditor::setAdvanced (bool open)
+void DecadeOctEditor::setDrawer (int which)
 {
-    advOpen = open;
-    proc.apvts.state.setProperty ("advOpen", open, nullptr);
-    advButton.setToggleState (open, dontSendNotification);
-    advPanel.setVisible (open);
-    setSize (1440, open ? 900 : 462);
+    drawerShown = which;
+    proc.apvts.state.setProperty ("advOpen", which == advanced, nullptr);      // the guide is not remembered
+    advButton.setToggleState (which == advanced, dontSendNotification);
+    guideBtn.getProperties().set ("active", which == help);
+    advPanel.setVisible (which == advanced);
+    guide.setVisible (which == help);
+    setSize (1440, which == closed ? 462 : 900);
+    repaint();
 }
 
 void DecadeOctEditor::refreshPresetBox()
@@ -207,6 +232,17 @@ void DecadeOctEditor::paint (Graphics& g)
     g.drawText ("OPEN", lid.getBounds().withY (lid.getBottom() + 2).withHeight (14), Justification::centredRight);
 }
 
+void DecadeOctEditor::paintOverChildren (Graphics& g)
+{
+    if (drawerShown != help || tuner.big.isVisible()) return;
+    const Point<int> at[] { inKnob.getBounds().getBottomLeft().translated (4, -8), gateToggle.getBounds().getTopLeft().translated (2, -10),
+                            presetArea.getTopLeft().translated (4, 2), powerToggle.getBounds().getTopLeft().translated (0, -2),
+                            outKnob.getBounds().getBottomRight().translated (-4, -8), face.getBounds().getTopLeft().translated (26, 24),
+                            cOct.getTopLeft().translated (4, 4), cFuzz.getTopLeft().translated (4, 4), cCab.getTopLeft().translated (4, 4),
+                            cRoom.getTopLeft().translated (4, 4), advButton.getBounds().getTopLeft().translated (4, 4) };
+    for (int i = 0; i < (int) std::size (at); ++i) GuidePanel::badge (g, at[i], String (i + 1), ui::accentFor (this));
+}
+
 void DecadeOctEditor::resized()
 {
     auto r = getLocalBounds();
@@ -226,7 +262,11 @@ void DecadeOctEditor::resized()
     gateToggle.setBounds (t.removeFromLeft (84).withSizeKeepingCentre (84, 24));
     t.removeFromLeft (8);
     thrKnob.setBounds (t.removeFromLeft (70).withSizeKeepingCentre (70, 76));
-    sizeBtn.setBounds (t.removeFromRight (20).withSizeKeepingCentre (18, 18));
+    {   // the "?" over the window size
+        auto col = t.removeFromRight (24).withSizeKeepingCentre (24, 56);
+        guideBtn.setBounds (col.removeFromTop (24));
+        sizeBtn.setBounds (col.removeFromBottom (18).withSizeKeepingCentre (18, 18));
+    }
     t.removeFromRight (10);
     outMeter = t.removeFromRight (4).withSizeKeepingCentre (4, 56);
     t.removeFromRight (10);
@@ -265,6 +305,7 @@ void DecadeOctEditor::resized()
     s.removeFromRight (10);
     drawer = getLocalBounds().withTop (stage.getBottom() + 170);
     advPanel.setBounds (drawer);
+    guide.setBounds (drawer);
     cOct = s.removeFromLeft (260); s.removeFromLeft (10);
     cFuzz = s.removeFromLeft (390); s.removeFromLeft (10);
     cRoom = s.removeFromRight (200); s.removeFromRight (10);

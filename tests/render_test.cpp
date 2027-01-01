@@ -92,8 +92,9 @@ int main (int argc, char** argv)
     { auto f = outDir.getChildFile ("00_DI.wav"); f.deleteFile(); juce::WavAudioFormat wav;
       std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), fs, 1, 24, {}, 0));
       w->writeFromAudioSampleBuffer (riff, 0, riff.getNumSamples()); }
-    for (int open = 0; open < 2; ++open)
-    {   // GUI snapshots: closed, and with the ADVANCED drawer open while a fuzz riff plays
+    for (int shot = 0; shot < 3; ++shot)
+    {   // GUI snapshots: closed, and with the ADVANCED drawer open while a fuzz riff plays, and with the guide behind the "?"
+        const bool open = shot == 1;
         DecadeOctProcessor proc; proc.setPlayConfigDetails (1, 2, fs, block);
         setP (proc, "mode", 2); setP (proc, "octon", open ? 0.0f : 1.0f);
         if (open)
@@ -109,13 +110,16 @@ int main (int argc, char** argv)
         for (int s = 0; s + block <= (int) (fs * 3.0); s += block)
         { juce::AudioBuffer<float> io (2, block); io.copyFrom (0, 0, riff, 0, s, block); io.clear (1, 0, block); proc.processBlock (io, midi); }
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        if (shot == 2)
+            for (auto* c : ed->getChildren())
+                if (auto* b = dynamic_cast<juce::TextButton*> (c)) if (b->getButtonText() == "?") b->onClick();
         if (open)
             for (auto* c : ed->getChildren())
                 if (auto* pnl = dynamic_cast<AdvancedPanel*> (c))
                     for (auto* a : pnl->getChildren())
                         if (auto* an = dynamic_cast<AdvancedAnalyzer*> (a)) { for (int k = 0; k < 40; ++k) an->updateSpectrum(); }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-        auto f = outDir.getChildFile (open ? "gui_advanced.png" : "gui.png"); f.deleteFile();
+        auto f = outDir.getChildFile (shot == 2 ? "gui_guide.png" : open ? "gui_advanced.png" : "gui.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     }
     return 0;

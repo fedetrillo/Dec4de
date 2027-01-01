@@ -62,6 +62,8 @@ jobs:
           while IFS= read -r f; do
             case "$f" in
               "") ;;
+              Source/aax/x) ;;   # only="dic4de aax": its AAX too (see below)
+              Source/ui/Guide.h) dic=1 ;;
               Source/suites/*) gst=1; bst=1; pdb=1; ecs=1; rvs=1 ;;   # only=suites: the five of them
               Source/suite/GuitarSuite.cpp|Source/guitarsuite/*) gst=1 ;;
               Source/commander/*|Source/suite/CommanderEntry.cpp|Source/dsp/CommanderAmp.h|Resources/commander/*) gst=1 ;;
@@ -168,6 +170,10 @@ jobs:
           [ $nat = 1 ] && targets="$targets Natilla_AU Natilla_VST3" && packs="$packs Natilla:CU4SIT0N3:Nt01"
           [ $cls = 1 ] && targets="$targets ClassicBoard_AU ClassicBoard_VST3" && packs="$packs ClassicBoard:CL4SSICB04RD:Cb01"
           [ $bst = 1 ] && targets="$targets BassSuite_AU BassSuite_VST3" && packs="$packs BassSuite:ZURR4_B4SS:Bu01"
+          # the AAX for Pro Tools, only when asked for. It is not signed and is not published: it stays with the run, as an artifact
+          aax=""
+          case " $only " in *" aax "*) [ $dic = 1 ] && aax="DecadeOct:DIC4DE"; for a in $aax; do targets="$targets ${a%%:*}_AAX"; done ;; esac
+          echo "aax=$aax" >> "$GITHUB_OUTPUT"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "packs=$packs" >> "$GITHUB_OUTPUT"
           echo "Compilando:$targets"
@@ -186,6 +192,7 @@ jobs:
         if: steps.pick.outputs.targets != ''
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          ${{ steps.pick.outputs.aax != '' && '-DZURRA_AAX=ON' || '' }}
           $(command -v ccache >/dev/null && echo "-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
       - name: Build
@@ -229,6 +236,34 @@ jobs:
             tail -4 auval.txt
           done
           [ -z "$bad" ] || { echo "auval no pasa:$bad"; exit 1; }
+
+      - name: AAX (not signed for Pro Tools)
+        if: steps.pick.outputs.aax != ''
+        run: |
+          mkdir -p aax
+          for a in ${{ steps.pick.outputs.aax }}; do
+            target="${a%%:*}"; name="${a#*:}"; product="${name//_/ }"; zipname="${name//_/}"
+            b="build/${target}_artefacts/Release/AAX/${product}.aaxplugin"; bin="$b/Contents/MacOS/${product}"
+            codesign --force --deep -s - "$b"; codesign --verify --strict "$b"
+            plutil -lint "$b/Contents/Info.plist"; lipo -info "$bin"; lipo "$bin" -verify_arch x86_64 arm64
+            # what Pro Tools looks for when it opens one
+            for arch in x86_64 arm64; do
+              nm -gU -arch $arch "$bin" > symbols.txt
+              for f in ACFRegisterPlugin ACFRegisterComponent ACFGetClassFactory ACFCanUnloadNow ACFStartup ACFShutdown ACFGetSDKVersion; do
+                grep -q " _$f\$" symbols.txt || { echo "$arch: falta $f"; exit 1; }
+              done
+            done
+            python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("se abre")' "$PWD/$bin"
+            ditto -c -k --keepParent "$b" "aax/${zipname}-AAX-sin-firmar.zip"
+          done
+
+      - name: Keep the AAX with the run
+        if: steps.pick.outputs.aax != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: aax-sin-firmar
+          path: aax/*.zip
+          retention-days: 7
 
       - name: Publish to the 'builds' branch (keeps the other plugins' zips) and the installer to the 'builds' release
         if: steps.pick.outputs.targets != ''

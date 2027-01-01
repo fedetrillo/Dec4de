@@ -32,11 +32,13 @@ set(FORMATS VST3 Standalone)
 if(APPLE)
     list(APPEND FORMATS AU)
 endif()
-# AAX needs Avid's SDK (developer account) and PACE signing to load in Pro Tools.
-# Configure with -DAAX_SDK_PATH=/path/to/aax-sdk to add the AAX target.
-if(AAX_SDK_PATH)
-    juce_set_aax_sdk_path("${AAX_SDK_PATH}")
-    list(APPEND FORMATS AAX)
+# AAX, for Pro Tools: only the plugins that ask for it, and only with -DZURRA_AAX=ON (a Mac or Windows). JUCE brings the AAX SDK
+# with it, so nothing of Avid's goes into this repository. Unsigned, it opens in Pro Tools Developer alone: the signature (PACE)
+# is put on the finished plugin, outside of here.
+option(ZURRA_AAX "Build the AAX of the plugins that have one" OFF)
+set(AAX_FORMAT "")
+if(ZURRA_AAX AND (APPLE OR WIN32))
+    set(AAX_FORMAT AAX)
 endif()
 
 juce_add_plugin(DecadeOct
@@ -44,7 +46,7 @@ juce_add_plugin(DecadeOct
     BUNDLE_ID "com.casero.decadeoct"
     PLUGIN_MANUFACTURER_CODE Csro
     PLUGIN_CODE Dc10
-    FORMATS ${FORMATS}
+    FORMATS ${FORMATS} ${AAX_FORMAT}
     PRODUCT_NAME "DIC4DE"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -52,6 +54,8 @@ juce_add_plugin(DecadeOct
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD TRUE
+    AAX_CATEGORY Harmonic
+    AAX_COPY_DIR "${CMAKE_BINARY_DIR}/aax-copy"      # the folder of Pro Tools needs an administrator
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Distortion)
 

@@ -6,6 +6,7 @@
 #include "decade/DecadeFace.h"
 #include "ui/AdvancedPanel.h"
 #include "ui/TunerKit.h"
+#include "ui/Guide.h"
 
 // LID: a horizontal slider, left = a lid shut in front of the speaker, right = open.
 class LidSlider : public juce::Component
@@ -30,6 +31,7 @@ public:
     ~DecadeOctEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
 private:
@@ -67,8 +69,12 @@ private:
     // advanced drawer (ui/AdvancedPanel.h)
     AdvancedTab advButton;
     AdvancedPanel advPanel;
-    bool advOpen = false;
-    void setAdvanced (bool open);
+    // the "?": a short guide in that same drawer (ui/Guide.h). One of the two at a time
+    juce::TextButton guideBtn { "?" };
+    GuidePanel guide;
+    enum Drawer { closed = 0, advanced, help };
+    int drawerShown = closed;
+    void setDrawer (int which);
     float inLv = 0, outLv = 0, grLv = 0;
     juce::Rectangle<int> grRect;
 
