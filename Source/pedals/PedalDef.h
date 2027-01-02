@@ -52,7 +52,7 @@ const char* kindName (PedalKind);
 
 struct PedalDef
 {
-    const char* name; const char* blurb; PedalKind kind;
+    const char* name; const char* blurb; const char* original; PedalKind kind;      // original: the real pedal it is inspired by, or "" for a design of our own
     std::vector<const char*> knobs; std::vector<const char*> switches;   // their names
     PedalVoice::Controls defaults;
     std::unique_ptr<PedalVoice> (*make)();

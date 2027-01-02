@@ -241,7 +241,7 @@ private:
 
 AmpDef decadeAmp()
 {
-    return { "dc_", "DIC4DE", "10 W solid-state combo with octaver and fuzz, 8\"", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::decade8,
+    return { "dc_", "DIC4DE", "10 W solid-state combo with octaver and fuzz, 8\"", "Peavey Decade", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::decade8,
              { -7, -3, -3.5f, -6.5f, -5 },
              &decadekit::presets, &decadekit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<DecadeVoice> (s, p); },

@@ -108,7 +108,7 @@ const std::vector<decade::FactoryPreset>& suitePresets()
 
 AmpDef honeyAmp()
 {
-    return { "hy_", "HON3Y", "Matchbox practice amp on a 9 V battery, with a 2\" speaker", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::mini2,
+    return { "hy_", "HON3Y", "Matchbox practice amp on a 9 V battery, with a 2\" speaker", "Danelectro Honeytone N-10", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::mini2,
              { 17, -4.5f, -2.5f, -7, -9.5f, -5.5f },
              &suitePresets, &honeykit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<HoneyVoice> (s, p); },

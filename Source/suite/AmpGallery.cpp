@@ -21,7 +21,7 @@ void Favourites::toggle (const String& prefix)
 class AmpGallery::Card : public Component
 {
 public:
-    static constexpr int kPad = 8, kFoot = 46;
+    static constexpr int kPad = 8, kFoot = 64;
     Card (AmpGallery& o, int i) : owner (o), index (i), def (o.config.amps[(size_t) i])
     {
         int n = 0;
@@ -59,7 +59,9 @@ public:
         g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f));
         g.drawText (String::fromUTF8 (def.name), foot.removeFromTop (24), Justification::centredLeft);
         g.setColour (Colour (0xffb4b7bd)); g.setFont (F.interMed (12.5f));
-        g.drawText (def.blurb, foot, Justification::topLeft, true);
+        g.drawText (def.blurb, foot.removeFromTop (17), Justification::centredLeft, true);
+        g.setColour (Colour (0xff8f939a)); g.setFont (F.interMed (12.0f));
+        g.drawText ("Inspired by " + String (def.original), foot, Justification::centredLeft, true);
     }
     void mouseDown (const MouseEvent& e) override
     {

@@ -104,7 +104,7 @@ private:
 
 AmpDef amperAmp()
 {
-    return { "am_", "4MPER", "A 70s intercom amp inside a telephone, with tremolo", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::amper,
+    return { "am_", "4MPER", "A 70s intercom amp inside a telephone, with tremolo", "a 1970s office intercom amp", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::amper,
              { 5, -6, -12, 7, 1, -4, -4.5f, -1.5f, -14, -4, 13, -2 },
              &amperkit::suitePresets, &amperkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<AmperVoice> (s, p); },

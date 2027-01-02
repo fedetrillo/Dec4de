@@ -65,7 +65,7 @@ private:
 
 AmpDef mvalveAmp()
 {
-    return { "mv_", "MV4LV3", "100 W American hybrid of the nineties: a starved 12AX7 channel, a clean one, MOSFET output", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::open1x12,
+    return { "mv_", "MV4LV3", "100 W American hybrid of the nineties: a starved 12AX7 channel, a clean one, MOSFET output", "Tube Works 7100", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::open1x12,
              { 5.5f, 6, 4, -0.5f, 1, -3, 9, 6, -11, 3 },
              &mvalvekit::presets, &mvalvekit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<MvalveVoice> (s, p); },

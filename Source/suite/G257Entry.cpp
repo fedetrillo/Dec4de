@@ -164,7 +164,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef g257Amp()
 {
-    return { "g2_", "G2S7", "Italian valve tape recorder as an amp, with its tape and a tape echo", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::g257oval,
+    return { "g2_", "G2S7", "Italian valve tape recorder as an amp, with its tape and a tape echo", "Geloso G257 tape recorder", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::g257oval,
              { -0.5f, -3.5f, -3.5f, -5.5f, -3.5f, -1.5f, -3.5f, -4, -4.5f, -6 },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<G257Voice> (s, p); },

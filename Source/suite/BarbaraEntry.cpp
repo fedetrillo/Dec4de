@@ -64,7 +64,7 @@ private:
 
 AmpDef barbaraAmp()
 {
-    return { "br_", "S4NT4 B4RB4R4", "Californian 400 W solid state of 1985: seven bands, two contours", tagClean, decade::SpeakerBank::bass4x10,
+    return { "br_", "S4NT4 B4RB4R4", "Californian 400 W solid state of 1985: seven bands, two contours", "Seymour Duncan Bass 400", tagClean, decade::SpeakerBank::bass4x10,
              { 3.5f, 5.5f, 6, 2.5f, -2, -7, -1.5f, -12 },
              &barbarakit::presets, &barbarakit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<BarbaraVoice> (s, p); },

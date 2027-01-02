@@ -26,6 +26,7 @@ static void shot (SuiteProcessor& p, const juce::File& f, bool adv, bool gallery
 {
     p.apvts.state.setProperty ("advOpen", adv, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    if (std::getenv ("GUIDE")) dynamic_cast<SuiteEditor&> (*ed).view.setGuide (true);
     if (gallery) dynamic_cast<SuiteEditor&> (*ed).view.setGallery (true);
     for (auto* c : dynamic_cast<SuiteEditor&> (*ed).view.getChildren()) if (auto* face = dynamic_cast<AmpFace*> (c)) showDrive (*face);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);

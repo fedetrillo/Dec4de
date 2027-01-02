@@ -82,7 +82,7 @@ private:
 
 AmpDef supremAmp()
 {
-    return { "su_", "SUPR3M", "Two German EL34 heads, SUPER 80 and LUXOR 30, 2x12\"", tagClean | tagCrunch, decade::SpeakerBank::suprem2x12,
+    return { "su_", "SUPR3M", "Two German EL34 heads, SUPER 80 and LUXOR 30, 2x12\"", "Suprem Super 80 and Luxor 30", tagClean | tagCrunch, decade::SpeakerBank::suprem2x12,
              { -1.5f, 9.5f, -13, 2.5f, 8, 2, -6.5f, -12, -1, -14.5f, -0.5f },
              &supremkit::presets, &supremkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SupremVoice> (s, p); },

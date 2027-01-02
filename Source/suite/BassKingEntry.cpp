@@ -107,7 +107,7 @@ private:
 
 AmpDef bassKingAmp()
 {
-    return { "bk_", "B4SS K1NG", "German 45 W bass head of 1966 with two EL34, two inputs and a tape echo", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
+    return { "bk_", "B4SS K1NG", "German 45 W bass head of 1966 with two EL34, two inputs and a tape echo", "Dynacord Bass-King I", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
              { 6.5f, 0, 12, 0, -11.5f, -12.5f, -5, 5.5f, 0.5f, -8 },
              &basskingkit::presets, &basskingkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<BassKingVoice> (s, p); },

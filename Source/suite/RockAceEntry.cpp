@@ -178,7 +178,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef rockAceAmp()
 {
-    return { "ra_", "R0CK 4CE", "Five 80s headphone amps, with their compressor and stereo chorus", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::headphones,
+    return { "ra_", "R0CK 4CE", "Five 80s headphone amps, with their compressor and stereo chorus", "Rockman Ace and X100, Mockman 2.0", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::headphones,
              { -4.5f, -1.5f, 0.5f, -6.5f, -1.5f, -1.5f, -3.5f, -3.5f, -3, -3.5f, -2.5f, 1.5f, -3, -1, -2.5f },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<RockAceVoice> (s, p); },

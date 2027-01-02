@@ -285,7 +285,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef centuryAmp()
 {
-    return { "cn_", "C3NTURY", "Bass head with compressor, octaver, fuzz and DI blend", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::bass4x10,
+    return { "cn_", "C3NTURY", "Bass head with compressor, octaver, fuzz and DI blend", "Peavey Century", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::bass4x10,
              { -2, 6, 1.5f, -5.5f, -4.5f, -6 },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<CenturyVoice> (s, p); },

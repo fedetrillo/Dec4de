@@ -65,7 +65,7 @@ private:
 
 AmpDef thunderAmp()
 {
-    return { "td_", "THUND3R", "1965 two-knob 35 W combo, 1x15\"", tagClean | tagCrunch, decade::SpeakerBank::thunder15,
+    return { "td_", "THUND3R", "1965 two-knob 35 W combo, 1x15\"", "Supro Thunderbolt S6420", tagClean | tagCrunch, decade::SpeakerBank::thunder15,
              { 4.5f, 9.5f, -10.5f, -10.5f, -0.5f, 9, 3, -17, 2, -1, 4, -14 },
              &thunderkit::presets, &thunderkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<ThunderVoice> (s, p); },

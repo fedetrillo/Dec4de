@@ -65,7 +65,7 @@ private:
 
 AmpDef spectraAmp()
 {
-    return { "s2_", "SP3CTR4", "60 W American head of 1967: two KT88, one volume, bright and loud", tagClean | tagCrunch, decade::SpeakerBank::spectra2x15,
+    return { "s2_", "SP3CTR4", "60 W American head of 1967: two KT88, one volume, bright and loud", "Sunn Spectrum II", tagClean | tagCrunch, decade::SpeakerBank::spectra2x15,
              { -6.5f, -9.5f, -10.5f, -10.5f, -9, -6, -3.5f, -7.5f, -11.5f, -8.5f },
              &spectrakit::presets, &spectrakit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SpectraVoice> (s, p); },

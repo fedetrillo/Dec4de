@@ -36,6 +36,25 @@ private:
     juce::String text;
 };
 
+// What an amp is inspired by, in two lines at the left of its name.
+class Original : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    Original() { setTooltip ("The real gear behind this circuit. Brands belong to their owners, who have no part in this plugin and do not endorse it"); }
+    void show (const juce::String& t) { text = t; repaint(); }
+    int textWidth() const { return juce::jmin (getWidth(), (int) std::ceil (juce::GlyphArrangement::getStringWidth (ui::Fonts::get().interBold (14.0f), text))); }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().reduced (0, 3);
+        g.setColour (juce::Colour (0xff9a9da3)); g.setFont (ui::Fonts::get().interMed (11.5f));
+        g.drawText ("Inspired by", r.removeFromTop (14), juce::Justification::centredRight, false);
+        g.setColour (ui::text); g.setFont (ui::Fonts::get().interBold (14.0f));
+        g.drawFittedText (text, r, juce::Justification::centredRight, 1, 0.8f);
+    }
+private:
+    juce::String text;
+};
+
 // A name between two arrows. Click the name for the whole list.
 class Picker : public juce::Component
 {

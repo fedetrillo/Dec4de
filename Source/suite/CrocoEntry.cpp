@@ -72,7 +72,7 @@ private:
 
 AmpDef crocoAmp()
 {
-    return { "cr_", "CR0C0 5", "5 W British transistor practice combo in crocodile vinyl: four transistors, class A, a tremolo that bites", tagClean | tagCrunch, decade::SpeakerBank::in10,
+    return { "cr_", "CR0C0 5", "5 W British transistor practice combo in crocodile vinyl: four transistors, class A, a tremolo that bites", "Selmer Mercury 5 Tremolo", tagClean | tagCrunch, decade::SpeakerBank::in10,
              { 7, 4.5f, -0.5f, -6, 1.5f, 2.5f, -5.5f, -12.5f, 4, 4.5f },
              &crocokit::presets, &crocokit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<CrocoVoice> (s, p); },

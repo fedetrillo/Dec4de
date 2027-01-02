@@ -103,7 +103,7 @@ private:
 
 AmpDef maderaAmp()
 {
-    return { "md_", "M4DER4 1000", "100 W Spanish head of the sixties in blond wood: two EL34, two channels, spring reverb and a neon tremolo", tagClean | tagCrunch, decade::SpeakerBank::closed4x12,
+    return { "md_", "M4DER4 1000", "100 W Spanish head of the sixties in blond wood: two EL34, two channels, spring reverb and a neon tremolo", "Music-Son Suprem 1000", tagClean | tagCrunch, decade::SpeakerBank::closed4x12,
              { -5.5f, -9.5f, -5.5f, -11.5f, -15, -12.5f, -14.5f, -11.5f, -14.5f, -9 },
              &maderakit::presets, &maderakit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<MaderaVoice> (s, p); },

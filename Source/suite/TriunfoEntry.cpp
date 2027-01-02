@@ -72,7 +72,7 @@ private:
 
 AmpDef triunfoAmp()
 {
-    return { "tf_", "TR1UNF0 3D", "10 W British combo of 1962 with three oval speakers: two EL84 without feedback, spring reverb and a bias tremolo", tagClean | tagCrunch, decade::SpeakerBank::triunfo3x10,
+    return { "tf_", "TR1UNF0 3D", "10 W British combo of 1962 with three oval speakers: two EL84 without feedback, spring reverb and a bias tremolo", "Selmer Triumph Reverb", tagClean | tagCrunch, decade::SpeakerBank::triunfo3x10,
              { -4, -10, -14.5f, -7, -7, -10.5f, -16.5f, -16, -8, -9 },
              &triunfokit::presets, &triunfokit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<TriunfoVoice> (s, p); },

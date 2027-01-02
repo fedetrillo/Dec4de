@@ -32,6 +32,7 @@ static Result run (PedalProcessor& p, const juce::AudioBuffer<float>& in, std::f
 static void shot (PedalProcessor& p, const juce::File& f, int scrolled = 0)
 {
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); for (auto* c : dynamic_cast<PedalEditor&> (*ed).view.getChildren()) if (auto* v = dynamic_cast<juce::Viewport*> (c)) v->setViewPosition (scrolled, 0);
+    if (std::getenv ("GUIDE")) dynamic_cast<PedalEditor&> (*ed).view.setGuide (true);
     if (std::getenv ("MENU")) { ed->setVisible (true); dynamic_cast<PedalEditor&> (*ed).view.openMenu (std::atoi (std::getenv ("MENU")), std::getenv ("OWN") != nullptr); }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);

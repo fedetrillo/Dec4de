@@ -51,6 +51,7 @@ struct AmpDef
     const char* prefix;       // of its parameter ids, e.g. "td_"
     const char* name;
     const char* blurb;        // one line for the gallery
+    const char* original;     // the real amp it is inspired by, for "Inspired by ..." (next to its name and in the gallery)
     int tags;                 // AmpTag, any of them
     int ownSpeaker;           // SpeakerBank::Id
     // LEVEL of each preset inside the suite, in place of its OUTPUT: every one lands on -17 LUFS with the same

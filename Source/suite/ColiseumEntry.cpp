@@ -71,7 +71,7 @@ private:
 
 AmpDef coliseumAmp()
 {
-    return { "cl_", "C0L1S3UM", "American 300 W solid state, a transistor for each band", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
+    return { "cl_", "C0L1S3UM", "American 300 W solid state, a transistor for each band", "Sunn Coliseum Bass", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
              { -0.5f, 4.5f, 1, 0.5f, -2.5f, -9, -9.5f, -13 },
              &coliseumkit::presets, &coliseumkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<ColiseumVoice> (s, p); },

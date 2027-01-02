@@ -161,7 +161,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef b115Amp()
 {
-    return { "b1_", "B1-15R", "All-valve preamp of a 70s 1x15 combo, with a compressor", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
+    return { "b1_", "B1-15R", "All-valve preamp of a 70s 1x15 combo, with a compressor", "Ampeg B-15R", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
              { 4, 3.5f, -3.5f, -5.5f, -8.5f, -16.5f, 3.5f },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<B115Voice> (s, p); },

@@ -78,7 +78,7 @@ private:
 
 AmpDef commanderAmp()
 {
-    return { "cm_", "C0MM4NDER", "120 W German hybrid head of 1970, four EL34, two channels, vibrato", tagClean | tagCrunch, decade::SpeakerBank::closed4x12,
+    return { "cm_", "C0MM4NDER", "120 W German hybrid head of 1970, four EL34, two channels, vibrato", "Dynacord Commander", tagClean | tagCrunch, decade::SpeakerBank::closed4x12,
              { 12, 4, -5.5f, -2, 2.5f, 11.5f, 11.5f, 0.5f, -14, 0.5f },
              &commanderkit::presets, &commanderkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<CommanderVoice> (s, p); },

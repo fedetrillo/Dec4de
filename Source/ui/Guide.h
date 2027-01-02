@@ -4,7 +4,30 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Common.h"
+#include <functional>
 #include <vector>
+
+// The round "?" that opens and closes it, for the windows that have room for one of their own
+class GuideButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    GuideButton() { setTooltip ("What everything is, in short"); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    std::function<void()> onClick;
+    void setOn (bool b) { on = b; repaint(); }
+    void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (on ? ui::accentFor (this) : juce::Colour (isMouseOver() ? 0xff34363b : 0xff27282c)); g.fillEllipse (r);
+        g.setColour (on ? ui::accentFor (this) : juce::Colour (0xff4a4d53)); g.drawEllipse (r, 1.0f);
+        g.setColour (on ? juce::Colour (0xff101113) : ui::text); g.setFont (ui::Fonts::get().interBold (14.0f));
+        g.drawText ("?", getLocalBounds(), juce::Justification::centred, false);
+    }
+private:
+    bool on = false;
+};
 
 class GuidePanel : public juce::Component
 {

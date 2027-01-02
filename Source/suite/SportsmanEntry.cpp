@@ -68,7 +68,7 @@ private:
 
 AmpDef sportsmanAmp()
 {
-    return { "sp_", "SP0RTSM4N", "Two channels, tremolo and spring reverb, 2x12\"", tagClean | tagCrunch, decade::SpeakerBank::sportsman2x12,
+    return { "sp_", "SP0RTSM4N", "Two channels, tremolo and spring reverb, 2x12\"", "Supro Sportsman S6698", tagClean | tagCrunch, decade::SpeakerBank::sportsman2x12,
              { 1, 1.5f, 0.5f, 1.5f, 3.5f, -3, -9, -10.5f, -3.5f, 2, 0 },
              &sportsmankit::presets, &sportsmankit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SportsmanVoice> (s, p); },

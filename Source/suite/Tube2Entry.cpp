@@ -93,7 +93,7 @@ private:
 
 AmpDef tube2Amp()
 {
-    return { "t2_", "TUB3 II", "Three channel valve preamp: clean, crunch and lead", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::tube2sim,
+    return { "t2_", "TUB3 II", "Three channel valve preamp: clean, crunch and lead", "Hughes & Kettner Tubeman", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::tube2sim,
              { 14, 5.5f, 2.5f, -3.5f, 2, 3.5f, 2.5f },
              &tube2kit::presets, &tube2kit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<Tube2Voice> (s, p); },

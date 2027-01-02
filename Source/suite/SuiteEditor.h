@@ -7,6 +7,7 @@
 #include "../ui/AdvancedPanel.h"
 #include "../ui/TunerKit.h"
 #include "../ui/SuiteKit.h"
+#include "../ui/Guide.h"
 
 // The CAB menu: the amp's own speaker, every other one of the family by groups, and the user's IR.
 class CabBox : public juce::Component
@@ -33,8 +34,10 @@ public:
     ~SuiteView() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void setGallery (bool open);
+    void setGuide (bool open);
     void showAmp();                      // the front, cards and presets of the amp that plays
     std::function<void()> onHeight;      // the ADVANCED drawer opened or closed
     SizeButton sizeBtn;
@@ -60,7 +63,10 @@ private:
     suite::Picker ampBar { "Previous amp", "Next amp", "Click for every amp" };
     suite::Title title;
     suite::CompareBar compare { proc.compare, &proc.match };
+    suite::Original original;                        // "Inspired by" and the real amp
     AmpGallery gallery;
+    GuideButton guideBtn;
+    GuidePanel guide;
     int shown = -1;                                  // the amp on screen
     std::unique_ptr<AmpFace> face;                   // only the one on screen exists
     std::unique_ptr<MiniKnob> level;

@@ -59,7 +59,7 @@ private:
 
 AmpDef make (int speaker, std::vector<float> levels, const std::vector<decade::FactoryPreset>& (*presets)())
 {
-    return { "ag_", "TR3B\xc3\x98L 50", "50 W British head of 1965 with two EL34: a full bass channel, a bright normal one, and a lead to play both", tagClean | tagCrunch, speaker,
+    return { "ag_", "TR3B\xc3\x98L 50", "50 W British head of 1965 with two EL34: a full bass channel, a bright normal one, and a lead to play both", "Selmer Treble N' Bass 50", tagClean | tagCrunch, speaker,
              std::move (levels), presets, &agudokit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<AgudoVoice> (s, p); },
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p, std::atomic<float>& v) -> std::unique_ptr<AmpFace> { return std::make_unique<AgudoFace> (s, p, v); },

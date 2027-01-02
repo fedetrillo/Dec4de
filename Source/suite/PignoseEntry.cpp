@@ -139,7 +139,7 @@ private:
 
 AmpDef pignoseAmp()
 {
-    return { "pg_", "P1GNO1SE", "Battery portable, germanium or silicon, with a fuzz, 5\"", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::pig5,
+    return { "pg_", "P1GNO1SE", "Battery portable, germanium or silicon, with a fuzz, 5\"", "Pignose 7-100", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::pig5,
              { 2, -7, -16, -9.5f, -6.5f, -10, -14, -12, -8.5f },
              &pignosekit::presets, &pignosekit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<PignoseVoice> (s, p); },

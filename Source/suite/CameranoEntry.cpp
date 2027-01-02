@@ -77,7 +77,7 @@ private:
 
 AmpDef cameranoAmp()
 {
-    return { "ca_", "C4MER4N0", "60 W Italian all-transistor 2x12\" combo of 1967, germanium, reverb, tremolo and organ tabs", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
+    return { "ca_", "C4MER4N0", "60 W Italian all-transistor 2x12\" combo of 1967, germanium, reverb, tremolo and organ tabs", "Farfisa TR-60", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
              { -2, 3.5f, -8.5f, -15, -0.5f, 2.5f, 0.5f, -8.5f, 4, -10.5f },
              &cameranokit::presets, &cameranokit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<CameranoVoice> (s, p); },

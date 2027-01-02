@@ -48,13 +48,33 @@ void CabBox::resized()
     box.setBounds (r.reduced (4, 0));
 }
 
+// ---------------------------------------------------------------------------------------------- the guide behind the "?"
+// in the order of the badges of paintOverChildren. Every text fits in three lines
+static std::vector<GuidePanel::Entry> guideEntries()
+{
+    return {
+        { "INPUT", "How hard you hit the amp. AUTO listens to your loudest playing for 4 seconds and sets it." },
+        { "GATE", "Shuts the noise between notes. THRESHOLD is how loud you must play to open it." },
+        { "PRESETS AND TUNER", "The presets of this amp, each amp has its own. Under them, the tuner: click it to see it large." },
+        { "HQ", "Cleaner distortion for about twice the CPU. Exports always use it." },
+        { "CUTS, LIMIT, OUTPUT", "LOW CUT and HIGH CUT trim the ends of the sound, LIMIT stops the peaks, OUTPUT is the final volume." },
+        { "AMP", "The arrows go to the next amp. Click the name to see them all, with filters and favourites." },
+        { "INSPIRED BY", "The real gear behind this amp. Brands belong to their owners, who have no part in this plugin." },
+        { "A/B AND MATCH LEVEL", "Two whole settings to compare. MATCH LEVEL keeps the volume alike when you change amps." },
+        { "BOOST", "A booster pedal in front of the amp, up to 24 dB. At 0 it is out." },
+        { "AMP LEVEL", "The volume of this amp, without changing its drive. Cards beside it are extras of some amps." },
+        { "CAB", "The speaker: the amp's own, any other, or your IR. SPK DRIVE works it harder, LID covers it." },
+        { "ROOM AND ADVANCED", "ROOM is the air around the speaker. ADVANCED opens the equaliser and the limiter in detail." },
+    };
+}
+
 // ---------------------------------------------------------------------------------------------- editor
 SuiteView::SuiteView (SuiteProcessor& p)
     : proc (p),
       inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"),
       lowCut (p.apvts, "lowcut", "LOW CUT"), highCut (p.apvts, "highcut", "HIGH CUT"),
       hqAtt (p.apvts, "hq", hqToggle), gateAtt (p.apvts, "gateon", gateToggle), limitAtt (p.apvts, "limiton", limitToggle),
-      title (String (p.config.name).fromFirstOccurrenceOf ("ZURR4 ", false, false)), gallery (p.config),
+      title (String (p.config.name).fromFirstOccurrenceOf ("ZURR4 ", false, false)), gallery (p.config), guide (guideEntries(), 4, 12),
       boostKnob (p.apvts, "boost", "BOOST"), drive (p.apvts, "spkdrive", "SPK DRIVE"), lid (p.apvts, "lid", "LID"),
       roomMix (p.apvts, "roommix", "MIX"), roomSize (p.apvts, "roomsize", "SIZE"),
       roomAtt (p.apvts, "roomon", roomToggle), cabAtt (p.apvts, "cabon", cabToggle),
@@ -88,7 +108,7 @@ SuiteView::SuiteView (SuiteProcessor& p)
 
     for (Component* c : std::initializer_list<Component*> {
              &inKnob, &thrKnob, &outKnob, &lowCut, &highCut, &hqToggle, &gateToggle, &limitToggle, &autoBtn, &presetBox, &prevBtn, &nextBtn,
-             &ampBar, &title, &compare, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
+             &ampBar, &original, &guideBtn, &title, &compare, &drive, &lid, &boostKnob, &roomMix, &roomSize, &roomToggle,
              &cabToggle, &cabType, &irButton })
         addAndMakeVisible (c);
     advButton.onClick = [this] { setAdvanced (! advOpen); };
@@ -100,6 +120,8 @@ SuiteView::SuiteView (SuiteProcessor& p)
     gallery.onPick = [this] (int i) { proc.chooseAmp (i); showAmp(); setGallery (false); };
     gallery.onClose = [this] { setGallery (false); };
     addChildComponent (gallery);
+    guideBtn.onClick = [this] { setGuide (! guide.isVisible()); };
+    addChildComponent (guide);
 
     prevBtn.getProperties().set ("flat", true);
     nextBtn.getProperties().set ("flat", true);
@@ -127,6 +149,7 @@ void SuiteView::showAmp()
     shown = a;
     const auto& def = proc.config.amps[(size_t) a];
     ampBar.show (String::fromUTF8 (def.name), gallery.isVisible());
+    original.show (def.original);
     face = def.makeFace (proc.apvts, def.prefix, proc.supplyOf (a));
     {
         auto& voice = proc.voiceOf (a);
@@ -146,13 +169,36 @@ void SuiteView::showAmp()
     presetBox.setSelectedItemIndex (proc.presetIndex(), dontSendNotification);
     cabType.setOwnSpeaker (proc.ownSpeaker (a));
     if (gallery.isVisible()) gallery.open (a);
+    if (guide.isVisible()) guide.toFront (false);
     if (tuner.isOpen()) tuner.big.toFront (false);
     fitHeight();
     repaint();
 }
 
+void SuiteView::setGuide (bool open)
+{
+    if (open && gallery.isVisible()) setGallery (false);
+    guide.setVisible (open); guideBtn.setOn (open);
+    if (open) guide.toFront (false);
+    if (tuner.isOpen()) tuner.big.toFront (false);
+    repaint();
+}
+
+// the numbers of the guide, over what each one is about
+void SuiteView::paintOverChildren (Graphics& g)
+{
+    if (! guide.isVisible() || tuner.isOpen()) return;
+    auto before = [] (const Component& c, int dy = 0) { return Point<int> (c.getX() - 12, c.getBounds().getCentreY() + dy); };
+    auto corner = [] (Rectangle<int> card) { return card.getTopRight().translated (-14, 14); };
+    const Point<int> at[] { inKnob.getPosition().translated (-2, 6), before (gateToggle), presetBox.getPosition().translated (2, 2), before (hqToggle), lowCut.getPosition().translated (-8, 6),
+                            ampBar.getPosition().translated (46, 2), { original.getRight() - original.textWidth() - 18, original.getBounds().getCentreY() }, before (compare),
+                            corner (cBoost), corner (cLevel), corner (cCab), corner (cRoom) };
+    for (int i = 0; i < (int) std::size (at); ++i) GuidePanel::badge (g, at[i], String (i + 1), ui::accentFor (this));
+}
+
 void SuiteView::setGallery (bool open)
 {
+    if (open && guide.isVisible()) setGuide (false);
     if (open) gallery.open (shown); else gallery.setVisible (false);
     ampBar.show (String::fromUTF8 (proc.config.amps[(size_t) shown].name), open);
     if (tuner.isOpen()) tuner.big.toFront (false);
@@ -255,6 +301,9 @@ void SuiteView::resized()
     stage = r.removeFromTop (stageHeight());
     const int closedH = stage.getBottom() + kStripH;
     ampBar.setBounds (ampRow.withSizeKeepingCentre (440, 40));
+    original.setBounds (ampBar.getBounds().withX (176).withRight (ampBar.getX() - 12));
+    guideBtn.setBounds (Rectangle<int> (26, 26).withCentre ({ ampBar.getRight() + 24, ampRow.getCentreY() }));
+    guide.setBounds (stage);
     compare.setBounds (ampRow.withTrimmedRight (20).removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight));
     title.setBounds (Rectangle<int> (18, ampRow.getY(), 132, ampRow.getHeight()));     // right under the ZURR4 of the top bar: the two read as one
     gallery.setBounds (0, ampRow.getBottom(), getWidth(), closedH - ampRow.getBottom());

@@ -82,7 +82,7 @@ private:
 
 AmpDef saturnAmp()
 {
-    return { "sa_", "S4TURN 60", "60 W British all-germanium 2x12\" combo of the late sixties, two channels, reverb, photocell tremolo", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
+    return { "sa_", "S4TURN 60", "60 W British all-germanium 2x12\" combo of the late sixties, two channels, reverb, photocell tremolo", "Selmer Saturn 60", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
              { -2, -3.5f, 0.5f, -8.5f, -10.5f, -13.5f, -2.5f, -3, -2, -15.5f },
              &saturnkit::presets, &saturnkit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SaturnVoice> (s, p); },

@@ -117,7 +117,7 @@ void addParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& p,
 
 AmpDef b400Amp()
 {
-    return { "b4_", "B4SS 400", "70s solid-state head, two channels and a six-band EQ", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
+    return { "b4_", "B4SS 400", "70s solid-state head, two channels and a six-band EQ", "Peavey Bass 400", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
              { -1.5f, -6, -1, 1, -7 },
              &suitePresets, &addParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<B400Voice> (s, p); },

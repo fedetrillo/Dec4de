@@ -4,8 +4,26 @@ using namespace juce;
 
 namespace
 {
-    static constexpr int kBar = 86, kSlotW = 224, kHead = 30, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
+    static constexpr int kBar = 86, kSlotW = 224, kHead = 48, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
     const Rectangle<float> kWhole (0, 0, 560, 700);     // the stage of a single pedal
+    String originalOf (const PedalDef& d) { return *d.original != 0 ? d.original : "Our own design"; }
+}
+
+// ---------------------------------------------------------------- the guide behind the "?"
+// the first ones in the order of the badges of paintOverChildren
+static std::vector<GuidePanel::Entry> guideEntries()
+{
+    return {
+        { "BOARD PRESETS", "Whole boards, with their pedals and their settings. Empty Board is a clean start." },
+        { "GATE", "Shuts the noise between notes, ahead of the pedals. THRESHOLD is how loud you must play to open it." },
+        { "INPUT", "How hard you hit the first pedal. AUTO listens to your loudest playing for 4 seconds and sets it." },
+        { "A/B AND MATCH LEVEL", "Two whole boards to compare, one click from each other. MATCH LEVEL keeps the volume alike when you change a pedal." },
+        { "OUTPUT", "The final volume." },
+        { "PEDALS", "Five places in series, left to right. Click an empty one, or the name of a pedal, for the list. The x takes a pedal off." },
+        { "ORDER", "Drag a pedal by its name, or by any part that is not a control, to move it. If they do not fit, the board scrolls sideways." },
+        { "PRESETS OF A PEDAL", "The box under its name changes that pedal and leaves the rest of the board as it is. A star means you have moved something." },
+        { "INSPIRED BY", "The line under each name, and the list of pedals, say which real pedal is behind it. Brands belong to their owners, who have no part in this plugin." },
+    };
 }
 
 // ---------------------------------------------------------------- one slot of the board
@@ -25,7 +43,13 @@ void PedalWindow::SlotView::show (int t)
 }
 void PedalWindow::SlotView::resized()
 {
-    auto r = getLocalBounds(); auto head = r.removeFromTop (kHead); remove.setBounds (head.withTrimmedBottom (4).removeFromRight (28).reduced (3)); if (type > 0) presets.setBounds (r.removeFromTop (kPick).withTrimmedBottom (4)); if (view) view->setBounds (r);
+    auto r = getLocalBounds(); auto head = r.removeFromTop (kHead); remove.setBounds (head.removeFromTop (26).removeFromRight (28).reduced (3)); if (type > 0) presets.setBounds (r.removeFromTop (kPick).withTrimmedBottom (4)); if (view) view->setBounds (r);
+}
+String PedalWindow::SlotView::getTooltip()       // of the name bar only
+{
+    if (type <= 0 || getMouseXYRelative().y >= kHead) return {};
+    const auto& d = allPedals()[(size_t) type - 1]; const String what (d.blurb);
+    return *d.original != 0 ? what + ". Inspired by " + d.original + ". Brands belong to their owners, who have no part in this plugin and do not endorse it" : what + ". Our own design";
 }
 void PedalWindow::SlotView::showPreset()       // once its knobs are moved, the preset they come from with a star
 {
@@ -48,8 +72,10 @@ void PedalWindow::SlotView::paint (Graphics& g)
     g.setColour (ui::textDim); g.setFont (f.interBold (14.0f)); g.drawText (String (index + 1), head.withTrimmedLeft (9).withTrimmedBottom (4), Justification::centredLeft);
     if (type > 0)
     {
-        g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f)); g.drawText (allPedals()[(size_t) type - 1].name, head.withTrimmedLeft (30).withTrimmedBottom (4), Justification::centredLeft);
-        g.setColour (ui::textFaint); for (int k = 0; k < 6; ++k) g.fillEllipse ((float) head.getRight() - 46.0f + 4.5f * (float) (k % 3), (float) head.getCentreY() - 5.0f + 4.5f * (float) (k / 3), 2.0f, 2.0f);
+        const auto& def = allPedals()[(size_t) type - 1]; auto names = head.withTrimmedLeft (30).withTrimmedBottom (4).reduced (0, 4);
+        g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f)); g.drawText (def.name, names.removeFromTop (21), Justification::centredLeft);
+        g.setColour (Colour (0xffb4b7bd)); g.setFont (f.interMed (12.0f)); g.drawFittedText (originalOf (def), names.withTrimmedRight (6), Justification::centredLeft, 1, 0.75f);
+        g.setColour (ui::textFaint); for (int k = 0; k < 6; ++k) g.fillEllipse ((float) head.getRight() - 46.0f + 4.5f * (float) (k % 3), (float) head.getY() + 11.0f + 4.5f * (float) (k / 3), 2.0f, 2.0f);
         return;
     }
     const auto box = r.toFloat().reduced (14, 18); Path p, d; p.addRoundedRectangle (box, 12.0f); const float dash[] { 7.0f, 6.0f }; PathStrokeType (1.4f).createDashedStroke (d, p, dash, 2);
@@ -85,7 +111,7 @@ void PedalWindow::SlotView::menu()
     {
         if (column) m.addColumnBreak();
         m.addSectionHeader (kindName (kind));
-        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == kind) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + all[(size_t) i].blurb, true, type == i + 1);
+        for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].kind == kind) m.addItem (i + 1, String (all[(size_t) i].name) + "   " + originalOf (all[(size_t) i]), true, type == i + 1);
     }
     m.setLookAndFeel (&ed.lnf);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withParentComponent (&ed), [safe = SafePointer<SlotView> (this)] (int r) { if (safe && r > 0 && r != safe->type) { safe->ed.reveal = safe->index; safe->ed.proc.choosePedal (safe->index, r); } });
@@ -93,7 +119,7 @@ void PedalWindow::SlotView::menu()
 
 // ---------------------------------------------------------------- the window
 PedalWindow::PedalWindow (PedalProcessor& p)
-    : proc (p), inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"), gateAtt (p.apvts, "gateon", gateToggle), title (p.config.name)
+    : proc (p), inKnob (p.apvts, "input", "INPUT"), thrKnob (p.apvts, "gatethr", "THRESHOLD"), outKnob (p.apvts, "output", "OUTPUT"), gateAtt (p.apvts, "gateon", gateToggle), title (p.config.name), guide (guideEntries(), 3, 5)
 {
     setLookAndFeel (&lnf); gateToggle.setButtonText ("GATE");
     for (Component* c : std::initializer_list<Component*> { &inKnob, &thrKnob, &outKnob, &gateToggle, &autoBtn, &presets, &compare, &sizeBtn }) addAndMakeVisible (c);
@@ -108,9 +134,17 @@ PedalWindow::PedalWindow (PedalProcessor& p)
         addAndMakeVisible (board); board.setViewedComponent (&rail, false); board.setScrollBarsShown (false, true); board.setScrollBarThickness (kScroll); board.getHorizontalScrollBar().setColour (ScrollBar::thumbColourId, Colour (0xff5a5d64));
         for (int i = 0; i < proc.config.slots; ++i) { auto* s = slots.add (new SlotView (*this, i)); rail.addAndMakeVisible (s); }
         for (int i = 0; i < proc.config.slots; ++i) slots[i]->show (proc.typeOf (i));
+        guideBtn.onClick = [this] { setGuide (! guide.isVisible()); }; addAndMakeVisible (guideBtn); addChildComponent (guide);
         setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kPick + kSlotH + 2 * kGap + kScroll);
     }
     timerCallback(); startTimerHz (30);
+}
+void PedalWindow::setGuide (bool open) { guide.setVisible (open); guideBtn.setOn (open); if (open) guide.toFront (false); repaint(); }
+void PedalWindow::paintOverChildren (Graphics& g)       // the numbers of the guide, over what each one is about
+{
+    if (! guide.isVisible()) return;
+    const Point<int> at[] { presets.getPosition().translated (48, 4), { gateToggle.getX() - 12, gateToggle.getBounds().getCentreY() }, inKnob.getPosition().translated (-2, 6), { compare.getX() - 14, compare.getBounds().getCentreY() }, outKnob.getPosition().translated (-4, 6) };
+    for (int i = 0; i < (int) std::size (at); ++i) GuidePanel::badge (g, at[i], String (i + 1), ui::accentFor (this));
 }
 void PedalWindow::layBoard()
 {
@@ -169,5 +203,5 @@ void PedalWindow::resized()
     outKnob.setBounds (b.removeFromRight (64).withSizeKeepingCentre (64, 76));
     compare.setBounds (bottomBar.withSizeKeepingCentre (compare.width(), compare.kHeight));
     if (single) single->setBounds (stage);
-    else board.setBounds (stage);
+    else { board.setBounds (stage); guide.setBounds (stage); guideBtn.setBounds (Rectangle<int> (26, 26).withCentre ({ pa.getRight() + 24, pa.getCentreY() })); }
 }

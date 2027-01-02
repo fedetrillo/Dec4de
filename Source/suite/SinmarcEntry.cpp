@@ -93,7 +93,7 @@ private:
 
 AmpDef sinmarcAmp()
 {
-    return { "sm_", "S1N M4RC4", "Barcelona-made 75 W bass head of the sixties: two EL34, a double bass channel and a magic eye", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
+    return { "sm_", "S1N M4RC4", "Barcelona-made 75 W bass head of the sixties: two EL34, a double bass channel and a magic eye", "Sinmarc B 2160 C", tagClean | tagCrunch, decade::SpeakerBank::bass1x15,
              { -5.5f, -0.5f, -4.5f, -8.5f, -11, -13, -12, -9, -9, -16 },
              &sinmarckit::presets, &sinmarckit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<SinmarcVoice> (s, p); },

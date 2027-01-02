@@ -67,7 +67,7 @@ private:
 
 AmpDef mahaffayAmp()
 {
-    return { "mh_", "M4H4FF4Y", "Quarter-watt valve plexi, 6.5\"", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::mahaffay65,
+    return { "mh_", "M4H4FF4Y", "Quarter-watt valve plexi, 6.5\"", "Mahaffay Quarter Watt Plexi", tagClean | tagCrunch | tagHighGain, decade::SpeakerBank::mahaffay65,
              { -2.5f, 12.5f, -13.5f, -7.5f, 4, -14, -7.5f, 3.5f },
              &mahaffaykit::presets, &mahaffaykit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<MahaffayVoice> (s, p); },

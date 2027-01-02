@@ -62,7 +62,7 @@ private:
 
 AmpDef gold100Amp()
 {
-    return { "gd_", "G0LD 100", "German mixer head of 1966 in gold: four inputs with a valve each, transistor output stage with a transformer", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
+    return { "gd_", "G0LD 100", "German mixer head of 1966 in gold: four inputs with a valve each, transistor output stage with a transformer", "Klemt Echolette M100", tagClean | tagCrunch, decade::SpeakerBank::open2x12,
              { -3.5f, -6.5f, -3, -11, -6.5f, -6, 2, -6.5f, -14, -12 },
              &gold100kit::presets, &gold100kit::addAmpParameters,
              [] (juce::AudioProcessorValueTreeState& s, const juce::String& p) -> std::unique_ptr<AmpVoice> { return std::make_unique<Gold100Voice> (s, p); },
