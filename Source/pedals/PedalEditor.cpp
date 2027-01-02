@@ -4,9 +4,9 @@ using namespace juce;
 
 namespace
 {
-    static constexpr int kBar = 86, kSlotW = 224, kHead = 48, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
+    static constexpr int kBar = 86, kSlotW = 224, kHead = 62, kPick = 30, kSlotH = 404, kGap = 8, kScroll = 10;     // kSlotW: of an empty slot, and of the pedals of the usual width
     const Rectangle<float> kWhole (0, 0, 560, 700);     // the stage of a single pedal
-    String originalOf (const PedalDef& d) { return *d.original != 0 ? d.original : "Our own design"; }
+    String originalOf (const PedalDef& d) { return *d.original != 0 ? String ("Inspired by ") + d.original : String ("Our own design"); }      // never the brand alone
 }
 
 // ---------------------------------------------------------------- the guide behind the "?"
@@ -74,7 +74,9 @@ void PedalWindow::SlotView::paint (Graphics& g)
     {
         const auto& def = allPedals()[(size_t) type - 1]; auto names = head.withTrimmedLeft (30).withTrimmedBottom (4).reduced (0, 4);
         g.setColour (Colours::white); g.setFont (suite::Picker::font (17.0f)); g.drawText (def.name, names.removeFromTop (21), Justification::centredLeft);
-        g.setColour (Colour (0xffb4b7bd)); g.setFont (f.interMed (12.0f)); g.drawFittedText (originalOf (def), names.withTrimmedRight (6), Justification::centredLeft, 1, 0.75f);
+        names.removeFromRight (6); const bool own = *def.original == 0;
+        g.setColour (Colour (0xff9a9da3)); g.setFont (f.interMed (11.5f)); g.drawText (own ? "Our own design" : "Inspired by", names.removeFromTop (14), Justification::centredLeft);
+        if (! own) { g.setColour (ui::text); g.setFont (f.interMed (12.5f)); g.drawFittedText (def.original, names, Justification::centredLeft, 1, 0.75f); }
         g.setColour (ui::textFaint); for (int k = 0; k < 6; ++k) g.fillEllipse ((float) head.getRight() - 46.0f + 4.5f * (float) (k % 3), (float) head.getY() + 11.0f + 4.5f * (float) (k / 3), 2.0f, 2.0f);
         return;
     }
