@@ -82,7 +82,7 @@ int main (int argc, char** argv)
             if (argc > 4 && std::strcmp (argv[3], suiteConfig().amps[(size_t) i].name) == 0)
             {
                 SuiteProcessor p; p.selectAmp (i); p.loadPreset (i, std::atoi (argv[4]) - 1); p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block);
-                shot (p, outDir.getChildFile ("show.png"), false);
+                shot (p, outDir.getChildFile ("show.png"), false, std::getenv ("GALLERY") != nullptr);
             }
         return 0;
     }
