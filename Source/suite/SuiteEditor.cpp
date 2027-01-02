@@ -48,7 +48,7 @@ void CabBox::resized()
     box.setBounds (r.reduced (4, 0));
 }
 
-// ---------------------------------------------------------------------------------------------- the guide behind the "?"
+// ---------------------------------------------------------------------------------------------- the guide behind GUIDE
 // in the order of the badges of paintOverChildren. Every text fits in three lines
 static std::vector<GuidePanel::Entry> guideEntries()
 {
@@ -302,7 +302,7 @@ void SuiteView::resized()
     const int closedH = stage.getBottom() + kStripH;
     ampBar.setBounds (ampRow.withSizeKeepingCentre (440, 40));
     original.setBounds (ampBar.getBounds().withX (176).withRight (ampBar.getX() - 12));
-    guideBtn.setBounds (Rectangle<int> (26, 26).withCentre ({ ampBar.getRight() + 24, ampRow.getCentreY() }));
+    guideBtn.setBounds (Rectangle<int> (GuideButton::kWidth, GuideButton::kHeight).withCentre ({ ampBar.getRight() + 62, ampRow.getCentreY() }));
     guide.setBounds (stage);
     compare.setBounds (ampRow.withTrimmedRight (20).removeFromRight (compare.width()).withSizeKeepingCentre (compare.width(), compare.kHeight));
     title.setBounds (Rectangle<int> (18, ampRow.getY(), 132, ampRow.getHeight()));     // right under the ZURR4 of the top bar: the two read as one

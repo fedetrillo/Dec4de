@@ -7,10 +7,11 @@
 #include <functional>
 #include <vector>
 
-// The round "?" that opens and closes it, for the windows that have room for one of their own
+// What opens and closes it, for every window: a button in the colour of the plugin that says so. A bare "?" went unseen
 class GuideButton : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    static constexpr int kWidth = 92, kHeight = 30;
     GuideButton() { setTooltip ("What everything is, in short"); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     std::function<void()> onClick;
     void setOn (bool b) { on = b; repaint(); }
@@ -20,10 +21,9 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (on ? ui::accentFor (this) : juce::Colour (isMouseOver() ? 0xff34363b : 0xff27282c)); g.fillEllipse (r);
-        g.setColour (on ? ui::accentFor (this) : juce::Colour (0xff4a4d53)); g.drawEllipse (r, 1.0f);
-        g.setColour (on ? juce::Colour (0xff101113) : ui::text); g.setFont (ui::Fonts::get().interBold (14.0f));
-        g.drawText ("?", getLocalBounds(), juce::Justification::centred, false);
+        g.setColour (on ? ui::text : ui::accentFor (this).brighter (isMouseOver() ? 0.25f : 0.0f)); g.fillRoundedRectangle (r, 0.5f * r.getHeight());
+        g.setColour (juce::Colour (0xff101113)); g.setFont (ui::Fonts::get().interBold (14.0f));
+        g.drawText (on ? "CLOSE" : "?  GUIDE", getLocalBounds(), juce::Justification::centred, false);
     }
 private:
     bool on = false;

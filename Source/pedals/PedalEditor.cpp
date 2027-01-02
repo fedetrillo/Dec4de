@@ -9,7 +9,7 @@ namespace
     String originalOf (const PedalDef& d) { return *d.original != 0 ? String ("Inspired by ") + d.original : String ("Our own design"); }      // never the brand alone
 }
 
-// ---------------------------------------------------------------- the guide behind the "?"
+// ---------------------------------------------------------------- the guide behind GUIDE
 // the first ones in the order of the badges of paintOverChildren
 static std::vector<GuidePanel::Entry> guideEntries()
 {
@@ -205,5 +205,5 @@ void PedalWindow::resized()
     outKnob.setBounds (b.removeFromRight (64).withSizeKeepingCentre (64, 76));
     compare.setBounds (bottomBar.withSizeKeepingCentre (compare.width(), compare.kHeight));
     if (single) single->setBounds (stage);
-    else { board.setBounds (stage); guide.setBounds (stage); guideBtn.setBounds (Rectangle<int> (26, 26).withCentre ({ pa.getRight() + 24, pa.getCentreY() })); }
+    else { board.setBounds (stage); guide.setBounds (stage); guideBtn.setBounds (Rectangle<int> (GuideButton::kWidth, GuideButton::kHeight).withCentre ({ pa.getRight() + 62, pa.getCentreY() })); }
 }
