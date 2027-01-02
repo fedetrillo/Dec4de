@@ -49,7 +49,7 @@ void CabBox::resized()
 }
 
 // ---------------------------------------------------------------------------------------------- the guide behind GUIDE
-// in the order of the badges of paintOverChildren. Every text fits in three lines
+// in the order of the badges of paintOverChildren. Every text fits in two lines
 static std::vector<GuidePanel::Entry> guideEntries()
 {
     return {
@@ -57,7 +57,7 @@ static std::vector<GuidePanel::Entry> guideEntries()
         { "GATE", "Shuts the noise between notes. THRESHOLD is how loud you must play to open it." },
         { "PRESETS AND TUNER", "The presets of this amp, each amp has its own. Under them, the tuner: click it to see it large." },
         { "HQ", "Cleaner distortion for about twice the CPU. Exports always use it." },
-        { "CUTS, LIMIT, OUTPUT", "LOW CUT and HIGH CUT trim the ends of the sound, LIMIT stops the peaks, OUTPUT is the final volume." },
+        { "CUTS, LIMIT, OUTPUT", "The CUTS trim lows and highs, LIMIT stops the peaks, OUTPUT is the final volume." },
         { "AMP", "The arrows go to the next amp. Click the name to see them all, with filters and favourites." },
         { "INSPIRED BY", "The real gear behind this amp. Brands belong to their owners, who have no part in this plugin." },
         { "A/B AND MATCH LEVEL", "Two whole settings to compare. MATCH LEVEL keeps the volume alike when you change amps." },
@@ -121,6 +121,7 @@ SuiteView::SuiteView (SuiteProcessor& p)
     gallery.onClose = [this] { setGallery (false); };
     addChildComponent (gallery);
     guideBtn.onClick = [this] { setGuide (! guide.isVisible()); };
+    guide.onClose = [this] { setGuide (false); };
     addChildComponent (guide);
 
     prevBtn.getProperties().set ("flat", true);
@@ -136,6 +137,7 @@ SuiteView::SuiteView (SuiteProcessor& p)
     setAdvanced (advOpen);
     showAmp();
     tuner.attach (*this);
+    if (guide::firstTime (proc.config.name)) { guide.setWelcome (guideBtn.getBounds().getCentreX() - guide.getX()); setGuide (true); }
     startTimerHz (30);
 }
 
@@ -178,7 +180,8 @@ void SuiteView::showAmp()
 void SuiteView::setGuide (bool open)
 {
     if (open && gallery.isVisible()) setGallery (false);
-    guide.setVisible (open); guideBtn.setOn (open);
+    if (! open && guide.welcoming()) { guide.setWelcome (-1); guide::seen (proc.config.name); }
+    guide.setVisible (open); guideBtn.setOn (open && ! guide.welcoming());      // the first time it keeps its name, which the band tells to look for
     if (open) guide.toFront (false);
     if (tuner.isOpen()) tuner.big.toFront (false);
     repaint();

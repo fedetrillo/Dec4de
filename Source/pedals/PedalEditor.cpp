@@ -136,12 +136,19 @@ PedalWindow::PedalWindow (PedalProcessor& p)
         addAndMakeVisible (board); board.setViewedComponent (&rail, false); board.setScrollBarsShown (false, true); board.setScrollBarThickness (kScroll); board.getHorizontalScrollBar().setColour (ScrollBar::thumbColourId, Colour (0xff5a5d64));
         for (int i = 0; i < proc.config.slots; ++i) { auto* s = slots.add (new SlotView (*this, i)); rail.addAndMakeVisible (s); }
         for (int i = 0; i < proc.config.slots; ++i) slots[i]->show (proc.typeOf (i));
-        guideBtn.onClick = [this] { setGuide (! guide.isVisible()); }; addAndMakeVisible (guideBtn); addChildComponent (guide);
+        guideBtn.onClick = [this] { setGuide (! guide.isVisible()); }; guide.onClose = [this] { setGuide (false); }; addAndMakeVisible (guideBtn); addChildComponent (guide);
         setSize (kGap + proc.config.slots * (kSlotW + kGap), 2 * kBar + kHead + kPick + kSlotH + 2 * kGap + kScroll);
     }
+    if (! single && guide::firstTime (proc.config.name)) { guide.setWelcome (guideBtn.getBounds().getCentreX() - guide.getX()); setGuide (true); }
     timerCallback(); startTimerHz (30);
 }
-void PedalWindow::setGuide (bool open) { guide.setVisible (open); guideBtn.setOn (open); if (open) guide.toFront (false); repaint(); }
+void PedalWindow::setGuide (bool open)
+{
+    if (! open && guide.welcoming()) { guide.setWelcome (-1); guide::seen (proc.config.name); }
+    guide.setVisible (open); guideBtn.setOn (open && ! guide.welcoming());      // the first time it keeps its name, which the band tells to look for
+    if (open) guide.toFront (false);
+    repaint();
+}
 void PedalWindow::paintOverChildren (Graphics& g)       // the numbers of the guide, over what each one is about
 {
     if (! guide.isVisible()) return;

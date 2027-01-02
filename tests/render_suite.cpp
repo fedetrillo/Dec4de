@@ -49,6 +49,21 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI init;
     juce::File outDir (argc > 1 ? argv[1] : "."); outDir.createDirectory();
     juce::WavAudioFormat wav;
+    if (std::getenv ("FIRST"))      // the first time it is opened: the guide, closed by a click, does not come back
+    {
+        guide::seenFile().getDefaultFile().deleteFile();
+        SuiteProcessor p; p.setPlayConfigDetails (1, 2, fs, block); p.prepareToPlay (fs, block); shot (p, outDir.getChildFile ("first.png"), false);
+        check (guide::firstTime (p.config.name), "a window that is only opened and closed leaves the guide for the next time");
+        auto shown = [&p] (bool click)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& v = dynamic_cast<SuiteEditor&> (*ed).view;
+            for (auto* c : v.getChildren()) if (auto* g = dynamic_cast<GuidePanel*> (c)) { const bool was = g->isVisible(); if (click && g->onClose) g->onClose(); return was && ! (click && g->isVisible()); }
+            return false;
+        };
+        check (shown (true), "the guide is open, and a click closes it"); check (! shown (false), "the second time it stays closed");
+        return bad;
+    }
+    guide::seen (suiteConfig().name);
     if (std::getenv ("LIMITER")) return limiterShots<SuiteProcessor> (outDir, 1);
     if (std::getenv ("MATCH"))      // M0=, M1=: from this amp to that one
     {

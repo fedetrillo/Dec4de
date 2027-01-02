@@ -42,6 +42,7 @@ static void fresh (PedalProcessor& p, int preset) { p.setPlayConfigDetails (2, 2
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init; const juce::File dir (argc > 1 ? argv[1] : "."); dir.createDirectory(); const bool gui = std::getenv ("GUI") != nullptr;
+    if (std::getenv ("FIRST")) guide::seenFile().getDefaultFile().deleteFile(); else guide::seen (pedalConfig().name);      // FIRST=1: the guide as the first time
     if (std::getenv ("MATCH"))      // M0=, M1=: from this pedal to that one, alone on the board
     {
         SuiteChecks<PedalProcessor> c; c.model = [] (PedalProcessor& p) { return p.typeOf (0); }; c.volume = [] (PedalProcessor&) { return juce::String ("output"); }; c.knob = "input"; c.advanced = false;
