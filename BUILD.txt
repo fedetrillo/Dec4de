@@ -1,0 +1,2 @@
+Ultimo build: 600c0061dfecbe5fd17c044f8d941f2a64ebdd48
+Instalador: https://github.com/fedetrillo/Dec4de/releases/tag/latest-builds
